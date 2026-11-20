@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { rootDirectory as root } from '../../web-api/generate.mjs';
+import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
 
 const require = createRequire(join(root, 'server/package.json'));
 const { compile, createSSRApp, h } = require('vue');

@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
-import { rootDirectory as root } from '../generate.mjs';
+import { rootDirectory as root } from '../transition/generate.mjs';
 import { loadWrapper } from './wrapper.mjs';
 
 test('typed GET, PATCH, DELETE and multipart upload reach HTTP with the observed encoded URL', async () => {

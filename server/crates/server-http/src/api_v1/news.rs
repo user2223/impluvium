@@ -5,9 +5,9 @@
 //! right and its store header does not fetch news; do not expand its rights for these routes.
 //! Both reads return full article scalar columns, tags and only author id/displayName.
 //! Validate NewsParams; a missing article is 404. List tags are repeated query values, not CSV.
-//! The later extractor must preserve tags as an array of repeated keys despite the registry's
-//! String parameter metadata. Refuse a nonempty single tags=x with 400, as Nitro does; never
-//! promote a scalar to a singleton array. Nitro treats a single empty tags= as no filter.
+//! The later extractor must preserve tags as an array of repeated keys. Refuse a nonempty
+//! single tags=x with 400, as Nitro does; never promote a scalar to a singleton array.
+//! Nitro treats a single empty tags= as no filter.
 //! Validate NewsQuery::window: decimal paging rejects negatives, overflow and parseInt suffixes;
 //! zero limit still means 10. Missing order is descending by publishedAt; skip defaults to 0.
 //! Match ANY tag name and apply full-text search to ALL of title, description and content,
@@ -30,7 +30,7 @@ pub(super) fn routes() -> Vec<Route> {
                 .query_param("limit", ParamType::String)
                 .query_param("skip", ParamType::String)
                 .query_param("order", ParamType::String)
-                .query_param("tags", ParamType::String)
+                .query_param("tags", ParamType::StringArray)
                 .query_param("search", ParamType::String),
             not_implemented,
         )

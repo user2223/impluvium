@@ -95,7 +95,7 @@
 
 <script setup lang="ts">
 import { TrashIcon, PlusIcon } from "@heroicons/vue/20/solid";
-import type { CollectionModel } from "~/shared/api/types";
+import type { CollectionModel } from "~/shared/api/transition/types";
 
 const collections = await useCollections();
 const collectionCreateOpen = ref(false);

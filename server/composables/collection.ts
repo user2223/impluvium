@@ -1,4 +1,4 @@
-import type { ApiResponse } from "~/shared/api/types";
+import type { ApiResponse } from "~/shared/api/transition/types";
 
 type FullCollection = ApiResponse<"GET /api/v1/collection">[number];
 type Library = ApiResponse<"GET /api/v1/collection/default">;

@@ -36,7 +36,7 @@
 
 <script setup lang="ts">
 import { DialogTitle } from "@headlessui/vue";
-import type { UserModel } from "~/shared/api/types";
+import type { UserModel } from "~/shared/api/transition/types";
 
 const user = defineModel<UserModel | undefined>();
 const deleteLoading = ref(false);

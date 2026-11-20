@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const nonComparableFile = 'tools/web-api/non-comparable.json';
+export const nonComparableFile = 'tools/web-api/transition/non-comparable.json';
 
 function routeEntries(entries) {
   if (!Array.isArray(entries)) throw new Error('Nitro comparison exclusions must be an array.');
@@ -60,9 +60,9 @@ export function comparisonPolicy(entries) {
 async function main() {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 2 || args[0] !== '--previous')) {
-    throw new Error('Usage: node tools/web-api/non-comparable.mjs [--previous FILE]');
+    throw new Error('Usage: node tools/web-api/transition/non-comparable.mjs [--previous FILE]');
   }
-  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
   const entries = JSON.parse(await readFile(join(root, nonComparableFile), 'utf8'));
   const previous = args.length ? JSON.parse(await readFile(args[1], 'utf8')) : undefined;
   const routes = validateNonComparable(entries, previous);

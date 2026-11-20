@@ -552,7 +552,7 @@ import {
   FunnelIcon,
 } from "@heroicons/vue/20/solid";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
-import type { ApiQuery, AdminLibraryGame } from "~/shared/api/types";
+import type { ApiQuery, AdminLibraryGame } from "~/shared/api/transition/types";
 import {
   Disclosure,
   DisclosureButton,

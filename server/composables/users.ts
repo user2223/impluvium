@@ -1,4 +1,4 @@
-import type { ApiResponse } from "~/shared/api/types";
+import type { ApiResponse } from "~/shared/api/transition/types";
 
 export const useUsers = () =>
   useState<ApiResponse<"GET /api/v1/admin/users"> | undefined>(

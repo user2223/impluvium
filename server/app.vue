@@ -36,7 +36,7 @@ import {
   onSessionContext,
   sessionContext,
 } from "./composables/session-context";
-import type { ApiResponse } from "./shared/api/types";
+import type { ApiResponse } from "./shared/api/transition/types";
 
 const user = useUser();
 const nuxtApp = useNuxtApp();

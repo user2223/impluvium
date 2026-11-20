@@ -21,6 +21,7 @@ pub mod observe;
 pub mod proxy;
 pub mod registry;
 pub mod request_id;
+pub mod route_export;
 pub mod router;
 pub mod serve;
 pub mod spa;

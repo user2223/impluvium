@@ -279,13 +279,13 @@
 </template>
 
 <script setup lang="ts">
-import type { ApiResponse } from "~/shared/api/types";
+import type { ApiResponse } from "~/shared/api/transition/types";
 import {
   getAvailableRatings,
   getBannedRatingsForMaxAge,
   inferMaxAgeFromBannedRatings,
 } from "~/utils/ageRatings";
-import { AgeRatingOrganization } from "~/shared/api/generated/enums";
+import { AgeRatingOrganization } from "~/shared/api/transition/generated/enums";
 
 useHead({ title: "Edit Group" });
 definePageMeta({ layout: "admin" });

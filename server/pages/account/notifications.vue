@@ -106,7 +106,7 @@
 
 <script setup lang="ts">
 import { CheckIcon, TrashIcon } from "@heroicons/vue/24/outline";
-import type { NotificationModel } from "~/shared/api/types";
+import type { NotificationModel } from "~/shared/api/transition/types";
 
 definePageMeta({
   layout: "default",

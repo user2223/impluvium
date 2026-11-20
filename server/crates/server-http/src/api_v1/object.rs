@@ -38,7 +38,9 @@
 use server_api_types::contracts::object::{BinaryUpload, ObjectDownload, ObjectMutation};
 
 use super::{UPLOAD_BODY_LIMIT, account_right, limits, not_implemented, public};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use crate::registry::{
+    BodyKind, Contract, Csrf, HeaderSpec, Method, ParamType, ResponseKind, Route,
+};
 
 pub(super) fn routes() -> Vec<Route> {
     let access = || {
@@ -53,7 +55,10 @@ pub(super) fn routes() -> Vec<Route> {
             access(),
             Contract::new(ResponseKind::BinaryOrEmpty, &[200, 304], limits(0))
                 .path_param("id", ParamType::String)
-                .response_shape::<ObjectDownload>(),
+                .response_shape::<ObjectDownload>()
+                .request_header(HeaderSpec::IfNoneMatch)
+                .response_header(HeaderSpec::Etag)
+                .response_header(HeaderSpec::CacheControl),
             not_implemented,
         )
         .expect("the route is valid"),

@@ -1,4 +1,4 @@
-import type { TaskLog } from "~/shared/api/types";
+import type { TaskLog } from "~/shared/api/transition/types";
 
 const labelNumberMap = {
   100: "silent",

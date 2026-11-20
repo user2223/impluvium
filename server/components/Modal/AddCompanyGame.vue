@@ -103,7 +103,10 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import type { GameMetadataSearchResult, GameModel } from "~/shared/api/types";
+import type {
+  GameMetadataSearchResult,
+  GameModel,
+} from "~/shared/api/transition/types";
 import { DialogTitle } from "@headlessui/vue";
 import { FetchError } from "ofetch";
 import { XCircleIcon } from "@heroicons/vue/24/solid";

@@ -374,8 +374,8 @@ import {
   PlusIcon,
   Squares2X2Icon,
 } from "@heroicons/vue/20/solid";
-import type { ApiQuery, GameModel } from "~/shared/api/types";
-import { Platform } from "~/shared/api/generated/enums";
+import type { ApiQuery, GameModel } from "~/shared/api/transition/types";
+import { Platform } from "~/shared/api/transition/generated/enums";
 const {
   store: { showGamePanelTextDecoration },
 } = await $apiFetch("GET /api/v1/settings");

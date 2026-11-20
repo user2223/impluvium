@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import type { GameMetadataSearchResult } from "~/shared/api/types";
+import type { GameMetadataSearchResult } from "~/shared/api/transition/types";
 
 const { game, rawIcon = true } = defineProps<{
   game: Omit<GameMetadataSearchResult, "year"> & { sourceName?: string };

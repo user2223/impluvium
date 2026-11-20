@@ -1,6 +1,6 @@
-import type { ApiFetch, ApiFetchResponse } from "../../../server/shared/api/client";
-import type { ApiRouteMap } from "../../../server/shared/api/generated/routes";
-import type { GameUpload, UploadTarget } from "../../../server/shared/api/upload";
+import type { ApiFetch, ApiFetchResponse } from "../../../server/shared/api/transition/client";
+import type { ApiRouteMap } from "../../../server/shared/api/transition/generated/routes";
+import type { GameUpload, UploadTarget } from "../../../server/shared/api/transition/upload";
 
 declare const fetchApi: ApiFetch;
 

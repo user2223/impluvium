@@ -9,7 +9,7 @@ import {
   spaSecurityHeaders,
 } from "../utils/spa-contract";
 import { spaOutputManifest, spaRoot } from "../utils/spa-output";
-import { apiRoutes } from "../../shared/api/generated/routes";
+import { apiRoutes } from "../../shared/api/transition/generated/routes";
 
 const routes = Object.values(apiRoutes);
 

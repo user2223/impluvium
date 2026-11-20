@@ -339,6 +339,70 @@ pub fn type_name<T: TS + ?Sized>() -> String {
     T::ident(&Config::new())
 }
 
+/// A retained shape root, including its recursive TypeScript exporter.
+#[derive(Clone)]
+pub struct ShapeRoot {
+    name: String,
+    export: fn(&Path) -> Result<(), String>,
+    declarations: fn() -> Result<Vec<String>, String>,
+}
+
+impl ShapeRoot {
+    /// Retains the type visitor through a monomorphized exporter.
+    pub fn of<T: TS + 'static + ?Sized>() -> Self {
+        Self {
+            name: type_name::<T>(),
+            export: export_shape::<T>,
+            declarations: declared_names_of::<SingleRoot<T>>,
+        }
+    }
+
+    /// The TypeScript declaration name.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Validates and visits every declaration reachable from this root.
+    pub fn declared_names(&self) -> Result<Vec<String>, String> {
+        (self.declarations)()
+    }
+
+    /// Exports this root and all of its dependencies.
+    pub fn export(&self, directory: &Path) -> Result<(), String> {
+        (self.export)(directory)
+    }
+}
+
+impl std::fmt::Debug for ShapeRoot {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("ShapeRoot")
+            .field(&self.name)
+            .finish()
+    }
+}
+
+impl PartialEq for ShapeRoot {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for ShapeRoot {}
+
+struct SingleRoot<T: ?Sized>(std::marker::PhantomData<T>);
+
+impl<T: TS + 'static + ?Sized> Roots for SingleRoot<T> {
+    fn visit_all(visitor: &mut impl TypeVisitor) {
+        visitor.visit::<T>();
+    }
+}
+
+fn export_shape<T: TS + 'static + ?Sized>(directory: &Path) -> Result<(), String> {
+    let config = Config::new().with_out_dir(directory);
+    T::export_all(&config).map_err(|error| format!("{}: {error}", T::ident(&config)))
+}
+
 /// Writes the declarations of every root to `directory` with ts-rs.
 pub fn export_roots(directory: &Path) -> Result<(), String> {
     export_roots_of::<ShapeRoots>(directory)

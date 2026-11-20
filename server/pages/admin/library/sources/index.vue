@@ -229,8 +229,8 @@ import {
 import { BackwardIcon } from "@heroicons/vue/24/outline";
 import { FetchError } from "ofetch";
 import type { Component } from "vue";
-import type { LibraryBackend } from "~/shared/api/generated/enums";
-import type { JsonObject } from "~/shared/api/generated/dtos";
+import type { LibraryBackend } from "~/shared/api/transition/generated/enums";
+import type { JsonObject } from "~/shared/api/transition/generated/dtos";
 
 definePageMeta({
   layout: "admin",

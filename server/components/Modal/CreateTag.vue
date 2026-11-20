@@ -45,7 +45,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { DialogTitle } from "@headlessui/vue";
-import type { GameTagModel } from "~/shared/api/types";
+import type { GameTagModel } from "~/shared/api/transition/types";
 
 const emit = defineEmits<{
   created: [tag: GameTagModel];

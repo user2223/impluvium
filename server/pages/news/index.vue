@@ -90,7 +90,7 @@
 
 <script setup lang="ts">
 import { DocumentIcon } from "@heroicons/vue/24/outline";
-import type { ArticleModel } from "~/shared/api/types";
+import type { ArticleModel } from "~/shared/api/transition/types";
 
 const { t } = useI18n();
 

@@ -197,7 +197,7 @@ fn news_and_notification_contracts_register_every_declared_key() {
                 ("limit", ParamType::String),
                 ("skip", ParamType::String),
                 ("order", ParamType::String),
-                ("tags", ParamType::String),
+                ("tags", ParamType::StringArray),
                 ("search", ParamType::String),
             ]
         } else {

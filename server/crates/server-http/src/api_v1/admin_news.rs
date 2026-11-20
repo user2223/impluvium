@@ -3,7 +3,7 @@
 
 //! News administration uses scoped system news:read/create/delete rights, without setup.
 //! Later reads share the public news query, ordering, search and projections (see news.rs).
-//! The tags query is an array of repeated keys despite the registry's String parameter metadata.
+//! The tags query is an array encoded as repeated keys, recorded explicitly in the registry.
 //! The later extractor must refuse a nonempty single tags=x with 400, as Nitro does, rather
 //! than promote it to a singleton array; a single empty tags= is treated as no filter.
 //! Validate NewsParams and return 404 for a missing article on GET. Deletion preserves the
@@ -39,7 +39,7 @@ pub(super) fn routes() -> Vec<Route> {
                 .query_param("limit", ParamType::String)
                 .query_param("skip", ParamType::String)
                 .query_param("order", ParamType::String)
-                .query_param("tags", ParamType::String)
+                .query_param("tags", ParamType::StringArray)
                 .query_param("search", ParamType::String),
             not_implemented,
         )

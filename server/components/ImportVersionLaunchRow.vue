@@ -235,9 +235,15 @@ import {
 import { CheckIcon, ChevronUpDownIcon } from "@heroicons/vue/20/solid";
 import { InformationCircleIcon, TrashIcon } from "@heroicons/vue/24/outline";
 import type { EmulatorLaunchObject } from "~/composables/frontend";
-import type { GameType, Platform } from "~/shared/api/generated/enums";
+import type {
+  GameType,
+  Platform,
+} from "~/shared/api/transition/generated/enums";
 
-import type { ImportVersion, VersionGuess } from "~/shared/api/types";
+import type {
+  ImportVersion,
+  VersionGuess,
+} from "~/shared/api/transition/types";
 
 const launchProcessQuery = ref("");
 

@@ -1,4 +1,4 @@
-import type { TaskMessage } from "~/shared/api/types";
+import type { TaskMessage } from "~/shared/api/transition/types";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 
 const taskStates = new Map<string, Ref<TaskMessage | undefined>>();

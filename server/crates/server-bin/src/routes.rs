@@ -6,10 +6,8 @@
 
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
-use server_domain::policy::Policy;
-use server_http::registry::{self, Contract, Csrf, ParamSpec, Registry, RouteInfo};
-use server_http::router::FallbackInfo;
+use server_http::registry;
+use server_http::route_export::render;
 
 /// Prints the inventory of the application registry.
 pub(crate) fn run_json() -> ExitCode {
@@ -17,107 +15,16 @@ pub(crate) fn run_json() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// Renders the inventory as pretty-printed JSON.
-pub(crate) fn render(registry: &Registry) -> String {
-    let routes: Vec<Value> = registry.inventory().iter().map(route_json).collect();
-    let fallbacks: Vec<Value> = registry.fallbacks().iter().map(fallback_json).collect();
-    let document = json!({ "routes": routes, "fallbacks": fallbacks });
-    serde_json::to_string_pretty(&document).unwrap_or_default()
-}
-
-fn route_json(info: &RouteInfo) -> Value {
-    json!({
-        "method": info.method,
-        "path": info.path,
-        "policy": policy_json(&info.policy),
-        "contract": contract_json(&info.contract),
-    })
-}
-
-fn fallback_json(info: &FallbackInfo) -> Value {
-    json!({ "kind": info.kind, "status": info.status, "policy": policy_json(&info.policy) })
-}
-
-fn policy_json(policy: &Policy) -> Value {
-    match (policy.public_reason(), policy.requirement()) {
-        (Some(reason), _) => json!({ "access": "public", "reason": reason }),
-        (None, Some(requirement)) => {
-            let mut value = json!({
-                "access": "protected",
-                "rights": requirement.rights().iter().map(|right| right.as_str()).collect::<Vec<_>>(),
-                "session": requirement.session().as_str(),
-                "mfa": requirement.mfa().as_str(),
-                "fresh_login_within_secs": requirement.fresh_login_within_secs(),
-            });
-            if !requirement.any_rights().is_empty() {
-                value["any_rights"] = json!(
-                    requirement
-                        .any_rights()
-                        .iter()
-                        .map(|right| right.as_str())
-                        .collect::<Vec<_>>()
-                );
-            }
-            value
-        }
-        (None, None) => json!({ "access": "denied" }),
-    }
-}
-
-fn params_json(params: &[ParamSpec]) -> Vec<Value> {
-    params
-        .iter()
-        .map(|param| json!({ "name": param.name, "type": param.kind.as_str() }))
-        .collect()
-}
-
-fn contract_json(contract: &Contract) -> Value {
-    let csrf = match contract.csrf_mode() {
-        Csrf::Exempt(reason) => json!({ "mode": "exempt", "reason": reason }),
-        other => json!({ "mode": other.as_str() }),
-    };
-    let limits = contract.limits();
-    let mut value = json!({
-        "path_params": params_json(contract.path_params()),
-        "query_params": params_json(contract.query_params()),
-        "request_body": contract.request_body_kind().as_str(),
-        "response": contract.response().as_str(),
-        "success_statuses": contract.success_statuses(),
-        "csrf": csrf,
-        "limits": {
-            "max_body_bytes": limits.max_body_bytes,
-            "timeout_ms": u64::try_from(limits.timeout.as_millis()).unwrap_or(u64::MAX),
-        },
-    });
-    // The named shapes, the cookie and the cache rule are listed only where a contract
-    // declares them.
-    if let Some(object) = value.as_object_mut() {
-        let shapes = [
-            ("request_shape", contract.request_shape_name()),
-            ("query_shape", contract.query_shape_name()),
-            ("response_shape", contract.response_shape_name()),
-        ];
-        for (key, name) in shapes {
-            if let Some(name) = name {
-                object.insert(key.to_owned(), json!(name));
-            }
-        }
-        if contract.session_cookie_is_set() {
-            object.insert("sets_session_cookie".to_owned(), json!(true));
-        }
-        if contract.is_no_store() {
-            object.insert("no_store".to_owned(), json!(true));
-        }
-    }
-    value
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use server_domain::policy::{MfaLevel, Requirement, Right, SessionKind};
-    use server_http::registry::{BodyKind, Limits, ParamType, ResponseKind};
+    use serde_json::{Value, json};
+    use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
+    use server_http::registry::{
+        BodyKind, Contract, Csrf, Limits, ParamType, ResponseKind, RouteInfo,
+    };
+    use server_http::route_export::{contract_json, route_json};
 
     use super::*;
 
@@ -166,9 +73,10 @@ mod tests {
         use server_http::api_v1::classified::{Category, InheritedMethod, ROUTES};
         use server_http::registry::PathTemplate;
 
-        let inherited: Value =
-            serde_json::from_str(include_str!("../../../shared/api/generated/inventory.json"))
-                .unwrap();
+        let inherited: Value = serde_json::from_str(include_str!(
+            "../../../shared/api/transition/generated/inventory.json"
+        ))
+        .unwrap();
         let normalize = |path: &str| {
             path.split('/')
                 .map(|segment| match segment.strip_prefix(':') {

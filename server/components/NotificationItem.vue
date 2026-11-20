@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { XMarkIcon } from "@heroicons/vue/24/solid";
-import type { NotificationModel } from "~/shared/api/types";
+import type { NotificationModel } from "~/shared/api/transition/types";
 
 const props = defineProps<{
   notification: NotificationModel;

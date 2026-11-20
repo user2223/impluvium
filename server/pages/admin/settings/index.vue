@@ -97,7 +97,7 @@
 
 <script setup lang="ts">
 import { FetchError } from "ofetch";
-import type { Settings } from "~/shared/api/types";
+import type { Settings } from "~/shared/api/transition/types";
 
 const { t } = useI18n();
 

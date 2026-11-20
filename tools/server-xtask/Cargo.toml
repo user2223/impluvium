@@ -18,3 +18,4 @@ sqlx = { version = "=0.9.0", default-features = false, features = ["any", "postg
 clap = { version = "=4.6.7", features = ["derive"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "macros"] }
 server-api-types = { path = "../../server/crates/server-api-types", version = "=0.1.0" }
+server-http = { path = "../../server/crates/server-http", version = "=0.1.0" }

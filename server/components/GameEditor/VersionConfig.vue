@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-import type { AdminFetchGameType } from "~/shared/api/types";
+import type { AdminFetchGameType } from "~/shared/api/transition/types";
 
 const props = defineProps<{
   config:

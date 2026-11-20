@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { compiler } from '../../web-api/compiler.mjs';
-import { rootDirectory as root } from '../../web-api/generate.mjs';
+import { compiler } from '../../web-api/transition/compiler.mjs';
+import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
 import { advanceSessionContext, confirmSessionContext, sessionContext } from '../../../server/composables/session-context.ts';
 
 test('signin checks its generation after fetch resolution before confirming or navigating', async () => {

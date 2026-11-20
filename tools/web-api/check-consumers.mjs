@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { filesBelow } from './inventory.mjs';
+import { filesBelow } from './transition/inventory.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const uiDirectories = ['components', 'pages', 'composables', 'utils', 'layouts', 'plugins', 'middleware', 'shared'];

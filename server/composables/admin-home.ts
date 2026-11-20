@@ -1,4 +1,4 @@
-import type { SystemData } from "~/shared/api/types";
+import type { SystemData } from "~/shared/api/transition/types";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 
 const emptySystemData = (): SystemData => ({

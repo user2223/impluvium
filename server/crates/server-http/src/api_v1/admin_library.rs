@@ -46,7 +46,7 @@ pub(super) fn routes() -> Vec<Route> {
                 .query_param("limit", ParamType::String)
                 .query_param("sort", ParamType::String)
                 .query_param("order", ParamType::String)
-                .query_param("filters", ParamType::String)
+                .csv_query_param("filters")
                 .response_shape::<AdminLibraryResponse>()
                 .no_store(),
             not_implemented,

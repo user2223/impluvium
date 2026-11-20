@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ApiResponse } from "~/shared/api/types";
+import type { ApiResponse } from "~/shared/api/transition/types";
 
 type CarouselGame = ApiResponse<"GET /api/v1/store/featured">[number];
 

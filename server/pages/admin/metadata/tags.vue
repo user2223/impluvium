@@ -38,7 +38,7 @@
 
 <script setup lang="ts">
 import { TrashIcon } from "@heroicons/vue/24/outline";
-import type { GameTagModel } from "~/shared/api/types";
+import type { GameTagModel } from "~/shared/api/transition/types";
 
 definePageMeta({
   layout: "admin",

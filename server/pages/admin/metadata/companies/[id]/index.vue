@@ -237,7 +237,7 @@
 <script setup lang="ts">
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
 import { ArrowUpTrayIcon, PencilIcon, PlusIcon } from "@heroicons/vue/24/solid";
-import type { GameModel } from "~/shared/api/types";
+import type { GameModel } from "~/shared/api/transition/types";
 
 definePageMeta({
   layout: "admin",

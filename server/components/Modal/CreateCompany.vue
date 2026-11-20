@@ -110,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CompanyModel } from "~/shared/api/types";
+import type { CompanyModel } from "~/shared/api/transition/types";
 
 const open = defineModel<boolean>({ required: true });
 

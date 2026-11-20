@@ -13,3 +13,6 @@ crates/**/*.json
 
 # TypeScript wire shapes written by `cargo xtask api-types`; CI checks them against the Rust types
 shared/api/shapes/
+
+# Registry route exports are written and checked by Rust, with strict TypeScript checks in CI
+shared/api/generated/

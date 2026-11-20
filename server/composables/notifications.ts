@@ -1,5 +1,5 @@
 import type { FetchError } from "ofetch";
-import type { NotificationModel } from "~/shared/api/types";
+import type { NotificationModel } from "~/shared/api/transition/types";
 import { sessionContext } from "./session-context.ts";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 

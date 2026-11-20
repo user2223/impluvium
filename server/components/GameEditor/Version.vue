@@ -173,7 +173,7 @@
 <script setup lang="ts">
 import type { H3Error } from "h3";
 import { ExclamationCircleIcon, Bars3Icon } from "@heroicons/vue/24/outline";
-import type { AdminFetchGameType } from "~/shared/api/types";
+import type { AdminFetchGameType } from "~/shared/api/transition/types";
 
 // TODO implement UI for this page
 

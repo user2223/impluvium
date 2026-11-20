@@ -1,4 +1,4 @@
-import type { UserModel } from "~/shared/api/types";
+import type { UserModel } from "~/shared/api/transition/types";
 import {
   advanceSessionContext,
   confirmSessionContext,

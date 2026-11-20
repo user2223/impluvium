@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { comparisonPolicy, validateNonComparable } from '../../web-api/non-comparable.mjs';
+import { comparisonPolicy, validateNonComparable } from '../../web-api/transition/non-comparable.mjs';
 
 const entry = (path) => ({ method: 'GET', path, reason: 'The handler wrapper erases its response type to any.' });
 
@@ -50,6 +50,6 @@ test('the checked-in exclusions are a subset of the original ten erased handlers
     'POST /api/v1/auth/signin/simple',
     'POST /api/v1/auth/signup/simple',
   ]);
-  const entries = JSON.parse(await readFile(new URL('../../web-api/non-comparable.json', import.meta.url), 'utf8'));
+  const entries = JSON.parse(await readFile(new URL('../../web-api/transition/non-comparable.json', import.meta.url), 'utf8'));
   for (const key of validateNonComparable(entries).keys()) assert.ok(original.has(key), key);
 });

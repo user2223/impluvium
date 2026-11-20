@@ -12,7 +12,7 @@ use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
 use axum::routing::{self, MethodRouter};
-use server_api_types::export::type_name;
+use server_api_types::export::ShapeRoot;
 use server_api_types::{ErrorCode, TS};
 use server_domain::policy::Policy;
 
@@ -58,12 +58,14 @@ impl Method {
 pub enum ParamType {
     /// Arbitrary text.
     String,
-    /// Unsigned integer.
+    /// Unsigned 32-bit integer, represented as an exact JavaScript number.
     Integer,
     /// UUID in hyphenated form.
     Uuid,
     /// `true` or `false`.
     Boolean,
+    /// Repeated query values, preserving array semantics.
+    StringArray,
 }
 
 impl ParamType {
@@ -74,6 +76,7 @@ impl ParamType {
             Self::Integer => "integer",
             Self::Uuid => "uuid",
             Self::Boolean => "boolean",
+            Self::StringArray => "string-array",
         }
     }
 }
@@ -85,6 +88,8 @@ pub struct ParamSpec {
     pub name: &'static str,
     /// Declared type.
     pub kind: ParamType,
+    /// Wire encoding for query fields; unused for path parameters.
+    pub codec: QueryCodec,
 }
 
 /// Kind of request body.
@@ -146,6 +151,98 @@ impl ResponseKind {
     }
 }
 
+/// Encoding of one declared query field. Query shapes retain optionality and values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueryCodec {
+    /// One percent-encoded value per key.
+    Scalar,
+    /// Multiple occurrences of the same key; never CSV or scalar promotion.
+    RepeatedKey,
+    /// A single string containing comma-separated values.
+    Csv,
+}
+
+impl QueryCodec {
+    /// Stable wire codec name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Scalar => "scalar",
+            Self::RepeatedKey => "repeated-key",
+            Self::Csv => "csv",
+        }
+    }
+}
+
+/// One successful status and its wire representation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    /// HTTP success status.
+    pub status: u16,
+    /// Representation of this status.
+    pub kind: AnswerKind,
+    /// DTO root, when this representation has a descriptor.
+    pub shape: Option<ShapeRoot>,
+}
+
+/// A status-specific answer codec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerKind {
+    /// JSON, including JSON null.
+    Json,
+    /// No response body.
+    Empty,
+    /// Browser navigation with a Location header.
+    Redirect,
+    /// Raw bytes.
+    Binary,
+    /// Streaming bytes.
+    Stream,
+}
+
+impl AnswerKind {
+    /// Stable representation name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::Empty => "empty",
+            Self::Redirect => "redirect",
+            Self::Binary => "binary",
+            Self::Stream => "stream",
+        }
+    }
+}
+
+/// A response or request header descriptor; values never contain credentials.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeaderSpec {
+    /// Required redirect target.
+    Location,
+    /// Wire media type.
+    ContentType,
+    /// Object validator, including an empty validator.
+    Etag,
+    /// Conditional download validator.
+    IfNoneMatch,
+    /// Cache directive.
+    CacheControl,
+    /// Session mutation, with the shared cookie attributes.
+    SetCookie,
+}
+
+impl HeaderSpec {
+    /// HTTP header name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Location => "Location",
+            Self::ContentType => "Content-Type",
+            Self::Etag => "ETag",
+            Self::IfNoneMatch => "If-None-Match",
+            Self::CacheControl => "Cache-Control",
+            Self::SetCookie => "Set-Cookie",
+        }
+    }
+}
+
 /// How cross-site request forgery is handled for the route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Csrf {
@@ -187,6 +284,21 @@ impl Limits {
     }
 }
 
+/// The shared session-cookie wire descriptor; no credential value is retained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionCookieSpec {
+    /// Name on a secure external origin.
+    pub secure_name: &'static str,
+    /// Name on a plain HTTP external origin.
+    pub plain_name: &'static str,
+    /// Cookie path.
+    pub path: &'static str,
+    /// Prevent JavaScript access.
+    pub http_only: bool,
+    /// SameSite attribute.
+    pub same_site: &'static str,
+}
+
 /// Everything a route promises besides its policy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contract {
@@ -197,11 +309,13 @@ pub struct Contract {
     success_statuses: Vec<u16>,
     csrf: Csrf,
     limits: Limits,
-    request_shape: Option<String>,
-    query_shape: Option<String>,
-    response_shape: Option<String>,
+    request_shape: Option<ShapeRoot>,
+    query_shape: Option<ShapeRoot>,
+    response_shape: Option<ShapeRoot>,
     session_cookie: bool,
     no_store: bool,
+    request_headers: Vec<HeaderSpec>,
+    response_headers: Vec<HeaderSpec>,
 }
 
 impl Contract {
@@ -223,25 +337,27 @@ impl Contract {
             response_shape: None,
             session_cookie: false,
             no_store: false,
+            request_headers: Vec::new(),
+            response_headers: Vec::new(),
         }
     }
 
     /// Names the shape of the request body (a type of `server-api-types`, by its
     /// TypeScript name).
-    pub fn request_shape<T: TS + ?Sized>(mut self) -> Self {
-        self.request_shape = Some(type_name::<T>());
+    pub fn request_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
+        self.request_shape = Some(ShapeRoot::of::<T>());
         self
     }
 
     /// Names the shape of the query string.
-    pub fn query_shape<T: TS + ?Sized>(mut self) -> Self {
-        self.query_shape = Some(type_name::<T>());
+    pub fn query_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
+        self.query_shape = Some(ShapeRoot::of::<T>());
         self
     }
 
     /// Names the shape of a successful answer, including a raw binary body descriptor.
-    pub fn response_shape<T: TS + ?Sized>(mut self) -> Self {
-        self.response_shape = Some(type_name::<T>());
+    pub fn response_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
+        self.response_shape = Some(ShapeRoot::of::<T>());
         self
     }
 
@@ -268,14 +384,120 @@ impl Contract {
 
     /// Declares a path parameter; every template parameter needs one.
     pub fn path_param(mut self, name: &'static str, kind: ParamType) -> Self {
-        self.path_params.push(ParamSpec { name, kind });
+        self.path_params.push(ParamSpec {
+            name,
+            kind,
+            codec: QueryCodec::Scalar,
+        });
         self
     }
 
     /// Declares a query parameter.
     pub fn query_param(mut self, name: &'static str, kind: ParamType) -> Self {
-        self.query_params.push(ParamSpec { name, kind });
+        let codec = if kind == ParamType::StringArray {
+            QueryCodec::RepeatedKey
+        } else {
+            QueryCodec::Scalar
+        };
+        self.query_params.push(ParamSpec { name, kind, codec });
         self
+    }
+
+    /// Declares a comma-separated string query field, preserving its wire DTO.
+    pub fn csv_query_param(mut self, name: &'static str) -> Self {
+        self.query_params.push(ParamSpec {
+            name,
+            kind: ParamType::String,
+            codec: QueryCodec::Csv,
+        });
+        self
+    }
+
+    /// Query codec for a declared field.
+    pub fn query_codec(param: &ParamSpec) -> QueryCodec {
+        param.codec
+    }
+
+    /// Retained roots for recursive DTO export.
+    pub fn shape_roots(&self) -> impl Iterator<Item = &ShapeRoot> {
+        [
+            self.request_shape.as_ref(),
+            self.query_shape.as_ref(),
+            self.response_shape.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Status-specific answers. Conditional and no-content statuses never carry a body.
+    pub fn answers(&self) -> Vec<Answer> {
+        let mut answers: Vec<_> = self
+            .success_statuses
+            .iter()
+            .map(|&status| {
+                let kind = if status == 204 || status == 304 {
+                    AnswerKind::Empty
+                } else {
+                    match self.response {
+                        ResponseKind::Json | ResponseKind::JsonOrEmpty => AnswerKind::Json,
+                        ResponseKind::Empty => AnswerKind::Empty,
+                        ResponseKind::Redirect => AnswerKind::Redirect,
+                        ResponseKind::Stream => AnswerKind::Stream,
+                        ResponseKind::BinaryOrEmpty => AnswerKind::Binary,
+                    }
+                };
+                let shape = match kind {
+                    AnswerKind::Json | AnswerKind::Binary | AnswerKind::Stream => {
+                        self.response_shape.clone()
+                    }
+                    AnswerKind::Empty | AnswerKind::Redirect => None,
+                };
+                Answer {
+                    status,
+                    kind,
+                    shape,
+                }
+            })
+            .collect();
+        answers.sort_by_key(|answer| answer.status);
+        answers
+    }
+
+    /// Describes an admitted request header without changing extraction.
+    pub fn request_header(mut self, header: HeaderSpec) -> Self {
+        self.request_headers.push(header);
+        self
+    }
+
+    /// Describes an answer header without changing the handler.
+    pub fn response_header(mut self, header: HeaderSpec) -> Self {
+        self.response_headers.push(header);
+        self
+    }
+
+    /// Declared request headers.
+    pub fn request_headers(&self) -> &[HeaderSpec] {
+        &self.request_headers
+    }
+
+    /// Declared answer headers, including codec, cookie and cache requirements.
+    pub fn response_headers(&self) -> Vec<HeaderSpec> {
+        let mut headers = self.response_headers.clone();
+        if self.response == ResponseKind::Redirect {
+            headers.push(HeaderSpec::Location);
+        }
+        if !matches!(self.response, ResponseKind::Empty | ResponseKind::Redirect) {
+            headers.push(HeaderSpec::ContentType);
+        }
+        if self.session_cookie {
+            headers.push(HeaderSpec::SetCookie);
+        }
+        if self.no_store {
+            headers.push(HeaderSpec::CacheControl);
+        }
+        headers.sort_by_key(|header| header.as_str());
+        headers.dedup();
+        headers
     }
 
     /// Declares the kind of request body.
@@ -327,22 +549,34 @@ impl Contract {
 
     /// The shape of the request body, if the contract names one.
     pub fn request_shape_name(&self) -> Option<&str> {
-        self.request_shape.as_deref()
+        self.request_shape.as_ref().map(ShapeRoot::name)
     }
 
     /// The shape of the query string, if the contract names one.
     pub fn query_shape_name(&self) -> Option<&str> {
-        self.query_shape.as_deref()
+        self.query_shape.as_ref().map(ShapeRoot::name)
     }
 
     /// The shape of the answer, if the contract names one.
     pub fn response_shape_name(&self) -> Option<&str> {
-        self.response_shape.as_deref()
+        self.response_shape.as_ref().map(ShapeRoot::name)
     }
 
     /// Whether every answer of the route carries `Cache-Control: no-store`.
     pub fn is_no_store(&self) -> bool {
         self.no_store
+    }
+
+    /// Session cookie attributes, with Secure selected by the configured external origin.
+    /// Max-Age is expressed in seconds by the session-cookie builder.
+    pub fn session_cookie(&self) -> Option<SessionCookieSpec> {
+        self.session_cookie.then_some(SessionCookieSpec {
+            secure_name: crate::auth::SECURE_COOKIE_NAME,
+            plain_name: crate::auth::PLAIN_COOKIE_NAME,
+            path: "/",
+            http_only: true,
+            same_site: "Lax",
+        })
     }
 
     /// Whether a successful answer sets the session cookie.

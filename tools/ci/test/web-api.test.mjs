@@ -4,8 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { describe, extraHandlers, handlers, normalize, readInventory, validateInventory, validateRedirectRules } from '../../web-api/inventory.mjs';
-import { assertApiFetchOptions, requestFingerprint, resolveApiPath } from '../../../server/shared/api/request.ts';
+import { describe, extraHandlers, handlers, normalize, readInventory, validateInventory, validateRedirectRules } from '../../web-api/transition/inventory.mjs';
+import { assertApiFetchOptions, requestFingerprint, resolveApiPath } from '../../../server/shared/api/transition/request.ts';
 
 test('route inventory rejects missing, additional and duplicate mappings', () => {
   const file = 'server/server/api/v1/things/[id]/index.get.ts';

@@ -365,8 +365,11 @@ import {
 } from "@heroicons/vue/20/solid";
 import { FetchError } from "ofetch";
 import { failureText } from "~/shared/api/error";
-import { GameType } from "~/shared/api/generated/enums";
-import type { ImportVersion, VersionGuess } from "~/shared/api/types";
+import { GameType } from "~/shared/api/transition/generated/enums";
+import type {
+  ImportVersion,
+  VersionGuess,
+} from "~/shared/api/transition/types";
 
 definePageMeta({
   layout: "admin",

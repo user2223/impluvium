@@ -7,7 +7,7 @@ import noPrismaDelete from "./rules/no-prisma-delete.mts";
 
 export default withNuxt([
   // The wire shapes are generated from the Rust types and checked for drift in CI.
-  globalIgnores([".data/*", "shared/api/shapes/**"]),
+  globalIgnores([".data/*", "shared/api/shapes/**", "shared/api/generated/**"]),
 
   eslintConfigPrettier,
 

@@ -121,7 +121,7 @@ import type {
   GameUpload,
   LogoUpload,
   UploadTarget,
-} from "~/shared/api/upload";
+} from "~/shared/api/transition/upload";
 import {
   Dialog,
   DialogPanel,

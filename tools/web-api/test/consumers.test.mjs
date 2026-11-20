@@ -17,7 +17,7 @@ test('the import boundary rejects types, runtime enums, dynamic imports and rela
   ]) assert.throws(() => checkConsumer(source, '/sample/server/components/Example.vue'), /Backend import/);
   assert.throws(() => checkConsumer('$dropFetch("/api/v1");', 'sample.ts'), /Obsolete fetch/);
   assert.throws(() => checkConsumer('$apiFetch<Result>("GET /api/v1");', 'sample.ts'), /Free fetch return type/);
-  assert.doesNotThrow(() => checkConsumer('import type { ApiResponse } from "~/shared/api/types";', 'sample.ts'));
+  assert.doesNotThrow(() => checkConsumer('import type { ApiResponse } from "~/shared/api/transition/types";', 'sample.ts'));
 });
 
 test('browser consumers reject server context, forwarded headers and hydration paths', () => {

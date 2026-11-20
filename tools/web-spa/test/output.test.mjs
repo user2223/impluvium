@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { canonicalSpaPath, createSpaManifest, hashBytes, inlineHashes, isServerPath, matchesApiRoute, spaCacheControl, spaFile, spaSecurityHeaders, validateSpaManifest } from '../../../server/server/utils/spa-contract.ts';
-import { apiRoutes } from '../../../server/shared/api/generated/routes.ts';
+import { apiRoutes } from '../../../server/shared/api/transition/generated/routes.ts';
 
 const tools = dirname(dirname(fileURLToPath(import.meta.url)));
 const html = '<!doctype html><html><head><link rel="stylesheet" href="/loading.css"></head><body><script type="module">window.synthetic = true;</script><script type="importmap">{"imports":{}}</script><script type="application/json">{"synthetic":true}</script></body></html>';

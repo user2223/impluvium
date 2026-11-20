@@ -54,7 +54,7 @@ import {
   ClockIcon,
   KeyIcon,
 } from "@heroicons/vue/24/outline";
-import { MFAMec } from "~/shared/api/generated/enums";
+import { MFAMec } from "~/shared/api/transition/generated/enums";
 
 const mfa = await $apiFetch("GET /api/v1/auth/mfa");
 const route = useRoute();

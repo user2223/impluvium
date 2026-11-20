@@ -48,7 +48,7 @@
 <script setup lang="ts">
 import { useObject } from "~/composables/objects";
 import { useUser } from "~/composables/user";
-import type { UserProfile } from "~/shared/api/types";
+import type { UserProfile } from "~/shared/api/transition/types";
 
 const route = useRoute();
 const id = (route.params.id ?? "") as string;

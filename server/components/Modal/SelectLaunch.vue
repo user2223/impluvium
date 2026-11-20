@@ -142,8 +142,8 @@
 <script setup lang="ts">
 import { XCircleIcon } from "@heroicons/vue/24/outline";
 import type { EmulatorLaunchObject } from "~/composables/frontend";
-import type { Platform } from "~/shared/api/generated/enums";
-import type { GameMetadataSearchResult } from "~/shared/api/types";
+import type { Platform } from "~/shared/api/transition/generated/enums";
+import type { GameMetadataSearchResult } from "~/shared/api/transition/types";
 
 const props = defineProps<{ filterPlatform?: Platform }>();
 

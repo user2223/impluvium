@@ -45,7 +45,7 @@
     {"value": "keyring.service", "file": "desktop/src-tauri/database/src/db.rs", "regex": "\\} else \\{ \"(impluvium)\" \\}"},
     {"value": "keyring.debug_service", "file": "desktop/src-tauri/database/src/db.rs", "regex": "\\{ \"(impluvium-debug)\" \\} else"},
     {"value": "user_agent.tokens.desktop", "file": "desktop/src-tauri/remote/src/utils.rs", "regex": "const USER_AGENT_TOKEN: &str = \"([^\"]+)\";"},
-    {"value": "user_agent.tokens.desktop", "file": "server/composables/request.ts", "regex": "startsWith\\(\"([^\"/]+)/\"\\)"},
+    {"value": "user_agent.tokens.desktop", "file": "server/composables/transition-request.ts", "regex": "startsWith\\(\"([^\"/]+)/\"\\)"},
     {"value": "server_identity.app_name", "file": "server/server/api/v1/index.get.ts", "regex": "appName: \"([^\"]+)\""},
     {"value": "server_identity.app_name", "file": "desktop/src-tauri/src/remote.rs", "regex": "app_name\\(\\) != \"([^\"]+)\""},
     {"value": "user_agent.tokens.server", "file": "server/server/internal/user-agent.ts", "regex": "export const USER_AGENT_TOKEN = \"([^\"]+)\";"},

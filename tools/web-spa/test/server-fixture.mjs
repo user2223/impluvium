@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
-import { compiler } from '../../web-api/compiler.mjs';
-import { rootDirectory as root } from '../../web-api/generate.mjs';
+import { compiler } from '../../web-api/transition/compiler.mjs';
+import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
 
 export async function loadServerSource(file, modules, globals = {}) {
   const ts = compiler(root);

@@ -15,6 +15,9 @@
 //! `server-api-types` to `server/shared/api/shapes/`, or with `--check` fails when that directory
 //! differs from what the Rust types produce (changed, missing or stray files).
 //!
+//! `cargo xtask api-routes [--check]` writes the client map from the application registry.
+//! Check mode compares all recursive files without changing them.
+//!
 //! TLS is not compiled in, so a database URL with `sslmode=require` or `verify-*` fails.
 //!
 //! The arguments after the second `--` reach the Cargo build that `prepare` starts, so that build is
@@ -33,7 +36,13 @@ enum Cli {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Write the TypeScript declarations of the wire shapes, or check that they are up to date.
+    /// Write the registry client route map, or check that it is up to date.
+    ApiRoutes {
+        /// Fail on any difference instead of writing.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Write the TypeScript declarations of the wire shapes.
     ApiTypes {
         /// Fail on any difference instead of writing.
         #[arg(long)]
@@ -65,6 +74,11 @@ fn read_directory(directory: &Path) -> Result<BTreeMap<String, String>, String> 
 /// The files the Rust types produce: ts-rs writes to a scratch directory, then the set is assembled.
 fn expected_files() -> Result<BTreeMap<String, String>, String> {
     server_api_types::export::declared_names()?;
+    for info in server_http::registry::application().inventory() {
+        for root in info.contract.shape_roots() {
+            root.declared_names()?;
+        }
+    }
     let root_names = server_api_types::export::root_names();
     let mut seen = std::collections::BTreeSet::new();
     if let Some(name) = root_names.iter().find(|name| !seen.insert(name.as_str())) {
@@ -72,7 +86,7 @@ fn expected_files() -> Result<BTreeMap<String, String>, String> {
     }
     let scratch = repository_root().join("target/api-types-export");
     let _ = std::fs::remove_dir_all(&scratch);
-    server_api_types::export::export_roots(&scratch)?;
+    server_http::route_export::export_shapes(&server_http::registry::application(), &scratch)?;
     let written = read_directory(&scratch);
     let _ = std::fs::remove_dir_all(&scratch);
     server_api_types::export::assemble(written?)
@@ -119,6 +133,18 @@ fn api_types(check: bool) -> Result<(), String> {
 async fn main() {
     let args = match Cli::parse() {
         Cli::Sqlx { args } => args,
+        Cli::ApiRoutes { check } => {
+            let directory = repository_root().join("server/shared/api/generated");
+            if let Err(error) = server_http::route_export::synchronize(
+                &server_http::registry::application(),
+                &directory,
+                check,
+            ) {
+                eprintln!("error: {error}");
+                std::process::exit(1);
+            }
+            return;
+        }
         Cli::ApiTypes { check } => {
             if let Err(error) = api_types(check) {
                 eprintln!("error: {error}");

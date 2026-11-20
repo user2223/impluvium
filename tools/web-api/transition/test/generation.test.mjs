@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { compareOutputs, generate } from '../generate.mjs';
 import { problemCollector } from '../compiler.mjs';
-import { AgeRatingOrganization, AuthMec, GameType, LibraryBackend, MFAMec, Platform } from '../../../server/shared/api/generated/enums.ts';
+import { AgeRatingOrganization, AuthMec, GameType, LibraryBackend, MFAMec, Platform } from '../../../../server/shared/api/transition/generated/enums.ts';
 
 test('browser enum objects contain every existing runtime member', () => {
   assert.deepEqual(Object.values(AgeRatingOrganization), ['ESRB', 'PEGI', 'CERO', 'USK', 'GRAC', 'ClassInd', 'ACB']);

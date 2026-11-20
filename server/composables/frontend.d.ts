@@ -2,7 +2,7 @@ import type {
   ComponentCustomOptions as _ComponentCustomOptions,
   ComponentCustomProperties as _ComponentCustomProperties,
 } from "vue";
-import type { Platform } from "~/shared/api/generated/enums";
+import type { Platform } from "~/shared/api/transition/generated/enums";
 
 declare module "@vue/runtime-core" {
   interface ComponentCustomProperties extends _ComponentCustomProperties {

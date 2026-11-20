@@ -346,8 +346,8 @@ import { CheckIcon, ChevronUpDownIcon } from "@heroicons/vue/20/solid";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
 import { FetchError } from "ofetch";
 import { failureText } from "~/shared/api/error";
-import type { GameType } from "~/shared/api/generated/enums";
-import type { ApiResponse } from "~/shared/api/types";
+import type { GameType } from "~/shared/api/transition/generated/enums";
+import type { ApiResponse } from "~/shared/api/transition/types";
 
 definePageMeta({
   layout: "admin",

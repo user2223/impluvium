@@ -1,5 +1,5 @@
 import type { FetchOptions } from "ofetch";
-import { requestFingerprint } from "../shared/api/request.ts";
+import { requestFingerprint } from "../shared/api/transition/request.ts";
 import { sessionContext } from "./session-context.ts";
 
 interface BrowserResponse {

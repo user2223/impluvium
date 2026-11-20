@@ -336,7 +336,7 @@
 
 <script setup lang="ts">
 import { useUsers } from "~/composables/users";
-import type { ApiResponse, UserModel } from "~/shared/api/types";
+import type { ApiResponse, UserModel } from "~/shared/api/transition/types";
 
 useHead({
   title: "Users",

@@ -1,12 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { filesBelow, readInventory, redirectRules } from '../web-api/inventory.mjs';
+import { checkBoundaries } from '../web-api/check-boundaries.mjs';
+import { filesBelow, readInventory, redirectRules } from '../web-api/transition/inventory.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 try {
+  await checkBoundaries();
   const inventory = await readInventory(root);
-  const directory = join(root, 'server/shared/api/generated');
+  const directory = join(root, 'server/shared/api/transition/generated');
   const files = (await filesBelow(directory)).map((file) => file.slice(directory.length + 1)).sort();
   if (JSON.stringify(files) !== JSON.stringify(['dtos.ts', 'enums.ts', 'inventory.json', 'routes.ts'])) {
     throw new Error('Generated HTTP contract file set differs.');

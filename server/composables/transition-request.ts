@@ -1,8 +1,15 @@
 import type { $Fetch, FetchOptions } from "ofetch";
-import type { ApiFetch, ApiFetchKey, ApiOptions } from "~/shared/api/client";
+import type {
+  ApiFetch,
+  ApiFetchKey,
+  ApiOptions,
+} from "~/shared/api/transition/client";
 import { type ApiError, failureMessage, readFailure } from "~/shared/api/error";
-import { apiRoutes } from "~/shared/api/generated/routes";
-import { assertApiFetchOptions, resolveApiPath } from "~/shared/api/request";
+import { apiRoutes } from "~/shared/api/transition/generated/routes";
+import {
+  assertApiFetchOptions,
+  resolveApiPath,
+} from "~/shared/api/transition/request";
 import { createBrowserTransport } from "./browser-transport";
 import { advanceSessionContext, sessionContext } from "./session-context";
 

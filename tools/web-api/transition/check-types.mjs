@@ -22,7 +22,7 @@ async function checkIndependentClient() {
   const componentsPath = join(root, 'server/web-api-client-components.ts');
   const virtual = new Map([
     [contextPath, `
-      import type { ApiFetch } from "./shared/api/client";
+      import type { ApiFetch } from "./shared/api/transition/client";
       declare global {
         const $apiFetch: ApiFetch;
         function updateUser(): Promise<void>;
@@ -134,8 +134,8 @@ async function checkNitro() {
   const policy = comparisonPolicy(JSON.parse(await readFile(join(root, nonComparableFile), 'utf8')));
   let source = [
     'import type { InternalApi } from "nitropack/types";',
-    'import type { ApiRouteMap } from "./shared/api/generated/routes";',
-    'import type { TaskMessage, TaskLog, SystemData } from "./shared/api/types";',
+    'import type { ApiRouteMap } from "./shared/api/transition/generated/routes";',
+    'import type { TaskMessage, TaskLog, SystemData } from "./shared/api/transition/types";',
     'import type { TaskMessage as ServerTaskMessage, TaskLog as ServerTaskLog } from "./server/internal/tasks";',
     'import type { SystemData as ServerSystemData } from "./server/internal/system-data";',
     comparisonTypes,

@@ -219,7 +219,7 @@
 <script lang="ts" setup>
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/24/solid";
 import { PlayIcon } from "@heroicons/vue/24/outline";
-import type { TaskGroup } from "~/shared/api/types";
+import type { TaskGroup } from "~/shared/api/transition/types";
 
 useHead({
   title: "Tasks",

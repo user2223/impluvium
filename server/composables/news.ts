@@ -1,4 +1,4 @@
-import type { ApiQuery, ApiResponse } from "~/shared/api/types";
+import type { ApiQuery, ApiResponse } from "~/shared/api/transition/types";
 
 export const useNews = () =>
   useState<ApiResponse<"GET /api/v1/news"> | undefined>(
