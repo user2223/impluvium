@@ -9,6 +9,7 @@
 //! arrays and returns distinct scalar games. Creation builds a manual metadata record and
 //! internal-read logo/banner objects. Scalar patches whitelist the DTO, ignore a body id,
 //! reject null and Prisma operation objects, and never forward arbitrary input to Prisma.
+//! Refusing explicit nulls is deliberate: Nitro strips top-level nulls and the UI never sends them.
 //! POST game requires developed or published and returns the scalar game plus selected
 //! developer/publisher ids. PATCH toggles one relation; DELETE disconnects both; both are 204.
 //! Company deletion is 204 and must not delete a fallback record.

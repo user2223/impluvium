@@ -7,6 +7,8 @@
 //! ts-rs, the TypeScript declaration the web interface uses. Field names are camelCase unless a
 //! field says otherwise. A field that can be `null` is declared as `T | null` and always present;
 //! a field that may be absent is optional (`name?: T`) and never `null`.
+//! Nonnullable optional inputs deliberately refuse explicit nulls. Nitro strips top-level
+//! nulls, but the UI never sends them; these contracts do not repeat that implicit cleanup.
 
 /// Writes a `Debug` that shows `[redacted]` for the secret fields, so no log line or panic message
 /// can carry a password, a code or an invitation id.
@@ -26,9 +28,15 @@ macro_rules! redacted_debug {
 
 pub mod admin_auth;
 pub mod admin_company;
+pub mod admin_depot;
 pub mod admin_game;
+pub mod admin_groups;
+pub mod admin_import;
 pub mod admin_library;
+pub mod admin_settings;
+pub mod admin_system;
 pub mod admin_tags;
+pub mod admin_tasks;
 pub mod admin_users;
 pub mod auth;
 pub mod catalog;
@@ -53,6 +61,15 @@ where
     T::deserialize(deserializer).map(Some)
 }
 
+/// A required nullable field; using a deserializer prevents serde from treating absence as null.
+fn required_nullable<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
 /// Parses a paging string using only ASCII decimal digits; empty input and overflow fail.
 fn paging_integer(value: &str) -> Result<u32, std::num::ParseIntError> {
     let digits = if value.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -70,6 +87,8 @@ pub struct EmptyObject {}
 
 #[cfg(test)]
 mod admin_catalog_tests;
+#[cfg(test)]
+mod admin_rest_tests;
 #[cfg(test)]
 mod catalog_tests;
 #[cfg(test)]

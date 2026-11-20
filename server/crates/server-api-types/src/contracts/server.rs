@@ -41,6 +41,7 @@ pub struct GeneralSettings {
     /// The name of the server.
     pub server_name: String,
     /// The object id of the server logo; `null` when no logo is set.
+    #[serde(deserialize_with = "super::required_nullable")]
     pub m_logo_object_id: Option<String>,
 }
 

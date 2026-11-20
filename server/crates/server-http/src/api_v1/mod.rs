@@ -16,9 +16,15 @@
 
 mod admin_auth;
 mod admin_company;
+mod admin_depot;
 mod admin_game;
+mod admin_groups;
+mod admin_import;
 mod admin_library;
+mod admin_settings;
+mod admin_system;
 mod admin_tags;
+mod admin_tasks;
 mod admin_users;
 mod auth;
 mod catalog;
@@ -42,17 +48,18 @@ use crate::registry::{Limits, Route};
 /// Default JSON body limit, in bytes.
 const JSON_BODY_LIMIT: u64 = 64 * 1024;
 
-/// Game scalar patches include the complete Markdown description, in bytes.
-const GAME_PATCH_BODY_LIMIT: u64 = 1024 * 1024;
+/// Larger JSON bodies: full game descriptions, mass imports and complete member lists.
+const LARGE_JSON_BODY_LIMIT: u64 = 1024 * 1024;
 
 /// Largest raw upload or admin multipart image form, including framing, in bytes.
 const UPLOAD_BODY_LIMIT: u64 = 32 * 1024 * 1024;
 
-/// Checks the named right. The later handler must also require an account behind the principal;
-/// the policy model does not distinguish an account-bearing token from a service token.
+/// Checks the named right for an account session, personal token or device. Service tokens
+/// have no account and cannot satisfy this policy, even when they hold the right.
 fn account_right(name: &'static str) -> Policy {
     Policy::protected(
         Requirement::authenticated()
+            .require_session(SessionKind::Account)
             .require_rights(&[Right::new(name).expect("the right is valid")])
             .expect("the list of rights is not empty"),
     )
@@ -111,6 +118,12 @@ pub fn routes() -> Vec<Route> {
         .chain(admin_company::routes())
         .chain(admin_tags::routes())
         .chain(admin_library::routes())
+        .chain(admin_depot::routes())
+        .chain(admin_groups::routes())
+        .chain(admin_import::routes())
+        .chain(admin_settings::routes())
+        .chain(admin_system::routes())
+        .chain(admin_tasks::routes())
         .chain(store::routes())
         .chain(catalog::routes())
         .chain(collection::routes())

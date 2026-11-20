@@ -5,6 +5,7 @@
 
 import type { AgeRatingOrganization } from "./AgeRatingOrganization";
 import type { CompanyAction } from "./CompanyAction";
+import type { DepotManifestVersion } from "./DepotManifestVersion";
 import type { GameType } from "./GameType";
 import type { LibraryBackend } from "./LibraryBackend";
 import type { LibraryOffline } from "./LibraryOffline";
@@ -12,6 +13,7 @@ import type { MetadataSource } from "./MetadataSource";
 import type { Platform } from "./Platform";
 import type { SortOrder } from "./SortOrder";
 import type { StoreSort } from "./StoreSort";
+import type { TaskGroup } from "./TaskGroup";
 import type { UnimportedVersionKind } from "./UnimportedVersionKind";
 
 /** Every value of `AgeRatingOrganization`, in the order of the server. */
@@ -19,6 +21,9 @@ export const ageRatingOrganizationValues = ["ESRB", "PEGI", "CERO", "USK", "GRAC
 
 /** Every value of `CompanyAction`, in the order of the server. */
 export const companyActionValues = ["developed", "published"] as const satisfies readonly CompanyAction[];
+
+/** Every value of `DepotManifestVersion`, in the order of the server. */
+export const depotManifestVersionValues = ["2"] as const satisfies readonly DepotManifestVersion[];
 
 /** Every value of `GameType`, in the order of the server. */
 export const gameTypeValues = ["Game", "Emulator", "Dependency"] as const satisfies readonly GameType[];
@@ -40,6 +45,9 @@ export const sortOrderValues = ["asc", "desc"] as const satisfies readonly SortO
 
 /** Every value of `StoreSort`, in the order of the server. */
 export const storeSortValues = ["default", "newest", "recent", "name"] as const satisfies readonly StoreSort[];
+
+/** Every value of `TaskGroup`, in the order of the server. */
+export const taskGroupValues = ["cleanup:invitations", "cleanup:objects", "cleanup:sessions", "check:update", "import:game", "import:version", "import:check-integrity"] as const satisfies readonly TaskGroup[];
 
 /** Every value of `UnimportedVersionKind`, in the order of the server. */
 export const unimportedVersionKindValues = ["local", "depot"] as const satisfies readonly UnimportedVersionKind[];

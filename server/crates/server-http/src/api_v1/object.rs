@@ -8,7 +8,7 @@
 //! this does not remove a legitimate anonymous mutation. Policy-denied callers now receive
 //! 401/403 instead of { success: false }. Missing objects or denied stored mutation permissions
 //! still return { success: false }. A service token has no account and is rejected by the
-//! handler. Admin status adds no per-object bypass. Denied reads are 404.
+//! policy gate for mutations. Admin status adds no per-object bypass. Denied reads are 404.
 //! Match permission subjects exactly, never by an account-prefix startsWith comparison.
 //! Internal grants apply only to a resolved account; anonymous grants apply to everyone.
 //! Any stored permission permits reading; write/delete need their permission or a higher one.

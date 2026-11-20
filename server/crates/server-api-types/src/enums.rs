@@ -66,6 +66,28 @@ macro_rules! api_enums {
 }
 
 api_enums!(
+    /// The supported depot manifest version.
+    DepotManifestVersion {
+        #[serde(rename = "2")]
+        V2,
+    }
+    /// Registered task groups accepted for manual execution.
+    TaskGroup {
+        #[serde(rename = "cleanup:invitations")]
+        CleanupInvitations,
+        #[serde(rename = "cleanup:objects")]
+        CleanupObjects,
+        #[serde(rename = "cleanup:sessions")]
+        CleanupSessions,
+        #[serde(rename = "check:update")]
+        CheckUpdate,
+        #[serde(rename = "import:game")]
+        ImportGame,
+        #[serde(rename = "import:version")]
+        ImportVersion,
+        #[serde(rename = "import:check-integrity")]
+        ImportCheckIntegrity,
+    }
     /// Library provider implementations.
     LibraryBackend {
         Filesystem,
@@ -197,9 +219,12 @@ pub(crate) mod tests {
     #[test]
     fn runtime_list_matches_the_enum() {
         let listed = runtime_enums();
+        assert_eq!(listed.len(), 12);
         assert_eq!(
             listed.iter().map(|entry| entry.name).collect::<Vec<_>>(),
             [
+                "DepotManifestVersion",
+                "TaskGroup",
                 "LibraryBackend",
                 "CompanyAction",
                 "UnimportedVersionKind",

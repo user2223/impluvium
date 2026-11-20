@@ -339,7 +339,7 @@ fn catalog_library_object_and_screenshot_contracts_are_registered() {
         } else {
             let requirement = info.policy.requirement().unwrap();
             assert_eq!(requirement.rights(), [Right::new(right).unwrap()]);
-            assert_eq!(requirement.session().as_str(), "any");
+            assert_eq!(requirement.session().as_str(), "account");
             assert_eq!(requirement.mfa().as_str(), "not_required");
             assert_eq!(requirement.fresh_login_within_secs(), None);
         }
@@ -416,8 +416,7 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
                 true,
             ),
             ("personal with right", personal, true),
-            // Policy admits a right; the later handler must reject a service token's absent account.
-            ("service with right", service, true),
+            ("service with right", service, false),
             ("wrong right", wrong, false),
             ("empty token", empty, false),
             ("anonymous", Principal::Anonymous, false),
@@ -438,6 +437,13 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
         for (who, credential, expected) in [
             ("user", cookie("user"), 501),
             ("admin", cookie("admin"), 501),
+            ("personal with rights", bearer("tok-catalog-personal"), 501),
+            ("device with rights", bearer("device-catalog-admin"), 501),
+            (
+                "service with rights",
+                bearer("tok-catalog-admin"),
+                if right.is_empty() { 501 } else { 403 },
+            ),
             (
                 "pending",
                 cookie("pending"),

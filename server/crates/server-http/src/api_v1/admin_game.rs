@@ -12,6 +12,7 @@
 //! do not apply age restrictions. Convert dates to Timestamp and all byte counts to DecU64.
 //! Scalar patches whitelist the DTO fields, ignore a body id, reject null for nonnullable
 //! columns and Prisma operation objects; do not forward arbitrary input to Prisma.
+//! Refusing explicit nulls is deliberate: Nitro strips top-level nulls and the UI never sends them.
 //! The scalar PATCH accepts up to 1 MiB of JSON for the complete Markdown mDescription;
 //! other JSON requests keep the 64 KiB default.
 //! Replacing age ratings validates the organization-specific vocabulary and returns the full
@@ -43,7 +44,7 @@ use server_api_types::contracts::admin_game::{
 use server_api_types::contracts::catalog::CatalogGame;
 
 use super::{
-    GAME_PATCH_BODY_LIMIT, JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits,
+    JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits,
     not_implemented,
 };
 use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
@@ -65,7 +66,7 @@ pub(super) fn routes() -> Vec<Route> {
             Method::Patch,
             "/api/v1/admin/game/{id}",
             admin_system("game:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(GAME_PATCH_BODY_LIMIT))
+            Contract::new(ResponseKind::Json, &[200], limits(LARGE_JSON_BODY_LIMIT))
                 .path_param("id", ParamType::String)
                 .request_body(BodyKind::Json)
                 .request_shape::<AdminGamePatch>()

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Public catalog metadata requires store:read, including in the desktop store window.
-//! Every handler still needs an account behind the principal and rejects service tokens.
+//! The policy requires an account credential and rejects service tokens before the handler.
 //! The game handler applies age restrictions before fetching details and answers 404 when
 //! restricted or missing, includes only this account's play time, computes ratings and version
 //! sizes in descending version order, preserves null size failures, and deduplicates platforms

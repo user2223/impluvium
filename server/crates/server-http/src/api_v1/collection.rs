@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Collections belong to the caller's account; service tokens have no account and are refused
-//! by later handlers. Named rights preserve the desktop store window's collection controls.
+//! by the policy gate. Named rights preserve the desktop store window's collection controls.
 //! The list excludes the default library. Reads and additions apply age restrictions, and
 //! only the default-library read loads this account's play time. All answers are no-store.
 //!

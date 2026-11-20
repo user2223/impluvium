@@ -27,6 +27,8 @@ const ORIGIN: &str = "https://app.example.test";
 
 #[path = "admin_catalog_tests.rs"]
 mod admin_catalog_tests;
+#[path = "admin_rest_tests.rs"]
+mod admin_rest_tests;
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
 
@@ -54,6 +56,15 @@ fn token(granted: &[&'static str], owner: RightSet) -> Principal {
     let granted: Vec<Right> = granted.iter().map(|n| Right::new(n).unwrap()).collect();
     Principal::Token(Token::new(
         TokenKind::Service,
+        &RightSet::from_rights(&granted),
+        &owner,
+    ))
+}
+
+fn personal_token(granted: &[&'static str], owner: RightSet) -> Principal {
+    let granted: Vec<Right> = granted.iter().map(|n| Right::new(n).unwrap()).collect();
+    Principal::Token(Token::new(
+        TokenKind::Personal,
         &RightSet::from_rights(&granted),
         &owner,
     ))
@@ -87,15 +98,15 @@ fn table() -> Table {
     entries.insert("setup", token(&["setup:run"], setup));
     entries.insert(
         "tok-library-add",
-        token(&["library:add"], role_rights(Role::User)),
+        personal_token(&["library:add"], role_rights(Role::User)),
     );
     entries.insert(
         "tok-library-remove",
-        token(&["library:remove"], role_rights(Role::User)),
+        personal_token(&["library:remove"], role_rights(Role::User)),
     );
     entries.insert(
         "tok-collection-add",
-        token(&["collections:add"], role_rights(Role::User)),
+        personal_token(&["collections:add"], role_rights(Role::User)),
     );
     entries.insert(
         "tok-admin",
@@ -125,6 +136,11 @@ fn table() -> Table {
         )),
     );
     let admin_rights = role_rights(Role::Admin);
+    entries.insert("tok-user-read", token(&["user:read"], admin_rights.clone()));
+    entries.insert(
+        "tok-user-delete",
+        token(&["user:delete"], admin_rights.clone()),
+    );
     let names: Vec<&'static str> = admin_rights
         .iter()
         .map(|right| right.as_str())
@@ -238,7 +254,8 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
         && (path.ends_with("/metadata")
             || path.ends_with("/banner")
             || path.ends_with("/icon")
-            || path == "/api/v1/admin/game/image")
+            || path == "/api/v1/admin/game/image"
+            || path == "/api/v1/admin/settings/logo")
     {
         headers.push((
             "content-type",
@@ -249,7 +266,34 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 96] = [
+const ROUTES: [(&str, &str, bool); 123] = [
+    ("GET", "/api/v1/admin", true),
+    ("GET", "/api/v1/admin/depot", false),
+    ("POST", "/api/v1/admin/depot", false),
+    ("POST", "/api/v1/admin/depot/upload", false),
+    ("GET", "/api/v1/admin/groups", false),
+    ("POST", "/api/v1/admin/groups", false),
+    ("GET", "/api/v1/admin/groups/{id}", false),
+    ("PATCH", "/api/v1/admin/groups/{id}", false),
+    ("DELETE", "/api/v1/admin/groups/{id}", false),
+    ("PATCH", "/api/v1/admin/groups/{id}/members", false),
+    ("PATCH", "/api/v1/admin/groups/{id}/ratings", false),
+    ("GET", "/api/v1/admin/home", false),
+    ("GET", "/api/v1/admin/import/game", false),
+    ("POST", "/api/v1/admin/import/game", false),
+    ("GET", "/api/v1/admin/import/game/search", false),
+    ("GET", "/api/v1/admin/import/massversion", false),
+    ("POST", "/api/v1/admin/import/massversion", false),
+    ("GET", "/api/v1/admin/import/version", false),
+    ("POST", "/api/v1/admin/import/version", false),
+    ("GET", "/api/v1/admin/import/version/preload", false),
+    ("GET", "/api/v1/admin/search/game", false),
+    ("GET", "/api/v1/admin/services", false),
+    ("GET", "/api/v1/admin/settings/dummy-data", false),
+    ("PATCH", "/api/v1/admin/settings", false),
+    ("POST", "/api/v1/admin/settings/logo", false),
+    ("GET", "/api/v1/admin/task", false),
+    ("POST", "/api/v1/admin/task", false),
     ("GET", "/api/v1", true),
     ("GET", "/api/v1/settings", false),
     ("POST", "/api/v1/setup", false),
@@ -1210,23 +1254,54 @@ fn the_current_user_and_the_granted_rights_are_public_for_every_credential() {
 }
 
 #[test]
-fn administration_of_accounts_needs_the_admin_right() {
+fn administration_of_accounts_needs_the_scoped_system_right() {
     let router = router();
-    let routes = [
-        ("GET", "/api/v1/admin/users"),
-        ("GET", "/api/v1/admin/users/{id}"),
-        ("DELETE", "/api/v1/admin/users/{id}"),
-    ];
-    let callers = [
-        ("admin", Some("admin"), true, 501),
-        ("admin token", Some("tok-admin"), false, 501),
-        ("user", Some("user"), true, 403),
-        ("store window", Some("store"), true, 403),
-        ("pending admin", Some("admin-pending"), true, 403),
-        ("token without the right", Some("tok-settings"), false, 403),
-        ("anonymous", None, true, 401),
-    ];
-    assert_matrix(&router, &routes, &callers);
+    let inventory = built().inventory();
+    for (method, path, right, credential, wrong) in [
+        (
+            "GET",
+            "/api/v1/admin/users",
+            "user:read",
+            "tok-user-read",
+            "tok-user-delete",
+        ),
+        (
+            "GET",
+            "/api/v1/admin/users/{id}",
+            "user:read",
+            "tok-user-read",
+            "tok-user-delete",
+        ),
+        (
+            "DELETE",
+            "/api/v1/admin/users/{id}",
+            "user:delete",
+            "tok-user-delete",
+            "tok-user-read",
+        ),
+    ] {
+        let info = inventory
+            .iter()
+            .find(|info| info.method == method && info.path == path)
+            .unwrap();
+        let requirement = info.policy.requirement().unwrap();
+        assert_eq!(requirement.rights(), [Right::new(right).unwrap()]);
+        assert_eq!(requirement.session().as_str(), "administration");
+        let callers = [
+            ("admin", Some("admin"), true, 501),
+            ("scoped system", Some(credential), false, 501),
+            ("other scope", Some(wrong), false, 403),
+            ("broad system", Some("tok-admin"), false, 403),
+            ("personal admin", Some("tok-catalog-personal"), false, 403),
+            ("device admin", Some("device-catalog-admin"), false, 403),
+            ("user", Some("user"), true, 403),
+            ("store window", Some("store"), true, 403),
+            ("pending admin", Some("admin-pending"), true, 403),
+            ("setup", Some("setup"), false, 403),
+            ("anonymous", None, true, 401),
+        ];
+        assert_matrix(&router, &[(method, path)], &callers);
+    }
 }
 
 #[test]
@@ -1260,6 +1335,32 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         .map(|info| (info.method, info.path))
         .collect();
     let expected: BTreeSet<(&str, String)> = [
+        // Remaining administration answers.
+        ("GET", "/api/v1/admin"),
+        ("GET", "/api/v1/admin/depot"),
+        ("POST", "/api/v1/admin/depot"),
+        ("POST", "/api/v1/admin/depot/upload"),
+        ("GET", "/api/v1/admin/groups"),
+        ("POST", "/api/v1/admin/groups"),
+        ("GET", "/api/v1/admin/groups/{id}"),
+        ("PATCH", "/api/v1/admin/groups/{id}"),
+        ("DELETE", "/api/v1/admin/groups/{id}"),
+        ("PATCH", "/api/v1/admin/groups/{id}/members"),
+        ("PATCH", "/api/v1/admin/groups/{id}/ratings"),
+        ("GET", "/api/v1/admin/home"),
+        ("GET", "/api/v1/admin/import/game"),
+        ("POST", "/api/v1/admin/import/game"),
+        ("GET", "/api/v1/admin/import/game/search"),
+        ("GET", "/api/v1/admin/import/massversion"),
+        ("POST", "/api/v1/admin/import/massversion"),
+        ("GET", "/api/v1/admin/import/version"),
+        ("POST", "/api/v1/admin/import/version"),
+        ("GET", "/api/v1/admin/import/version/preload"),
+        ("GET", "/api/v1/admin/search/game"),
+        ("GET", "/api/v1/admin/services"),
+        ("GET", "/api/v1/admin/settings/dummy-data"),
+        ("GET", "/api/v1/admin/task"),
+        ("POST", "/api/v1/admin/task"),
         ("GET", "/api/v1/user"),
         ("GET", "/api/v1/token"),
         // Age-filtered catalog answers and account-owned library/screenshot answers.

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Screenshot metadata always belongs to the requesting account. A later handler rejects
-//! service tokens (they have no account), limits every list to the caller and returns 404 for
+//! Screenshot metadata always belongs to the requesting account. The policy rejects service
+//! tokens (they have no account); later handlers limit every list to the caller and return 404 for
 //! a missing or foreign screenshot on reads/deletes, regardless of the private flag or admin
 //! role. Delete also removes its backing object as a system operation; direct object-delete
 //! permission is not required and is not granted by screenshot ownership.

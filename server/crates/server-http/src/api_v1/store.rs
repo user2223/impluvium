@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Store listing and filters, guarded by store:read for browsers, store sessions and personal
-//! tokens. A later handler must require an account (service tokens have none), apply that
+//! tokens and devices. The policy refuses service tokens; later handlers apply that
 //! account's age restrictions to the list and featured cards, and return only Game content in
 //! the paged list. Featured cards need no type filter. Tags are sorted by name.
 //! Query defaults are skip=0, take=10 (at most 50), sort=default, order=desc and

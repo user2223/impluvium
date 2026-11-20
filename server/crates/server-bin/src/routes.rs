@@ -145,6 +145,7 @@ mod tests {
                 ("GET", "/api/health/live"),
                 ("GET", "/api/health/ready"),
                 ("GET", "/api/v1"),
+                ("GET", "/api/v1/admin"),
                 ("GET", "/api/v1/admin/auth"),
                 ("GET", "/api/v1/admin/auth/invitation"),
                 ("POST", "/api/v1/admin/auth/invitation"),
@@ -159,6 +160,9 @@ mod tests {
                 ("PATCH", "/api/v1/admin/company/{id}/game"),
                 ("DELETE", "/api/v1/admin/company/{id}/game"),
                 ("POST", "/api/v1/admin/company/{id}/icon"),
+                ("GET", "/api/v1/admin/depot"),
+                ("POST", "/api/v1/admin/depot"),
+                ("POST", "/api/v1/admin/depot/upload"),
                 ("POST", "/api/v1/admin/game/image"),
                 ("DELETE", "/api/v1/admin/game/image"),
                 ("GET", "/api/v1/admin/game/{id}"),
@@ -170,15 +174,38 @@ mod tests {
                 ("GET", "/api/v1/admin/game/{id}/versions"),
                 ("PATCH", "/api/v1/admin/game/{id}/versions"),
                 ("DELETE", "/api/v1/admin/game/{id}/versions"),
+                ("GET", "/api/v1/admin/groups"),
+                ("POST", "/api/v1/admin/groups"),
+                ("GET", "/api/v1/admin/groups/{id}"),
+                ("PATCH", "/api/v1/admin/groups/{id}"),
+                ("DELETE", "/api/v1/admin/groups/{id}"),
+                ("PATCH", "/api/v1/admin/groups/{id}/members"),
+                ("PATCH", "/api/v1/admin/groups/{id}/ratings"),
+                ("GET", "/api/v1/admin/home"),
+                ("GET", "/api/v1/admin/import/game"),
+                ("POST", "/api/v1/admin/import/game"),
+                ("GET", "/api/v1/admin/import/game/search"),
+                ("GET", "/api/v1/admin/import/massversion"),
+                ("POST", "/api/v1/admin/import/massversion"),
+                ("GET", "/api/v1/admin/import/version"),
+                ("POST", "/api/v1/admin/import/version"),
+                ("GET", "/api/v1/admin/import/version/preload"),
                 ("GET", "/api/v1/admin/library"),
                 ("GET", "/api/v1/admin/library/libraries"),
                 ("GET", "/api/v1/admin/library/sources"),
                 ("POST", "/api/v1/admin/library/sources"),
                 ("PATCH", "/api/v1/admin/library/sources"),
                 ("DELETE", "/api/v1/admin/library/sources"),
+                ("GET", "/api/v1/admin/search/game"),
+                ("GET", "/api/v1/admin/services"),
+                ("PATCH", "/api/v1/admin/settings"),
+                ("GET", "/api/v1/admin/settings/dummy-data"),
+                ("POST", "/api/v1/admin/settings/logo"),
                 ("GET", "/api/v1/admin/tags"),
                 ("POST", "/api/v1/admin/tags"),
                 ("DELETE", "/api/v1/admin/tags/{id}"),
+                ("GET", "/api/v1/admin/task"),
+                ("POST", "/api/v1/admin/task"),
                 ("GET", "/api/v1/admin/token"),
                 ("POST", "/api/v1/admin/token"),
                 ("GET", "/api/v1/admin/token/acls"),
@@ -270,6 +297,9 @@ mod tests {
                 "/api/v1/admin/company/{id}/game",
                 "/api/v1/admin/company/{id}/game",
                 "/api/v1/admin/company/{id}/icon",
+                "/api/v1/admin/depot",
+                "/api/v1/admin/depot",
+                "/api/v1/admin/depot/upload",
                 "/api/v1/admin/game/image",
                 "/api/v1/admin/game/image",
                 "/api/v1/admin/game/{id}",
@@ -281,15 +311,38 @@ mod tests {
                 "/api/v1/admin/game/{id}/versions",
                 "/api/v1/admin/game/{id}/versions",
                 "/api/v1/admin/game/{id}/versions",
+                "/api/v1/admin/groups",
+                "/api/v1/admin/groups",
+                "/api/v1/admin/groups/{id}",
+                "/api/v1/admin/groups/{id}",
+                "/api/v1/admin/groups/{id}",
+                "/api/v1/admin/groups/{id}/members",
+                "/api/v1/admin/groups/{id}/ratings",
+                "/api/v1/admin/home",
+                "/api/v1/admin/import/game",
+                "/api/v1/admin/import/game",
+                "/api/v1/admin/import/game/search",
+                "/api/v1/admin/import/massversion",
+                "/api/v1/admin/import/massversion",
+                "/api/v1/admin/import/version",
+                "/api/v1/admin/import/version",
+                "/api/v1/admin/import/version/preload",
                 "/api/v1/admin/library",
                 "/api/v1/admin/library/libraries",
                 "/api/v1/admin/library/sources",
                 "/api/v1/admin/library/sources",
                 "/api/v1/admin/library/sources",
                 "/api/v1/admin/library/sources",
+                "/api/v1/admin/search/game",
+                "/api/v1/admin/services",
+                "/api/v1/admin/settings",
+                "/api/v1/admin/settings/dummy-data",
+                "/api/v1/admin/settings/logo",
                 "/api/v1/admin/tags",
                 "/api/v1/admin/tags",
                 "/api/v1/admin/tags/{id}",
+                "/api/v1/admin/task",
+                "/api/v1/admin/task",
                 "/api/v1/admin/token",
                 "/api/v1/admin/token",
                 "/api/v1/admin/token/acls",
@@ -499,6 +552,7 @@ mod tests {
             "/api/v1/admin/game/{id}/metadata",
             "/api/v1/admin/company/{id}/banner",
             "/api/v1/admin/company/{id}/icon",
+            "/api/v1/admin/settings/logo",
         ] {
             let entry = routes
                 .iter()
@@ -534,6 +588,68 @@ mod tests {
         assert_eq!(
             source["policy"]["any_rights"],
             json!(["library:sources:read", "setup:run"])
+        );
+    }
+
+    #[test]
+    fn remaining_admin_inventory_preserves_json_manifests_members_and_probe_policy() {
+        let document = parse(&render(&registry::application()));
+        let routes = document["routes"].as_array().unwrap();
+        let entry = |method: &str, path: &str| {
+            routes
+                .iter()
+                .find(|entry| entry["method"] == method && entry["path"] == path)
+                .unwrap()
+        };
+        let upload = entry("POST", "/api/v1/admin/depot/upload");
+        assert_eq!(upload["contract"]["request_body"], "json");
+        assert_eq!(upload["contract"]["request_shape"], "AdminDepotUpload");
+        assert_eq!(
+            upload["contract"]["limits"]["max_body_bytes"],
+            32 * 1024 * 1024
+        );
+        assert_eq!(upload["contract"]["csrf"]["mode"], "required");
+        assert_eq!(upload["contract"]["no_store"], true);
+        let members = entry("PATCH", "/api/v1/admin/groups/{id}/members");
+        assert_eq!(members["contract"]["response"], "json-or-empty");
+        assert_eq!(members["contract"]["success_statuses"], json!([200, 204]));
+        assert_eq!(members["policy"]["rights"], json!(["user:delete"]));
+        for (method, path) in [
+            ("PATCH", "/api/v1/admin/groups/{id}/members"),
+            ("POST", "/api/v1/admin/import/massversion"),
+        ] {
+            assert_eq!(
+                entry(method, path)["contract"]["limits"]["max_body_bytes"],
+                1024 * 1024
+            );
+        }
+        for (method, path, right) in [
+            ("GET", "/api/v1/admin/users", "user:read"),
+            ("GET", "/api/v1/admin/users/{id}", "user:read"),
+            ("DELETE", "/api/v1/admin/users/{id}", "user:delete"),
+        ] {
+            let policy = &entry(method, path)["policy"];
+            assert_eq!(policy["rights"], json!([right]));
+            assert_eq!(policy["session"], "administration");
+        }
+        for (method, path) in [
+            ("GET", "/api/v1/store"),
+            ("GET", "/api/v1/collection"),
+            ("POST", "/api/v1/object/{id}"),
+            ("GET", "/api/v1/screenshots"),
+        ] {
+            assert_eq!(entry(method, path)["policy"]["session"], "account");
+        }
+        assert_eq!(entry("GET", "/api/v1/admin")["policy"]["access"], "public");
+        let search = entry("GET", "/api/v1/admin/search/game");
+        assert_eq!(
+            search["policy"]["any_rights"],
+            json!(["depot:read", "game:read"])
+        );
+        assert_eq!(search["policy"]["rights"], json!([]));
+        assert_eq!(
+            entry("GET", "/api/v1/admin/settings/dummy-data")["policy"]["session"],
+            "account"
         );
     }
 }

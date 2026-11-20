@@ -44,6 +44,8 @@ fn is_word(part: &str) -> bool {
 /// Which kind of credential may satisfy a policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {
+    /// An account session, personal token or paired device, never a service token.
+    Account,
     /// An interactive session or an API token.
     Any,
     /// A browser session only. Store sessions and tokens do not qualify.
@@ -58,6 +60,7 @@ impl SessionKind {
     /// Stable name for inventories.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Account => "account",
             Self::Any => "any",
             Self::Interactive => "interactive",
             Self::Token => "token",
@@ -205,7 +208,7 @@ impl Requirement {
                 let store_ok = browser || !self.rights.is_empty() || !self.any_rights.is_empty();
                 (
                     match self.session {
-                        SessionKind::Any => store_ok,
+                        SessionKind::Any | SessionKind::Account => store_ok,
                         SessionKind::Interactive | SessionKind::Administration => browser,
                         SessionKind::Token => false,
                     },
@@ -223,10 +226,12 @@ impl Requirement {
                 match principal {
                     Principal::Token(token) => {
                         matches!(self.session, SessionKind::Any | SessionKind::Token)
+                            || (self.session == SessionKind::Account
+                                && token.kind() == TokenKind::Personal)
                             || (self.session == SessionKind::Administration
                                 && token.kind() == TokenKind::Service)
                     }
-                    _ => self.session == SessionKind::Any,
+                    _ => matches!(self.session, SessionKind::Any | SessionKind::Account),
                 },
                 self.mfa == MfaLevel::NotRequired,
                 self.fresh_login_secs.is_none() && !rights.is_empty(),
@@ -433,6 +438,73 @@ mod administration_tests {
     use super::*;
     use crate::permissions::{RightSet, role_rights};
     use crate::principal::{Device, Role, Session, Token};
+
+    #[test]
+    fn account_credentials_refuse_service_tokens_even_with_the_named_right() {
+        let right = Right::new("settings:read").unwrap();
+        let rights = RightSet::from_rights(&[right]);
+        let requirement = Requirement::authenticated()
+            .require_session(SessionKind::Account)
+            .require_rights(&[right])
+            .unwrap();
+        assert_eq!(requirement.session().as_str(), "account");
+        for (principal, expected) in [
+            (
+                Principal::Token(Token::new(TokenKind::Personal, &rights, &rights)),
+                true,
+            ),
+            (
+                Principal::Token(Token::new(TokenKind::Service, &rights, &rights)),
+                false,
+            ),
+            (Principal::Device(Device::new(&rights, &rights)), true),
+            (
+                Principal::Device(Device::new(&RightSet::empty(), &rights)),
+                false,
+            ),
+            (
+                Principal::Session(Session::new(
+                    Role::User,
+                    SessionStage::Authenticated,
+                    SessionClass::Browser,
+                    5,
+                )),
+                true,
+            ),
+            (
+                Principal::Session(Session::new(
+                    Role::Admin,
+                    SessionStage::MfaPending,
+                    SessionClass::Browser,
+                    5,
+                )),
+                false,
+            ),
+            (
+                Principal::Session(Session::new(
+                    Role::User,
+                    SessionStage::Authenticated,
+                    SessionClass::Store,
+                    5,
+                )),
+                true,
+            ),
+            (Principal::Anonymous, false),
+        ] {
+            assert_eq!(requirement.is_satisfied_by(&principal), expected);
+        }
+        let store = Principal::Session(Session::new(
+            Role::User,
+            SessionStage::Authenticated,
+            SessionClass::Store,
+            5,
+        ));
+        assert!(
+            !Requirement::authenticated()
+                .require_session(SessionKind::Account)
+                .is_satisfied_by(&store)
+        );
+    }
 
     #[test]
     fn administration_credentials_require_browser_or_system_token() {

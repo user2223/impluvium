@@ -403,7 +403,7 @@ fn admin_catalog_contracts_register_exactly_thirty_keys() {
             contract.limits().max_body_bytes,
             match body {
                 "json" if method == "PATCH" && path == "/api/v1/admin/game/{id}" => {
-                    super::super::GAME_PATCH_BODY_LIMIT
+                    super::super::LARGE_JSON_BODY_LIMIT
                 }
                 "json" => super::super::JSON_BODY_LIMIT,
                 "multipart" => super::super::UPLOAD_BODY_LIMIT,
@@ -573,7 +573,7 @@ fn admin_catalog_router_gates_every_route_before_the_placeholder() {
 }
 
 #[test]
-fn scoped_system_and_setup_tokens_cannot_manage_accounts_or_invitations() {
+fn scoped_system_and_setup_tokens_respect_account_and_invitation_rights() {
     let router = router();
     for (method, path) in [
         ("GET", "/api/v1/admin/users/{id}"),
@@ -588,7 +588,11 @@ fn scoped_system_and_setup_tokens_cannot_manage_accounts_or_invitations() {
         for credential in ["tok-game-read", "tok-catalog-admin", "setup"] {
             assert_eq!(
                 call(&router, method, path, Some(bearer(credential))).status,
-                StatusCode::FORBIDDEN,
+                if credential == "tok-catalog-admin" && path.starts_with("/api/v1/admin/users") {
+                    StatusCode::NOT_IMPLEMENTED
+                } else {
+                    StatusCode::FORBIDDEN
+                },
                 "{method} {path} {credential}"
             );
         }
