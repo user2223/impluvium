@@ -125,6 +125,292 @@ mod tests {
         serde_json::from_str(text).unwrap()
     }
 
+    fn templates_overlap(left: &str, right: &str) -> bool {
+        let left: Vec<_> = left.split('/').collect();
+        let right: Vec<_> = right.split('/').collect();
+        left.len() == right.len()
+            && left.iter().zip(&right).all(|(left, right)| {
+                left == right || left.starts_with('{') || right.starts_with('{')
+            })
+    }
+
+    #[test]
+    fn template_overlap_checks_complete_segments_and_parameter_positions() {
+        assert!(templates_overlap(
+            "/api/v1/notifications/{id}",
+            "/api/v1/notifications/ws"
+        ));
+        assert!(templates_overlap(
+            "/api/v1/notifications/ws",
+            "/api/v1/notifications/{id}"
+        ));
+        assert!(templates_overlap("/games/{id}", "/games/{game_id}"));
+        assert!(!templates_overlap(
+            "/api/v1/notifications/{id}",
+            "/api/v1/notifications/ws/read"
+        ));
+        assert!(!templates_overlap(
+            "/api/v1/object/{id}",
+            "/api/v1/notifications/ws"
+        ));
+        assert!(!templates_overlap(
+            "/api/v1/notifications/ws",
+            "/api/v1/notifications/readall"
+        ));
+    }
+
+    #[test]
+    fn every_inherited_route_is_registered_or_explicitly_classified() {
+        use std::collections::BTreeSet;
+
+        use server_http::api_v1::classified::{Category, InheritedMethod, ROUTES};
+        use server_http::registry::PathTemplate;
+
+        let inherited: Value =
+            serde_json::from_str(include_str!("../../../shared/api/generated/inventory.json"))
+                .unwrap();
+        let normalize = |path: &str| {
+            path.split('/')
+                .map(|segment| match segment.strip_prefix(':') {
+                    Some(name) => format!("{{{name}}}"),
+                    None => segment.to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        let mut inventory = BTreeSet::new();
+        let mut websocket_inventory = BTreeSet::new();
+        for entry in inherited["handlers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .chain(inherited["serverRoutes"].as_array().unwrap())
+        {
+            let method = entry["method"].as_str().unwrap().to_owned();
+            let path = normalize(entry["path"].as_str().unwrap());
+            assert!(
+                inventory.insert((method.clone(), path.clone())),
+                "duplicate inventory {method} {path}"
+            );
+            if entry["kind"] == "websocket" {
+                websocket_inventory.insert((method, path));
+            }
+        }
+        let application = registry::application().inventory();
+        let registered: BTreeSet<_> = application
+            .iter()
+            .map(|entry| (entry.method.to_owned(), entry.path.clone()))
+            .collect();
+        let mut redirects = BTreeSet::new();
+        for rule in inherited["redirectRules"].as_array().unwrap() {
+            let path = normalize(rule["path"].as_str().unwrap());
+            let target = normalize(rule["target"].as_str().unwrap());
+            assert_eq!(rule["kind"], "redirect", "{path}");
+            assert!(
+                inventory.insert(("GET".to_owned(), path.clone())),
+                "duplicate redirect GET {path}"
+            );
+            assert!(redirects.insert((path.clone(), target.clone())));
+            let route = application
+                .iter()
+                .find(|entry| entry.method == "GET" && entry.path == path)
+                .unwrap_or_else(|| panic!("missing redirect GET {path}"));
+            assert_eq!(route.contract.response(), ResponseKind::Redirect, "{path}");
+            assert!(
+                registered.contains(&("GET".to_owned(), target.clone())),
+                "missing redirect target GET {target} for {path}"
+            );
+        }
+        assert_eq!(
+            redirects,
+            BTreeSet::from([(
+                "/auth/callback/oidc".to_owned(),
+                "/api/v1/auth/oidc/callback".to_owned(),
+            )])
+        );
+        let mut classified = BTreeSet::new();
+        let mut classified_websockets = BTreeSet::new();
+        let mut actual_overlaps = BTreeSet::new();
+        for entry in ROUTES {
+            let key = (entry.method.as_str().to_owned(), entry.path.to_owned());
+            PathTemplate::parse(entry.path).expect("the classified path is valid");
+            assert!(
+                !entry.reason.trim().is_empty(),
+                "missing reason: {} {}",
+                key.0,
+                key.1
+            );
+            assert!(
+                classified.insert(key.clone()),
+                "duplicate classification: {} {}",
+                key.0,
+                key.1
+            );
+            assert!(
+                inventory.contains(&key),
+                "stale classification: {} {}",
+                key.0,
+                key.1
+            );
+            assert!(
+                !registered.contains(&key),
+                "registered and classified: {} {}",
+                key.0,
+                key.1
+            );
+            if entry.category == Category::WebSocket {
+                classified_websockets.insert(key.clone());
+            }
+            if entry.category == Category::DesktopConnect {
+                assert!(
+                    entry.path.starts_with("/api/v1/client/"),
+                    "desktop classification outside client API: {} {}",
+                    key.0,
+                    key.1
+                );
+            }
+            for (method, template) in &registered {
+                let method_matches = entry.method.as_str() == method.as_str()
+                    || entry.method == InheritedMethod::Any
+                    || (entry.method == InheritedMethod::Head && method == "GET");
+                if method_matches
+                    && template.contains('{')
+                    && templates_overlap(template, entry.path)
+                {
+                    actual_overlaps.insert((
+                        entry.method.as_str().to_owned(),
+                        entry.path.to_owned(),
+                        method.clone(),
+                        template.clone(),
+                    ));
+                }
+            }
+            if entry.category == Category::RouterHead {
+                assert!(
+                    registered.contains(&("GET".to_owned(), entry.path.to_owned())),
+                    "missing GET for HEAD {}",
+                    entry.path
+                );
+            }
+        }
+        assert_eq!(classified_websockets, websocket_inventory);
+        let mut explained_overlaps = BTreeSet::new();
+        for (method, path, registered_method, template, reason) in [
+            (
+                "GET",
+                "/api/v1/notifications/ws",
+                "GET",
+                "/api/v1/notifications/{id}",
+                "Register the later WebSocket as a static path before the by-id route; unknown notification ids return 400, never a fallback.",
+            ),
+            (
+                "*",
+                "/api/v1/user/superlevel",
+                "GET",
+                "/api/v1/user/{id}",
+                "The inherited wildcard is removed; the registered literal GET superlevel probe takes precedence over the profile id template, and other methods remain removed.",
+            ),
+            (
+                "HEAD",
+                "/api/v1/object/{id}",
+                "GET",
+                "/api/v1/object/{id}",
+                "Axum already serves HEAD through the object's GET registration, suppressing the body.",
+            ),
+        ] {
+            let key = (
+                method.to_owned(),
+                path.to_owned(),
+                registered_method.to_owned(),
+                template.to_owned(),
+            );
+            assert!(!reason.trim().is_empty(), "{method} {path}");
+            assert!(
+                actual_overlaps.contains(&key),
+                "stale overlap explanation: {method} {path} with {registered_method} {template}"
+            );
+            assert!(
+                explained_overlaps.insert(key),
+                "duplicate overlap explanation: {method} {path}"
+            );
+        }
+        for (method, path, registered_method, template) in actual_overlaps {
+            assert!(
+                explained_overlaps.contains(&(
+                    method.clone(),
+                    path.clone(),
+                    registered_method.clone(),
+                    template.clone(),
+                )),
+                "unexplained classified overlap: {method} {path} with {registered_method} {template}"
+            );
+        }
+        for (method, path) in &inventory {
+            let key = (method.clone(), path.clone());
+            assert!(
+                registered.contains(&key) || classified.contains(&key),
+                "unexplained inherited route: {method} {path}"
+            );
+        }
+        // The former method-independent handler was deliberately narrowed to the UI's GET.
+        let new = [(
+            "GET",
+            "/api/v1/user/superlevel",
+            "The inherited wildcard handler is replaced by the browser's GET-only probe.",
+        )];
+        for (method, path, reason) in new {
+            let key = (method.to_owned(), path.to_owned());
+            assert!(!reason.is_empty());
+            assert!(
+                registered.contains(&key),
+                "new route is not registered: {method} {path}"
+            );
+            assert!(
+                !inventory.contains(&key),
+                "new route is inherited: {method} {path}"
+            );
+        }
+        for (method, path) in &registered {
+            if path == "/api/v1" || path.starts_with("/api/v1/") {
+                assert!(
+                    inventory.contains(&(method.clone(), path.clone()))
+                        || new.iter().any(|(new_method, new_path, _)| {
+                            *new_method == method.as_str() && *new_path == path.as_str()
+                        }),
+                    "unexplained new route: {method} {path}"
+                );
+            }
+        }
+        assert_eq!(inventory.len(), 182);
+        assert_eq!(registered.len(), 141);
+        assert_eq!(
+            registered
+                .iter()
+                .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
+                .count(),
+            136
+        );
+        assert_eq!(inventory.intersection(&registered).count(), 138);
+        assert_eq!(classified.len(), 44);
+        for (category, count) in [
+            (Category::WebSocket, 4),
+            (Category::DesktopConnect, 34),
+            (Category::BrowserPairing, 4),
+            (Category::Removed, 1),
+            (Category::RouterHead, 1),
+        ] {
+            assert_eq!(
+                ROUTES
+                    .iter()
+                    .filter(|entry| entry.category == category)
+                    .count(),
+                count,
+                "{category:?}"
+            );
+        }
+        assert_eq!(new.len(), 1);
+    }
+
     #[test]
     fn application_inventory_lists_only_what_is_served() {
         let document = parse(&render(&registry::application()));
@@ -196,6 +482,10 @@ mod tests {
                 ("POST", "/api/v1/admin/library/sources"),
                 ("PATCH", "/api/v1/admin/library/sources"),
                 ("DELETE", "/api/v1/admin/library/sources"),
+                ("GET", "/api/v1/admin/news"),
+                ("POST", "/api/v1/admin/news"),
+                ("GET", "/api/v1/admin/news/{id}"),
+                ("DELETE", "/api/v1/admin/news/{id}"),
                 ("GET", "/api/v1/admin/search/game"),
                 ("GET", "/api/v1/admin/services"),
                 ("PATCH", "/api/v1/admin/settings"),
@@ -237,6 +527,14 @@ mod tests {
                 ("GET", "/api/v1/companies/{id}"),
                 ("GET", "/api/v1/emoji/{codepoint}"),
                 ("GET", "/api/v1/games/{id}"),
+                ("GET", "/api/v1/news"),
+                ("GET", "/api/v1/news/{id}"),
+                ("GET", "/api/v1/notifications"),
+                ("POST", "/api/v1/notifications/clear"),
+                ("POST", "/api/v1/notifications/readall"),
+                ("GET", "/api/v1/notifications/{id}"),
+                ("DELETE", "/api/v1/notifications/{id}"),
+                ("POST", "/api/v1/notifications/{id}/read"),
                 ("GET", "/api/v1/object/{id}"),
                 ("POST", "/api/v1/object/{id}"),
                 ("DELETE", "/api/v1/object/{id}"),
@@ -333,6 +631,10 @@ mod tests {
                 "/api/v1/admin/library/sources",
                 "/api/v1/admin/library/sources",
                 "/api/v1/admin/library/sources",
+                "/api/v1/admin/news",
+                "/api/v1/admin/news",
+                "/api/v1/admin/news/{id}",
+                "/api/v1/admin/news/{id}",
                 "/api/v1/admin/search/game",
                 "/api/v1/admin/services",
                 "/api/v1/admin/settings",
@@ -366,6 +668,14 @@ mod tests {
                 "/api/v1/companies/{id}",
                 "/api/v1/emoji/{codepoint}",
                 "/api/v1/games/{id}",
+                "/api/v1/news",
+                "/api/v1/news/{id}",
+                "/api/v1/notifications",
+                "/api/v1/notifications/clear",
+                "/api/v1/notifications/readall",
+                "/api/v1/notifications/{id}",
+                "/api/v1/notifications/{id}",
+                "/api/v1/notifications/{id}/read",
                 "/api/v1/object/{id}",
                 "/api/v1/object/{id}",
                 "/api/v1/screenshots",

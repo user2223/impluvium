@@ -12,7 +12,7 @@
 use std::error::Error;
 use std::fmt;
 
-use crate::principal::{Principal, SessionClass, SessionStage, TokenKind};
+use crate::principal::{Principal, Role, SessionClass, SessionStage, TokenKind};
 
 /// A named right such as `emoji:read` or `game:version:update`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -52,7 +52,8 @@ pub enum SessionKind {
     Interactive,
     /// An API token only.
     Token,
-    /// A browser session or system token; excludes personal tokens, devices and store sessions.
+    /// A browser session of an account with [`Role::Admin`], or a service token.
+    /// Required rights are checked separately; personal tokens, devices and store sessions do not qualify.
     Administration,
 }
 
@@ -209,7 +210,8 @@ impl Requirement {
                 (
                     match self.session {
                         SessionKind::Any | SessionKind::Account => store_ok,
-                        SessionKind::Interactive | SessionKind::Administration => browser,
+                        SessionKind::Interactive => browser,
+                        SessionKind::Administration => browser && session.role() == Role::Admin,
                         SessionKind::Token => false,
                     },
                     match self.mfa {
@@ -561,6 +563,29 @@ mod administration_tests {
                 } else {
                     Decision::Forbidden
                 }
+            );
+        }
+    }
+
+    #[test]
+    fn administration_sessions_require_an_admin_role_even_with_shared_rights() {
+        let right = Right::new("settings:read").unwrap();
+        let requirement = Requirement::authenticated()
+            .require_session(SessionKind::Administration)
+            .require_rights(&[right])
+            .unwrap();
+        for (role, class, allowed) in [
+            (Role::User, SessionClass::Browser, false),
+            (Role::Admin, SessionClass::Browser, true),
+            (Role::Admin, SessionClass::Store, false),
+        ] {
+            let principal =
+                Principal::Session(Session::new(role, SessionStage::Authenticated, class, 5));
+            assert!(principal.rights().contains(right), "{role:?} {class:?}");
+            assert_eq!(
+                requirement.is_satisfied_by(&principal),
+                allowed,
+                "{role:?} {class:?}"
             );
         }
     }

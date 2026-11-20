@@ -69,6 +69,10 @@ impl RightSet {
 pub fn role_rights(role: Role) -> RightSet {
     match role {
         Role::User => RightSet::from_names(&[
+            "news:read",
+            "notifications:read",
+            "notifications:mark",
+            "notifications:delete",
             "emoji:read",
             "settings:read",
             "profile:read",
@@ -90,6 +94,12 @@ pub fn role_rights(role: Role) -> RightSet {
             "screenshots:delete",
         ]),
         Role::Admin => RightSet::from_names(&[
+            "news:read",
+            "news:create",
+            "news:delete",
+            "notifications:read",
+            "notifications:mark",
+            "notifications:delete",
             "emoji:read",
             "settings:read",
             "profile:read",
@@ -247,6 +257,28 @@ mod tests {
             "screenshots:delete",
         ] {
             assert!(user.contains(right(name)), "{name}");
+            assert!(admin.contains(right(name)), "{name}");
+            assert!(!store.contains(right(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn news_and_notification_rights_follow_account_roles_without_expanding_store_access() {
+        let user = role_rights(Role::User);
+        let admin = role_rights(Role::Admin);
+        let store = store_session_rights();
+        for name in [
+            "news:read",
+            "notifications:read",
+            "notifications:mark",
+            "notifications:delete",
+        ] {
+            assert!(user.contains(right(name)), "{name}");
+            assert!(admin.contains(right(name)), "{name}");
+            assert!(!store.contains(right(name)), "{name}");
+        }
+        for name in ["news:create", "news:delete"] {
+            assert!(!user.contains(right(name)), "{name}");
             assert!(admin.contains(right(name)), "{name}");
             assert!(!store.contains(right(name)), "{name}");
         }

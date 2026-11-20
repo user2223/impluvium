@@ -41,6 +41,8 @@ pub mod admin_users;
 pub mod auth;
 pub mod catalog;
 pub mod collection;
+pub mod news;
+pub mod notifications;
 pub mod object;
 pub mod screenshot;
 pub mod server;
@@ -91,5 +93,7 @@ mod admin_catalog_tests;
 mod admin_rest_tests;
 #[cfg(test)]
 mod catalog_tests;
+#[cfg(test)]
+mod news_tests;
 #[cfg(test)]
 mod tests;

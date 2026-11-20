@@ -3,7 +3,13 @@
 
 //! The routes of the server information, the settings, the first-run setup, sign-in and the
 //! administration of sign-in methods, the signed-in account, tokens and the administration of
-//! accounts, catalog and library administration, the public catalog, collections, objects and screenshots.
+//! accounts, catalog and library administration, the public catalog, collections, objects,
+//! screenshots, news and notifications.
+//!
+//! When the credential resolver lands, client-mode web tokens issued by
+//! `server/server/api/v1/client/user/webtoken.post.ts` for the desktop store window must resolve
+//! as a store session or device, never as a service token. Otherwise account_right routes
+//! would lock the store window out of its settings, profile, catalog and collection controls.
 //!
 //! These routes carry their contracts (who may call, which body, which answer) but no behaviour
 //! yet: every handler answers with the API error for a missing implementation and changes
@@ -21,6 +27,7 @@ mod admin_game;
 mod admin_groups;
 mod admin_import;
 mod admin_library;
+mod admin_news;
 mod admin_settings;
 mod admin_system;
 mod admin_tags;
@@ -28,7 +35,10 @@ mod admin_tasks;
 mod admin_users;
 mod auth;
 mod catalog;
+pub mod classified;
 mod collection;
+mod news;
+mod notifications;
 mod object;
 mod screenshot;
 mod server;
@@ -66,6 +76,8 @@ fn account_right(name: &'static str) -> Policy {
 }
 
 /// Nitro system ACLs require an admin browser session or a system token with a named ACL.
+/// The session's account must have Role::Admin in addition to the required scoped rights,
+/// even when a named right is also carried by ordinary users.
 /// System tokens receive only their mapped scoped rights, with legacy setup mapped to
 /// setup:run. Never grant an implicit admin:manage to system tokens or grant it to personal
 /// tokens: older administration routes still accept that broad right.
@@ -124,11 +136,14 @@ pub fn routes() -> Vec<Route> {
         .chain(admin_settings::routes())
         .chain(admin_system::routes())
         .chain(admin_tasks::routes())
+        .chain(admin_news::routes())
         .chain(store::routes())
         .chain(catalog::routes())
         .chain(collection::routes())
         .chain(object::routes())
         .chain(screenshot::routes())
+        .chain(news::routes())
+        .chain(notifications::routes())
         .collect()
 }
 

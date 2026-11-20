@@ -26,8 +26,8 @@
 //! - The delete routes (`DELETE /api/v1/user/client/{id}`, `DELETE /api/v1/user/mfa/webauthn`)
 //!   stay within the account of the caller, refuse an id that is unknown there, and never delete
 //!   a fallback element when the id matches nothing.
-//! - A route that is guarded by a right only still needs an account behind the caller: a
-//!   service token holds no account and is rejected by the handler.
+//! - Routes guarded by a named account right require an account session, personal token or
+//!   device; the policy gate refuses service tokens even when they hold that right.
 //! - `POST /api/v1/user/mfa/totp/start` and `GET /api/v1/user` are marked `no_store`: the
 //!   first answers the secret of the authenticator app, the second the account of the caller.
 //! - The `created` field of a passkey is a timestamp string; the handler converts the
@@ -38,9 +38,9 @@ use server_api_types::contracts::user::{
     ClientList, CurrentUser, MfaStatus, PasskeyDelete, PasskeyName, SuperlevelStatus, TotpSetup,
     UserAuth, UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
 };
-use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
+use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
 
-use super::{JSON_BODY_LIMIT, limits, not_implemented, public, session_only};
+use super::{JSON_BODY_LIMIT, account_right, limits, not_implemented, public, session_only};
 use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
 
 const PROFILE_RIGHT: &str = "profile:read";
@@ -52,12 +52,7 @@ const CLIENTS_REVOKE_RIGHT: &str = "clients:revoke";
 const SUPERLEVEL_SECS: u32 = 10 * 60;
 
 fn with_right(name: &'static str) -> Policy {
-    let right = Right::new(name).expect("the right name is valid");
-    Policy::protected(
-        Requirement::authenticated()
-            .require_rights(&[right])
-            .expect("the list of rights is not empty"),
-    )
+    account_right(name)
 }
 
 /// A browser session whose sign-in is at most [`SUPERLEVEL_SECS`] old.

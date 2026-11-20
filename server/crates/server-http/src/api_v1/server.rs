@@ -6,7 +6,7 @@
 use server_api_types::contracts::server::{ServerInfo, ServerSettings};
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use super::{limits, not_implemented, public};
+use super::{account_right, limits, not_implemented, public};
 use crate::registry::{Contract, Csrf, Method, ResponseKind, Route};
 
 const SETTINGS_RIGHT: &str = "settings:read";
@@ -25,15 +25,10 @@ pub(super) fn routes() -> Vec<Route> {
     .expect("the server information route is valid");
     // Needs the right `settings:read`: users, administrators and the store window of the desktop
     // client hold it; a token needs it explicitly.
-    let read_settings = Right::new(SETTINGS_RIGHT).expect("the right name is valid");
     let settings = Route::new(
         Method::Get,
         "/api/v1/settings",
-        Policy::protected(
-            Requirement::authenticated()
-                .require_rights(&[read_settings])
-                .expect("the list of rights is not empty"),
-        ),
+        account_right(SETTINGS_RIGHT),
         Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<ServerSettings>(),
         not_implemented,
     )

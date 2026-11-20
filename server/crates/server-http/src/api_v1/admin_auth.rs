@@ -3,10 +3,11 @@
 
 //! `/api/v1/admin/auth`: the sign-in methods and the invitations.
 //!
-//! The caller needs the right `admin:manage`: an administrator's browser session or a token that
-//! holds it. The first-run setup also calls the method overview and the creation of an invitation
-//! with the setup token; a policy cannot say "this right or the setup right" yet, so the setup
-//! token is not accepted here.
+//! The caller needs the right `admin:manage` and an Administration credential: an administrator's
+//! browser session or a service token. Personal tokens and devices are refused even with that
+//! right. The first-run setup also calls the method overview and the creation of an invitation
+//! with the setup token. How the setup credential reaches these routes is still open; until
+//! that decision is made, the setup token is not accepted here.
 //!
 //! The list of invitations and the creation of one carry invitation ids and links, so both are
 //! marked `no_store`.
@@ -15,7 +16,7 @@ use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::admin_auth::{
     AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList,
 };
-use server_domain::policy::{Policy, Requirement, Right};
+use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
 use super::{JSON_BODY_LIMIT, limits, not_implemented};
 use crate::registry::{BodyKind, Contract, Csrf, Method, ResponseKind, Route};
@@ -28,6 +29,7 @@ pub(super) fn admin() -> Policy {
     let right = Right::new(ADMIN_RIGHT).expect("the right name is valid");
     Policy::protected(
         Requirement::authenticated()
+            .require_session(SessionKind::Administration)
             .require_rights(&[right])
             .expect("the list of rights is not empty"),
     )

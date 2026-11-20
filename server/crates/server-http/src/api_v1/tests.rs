@@ -31,6 +31,8 @@ mod admin_catalog_tests;
 mod admin_rest_tests;
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
+#[path = "news_tests.rs"]
+mod news_tests;
 
 struct Table(HashMap<&'static str, Principal>);
 
@@ -255,7 +257,8 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
             || path.ends_with("/banner")
             || path.ends_with("/icon")
             || path == "/api/v1/admin/game/image"
-            || path == "/api/v1/admin/settings/logo")
+            || path == "/api/v1/admin/settings/logo"
+            || path == "/api/v1/admin/news")
     {
         headers.push((
             "content-type",
@@ -266,7 +269,19 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 123] = [
+const ROUTES: [(&str, &str, bool); 135] = [
+    ("GET", "/api/v1/news", false),
+    ("GET", "/api/v1/news/{id}", false),
+    ("GET", "/api/v1/notifications", false),
+    ("GET", "/api/v1/notifications/{id}", false),
+    ("DELETE", "/api/v1/notifications/{id}", false),
+    ("POST", "/api/v1/notifications/{id}/read", false),
+    ("POST", "/api/v1/notifications/clear", false),
+    ("POST", "/api/v1/notifications/readall", false),
+    ("GET", "/api/v1/admin/news", false),
+    ("POST", "/api/v1/admin/news", false),
+    ("GET", "/api/v1/admin/news/{id}", false),
+    ("DELETE", "/api/v1/admin/news/{id}", false),
     ("GET", "/api/v1/admin", true),
     ("GET", "/api/v1/admin/depot", false),
     ("POST", "/api/v1/admin/depot", false),
@@ -724,6 +739,8 @@ fn administration_routes_pin_todays_rule_the_admin_right_without_the_setup_token
         for (who, credential, status) in [
             ("admin", cookie("admin"), 501),
             ("admin token", bearer("tok-admin"), 501),
+            ("admin personal token", bearer("tok-catalog-personal"), 403),
+            ("admin device", bearer("device-catalog-admin"), 403),
             ("user", cookie("user"), 403),
             ("pending admin", cookie("admin-pending"), 403),
             ("setup token", bearer("setup"), 403),
@@ -735,13 +752,57 @@ fn administration_routes_pin_todays_rule_the_admin_right_without_the_setup_token
 }
 
 #[test]
+fn admin_auth_policies_refuse_personal_tokens_and_devices_with_admin_manage() {
+    use server_domain::policy::{Decision, SessionKind};
+
+    let inventory = built().inventory();
+    let principals = table();
+    let right = Right::new("admin:manage").unwrap();
+    for (method, path) in [
+        ("GET", "/api/v1/admin/auth"),
+        ("GET", "/api/v1/admin/auth/invitation"),
+        ("POST", "/api/v1/admin/auth/invitation"),
+        ("DELETE", "/api/v1/admin/auth/invitation"),
+    ] {
+        let policy = &inventory
+            .iter()
+            .find(|info| info.method == method && info.path == path)
+            .unwrap()
+            .policy;
+        let requirement = policy.requirement().unwrap();
+        assert_eq!(requirement.session(), SessionKind::Administration);
+        assert_eq!(requirement.rights(), &[right]);
+        for (credential, expected) in [
+            ("admin", Decision::Allow),
+            ("tok-admin", Decision::Allow),
+            ("tok-catalog-personal", Decision::Forbidden),
+            ("device-catalog-admin", Decision::Forbidden),
+        ] {
+            let principal = principals.0.get(credential).unwrap();
+            assert!(principal.rights().contains(right), "{credential}");
+            assert_eq!(
+                policy.decide(principal),
+                expected,
+                "{method} {path} {credential}"
+            );
+        }
+    }
+}
+
+#[test]
 fn settings_need_their_right_and_setup_needs_the_setup_token() {
     let router = router();
     for (who, credential, status) in [
         ("user", cookie("user"), 501),
         ("admin", cookie("admin"), 501),
         ("store window", cookie("store"), 501),
-        ("token with the right", bearer("tok-settings"), 501),
+        ("service token with the right", bearer("tok-settings"), 403),
+        (
+            "personal token with the right",
+            bearer("tok-catalog-personal"),
+            501,
+        ),
+        ("device with the right", bearer("device-catalog-admin"), 501),
         ("token without the right", bearer("tok-emoji"), 403),
         ("pending", cookie("pending"), 403),
     ] {
@@ -1204,7 +1265,24 @@ fn profiles_devices_and_the_store_window_follow_their_rights() {
     let callers = [
         ("user", Some("user"), true, 501),
         ("store window", Some("store"), true, 501),
-        ("token with the right", Some("tok-profile"), false, 501),
+        (
+            "service token with the right",
+            Some("tok-profile"),
+            false,
+            403,
+        ),
+        (
+            "personal token with the right",
+            Some("tok-catalog-personal"),
+            false,
+            501,
+        ),
+        (
+            "device with the right",
+            Some("device-catalog-admin"),
+            false,
+            501,
+        ),
         ("token without the right", Some("tok-emoji"), false, 403),
         ("pending", Some("pending"), true, 403),
         ("anonymous", None, true, 401),
@@ -1215,7 +1293,24 @@ fn profiles_devices_and_the_store_window_follow_their_rights() {
         ("user", Some("user"), true, 501),
         ("admin", Some("admin"), true, 501),
         ("store window", Some("store"), true, 403),
-        ("token with the right", Some("tok-clients"), false, 501),
+        (
+            "service token with the right",
+            Some("tok-clients"),
+            false,
+            403,
+        ),
+        (
+            "personal token with the right",
+            Some("tok-catalog-personal"),
+            false,
+            501,
+        ),
+        (
+            "device with the right",
+            Some("device-catalog-admin"),
+            false,
+            501,
+        ),
         ("token with the other right", Some("tok-revoke"), false, 403),
         ("pending", Some("pending"), true, 403),
         ("anonymous", None, true, 401),
@@ -1225,7 +1320,24 @@ fn profiles_devices_and_the_store_window_follow_their_rights() {
     let callers = [
         ("user", Some("user"), true, 501),
         ("store window", Some("store"), true, 403),
-        ("token with the right", Some("tok-revoke"), false, 501),
+        (
+            "service token with the right",
+            Some("tok-revoke"),
+            false,
+            403,
+        ),
+        (
+            "personal token with the right",
+            Some("tok-catalog-personal"),
+            false,
+            501,
+        ),
+        (
+            "device with the right",
+            Some("device-catalog-admin"),
+            false,
+            501,
+        ),
         (
             "token with the other right",
             Some("tok-clients"),
@@ -1335,6 +1447,13 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         .map(|info| (info.method, info.path))
         .collect();
     let expected: BTreeSet<(&str, String)> = [
+        // Account notification answers, including empty mutations.
+        ("GET", "/api/v1/notifications"),
+        ("GET", "/api/v1/notifications/{id}"),
+        ("DELETE", "/api/v1/notifications/{id}"),
+        ("POST", "/api/v1/notifications/{id}/read"),
+        ("POST", "/api/v1/notifications/clear"),
+        ("POST", "/api/v1/notifications/readall"),
         // Remaining administration answers.
         ("GET", "/api/v1/admin"),
         ("GET", "/api/v1/admin/depot"),
