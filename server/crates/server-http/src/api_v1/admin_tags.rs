@@ -11,40 +11,73 @@
 use server_api_types::contracts::admin_tags::AdminTagCreate;
 use server_api_types::contracts::catalog::{CatalogTag, CatalogTags};
 
-use super::{JSON_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminTags {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogTags>,
+        method: Method::Get,
+        path: "/api/v1/admin/tags",
+        policy: admin_system("tags:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminTags {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminTagCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogTag>,
+        method: Method::Post,
+        path: "/api/v1/admin/tags",
+        policy: admin_system("tags:read", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminTagsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/admin/tags/{id}",
+        policy: admin_system("tags:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/tags",
-            admin_system("tags:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<CatalogTags>(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/tags",
-            admin_system("tags:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminTagCreate>()
-                .response_shape::<CatalogTag>()
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/tags/{id}",
-            admin_system("tags:delete", false),
-            Contract::new(ResponseKind::Empty, &[204], limits(0))
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminTags>().expect("the route is valid"),
+        placeholder::<PostAdminTags>().expect("the route is valid"),
+        placeholder::<DeleteAdminTagsId>().expect("the route is valid"),
     ]
 }

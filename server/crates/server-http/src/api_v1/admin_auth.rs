@@ -18,8 +18,9 @@ use server_api_types::contracts::admin_auth::{
 };
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use super::{JSON_BODY_LIMIT, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, limits};
+use crate::registry::typed::{JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, placeholder};
+use crate::registry::{Csrf, Method, Route};
 
 const ADMIN_RIGHT: &str = "admin:manage";
 const PATH: &str = "/api/v1/admin/auth";
@@ -37,49 +38,88 @@ pub(super) fn admin() -> Policy {
 
 // How the first-run setup reaches the method overview and the invitation creation below is still
 // open and is decided together with the setup credential; the policy here is today's rule.
+crate::endpoint! {
+    GetAdminAuth {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminAuthInfo>,
+        method: Method::Get,
+        path: PATH,
+        policy: admin(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminAuthInvitation {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<InvitationList>,
+        method: Method::Get,
+        path: INVITATION_PATH,
+        policy: admin(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminAuthInvitation {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<InvitationCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Invitation>,
+        method: Method::Post,
+        path: INVITATION_PATH,
+        policy: admin(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminAuthInvitation {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<InvitationDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: INVITATION_PATH,
+        policy: admin(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
 pub(super) fn routes() -> Vec<Route> {
-    let info = Route::new(
-        Method::Get,
-        PATH,
-        admin(),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<AdminAuthInfo>(),
-        not_implemented,
-    )
-    .expect("the method overview route is valid");
-    let list = Route::new(
-        Method::Get,
-        INVITATION_PATH,
-        admin(),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .response_shape::<InvitationList>()
-            .no_store(),
-        not_implemented,
-    )
-    .expect("the invitation list route is valid");
-    let create = Route::new(
-        Method::Post,
-        INVITATION_PATH,
-        admin(),
-        Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<InvitationCreate>()
-            .response_shape::<Invitation>()
-            .csrf(Csrf::Required)
-            .no_store(),
-        not_implemented,
-    )
-    .expect("the invitation creation route is valid");
-    let delete = Route::new(
-        Method::Delete,
-        INVITATION_PATH,
-        admin(),
-        Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<InvitationDelete>()
-            .response_shape::<EmptyObject>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    )
-    .expect("the invitation removal route is valid");
+    let info = placeholder::<GetAdminAuth>().expect("the method overview route is valid");
+    let list = placeholder::<GetAdminAuthInvitation>().expect("the invitation list route is valid");
+    let create =
+        placeholder::<PostAdminAuthInvitation>().expect("the invitation creation route is valid");
+    let delete =
+        placeholder::<DeleteAdminAuthInvitation>().expect("the invitation removal route is valid");
     vec![info, list, create, delete]
 }

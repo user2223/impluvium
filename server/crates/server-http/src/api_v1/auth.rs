@@ -4,7 +4,7 @@
 //! `/api/v1/auth`: sign-in methods, second factors, single sign-on, passkeys and registration.
 //!
 //! Routes that start or finish a sign-in carry the session cookie: see
-//! [`Contract::sets_session_cookie`].
+//! [`WithSession`].
 
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::auth::{
@@ -14,8 +14,12 @@ use server_api_types::contracts::auth::{
 };
 use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
 
-use super::{JSON_BODY_LIMIT, limits, not_implemented, public};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, limits, public};
+use crate::registry::typed::{
+    FormBody, JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, Redirect,
+    WithSession, placeholder,
+};
+use crate::registry::{Csrf, Method, ParamType, Route};
 
 /// A browser session whose password step is done and whose second factor is still missing.
 fn mfa_pending() -> Policy {
@@ -26,12 +30,238 @@ fn mfa_pending() -> Policy {
     )
 }
 
-fn json_post(limit: u64) -> Contract {
-    Contract::new(ResponseKind::Json, &[200], limits(limit)).csrf(Csrf::Required)
+crate::endpoint! {
+    GetAuth {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AuthInfo>,
+        method: Method::Get,
+        path: "/api/v1/auth",
+        policy: public("tells the sign-in page which methods are on"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
-fn json_body_post() -> Contract {
-    json_post(JSON_BODY_LIMIT).request_body(BodyKind::Json)
+crate::endpoint! {
+    GetAuthMfa {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<MfaMethods>,
+        method: Method::Get,
+        path: "/api/v1/auth/mfa",
+        policy: mfa_pending(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthMfaTotp {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<TotpRequest>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Post,
+        path: "/api/v1/auth/mfa/totp",
+        policy: mfa_pending(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthMfaWebauthnStart {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<WebAuthnRequestOptions>,
+        method: Method::Post,
+        path: "/api/v1/auth/mfa/webauthn/start",
+        policy: mfa_pending(),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthMfaWebauthnFinish {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<WebAuthnAssertion>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Post,
+        path: "/api/v1/auth/mfa/webauthn/finish",
+        policy: mfa_pending(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAuthOidcCallback {
+        state: (),
+        params: Nothing,
+        query: QueryInput<OidcCallbackQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: WithSession<Redirect>,
+        method: Method::Get,
+        path: "/api/v1/auth/oidc/callback",
+        policy: public("the address the identity provider sends the browser back to after sign-in"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [scalar("code", ParamType::String), scalar("state", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    PostAuthOidcLogout {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: FormBody<OidcLogoutForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<OidcLogoutResponse>,
+        method: Method::Post,
+        path: "/api/v1/auth/oidc/logout",
+        policy: public(
+            "the back-channel notification of the identity provider; the signed logout token is the proof",
+        ),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Exempt(
+                "the identity provider posts from its own server and sends no browser origin",
+            ),
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthPasskeyStart {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: WithSession<JsonReply<WebAuthnRequestOptions>>,
+        method: Method::Post,
+        path: "/api/v1/auth/passkey/start",
+        policy: public("starts a sign-in with a passkey, before any account is known"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthPasskeyFinish {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<WebAuthnAssertion>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: WithSession<JsonReply<EmptyObject>>,
+        method: Method::Post,
+        path: "/api/v1/auth/passkey/finish",
+        policy: public("completes a sign-in with a passkey; the signed answer is the proof"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAuthSigninSimple {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<SigninRequest>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: WithSession<JsonReply<SigninResponse>>,
+        method: Method::Post,
+        path: "/api/v1/auth/signin/simple",
+        policy: public("signs in with a name and a password"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAuthSignupSimple {
+        state: (),
+        params: Nothing,
+        query: QueryInput<SignupQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<SignupInvitation>,
+        method: Method::Get,
+        path: "/api/v1/auth/signup/simple",
+        policy: public(
+            "shows the registration page what its invitation fixes; the invitation id is the secret",
+        ),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("id", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    PostAuthSignupSimple {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<SignupRequest>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<SignupAccount>,
+        method: Method::Post,
+        path: "/api/v1/auth/signup/simple",
+        policy: public("registers an account with an invitation; the invitation id is the secret"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
 pub(super) fn routes() -> Vec<Route> {
@@ -39,121 +269,17 @@ pub(super) fn routes() -> Vec<Route> {
     let mut add = |route: Result<Route, crate::registry::RegistryError>| {
         routes.push(route.expect("the route is valid"));
     };
-    add(Route::new(
-        Method::Get,
-        "/api/v1/auth",
-        public("tells the sign-in page which methods are on"),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<AuthInfo>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/auth/mfa",
-        mfa_pending(),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<MfaMethods>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/mfa/totp",
-        mfa_pending(),
-        json_body_post()
-            .request_shape::<TotpRequest>()
-            .response_shape::<EmptyObject>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/mfa/webauthn/start",
-        mfa_pending(),
-        json_post(0).response_shape::<WebAuthnRequestOptions>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/mfa/webauthn/finish",
-        mfa_pending(),
-        json_body_post()
-            .request_shape::<WebAuthnAssertion>()
-            .response_shape::<EmptyObject>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/auth/oidc/callback",
-        public("the address the identity provider sends the browser back to after sign-in"),
-        Contract::new(ResponseKind::Redirect, &[302], limits(0))
-            .query_param("code", ParamType::String)
-            .query_param("state", ParamType::String)
-            .query_shape::<OidcCallbackQuery>()
-            .sets_session_cookie(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/oidc/logout",
-        public(
-            "the back-channel notification of the identity provider; the signed logout token is the proof",
-        ),
-        Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Form)
-            .request_shape::<OidcLogoutForm>()
-            .response_shape::<OidcLogoutResponse>()
-            .csrf(Csrf::Exempt(
-                "the identity provider posts from its own server and sends no browser origin",
-            )),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/passkey/start",
-        public("starts a sign-in with a passkey, before any account is known"),
-        json_post(0)
-            .response_shape::<WebAuthnRequestOptions>()
-            .sets_session_cookie(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/passkey/finish",
-        public("completes a sign-in with a passkey; the signed answer is the proof"),
-        json_body_post()
-            .request_shape::<WebAuthnAssertion>()
-            .response_shape::<EmptyObject>()
-            .sets_session_cookie(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/signin/simple",
-        public("signs in with a name and a password"),
-        json_body_post()
-            .request_shape::<SigninRequest>()
-            .response_shape::<SigninResponse>()
-            .sets_session_cookie(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/auth/signup/simple",
-        public(
-            "shows the registration page what its invitation fixes; the invitation id is the secret",
-        ),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .query_param("id", ParamType::String)
-            .query_shape::<SignupQuery>()
-            .response_shape::<SignupInvitation>()
-            .no_store(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/auth/signup/simple",
-        public("registers an account with an invitation; the invitation id is the secret"),
-        json_body_post()
-            .request_shape::<SignupRequest>()
-            .response_shape::<SignupAccount>(),
-        not_implemented,
-    ));
+    add(placeholder::<GetAuth>());
+    add(placeholder::<GetAuthMfa>());
+    add(placeholder::<PostAuthMfaTotp>());
+    add(placeholder::<PostAuthMfaWebauthnStart>());
+    add(placeholder::<PostAuthMfaWebauthnFinish>());
+    add(placeholder::<GetAuthOidcCallback>());
+    add(placeholder::<PostAuthOidcLogout>());
+    add(placeholder::<PostAuthPasskeyStart>());
+    add(placeholder::<PostAuthPasskeyFinish>());
+    add(placeholder::<PostAuthSigninSimple>());
+    add(placeholder::<GetAuthSignupSimple>());
+    add(placeholder::<PostAuthSignupSimple>());
     routes
 }

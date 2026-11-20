@@ -27,107 +27,173 @@ use server_api_types::contracts::admin_import::{
     AdminMassVersionGames, AdminMassVersionImport, AdminVersionPreload, AdminVersionPreloadQuery,
 };
 
-use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, placeholder,
+};
+use crate::registry::{Csrf, Method, ParamType, Route};
+
+crate::endpoint! {
+    GetAdminImportGame {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportGames>,
+        method: Method::Get,
+        path: "/api/v1/admin/import/game",
+        policy: admin_system("import:game:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminImportGame {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminImportGame>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportTask>,
+        method: Method::Post,
+        path: "/api/v1/admin/import/game",
+        policy: admin_system("import:game:new", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminImportGameSearch {
+        state: (),
+        params: Nothing,
+        query: QueryInput<AdminImportSearchQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportSearchResults>,
+        method: Method::Get,
+        path: "/api/v1/admin/import/game/search",
+        policy: admin_system("import:game:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("q", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    GetAdminImportMassversion {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminMassVersionGames>,
+        method: Method::Get,
+        path: "/api/v1/admin/import/massversion",
+        policy: admin_system("import:version:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminImportMassversion {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminMassVersionImport>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportTask>,
+        method: Method::Post,
+        path: "/api/v1/admin/import/massversion",
+        policy: admin_system("import:version:new", false),
+        limits: limits(LARGE_JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminImportVersion {
+        state: (),
+        params: Nothing,
+        query: QueryInput<AdminImportVersionQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportVersions>,
+        method: Method::Get,
+        path: "/api/v1/admin/import/version",
+        policy: admin_system("import:version:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("id", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    PostAdminImportVersion {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminImportVersion>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminImportTask>,
+        method: Method::Post,
+        path: "/api/v1/admin/import/version",
+        policy: admin_system("import:version:new", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminImportVersionPreload {
+        state: (),
+        params: Nothing,
+        query: QueryInput<AdminVersionPreloadQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminVersionPreload>,
+        method: Method::Get,
+        path: "/api/v1/admin/import/version/preload",
+        policy: admin_system("import:version:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("id", ParamType::String), scalar("type", ParamType::String), scalar("version", ParamType::String)],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/import/game",
-            admin_system("import:game:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminImportGames>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/import/game",
-            admin_system("import:game:new", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminImportGame>()
-                .response_shape::<AdminImportTask>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/import/game/search",
-            admin_system("import:game:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<AdminImportSearchQuery>()
-                .query_param("q", ParamType::String)
-                .response_shape::<AdminImportSearchResults>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/import/massversion",
-            admin_system("import:version:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminMassVersionGames>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/import/massversion",
-            admin_system("import:version:new", false),
-            Contract::new(ResponseKind::Json, &[200], limits(LARGE_JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminMassVersionImport>()
-                .response_shape::<AdminImportTask>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/import/version",
-            admin_system("import:version:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<AdminImportVersionQuery>()
-                .query_param("id", ParamType::String)
-                .response_shape::<AdminImportVersions>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/import/version",
-            admin_system("import:version:new", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminImportVersion>()
-                .response_shape::<AdminImportTask>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/import/version/preload",
-            admin_system("import:version:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<AdminVersionPreloadQuery>()
-                .query_param("id", ParamType::String)
-                .query_param("type", ParamType::String)
-                .query_param("version", ParamType::String)
-                .response_shape::<AdminVersionPreload>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminImportGame>().expect("the route is valid"),
+        placeholder::<PostAdminImportGame>().expect("the route is valid"),
+        placeholder::<GetAdminImportGameSearch>().expect("the route is valid"),
+        placeholder::<GetAdminImportMassversion>().expect("the route is valid"),
+        placeholder::<PostAdminImportMassversion>().expect("the route is valid"),
+        placeholder::<GetAdminImportVersion>().expect("the route is valid"),
+        placeholder::<PostAdminImportVersion>().expect("the route is valid"),
+        placeholder::<GetAdminImportVersionPreload>().expect("the route is valid"),
     ]
 }

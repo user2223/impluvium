@@ -9,6 +9,7 @@
 
 mod path;
 mod route;
+pub mod typed;
 
 use std::error::Error;
 use std::fmt;

@@ -15,33 +15,51 @@
 
 use server_api_types::contracts::admin_tasks::{AdminTaskStart, AdminTaskStarted, AdminTasks};
 
-use super::{JSON_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, placeholder};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminTask {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminTasks>,
+        method: Method::Get,
+        path: "/api/v1/admin/task",
+        policy: admin_system("task:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminTask {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminTaskStart>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminTaskStarted>,
+        method: Method::Post,
+        path: "/api/v1/admin/task",
+        policy: admin_system("task:start", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/task",
-            admin_system("task:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminTasks>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/task",
-            admin_system("task:start", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminTaskStart>()
-                .response_shape::<AdminTaskStarted>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminTask>().expect("the route is valid"),
+        placeholder::<PostAdminTask>().expect("the route is valid"),
     ]
 }

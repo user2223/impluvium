@@ -25,49 +25,78 @@ use server_api_types::contracts::admin_settings::{
 use server_api_types::contracts::server::ServerSettings;
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    JsonBody, JsonReply, MultipartBody, NoCookies, NoHeaders, Nothing, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
 
-pub(super) fn routes() -> Vec<Route> {
-    vec![
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/settings",
-            admin_system("settings:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminSettingsPatch>()
-                .response_shape::<ServerSettings>()
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/settings/dummy-data",
-            Policy::protected(
+crate::endpoint! {
+    PatchAdminSettings {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminSettingsPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ServerSettings>,
+        method: Method::Patch,
+        path: "/api/v1/admin/settings",
+        policy: admin_system("settings:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminSettingsDummyData {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminSettingsDummyData>,
+        method: Method::Get,
+        path: "/api/v1/admin/settings/dummy-data",
+        policy: Policy::protected(
                 Requirement::authenticated()
                     .require_session(SessionKind::Account)
                     .require_rights(&[Right::new("settings:read").expect("the right is valid")])
                     .expect("the list of rights is not empty"),
             ),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminSettingsDummyData>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/settings/logo",
-            admin_system("settings:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .request_body(BodyKind::Multipart)
-                .request_shape::<AdminSettingsLogoForm>()
-                .response_shape::<AdminSettingsLogo>()
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminSettingsLogo {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: MultipartBody<AdminSettingsLogoForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminSettingsLogo>,
+        method: Method::Post,
+        path: "/api/v1/admin/settings/logo",
+        policy: admin_system("settings:update", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+pub(super) fn routes() -> Vec<Route> {
+    vec![
+        placeholder::<PatchAdminSettings>().expect("the route is valid"),
+        placeholder::<GetAdminSettingsDummyData>().expect("the route is valid"),
+        placeholder::<PostAdminSettingsLogo>().expect("the route is valid"),
     ]
 }

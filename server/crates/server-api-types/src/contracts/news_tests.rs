@@ -60,7 +60,19 @@ fn news_queries_keep_arrays_and_distinguish_absence_from_null() {
         "search": "new"
     }));
     assert_eq!(full.tags.unwrap().len(), 2);
-    let _: NewsQuery = round_trip(json!({ "tags": [], "search": "" }));
+    let normalized: NewsQuery =
+        serde_json::from_value(json!({ "tags": [], "search": "" })).unwrap();
+    assert!(normalized.tags.is_none());
+    assert_eq!(
+        serde_json::to_value(&normalized).unwrap(),
+        json!({ "search": "" })
+    );
+    let mut manually_empty = normalized;
+    manually_empty.tags = Some(Vec::new());
+    assert_eq!(
+        serde_json::to_value(manually_empty).unwrap(),
+        json!({ "search": "" })
+    );
     for field in ["limit", "skip", "order", "tags", "search"] {
         let mut invalid = json!({});
         invalid[field] = Value::Null;

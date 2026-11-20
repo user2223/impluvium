@@ -25,8 +25,8 @@ use server_domain::credential::CredentialPort;
 use server_domain::principal::Principal;
 
 pub use cookie::{
-    InvalidCookieValue, PLAIN_COOKIE_NAME, SECURE_COOKIE_NAME, clear_session_cookie,
-    session_cookie_name, set_session_cookie,
+    COOKIE_HTTP_ONLY, COOKIE_PATH, COOKIE_SAME_SITE, InvalidCookieValue, PLAIN_COOKIE_NAME,
+    SECURE_COOKIE_NAME, clear_session_cookie, session_cookie_name, set_session_cookie,
 };
 pub use credentials::{CredentialsError, extract as extract_credential};
 pub use origin::{ExternalOrigin, OriginError, Scheme};

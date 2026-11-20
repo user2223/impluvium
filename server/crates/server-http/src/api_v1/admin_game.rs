@@ -43,164 +43,234 @@ use server_api_types::contracts::admin_game::{
 };
 use server_api_types::contracts::catalog::CatalogGame;
 
-use super::{
-    JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits,
-    not_implemented,
+use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonBody, JsonOrEmpty, JsonReply, MultipartBody, NoContent, NoCookies, NoHeaders, Nothing,
+    PathInput, placeholder,
 };
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminGameId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGameResponse>,
+        method: Method::Get,
+        path: "/api/v1/admin/game/{id}",
+        policy: admin_system("game:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGameId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminGamePatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogGame>,
+        method: Method::Patch,
+        path: "/api/v1/admin/game/{id}",
+        policy: admin_system("game:update", false),
+        limits: limits(LARGE_JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminGameId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: "/api/v1/admin/game/{id}",
+        policy: admin_system("game:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGameIdAgeRatings {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminAgeRatingsPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminAgeRatings>,
+        method: Method::Patch,
+        path: "/api/v1/admin/game/{id}/age-ratings",
+        policy: admin_system("game:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminGameIdMetadata {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: MultipartBody<AdminGameMetadataForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogGame>,
+        method: Method::Post,
+        path: "/api/v1/admin/game/{id}/metadata",
+        policy: admin_system("game:update", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGameIdTags {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminGameTagsPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Patch,
+        path: "/api/v1/admin/game/{id}/tags",
+        policy: admin_system("game:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminGameIdVersions {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminVersionList>,
+        method: Method::Get,
+        path: "/api/v1/admin/game/{id}/versions",
+        policy: admin_system("game:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGameIdVersions {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminVersionOrder>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminVersionIds>,
+        method: Method::Patch,
+        path: "/api/v1/admin/game/{id}/versions",
+        policy: admin_system("game:version:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminGameIdVersions {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminVersionDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: "/api/v1/admin/game/{id}/versions",
+        policy: admin_system("game:version:delete", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminGameImage {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: MultipartBody<AdminGameImageForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonOrEmpty<CatalogGame>,
+        method: Method::Post,
+        path: "/api/v1/admin/game/image",
+        policy: admin_system("game:image:new", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminGameImage {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminGameImageDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonOrEmpty<AdminGameImages>,
+        method: Method::Delete,
+        path: "/api/v1/admin/game/image",
+        policy: admin_system("game:image:delete", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/game/{id}",
-            admin_system("game:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<AdminGameResponse>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/game/{id}",
-            admin_system("game:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(LARGE_JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminGamePatch>()
-                .response_shape::<CatalogGame>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/game/{id}",
-            admin_system("game:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<EmptyObject>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/game/{id}/age-ratings",
-            admin_system("game:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminAgeRatingsPatch>()
-                .response_shape::<AdminAgeRatings>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/game/{id}/metadata",
-            admin_system("game:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Multipart)
-                .request_shape::<AdminGameMetadataForm>()
-                .response_shape::<CatalogGame>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/game/{id}/tags",
-            admin_system("game:update", false),
-            Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminGameTagsPatch>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/game/{id}/versions",
-            admin_system("game:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<AdminVersionList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/game/{id}/versions",
-            admin_system("game:version:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminVersionOrder>()
-                .response_shape::<AdminVersionIds>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/game/{id}/versions",
-            admin_system("game:version:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminVersionDelete>()
-                .response_shape::<EmptyObject>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/game/image",
-            admin_system("game:image:new", false),
-            Contract::new(
-                ResponseKind::JsonOrEmpty,
-                &[200, 204],
-                limits(UPLOAD_BODY_LIMIT),
-            )
-            .request_body(BodyKind::Multipart)
-            .request_shape::<AdminGameImageForm>()
-            .response_shape::<CatalogGame>()
-            .csrf(Csrf::Required)
-            .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/game/image",
-            admin_system("game:image:delete", false),
-            Contract::new(
-                ResponseKind::JsonOrEmpty,
-                &[200, 204],
-                limits(JSON_BODY_LIMIT),
-            )
-            .request_body(BodyKind::Json)
-            .request_shape::<AdminGameImageDelete>()
-            .response_shape::<AdminGameImages>()
-            .csrf(Csrf::Required)
-            .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminGameId>().expect("the route is valid"),
+        placeholder::<PatchAdminGameId>().expect("the route is valid"),
+        placeholder::<DeleteAdminGameId>().expect("the route is valid"),
+        placeholder::<PatchAdminGameIdAgeRatings>().expect("the route is valid"),
+        placeholder::<PostAdminGameIdMetadata>().expect("the route is valid"),
+        placeholder::<PatchAdminGameIdTags>().expect("the route is valid"),
+        placeholder::<GetAdminGameIdVersions>().expect("the route is valid"),
+        placeholder::<PatchAdminGameIdVersions>().expect("the route is valid"),
+        placeholder::<DeleteAdminGameIdVersions>().expect("the route is valid"),
+        placeholder::<PostAdminGameImage>().expect("the route is valid"),
+        placeholder::<DeleteAdminGameImage>().expect("the route is valid"),
     ]
 }

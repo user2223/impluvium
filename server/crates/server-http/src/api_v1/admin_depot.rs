@@ -17,46 +17,71 @@ use server_api_types::contracts::admin_depot::{
     AdminDepot, AdminDepotCreate, AdminDepotUpload, AdminDepotUploaded, AdminDepots,
 };
 
-use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, placeholder};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminDepot {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminDepots>,
+        method: Method::Get,
+        path: "/api/v1/admin/depot",
+        policy: admin_system("depot:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminDepot {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminDepotCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminDepot>,
+        method: Method::Post,
+        path: "/api/v1/admin/depot",
+        policy: admin_system("depot:new", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminDepotUpload {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminDepotUpload>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminDepotUploaded>,
+        method: Method::Post,
+        path: "/api/v1/admin/depot/upload",
+        policy: admin_system("depot:upload:new", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/depot",
-            admin_system("depot:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminDepots>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/depot",
-            admin_system("depot:new", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminDepotCreate>()
-                .response_shape::<AdminDepot>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/depot/upload",
-            admin_system("depot:upload:new", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminDepotUpload>()
-                .response_shape::<AdminDepotUploaded>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminDepot>().expect("the route is valid"),
+        placeholder::<PostAdminDepot>().expect("the route is valid"),
+        placeholder::<PostAdminDepotUpload>().expect("the route is valid"),
     ]
 }

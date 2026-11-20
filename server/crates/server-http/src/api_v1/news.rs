@@ -5,9 +5,8 @@
 //! right and its store header does not fetch news; do not expand its rights for these routes.
 //! Both reads return full article scalar columns, tags and only author id/displayName.
 //! Validate NewsParams; a missing article is 404. List tags are repeated query values, not CSV.
-//! The later extractor must preserve tags as an array of repeated keys. Refuse a nonempty
-//! single tags=x with 400, as Nitro does; never promote a scalar to a singleton array.
-//! Nitro treats a single empty tags= as no filter.
+//! A single tags=x is a one-element list; repeated keys preserve wire order.
+//! An empty list (including a single empty tags=) equals an absent tag filter.
 //! Validate NewsQuery::window: decimal paging rejects negatives, overflow and parseInt suffixes;
 //! zero limit still means 10. Missing order is descending by publishedAt; skip defaults to 0.
 //! Match ANY tag name and apply full-text search to ALL of title, description and content,
@@ -15,35 +14,53 @@
 
 use server_api_types::contracts::news::{NewsArticle, NewsList, NewsQuery};
 
-use super::{account_right, limits, not_implemented};
-use crate::registry::{Contract, Method, ParamType, ResponseKind, Route};
+use super::{account_right, limits};
+use crate::registry::typed::{
+    Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, QueryInput, placeholder,
+};
+use crate::registry::{Csrf, Method, ParamType, Route};
+
+crate::endpoint! {
+    GetNews {
+        state: (),
+        params: Nothing,
+        query: QueryInput<NewsQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsList>,
+        method: Method::Get,
+        path: "/api/v1/news",
+        policy: account_right("news:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), scalar("tags", ParamType::StringArray), scalar("search", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    GetNewsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsArticle>,
+        method: Method::Get,
+        path: "/api/v1/news/{id}",
+        policy: account_right("news:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/news",
-            account_right("news:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NewsList>()
-                .query_shape::<NewsQuery>()
-                .query_param("limit", ParamType::String)
-                .query_param("skip", ParamType::String)
-                .query_param("order", ParamType::String)
-                .query_param("tags", ParamType::StringArray)
-                .query_param("search", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/news/{id}",
-            account_right("news:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NewsArticle>()
-                .path_param("id", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetNews>().expect("the route is valid"),
+        placeholder::<GetNewsId>().expect("the route is valid"),
     ]
 }

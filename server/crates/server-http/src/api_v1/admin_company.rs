@@ -28,137 +28,214 @@ use server_api_types::contracts::admin_company::{
 };
 use server_api_types::contracts::catalog::CatalogCompany;
 
-use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonBody, JsonReply, MultipartBody, NoContent, NoCookies, NoHeaders, Nothing, PathInput,
+    placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminCompany {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminCompanyList>,
+        method: Method::Get,
+        path: "/api/v1/admin/company",
+        policy: admin_system("company:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminCompany {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminCompanyCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogCompany>,
+        method: Method::Post,
+        path: "/api/v1/admin/company",
+        policy: admin_system("company:create", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminCompanyId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminCompanyResponse>,
+        method: Method::Get,
+        path: "/api/v1/admin/company/{id}",
+        policy: admin_system("company:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminCompanyId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminCompanyPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogCompany>,
+        method: Method::Patch,
+        path: "/api/v1/admin/company/{id}",
+        policy: admin_system("company:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminCompanyId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/admin/company/{id}",
+        policy: admin_system("company:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminCompanyIdBanner {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: MultipartBody<AdminCompanyImageForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminCompanyImage>,
+        method: Method::Post,
+        path: "/api/v1/admin/company/{id}/banner",
+        policy: admin_system("company:update", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminCompanyIdIcon {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: MultipartBody<AdminCompanyImageForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminCompanyImage>,
+        method: Method::Post,
+        path: "/api/v1/admin/company/{id}/icon",
+        policy: admin_system("company:update", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminCompanyIdGame {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminCompanyGameCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminCompanyGame>,
+        method: Method::Post,
+        path: "/api/v1/admin/company/{id}/game",
+        policy: admin_system("company:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminCompanyIdGame {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminCompanyGamePatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Patch,
+        path: "/api/v1/admin/company/{id}/game",
+        policy: admin_system("company:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminCompanyIdGame {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminCompanyGameDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/admin/company/{id}/game",
+        policy: admin_system("company:update", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/company",
-            admin_system("company:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminCompanyList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/company",
-            admin_system("company:create", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminCompanyCreate>()
-                .response_shape::<CatalogCompany>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/company/{id}",
-            admin_system("company:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<AdminCompanyResponse>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/company/{id}",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminCompanyPatch>()
-                .response_shape::<CatalogCompany>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/company/{id}",
-            admin_system("company:delete", false),
-            Contract::new(ResponseKind::Empty, &[204], limits(0))
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/company/{id}/banner",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Multipart)
-                .request_shape::<AdminCompanyImageForm>()
-                .response_shape::<AdminCompanyImage>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/company/{id}/icon",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Multipart)
-                .request_shape::<AdminCompanyImageForm>()
-                .response_shape::<AdminCompanyImage>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/company/{id}/game",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminCompanyGameCreate>()
-                .response_shape::<AdminCompanyGame>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/company/{id}/game",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminCompanyGamePatch>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/company/{id}/game",
-            admin_system("company:update", false),
-            Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminCompanyGameDelete>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminCompany>().expect("the route is valid"),
+        placeholder::<PostAdminCompany>().expect("the route is valid"),
+        placeholder::<GetAdminCompanyId>().expect("the route is valid"),
+        placeholder::<PatchAdminCompanyId>().expect("the route is valid"),
+        placeholder::<DeleteAdminCompanyId>().expect("the route is valid"),
+        placeholder::<PostAdminCompanyIdBanner>().expect("the route is valid"),
+        placeholder::<PostAdminCompanyIdIcon>().expect("the route is valid"),
+        placeholder::<PostAdminCompanyIdGame>().expect("the route is valid"),
+        placeholder::<PatchAdminCompanyIdGame>().expect("the route is valid"),
+        placeholder::<DeleteAdminCompanyIdGame>().expect("the route is valid"),
     ]
 }

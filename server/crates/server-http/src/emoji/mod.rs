@@ -20,15 +20,15 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{Body, Bytes};
-use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Response};
+use axum::body::Bytes;
 use server_api_types::ErrorCode;
 use server_domain::policy::{Policy, Requirement, Right};
 
 use crate::error::HttpError;
-use crate::extract::ApiPath;
-use crate::registry::{Contract, Limits, Method, ParamType, ResponseKind, Route};
+use crate::registry::typed::{
+    Codepoint, Context, EmojiReply, NoCookies, NoHeaders, Nothing, PathInput, bind,
+};
+use crate::registry::{Csrf, Limits, Method, Route};
 
 /// Most numbers a code point may join. The longest emoji sequences have ten.
 pub const MAX_PARTS: usize = 12;
@@ -38,7 +38,6 @@ const MAX_DIGITS: usize = 6;
 const MAX_NAME_LEN: usize = MAX_PARTS * (MAX_DIGITS + 1) - 1;
 
 const RIGHT: &str = "emoji:read";
-const CACHE: &str = "private, max-age=31536000";
 
 /// Whether the text is a code point name: one to [`MAX_PARTS`] numbers of one
 /// to six lowercase hexadecimal digits, joined by `-`.
@@ -120,26 +119,35 @@ impl EmojiFiles {
     }
 }
 
-fn answer(files: &EmojiFiles, name: &str) -> Response {
+fn answer(files: &EmojiFiles, name: &str) -> Result<EmojiReply, HttpError> {
     if !is_codepoint(name) {
-        return HttpError::new(ErrorCode::InvalidPathParam).into_response();
+        return Err(HttpError::new(ErrorCode::InvalidPathParam));
     }
     let Some(bytes) = files.pictures.get(name) else {
-        return HttpError::new(ErrorCode::NotFound).into_response();
+        return Err(HttpError::new(ErrorCode::NotFound));
     };
-    let mut response = Response::new(Body::from(bytes.clone()));
-    *response.status_mut() = StatusCode::OK;
-    let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("image/svg+xml"),
-    );
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(CACHE));
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    response
+    Ok(EmojiReply(bytes.clone()))
+}
+
+crate::endpoint! {
+    Picture {
+        state: Arc<EmojiFiles>,
+        params: PathInput<String, Codepoint>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: EmojiReply,
+        method: Method::Get,
+        path: "/api/v1/emoji/{codepoint}",
+        policy: Policy::protected(Requirement::authenticated()
+            .require_rights(&[Right::new(RIGHT).expect("the right name is valid")])
+            .expect("the list of rights is not empty")),
+        limits: Limits::new(0, Duration::from_secs(10)),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
 /// The emoji route.
@@ -149,25 +157,14 @@ fn answer(files: &EmojiFiles, name: &str) -> Response {
 /// Never in practice: path, right and contract are fixed and valid, which the
 /// tests of this module check.
 pub fn routes(files: Arc<EmojiFiles>) -> Vec<Route> {
-    let requirement = Requirement::authenticated()
-        .require_rights(&[Right::new(RIGHT).expect("the right name is valid")])
-        .expect("the list of rights is not empty");
-    let route = Route::new(
-        Method::Get,
-        "/api/v1/emoji/{codepoint}",
-        Policy::protected(requirement),
-        Contract::new(
-            ResponseKind::Stream,
-            &[200],
-            Limits::new(0, Duration::from_secs(10)),
+    let route =
+        bind::<Picture>(
+            files,
+            |context: Context<Picture>, name: String, (), ()| async move {
+                answer(&context.state, &name)
+            },
         )
-        .path_param("codepoint", ParamType::String),
-        move |ApiPath(name): ApiPath<String>| {
-            let files = Arc::clone(&files);
-            async move { answer(&files, &name) }
-        },
-    )
-    .expect("the emoji route is valid");
+        .expect("the emoji route is valid");
     vec![route]
 }
 

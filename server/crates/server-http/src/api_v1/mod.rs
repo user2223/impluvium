@@ -48,11 +48,8 @@ mod user;
 
 use std::time::Duration;
 
-use axum::response::{IntoResponse, Response};
-use server_api_types::ErrorCode;
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use crate::error::HttpError;
 use crate::registry::{Limits, Route};
 
 /// Default JSON body limit, in bytes.
@@ -106,10 +103,6 @@ fn public(reason: &'static str) -> Policy {
 /// "a browser session".
 fn session_only() -> Policy {
     Policy::protected(Requirement::authenticated().require_session(SessionKind::Interactive))
-}
-
-async fn not_implemented() -> Response {
-    HttpError::new(ErrorCode::NotImplemented).into_response()
 }
 
 /// All routes of this module.

@@ -12,38 +12,72 @@
 use server_api_types::contracts::admin_users::{AdminUserList, UserDeleted};
 use server_api_types::contracts::user::UserAccount;
 
-use super::{admin_system, limits, not_implemented};
-use crate::registry::{Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminUsers {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminUserList>,
+        method: Method::Get,
+        path: "/api/v1/admin/users",
+        policy: admin_system("user:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminUsersId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<UserAccount>,
+        method: Method::Get,
+        path: "/api/v1/admin/users/{id}",
+        policy: admin_system("user:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminUsersId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<UserDeleted>,
+        method: Method::Delete,
+        path: "/api/v1/admin/users/{id}",
+        policy: admin_system("user:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
-    let list = Route::new(
-        Method::Get,
-        "/api/v1/admin/users",
-        admin_system("user:read", false),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<AdminUserList>(),
-        not_implemented,
-    )
-    .expect("the account list route is valid");
-    let one = Route::new(
-        Method::Get,
-        "/api/v1/admin/users/{id}",
-        admin_system("user:read", false),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .path_param("id", ParamType::String)
-            .response_shape::<UserAccount>(),
-        not_implemented,
-    )
-    .expect("the account route is valid");
-    let remove = Route::new(
-        Method::Delete,
-        "/api/v1/admin/users/{id}",
-        admin_system("user:delete", false),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .path_param("id", ParamType::String)
-            .response_shape::<UserDeleted>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    )
-    .expect("the account removal route is valid");
+    let list = placeholder::<GetAdminUsers>().expect("the account list route is valid");
+    let one = placeholder::<GetAdminUsersId>().expect("the account route is valid");
+    let remove = placeholder::<DeleteAdminUsersId>().expect("the account removal route is valid");
     vec![list, one, remove]
 }

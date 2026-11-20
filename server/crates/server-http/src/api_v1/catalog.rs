@@ -15,41 +15,73 @@
 
 use server_api_types::contracts::catalog::{CompanyResponse, GameResponse, TagResponse};
 
-use super::{account_right, limits, not_implemented};
-use crate::registry::{Contract, Method, ParamType, ResponseKind, Route};
+use super::{account_right, limits};
+use crate::registry::typed::{
+    Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetGamesId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<GameResponse>,
+        method: Method::Get,
+        path: "/api/v1/games/{id}",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetCompaniesId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CompanyResponse>,
+        method: Method::Get,
+        path: "/api/v1/companies/{id}",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetTagsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<TagResponse>,
+        method: Method::Get,
+        path: "/api/v1/tags/{id}",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/games/{id}",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<GameResponse>()
-                .path_param("id", ParamType::String)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/companies/{id}",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<CompanyResponse>()
-                .path_param("id", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/tags/{id}",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<TagResponse>()
-                .path_param("id", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetGamesId>().expect("the route is valid"),
+        placeholder::<GetCompaniesId>().expect("the route is valid"),
+        placeholder::<GetTagsId>().expect("the route is valid"),
     ]
 }

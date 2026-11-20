@@ -30,85 +30,133 @@ use server_api_types::contracts::admin_library::{
     LibrarySourceDelete, LibrarySourceList, LibrarySourcePatch, WorkingLibrarySource,
 };
 
-use super::{JSON_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, QueryInput, placeholder,
+};
+use crate::registry::{Csrf, Method, ParamType, Route};
+
+crate::endpoint! {
+    GetAdminLibrary {
+        state: (),
+        params: Nothing,
+        query: QueryInput<AdminLibraryQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminLibraryResponse>,
+        method: Method::Get,
+        path: "/api/v1/admin/library",
+        policy: admin_system("library:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("query", ParamType::String), scalar("skip", ParamType::String), scalar("limit", ParamType::String), scalar("sort", ParamType::String), scalar("order", ParamType::String), csv("filters")],
+    }
+}
+
+crate::endpoint! {
+    GetAdminLibraryLibraries {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminLibrariesResponse>,
+        method: Method::Get,
+        path: "/api/v1/admin/library/libraries",
+        policy: admin_system("library:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminLibrarySources {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<LibrarySourceList>,
+        method: Method::Get,
+        path: "/api/v1/admin/library/sources",
+        policy: admin_system("library:sources:read", true),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminLibrarySources {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<LibrarySourceCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<WorkingLibrarySource>,
+        method: Method::Post,
+        path: "/api/v1/admin/library/sources",
+        policy: admin_system("library:sources:new", true),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminLibrarySources {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<LibrarySourcePatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<WorkingLibrarySource>,
+        method: Method::Patch,
+        path: "/api/v1/admin/library/sources",
+        policy: admin_system("library:sources:update", true),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminLibrarySources {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<LibrarySourceDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/admin/library/sources",
+        policy: admin_system("library:sources:delete", true),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/library",
-            admin_system("library:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<AdminLibraryQuery>()
-                .query_param("query", ParamType::String)
-                .query_param("skip", ParamType::String)
-                .query_param("limit", ParamType::String)
-                .query_param("sort", ParamType::String)
-                .query_param("order", ParamType::String)
-                .csv_query_param("filters")
-                .response_shape::<AdminLibraryResponse>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/library/libraries",
-            admin_system("library:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminLibrariesResponse>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/library/sources",
-            admin_system("library:sources:read", true),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<LibrarySourceList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/library/sources",
-            admin_system("library:sources:new", true),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<LibrarySourceCreate>()
-                .response_shape::<WorkingLibrarySource>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/library/sources",
-            admin_system("library:sources:update", true),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<LibrarySourcePatch>()
-                .response_shape::<WorkingLibrarySource>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/library/sources",
-            admin_system("library:sources:delete", true),
-            Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<LibrarySourceDelete>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminLibrary>().expect("the route is valid"),
+        placeholder::<GetAdminLibraryLibraries>().expect("the route is valid"),
+        placeholder::<GetAdminLibrarySources>().expect("the route is valid"),
+        placeholder::<PostAdminLibrarySources>().expect("the route is valid"),
+        placeholder::<PatchAdminLibrarySources>().expect("the route is valid"),
+        placeholder::<DeleteAdminLibrarySources>().expect("the route is valid"),
     ]
 }

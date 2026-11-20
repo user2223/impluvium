@@ -51,11 +51,11 @@ pub struct NewsQuery {
     )]
     #[ts(optional)]
     pub order: Option<SortOrder>,
-    /// Match any named tag; an empty array is distinct from absence.
+    /// Match any named tag; an empty array equals absence.
     #[serde(
         default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::non_null_option"
+        skip_serializing_if = "no_tags",
+        deserialize_with = "nonempty_tags"
     )]
     #[ts(optional)]
     pub tags: Option<Vec<String>>,
@@ -67,6 +67,17 @@ pub struct NewsQuery {
     )]
     #[ts(optional)]
     pub search: Option<String>,
+}
+
+fn no_tags(tags: &Option<Vec<String>>) -> bool {
+    tags.as_ref().is_none_or(Vec::is_empty)
+}
+
+fn nonempty_tags<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<String>>, D::Error> {
+    let tags = Vec::<String>::deserialize(deserializer)?;
+    Ok((!tags.is_empty()).then_some(tags))
 }
 
 impl NewsQuery {

@@ -4,8 +4,8 @@
 //! News administration uses scoped system news:read/create/delete rights, without setup.
 //! Later reads share the public news query, ordering, search and projections (see news.rs).
 //! The tags query is an array encoded as repeated keys, recorded explicitly in the registry.
-//! The later extractor must refuse a nonempty single tags=x with 400, as Nitro does, rather
-//! than promote it to a singleton array; a single empty tags= is treated as no filter.
+//! A single tags=x is a one-element list; repeated keys preserve wire order.
+//! An empty list (including a single empty tags=) equals an absent tag filter.
 //! Validate NewsParams and return 404 for a missing article on GET. Deletion preserves the
 //! inherited { success: true } even for an unknown id; delete the associated cover as system
 //! only when an article exists, and never delete a fallback article or object.
@@ -24,58 +24,93 @@ use server_api_types::contracts::news::{
     NewsArticle, NewsCreateForm, NewsDeleted, NewsList, NewsQuery,
 };
 
-use super::{UPLOAD_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonReply, MultipartBody, NoCookies, NoHeaders, Nothing, PathInput, QueryInput, placeholder,
+};
+use crate::registry::{Csrf, Method, ParamType, Route};
+
+crate::endpoint! {
+    GetAdminNews {
+        state: (),
+        params: Nothing,
+        query: QueryInput<NewsQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsList>,
+        method: Method::Get,
+        path: "/api/v1/admin/news",
+        policy: admin_system("news:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), scalar("tags", ParamType::StringArray), scalar("search", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    PostAdminNews {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: MultipartBody<NewsCreateForm>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsArticle>,
+        method: Method::Post,
+        path: "/api/v1/admin/news",
+        policy: admin_system("news:create", false),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminNewsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsArticle>,
+        method: Method::Get,
+        path: "/api/v1/admin/news/{id}",
+        policy: admin_system("news:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminNewsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewsDeleted>,
+        method: Method::Delete,
+        path: "/api/v1/admin/news/{id}",
+        policy: admin_system("news:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/news",
-            admin_system("news:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NewsList>()
-                .query_shape::<NewsQuery>()
-                .query_param("limit", ParamType::String)
-                .query_param("skip", ParamType::String)
-                .query_param("order", ParamType::String)
-                .query_param("tags", ParamType::StringArray)
-                .query_param("search", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/news",
-            admin_system("news:create", false),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .response_shape::<NewsArticle>()
-                .request_body(BodyKind::Multipart)
-                .request_shape::<NewsCreateForm>()
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/news/{id}",
-            admin_system("news:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NewsArticle>()
-                .path_param("id", ParamType::String),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/news/{id}",
-            admin_system("news:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NewsDeleted>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminNews>().expect("the route is valid"),
+        placeholder::<PostAdminNews>().expect("the route is valid"),
+        placeholder::<GetAdminNewsId>().expect("the route is valid"),
+        placeholder::<DeleteAdminNewsId>().expect("the route is valid"),
     ]
 }

@@ -21,35 +21,60 @@ use server_api_types::contracts::admin_system::{
 };
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use super::{admin_system, limits, not_implemented, public};
-use crate::registry::{Contract, Method, ParamType, ResponseKind, Route};
+use super::{admin_system, limits, public};
+use crate::registry::typed::{JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, placeholder};
+use crate::registry::{Csrf, Method, ParamType, Route};
 
-pub(super) fn routes() -> Vec<Route> {
-    vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin",
-            public("the administration probe answers false to callers without an administration credential"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminAccess>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/home",
-            admin_system("game:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminHome>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/search/game",
-            Policy::protected(
+crate::endpoint! {
+    GetAdmin {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminAccess>,
+        method: Method::Get,
+        path: "/api/v1/admin",
+        policy: public("the administration probe answers false to callers without an administration credential"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminHome {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminHome>,
+        method: Method::Get,
+        path: "/api/v1/admin/home",
+        policy: admin_system("game:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminSearchGame {
+        state: (),
+        params: Nothing,
+        query: QueryInput<AdminGameSearchQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGameSearchResults>,
+        method: Method::Get,
+        path: "/api/v1/admin/search/game",
+        policy: Policy::protected(
                 Requirement::authenticated()
                     .require_session(SessionKind::Administration)
                     .require_any_rights(&[
@@ -58,24 +83,37 @@ pub(super) fn routes() -> Vec<Route> {
                     ])
                     .expect("the list of rights is not empty"),
             ),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<AdminGameSearchQuery>()
-                .query_param("q", ParamType::String)
-                .query_param("type", ParamType::String)
-                .response_shape::<AdminGameSearchResults>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/services",
-            admin_system("maintenance:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminServices>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("q", ParamType::String), scalar("type", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    GetAdminServices {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminServices>,
+        method: Method::Get,
+        path: "/api/v1/admin/services",
+        policy: admin_system("maintenance:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+pub(super) fn routes() -> Vec<Route> {
+    vec![
+        placeholder::<GetAdmin>().expect("the route is valid"),
+        placeholder::<GetAdminHome>().expect("the route is valid"),
+        placeholder::<GetAdminSearchGame>().expect("the route is valid"),
+        placeholder::<GetAdminServices>().expect("the route is valid"),
     ]
 }

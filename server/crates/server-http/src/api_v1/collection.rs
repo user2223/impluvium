@@ -26,120 +26,193 @@ use server_api_types::contracts::collection::{
     CollectionList, DefaultCollection,
 };
 
-use super::{JSON_BODY_LIMIT, account_right, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, account_right, limits};
+use crate::registry::typed::{
+    Id, JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetCollection {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CollectionList>,
+        method: Method::Get,
+        path: "/api/v1/collection",
+        policy: account_right("collections:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostCollection {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<CollectionCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Collection>,
+        method: Method::Post,
+        path: "/api/v1/collection",
+        policy: account_right("collections:new"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetCollectionDefault {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<DefaultCollection>,
+        method: Method::Get,
+        path: "/api/v1/collection/default",
+        policy: account_right("collections:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostCollectionDefaultEntry {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<CollectionGameId>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Post,
+        path: "/api/v1/collection/default/entry",
+        policy: account_right("library:add"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteCollectionDefaultEntry {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<CollectionGameId>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: "/api/v1/collection/default/entry",
+        policy: account_right("library:remove"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetCollectionId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Collection>,
+        method: Method::Get,
+        path: "/api/v1/collection/{id}",
+        policy: account_right("collections:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteCollectionId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CollectionDeleted>,
+        method: Method::Delete,
+        path: "/api/v1/collection/{id}",
+        policy: account_right("collections:delete"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostCollectionIdEntry {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<CollectionGameId>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CollectionEntry>,
+        method: Method::Post,
+        path: "/api/v1/collection/{id}/entry",
+        policy: account_right("collections:add"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteCollectionIdEntry {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<CollectionGameId>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: "/api/v1/collection/{id}/entry",
+        policy: account_right("collections:remove"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/collection",
-            account_right("collections:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<CollectionList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/collection",
-            account_right("collections:new"),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .response_shape::<Collection>()
-                .csrf(Csrf::Required)
-                .request_body(BodyKind::Json)
-                .request_shape::<CollectionCreate>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/collection/default",
-            account_right("collections:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<DefaultCollection>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/collection/default/entry",
-            account_right("library:add"),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .response_shape::<EmptyObject>()
-                .csrf(Csrf::Required)
-                .request_body(BodyKind::Json)
-                .request_shape::<CollectionGameId>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/collection/default/entry",
-            account_right("library:remove"),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .response_shape::<EmptyObject>()
-                .csrf(Csrf::Required)
-                .request_body(BodyKind::Json)
-                .request_shape::<CollectionGameId>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/collection/{id}",
-            account_right("collections:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<Collection>()
-                .path_param("id", ParamType::String)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/collection/{id}",
-            account_right("collections:delete"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<CollectionDeleted>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/collection/{id}/entry",
-            account_right("collections:add"),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .response_shape::<CollectionEntry>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .request_body(BodyKind::Json)
-                .request_shape::<CollectionGameId>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/collection/{id}/entry",
-            account_right("collections:remove"),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .response_shape::<EmptyObject>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .request_body(BodyKind::Json)
-                .request_shape::<CollectionGameId>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetCollection>().expect("the route is valid"),
+        placeholder::<PostCollection>().expect("the route is valid"),
+        placeholder::<GetCollectionDefault>().expect("the route is valid"),
+        placeholder::<PostCollectionDefaultEntry>().expect("the route is valid"),
+        placeholder::<DeleteCollectionDefaultEntry>().expect("the route is valid"),
+        placeholder::<GetCollectionId>().expect("the route is valid"),
+        placeholder::<DeleteCollectionId>().expect("the route is valid"),
+        placeholder::<PostCollectionIdEntry>().expect("the route is valid"),
+        placeholder::<DeleteCollectionIdEntry>().expect("the route is valid"),
     ]
 }

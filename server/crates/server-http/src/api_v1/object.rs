@@ -35,58 +35,78 @@
 //! HEAD sends the same Cache-Control as GET, including on 304. Axum strips
 //! response bytes for HEAD, but avoiding the separate download fetch belongs to the handler.
 
-use server_api_types::contracts::object::{BinaryUpload, ObjectDownload, ObjectMutation};
+use server_api_types::contracts::object::ObjectMutation;
 
-use super::{UPLOAD_BODY_LIMIT, account_right, limits, not_implemented, public};
-use crate::registry::{
-    BodyKind, Contract, Csrf, HeaderSpec, Method, ParamType, ResponseKind, Route,
+use super::{UPLOAD_BODY_LIMIT, account_right, limits, public};
+use crate::registry::typed::{
+    BinaryBody, ConditionalHeaders, Id, JsonReply, NoCookies, NoHeaders, Nothing, ObjectReply,
+    PathInput, placeholder,
 };
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetObjectId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: ConditionalHeaders,
+        cookies: NoCookies,
+        reply: ObjectReply,
+        method: Method::Get,
+        path: "/api/v1/object/{id}",
+        policy: public(
+            "object access is checked against stored permissions, including anonymous grants, by the handler",
+        ),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostObjectId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: BinaryBody,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ObjectMutation>,
+        method: Method::Post,
+        path: "/api/v1/object/{id}",
+        policy: account_right("object:update"),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteObjectId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ObjectMutation>,
+        method: Method::Delete,
+        path: "/api/v1/object/{id}",
+        policy: account_right("object:delete"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
-    let access = || {
-        public(
-            "object access is checked against stored permissions, including anonymous grants, by the handler",
-        )
-    };
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/object/{id}",
-            access(),
-            Contract::new(ResponseKind::BinaryOrEmpty, &[200, 304], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<ObjectDownload>()
-                .request_header(HeaderSpec::IfNoneMatch)
-                .response_header(HeaderSpec::Etag)
-                .response_header(HeaderSpec::CacheControl),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/object/{id}",
-            account_right("object:update"),
-            Contract::new(ResponseKind::Json, &[200], limits(UPLOAD_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Binary)
-                .request_shape::<BinaryUpload>()
-                .response_shape::<ObjectMutation>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/object/{id}",
-            account_right("object:delete"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<ObjectMutation>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetObjectId>().expect("the route is valid"),
+        placeholder::<PostObjectId>().expect("the route is valid"),
+        placeholder::<DeleteObjectId>().expect("the route is valid"),
     ]
 }

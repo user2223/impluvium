@@ -15,69 +15,115 @@
 //! direct object write/delete permission. Both upload and delete answer 204 with no body.
 //! Lists are bare arrays, without pagination. All answers are caller-specific and no-store.
 
-use server_api_types::contracts::object::BinaryUpload;
 use server_api_types::contracts::screenshot::{Screenshot, ScreenshotList};
 
-use super::{UPLOAD_BODY_LIMIT, account_right, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{UPLOAD_BODY_LIMIT, account_right, limits};
+use crate::registry::typed::{
+    BinaryBody, Id, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetScreenshots {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ScreenshotList>,
+        method: Method::Get,
+        path: "/api/v1/screenshots",
+        policy: account_right("screenshots:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetScreenshotsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Screenshot>,
+        method: Method::Get,
+        path: "/api/v1/screenshots/{id}",
+        policy: account_right("screenshots:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteScreenshotsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/screenshots/{id}",
+        policy: account_right("screenshots:delete"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetScreenshotsGameId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ScreenshotList>,
+        method: Method::Get,
+        path: "/api/v1/screenshots/game/{id}",
+        policy: account_right("screenshots:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostScreenshotsGameId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: BinaryBody,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/screenshots/game/{id}",
+        policy: account_right("screenshots:new"),
+        limits: limits(UPLOAD_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/screenshots",
-            account_right("screenshots:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<ScreenshotList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/screenshots/{id}",
-            account_right("screenshots:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<Screenshot>()
-                .path_param("id", ParamType::String)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/screenshots/{id}",
-            account_right("screenshots:delete"),
-            Contract::new(ResponseKind::Empty, &[204], limits(0))
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/screenshots/game/{id}",
-            account_right("screenshots:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<ScreenshotList>()
-                .path_param("id", ParamType::String)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/screenshots/game/{id}",
-            account_right("screenshots:new"),
-            Contract::new(ResponseKind::Empty, &[204], limits(UPLOAD_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Binary)
-                .request_shape::<BinaryUpload>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetScreenshots>().expect("the route is valid"),
+        placeholder::<GetScreenshotsId>().expect("the route is valid"),
+        placeholder::<DeleteScreenshotsId>().expect("the route is valid"),
+        placeholder::<GetScreenshotsGameId>().expect("the route is valid"),
+        placeholder::<PostScreenshotsGameId>().expect("the route is valid"),
     ]
 }

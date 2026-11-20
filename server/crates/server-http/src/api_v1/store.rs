@@ -18,47 +18,71 @@
 use server_api_types::contracts::catalog::CatalogTags;
 use server_api_types::contracts::store::{FeaturedGames, StoreQuery, StoreResponse};
 
-use super::{account_right, limits, not_implemented};
-use crate::registry::{Contract, Method, ParamType, ResponseKind, Route};
+use super::{account_right, limits};
+use crate::registry::typed::{JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, placeholder};
+use crate::registry::{Csrf, Method, ParamType, Route};
+
+crate::endpoint! {
+    GetStore {
+        state: (),
+        params: Nothing,
+        query: QueryInput<StoreQuery>,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<StoreResponse>,
+        method: Method::Get,
+        path: "/api/v1/store",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [scalar("skip", ParamType::String), scalar("take", ParamType::String), csv("tags"), csv("platform"), scalar("company", ParamType::String), csv("companyActions"), scalar("sort", ParamType::String), scalar("order", ParamType::String)],
+    }
+}
+
+crate::endpoint! {
+    GetStoreFeatured {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<FeaturedGames>,
+        method: Method::Get,
+        path: "/api/v1/store/featured",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetStoreTags {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CatalogTags>,
+        method: Method::Get,
+        path: "/api/v1/store/tags",
+        policy: account_right("store:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/store",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .query_shape::<StoreQuery>()
-                .query_param("skip", ParamType::String)
-                .query_param("take", ParamType::String)
-                .csv_query_param("tags")
-                .csv_query_param("platform")
-                .query_param("company", ParamType::String)
-                .csv_query_param("companyActions")
-                .query_param("sort", ParamType::String)
-                .query_param("order", ParamType::String)
-                .response_shape::<StoreResponse>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/store/featured",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<FeaturedGames>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/store/tags",
-            account_right("store:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<CatalogTags>(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetStore>().expect("the route is valid"),
+        placeholder::<GetStoreFeatured>().expect("the route is valid"),
+        placeholder::<GetStoreTags>().expect("the route is valid"),
     ]
 }

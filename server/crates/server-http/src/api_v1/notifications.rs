@@ -30,75 +30,133 @@
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::notifications::{Notification, NotificationList};
 
-use super::{account_right, limits, not_implemented};
-use crate::registry::{Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{account_right, limits};
+use crate::registry::typed::{
+    Id, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetNotifications {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NotificationList>,
+        method: Method::Get,
+        path: "/api/v1/notifications",
+        policy: account_right("notifications:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetNotificationsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Notification>,
+        method: Method::Get,
+        path: "/api/v1/notifications/{id}",
+        policy: account_right("notifications:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteNotificationsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<EmptyObject>,
+        method: Method::Delete,
+        path: "/api/v1/notifications/{id}",
+        policy: account_right("notifications:delete"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostNotificationsIdRead {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<Notification>,
+        method: Method::Post,
+        path: "/api/v1/notifications/{id}/read",
+        policy: account_right("notifications:mark"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostNotificationsClear {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/notifications/clear",
+        policy: account_right("notifications:mark"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostNotificationsReadall {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/notifications/readall",
+        policy: account_right("notifications:mark"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/notifications",
-            account_right("notifications:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<NotificationList>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/notifications/{id}",
-            account_right("notifications:read"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<Notification>()
-                .path_param("id", ParamType::String)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/notifications/{id}",
-            account_right("notifications:delete"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<EmptyObject>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/notifications/{id}/read",
-            account_right("notifications:mark"),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<Notification>()
-                .path_param("id", ParamType::String)
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/notifications/clear",
-            account_right("notifications:mark"),
-            Contract::new(ResponseKind::Empty, &[204], limits(0))
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/notifications/readall",
-            account_right("notifications:mark"),
-            Contract::new(ResponseKind::Empty, &[204], limits(0))
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetNotifications>().expect("the route is valid"),
+        placeholder::<GetNotificationsId>().expect("the route is valid"),
+        placeholder::<DeleteNotificationsId>().expect("the route is valid"),
+        placeholder::<PostNotificationsIdRead>().expect("the route is valid"),
+        placeholder::<PostNotificationsClear>().expect("the route is valid"),
+        placeholder::<PostNotificationsReadall>().expect("the route is valid"),
     ]
 }

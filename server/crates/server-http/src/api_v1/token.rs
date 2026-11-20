@@ -31,8 +31,11 @@ use server_api_types::contracts::token::{
 };
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
-use super::{JSON_BODY_LIMIT, limits, not_implemented, public, session_only};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, limits, public, session_only};
+use crate::registry::typed::{
+    Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, Uuid, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
 
 /// The right `admin:manage` held by a signed-in browser session; a token that holds the right
 /// does not pass.
@@ -46,58 +49,189 @@ fn admin_session() -> Policy {
     )
 }
 
-fn list() -> Contract {
-    Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<ApiTokenList>()
+crate::endpoint! {
+    GetUserToken {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ApiTokenList>,
+        method: Method::Get,
+        path: "/api/v1/user/token",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
-fn acls() -> Contract {
-    Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<AclDescriptions>()
+crate::endpoint! {
+    PostUserToken {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<TokenCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewApiToken>,
+        method: Method::Post,
+        path: "/api/v1/user/token",
+        policy: session_only(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
 }
 
-fn create() -> Contract {
-    Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-        .request_body(BodyKind::Json)
-        .request_shape::<TokenCreate>()
-        .response_shape::<NewApiToken>()
-        .csrf(Csrf::Required)
-        .no_store()
+crate::endpoint! {
+    DeleteUserTokenId {
+        state: (),
+        params: PathInput<Uuid, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/user/token/{id}",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
-fn remove() -> Contract {
-    Contract::new(ResponseKind::Empty, &[204], limits(0))
-        .path_param("id", ParamType::Uuid)
-        .csrf(Csrf::Required)
+crate::endpoint! {
+    GetUserTokenAcls {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AclDescriptions>,
+        method: Method::Get,
+        path: "/api/v1/user/token/acls",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
-fn routes_of(prefix: &str, policy: fn() -> Policy) -> Vec<Route> {
-    let route = |method, path: String, contract| {
-        Route::new(method, &path, policy(), contract, not_implemented)
-            .expect("the token route is valid")
-    };
-    vec![
-        route(Method::Get, prefix.to_owned(), list()),
-        route(Method::Post, prefix.to_owned(), create()),
-        route(Method::Delete, format!("{prefix}/{{id}}"), remove()),
-        route(Method::Get, format!("{prefix}/acls"), acls()),
-    ]
+crate::endpoint! {
+    GetAdminToken {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ApiTokenList>,
+        method: Method::Get,
+        path: "/api/v1/admin/token",
+        policy: admin_session(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminToken {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<TokenCreate>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<NewApiToken>,
+        method: Method::Post,
+        path: "/api/v1/admin/token",
+        policy: admin_session(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminTokenId {
+        state: (),
+        params: PathInput<Uuid, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/admin/token/{id}",
+        policy: admin_session(),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminTokenAcls {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AclDescriptions>,
+        method: Method::Get,
+        path: "/api/v1/admin/token/acls",
+        policy: admin_session(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetToken {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<GrantedAcls>,
+        method: Method::Get,
+        path: "/api/v1/token",
+        policy: public(
+                "lists the rights of the credential of the caller, or null when there is none; the answer is only about the caller itself",
+            ),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
 }
 
 pub(super) fn routes() -> Vec<Route> {
-    let mut routes = routes_of("/api/v1/user/token", session_only);
-    routes.extend(routes_of("/api/v1/admin/token", admin_session));
-    routes.push(
-        Route::new(
-            Method::Get,
-            "/api/v1/token",
-            public(
-                "lists the rights of the credential of the caller, or null when there is none; the answer is only about the caller itself",
-            ),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<GrantedAcls>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the granted rights route is valid"),
-    );
-    routes
+    vec![
+        placeholder::<GetUserToken>().expect("the token route is valid"),
+        placeholder::<PostUserToken>().expect("the token route is valid"),
+        placeholder::<DeleteUserTokenId>().expect("the token route is valid"),
+        placeholder::<GetUserTokenAcls>().expect("the token route is valid"),
+        placeholder::<GetAdminToken>().expect("the token route is valid"),
+        placeholder::<PostAdminToken>().expect("the token route is valid"),
+        placeholder::<DeleteAdminTokenId>().expect("the token route is valid"),
+        placeholder::<GetAdminTokenAcls>().expect("the token route is valid"),
+        placeholder::<GetToken>().expect("the granted rights route is valid"),
+    ]
 }

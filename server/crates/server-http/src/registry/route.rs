@@ -156,7 +156,8 @@ impl ResponseKind {
 pub enum QueryCodec {
     /// One percent-encoded value per key.
     Scalar,
-    /// Multiple occurrences of the same key; never CSV or scalar promotion.
+    /// One occurrence per array element, including one key for a singleton.
+    /// An empty array omits the key; commas remain part of each element.
     RepeatedKey,
     /// A single string containing comma-separated values.
     Csv,
@@ -573,9 +574,9 @@ impl Contract {
         self.session_cookie.then_some(SessionCookieSpec {
             secure_name: crate::auth::SECURE_COOKIE_NAME,
             plain_name: crate::auth::PLAIN_COOKIE_NAME,
-            path: "/",
-            http_only: true,
-            same_site: "Lax",
+            path: crate::auth::COOKIE_PATH,
+            http_only: crate::auth::COOKIE_HTTP_ONLY,
+            same_site: crate::auth::COOKIE_SAME_SITE,
         })
     }
 
@@ -828,7 +829,12 @@ fn validate(method: Method, path: &PathTemplate, contract: &Contract) -> Result<
     sorted_declared.sort_unstable();
     let mut sorted_template = template.clone();
     sorted_template.sort_unstable();
-    if sorted_declared != sorted_template {
+    if sorted_declared != sorted_template
+        || contract
+            .path_params
+            .iter()
+            .any(|param| param.kind == ParamType::StringArray)
+    {
         return Err(RegistryError::PathParamMismatch(path.as_str().to_owned()));
     }
     let mut queries: Vec<&str> = contract

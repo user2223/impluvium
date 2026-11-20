@@ -12,14 +12,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::http::{StatusCode, header};
-use axum::response::{IntoResponse, Response};
 use server_api_types::ErrorCode;
 use server_domain::credential::BoxFuture;
 use server_domain::policy::Policy;
 
 use crate::error::HttpError;
-use crate::registry::{Contract, Limits, Method, ResponseKind, Route};
+use crate::registry::typed::{Context, NoCookies, NoHeaders, Nothing, ProbeReply, bind};
+use crate::registry::{Csrf, Limits, Method, Route};
 
 /// Reports whether every dependency of the server is available.
 pub trait ReadinessPort: Send + Sync {
@@ -37,24 +36,42 @@ impl ReadinessPort for NoDependencies {
     }
 }
 
-fn contract() -> Contract {
-    Contract::new(
-        ResponseKind::Json,
-        &[200],
-        Limits::new(0, Duration::from_secs(5)),
-    )
+crate::endpoint! {
+    Live {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: ProbeReply,
+        method: Method::Get,
+        path: "/api/health/live",
+        policy: public("liveness probe for supervisors and load balancers"),
+        limits: Limits::new(0, Duration::from_secs(5)),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
-fn status_body(status: &'static str) -> Response {
-    (
-        StatusCode::OK,
-        [
-            (header::CONTENT_TYPE, "application/json"),
-            (header::CACHE_CONTROL, "no-store"),
-        ],
-        status,
-    )
-        .into_response()
+crate::endpoint! {
+    Ready {
+        state: Arc<dyn ReadinessPort>,
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: ProbeReply,
+        method: Method::Get,
+        path: "/api/health/ready",
+        policy: public("readiness probe for supervisors and load balancers"),
+        limits: Limits::new(0, Duration::from_secs(5)),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
 }
 
 /// The two probe routes.
@@ -64,27 +81,17 @@ fn status_body(status: &'static str) -> Response {
 /// Never in practice: paths, reasons and contracts are fixed and valid, which
 /// the tests of this module check.
 pub fn routes(readiness: Arc<dyn ReadinessPort>) -> Vec<Route> {
-    let live = Route::new(
-        Method::Get,
-        "/api/health/live",
-        public("liveness probe for supervisors and load balancers"),
-        contract(),
-        || async { status_body("{\"status\":\"live\"}") },
-    )
+    let live = bind::<Live>((), |_context: Context<Live>, (), (), ()| async {
+        Ok(ProbeReply("{\"status\":\"live\"}"))
+    })
     .expect("the liveness route is valid");
-    let ready = Route::new(
-        Method::Get,
-        "/api/health/ready",
-        public("readiness probe for supervisors and load balancers"),
-        contract(),
-        move || {
-            let readiness = Arc::clone(&readiness);
-            async move {
-                if readiness.ready().await {
-                    status_body("{\"status\":\"ready\"}")
-                } else {
-                    HttpError::new(ErrorCode::NotReady).into_response()
-                }
+    let ready = bind::<Ready>(
+        readiness,
+        |context: Context<Ready>, (), (), ()| async move {
+            if context.state.ready().await {
+                Ok(ProbeReply("{\"status\":\"ready\"}"))
+            } else {
+                Err(HttpError::new(ErrorCode::NotReady))
             }
         },
     )

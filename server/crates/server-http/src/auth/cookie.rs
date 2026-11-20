@@ -19,6 +19,12 @@ use super::origin::ExternalOrigin;
 pub const SECURE_COOKIE_NAME: &str = "__Host-impluvium_session";
 /// Cookie name over plain http.
 pub const PLAIN_COOKIE_NAME: &str = "impluvium_session";
+/// Shared session-cookie path.
+pub const COOKIE_PATH: &str = "/";
+/// Whether scripts are forbidden from reading the session cookie.
+pub const COOKIE_HTTP_ONLY: bool = true;
+/// Shared SameSite policy.
+pub const COOKIE_SAME_SITE: &str = "Lax";
 /// Longest accepted credential value in bytes.
 pub(crate) const MAX_VALUE_LEN: usize = 512;
 
@@ -54,7 +60,10 @@ pub(crate) fn is_cookie_token(value: &str) -> bool {
 
 fn attributes(origin: &ExternalOrigin, max_age_secs: u32) -> String {
     let secure = if origin.is_https() { "; Secure" } else { "" };
-    format!("; Max-Age={max_age_secs}; Path=/; HttpOnly; SameSite=Lax{secure}")
+    let http_only = if COOKIE_HTTP_ONLY { "; HttpOnly" } else { "" };
+    format!(
+        "; Max-Age={max_age_secs}; Path={COOKIE_PATH}{http_only}; SameSite={COOKIE_SAME_SITE}{secure}"
+    )
 }
 
 /// The `Set-Cookie` value that stores a session token.

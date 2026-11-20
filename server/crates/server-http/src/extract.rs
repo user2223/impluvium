@@ -10,7 +10,8 @@
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::request::Parts;
 use axum::response::IntoResponse;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IntoDeserializer, Visitor, value};
+use serde::{Deserializer, forward_to_deserialize_any};
 use server_api_types::ErrorCode;
 
 use crate::error::HttpError;
@@ -43,7 +44,8 @@ where
     }
 }
 
-/// The query string, deserialised into `T`.
+/// The query string, deserialised into `T`. Scalar fields reject duplicate
+/// keys; sequence fields accept one or more repeated keys, preserving order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApiQuery<T>(pub T);
 
@@ -55,10 +57,20 @@ where
     type Rejection = HttpError;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        Query::<T>::from_request_parts(parts, state)
+        let Query(pairs) = Query::<Vec<(String, String)>>::from_request_parts(parts, state)
             .await
-            .map(|Query(value)| Self(value))
-            .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))
+            .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))?;
+        let mut grouped = std::collections::BTreeMap::<String, Vec<String>>::new();
+        for (name, value) in pairs {
+            grouped.entry(name).or_default().push(value);
+        }
+        T::deserialize(value::MapDeserializer::<_, value::Error>::new(
+            grouped
+                .into_iter()
+                .map(|(name, values)| (name, QueryValues(values))),
+        ))
+        .map(Self)
+        .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))
     }
 }
 
@@ -89,5 +101,94 @@ where
                 };
                 HttpError::new(code)
             })
+    }
+}
+
+// A query value can be read as one scalar or as a sequence of repeated keys.
+// A scalar field still rejects duplicate keys; a sequence accepts a singleton.
+struct QueryValues(Vec<String>);
+
+impl QueryValues {
+    fn scalar(mut self) -> Result<String, value::Error> {
+        if self.0.len() != 1 {
+            return Err(serde::de::Error::custom("duplicate scalar query field"));
+        }
+        Ok(self.0.remove(0))
+    }
+}
+
+impl<'de> IntoDeserializer<'de, value::Error> for QueryValues {
+    type Deserializer = Self;
+    fn into_deserializer(self) -> Self {
+        self
+    }
+}
+
+macro_rules! query_number {
+    ($($method:ident => $visit:ident: $ty:ty),* $(,)?) => {
+        $(fn $method<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            let parsed = self.scalar()?.parse::<$ty>().map_err(serde::de::Error::custom)?;
+            visitor.$visit(parsed)
+        })*
+    };
+}
+
+impl<'de> Deserializer<'de> for QueryValues {
+    type Error = value::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_string(self.scalar()?)
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_some(self)
+    }
+
+    fn deserialize_seq<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        // An empty repeated-key field represents no filter. Empty members of a
+        // longer sequence remain values, and commas are never split.
+        let values = if self.0.len() == 1 && self.0[0].is_empty() {
+            Vec::new()
+        } else {
+            self.0
+        };
+        visitor.visit_seq(value::SeqDeserializer::new(values.into_iter()))
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        variants: &'static [&'static str],
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        value::StringDeserializer::<value::Error>::new(self.scalar()?)
+            .deserialize_enum(name, variants, visitor)
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _name: &'static str,
+        visitor: V,
+    ) -> Result<V::Value, Self::Error> {
+        visitor.visit_newtype_struct(self)
+    }
+
+    fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_unit()
+    }
+
+    query_number! {
+        deserialize_bool => visit_bool: bool,
+        deserialize_i8 => visit_i8: i8, deserialize_i16 => visit_i16: i16,
+        deserialize_i32 => visit_i32: i32, deserialize_i64 => visit_i64: i64,
+        deserialize_i128 => visit_i128: i128, deserialize_u8 => visit_u8: u8,
+        deserialize_u16 => visit_u16: u16, deserialize_u32 => visit_u32: u32,
+        deserialize_u64 => visit_u64: u64, deserialize_u128 => visit_u128: u128,
+        deserialize_f32 => visit_f32: f32, deserialize_f64 => visit_f64: f64,
+    }
+
+    forward_to_deserialize_any! {
+        char str string bytes byte_buf unit unit_struct tuple tuple_struct map
+        struct identifier
     }
 }

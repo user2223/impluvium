@@ -40,8 +40,11 @@ use server_api_types::contracts::user::{
 };
 use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
 
-use super::{JSON_BODY_LIMIT, account_right, limits, not_implemented, public, session_only};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, account_right, limits, public, session_only};
+use crate::registry::typed::{
+    Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
 
 const PROFILE_RIGHT: &str = "profile:read";
 const CLIENTS_READ_RIGHT: &str = "clients:read";
@@ -66,119 +69,253 @@ fn recent_sign_in() -> Policy {
     )
 }
 
+crate::endpoint! {
+    GetUser {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<CurrentUser>,
+        method: Method::Get,
+        path: "/api/v1/user",
+        policy: public(
+            "answers the account of the caller, or null when nobody is signed in; the web interface asks before it knows who is there",
+        ),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetUserId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<UserProfile>,
+        method: Method::Get,
+        path: "/api/v1/user/{id}",
+        policy: with_right(PROFILE_RIGHT),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetUserAuth {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<UserAuth>,
+        method: Method::Get,
+        path: "/api/v1/user/auth",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetUserClient {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<ClientList>,
+        method: Method::Get,
+        path: "/api/v1/user/client",
+        policy: with_right(CLIENTS_READ_RIGHT),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteUserClientId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/user/client/{id}",
+        policy: with_right(CLIENTS_REVOKE_RIGHT),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetUserMfa {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<MfaStatus>,
+        method: Method::Get,
+        path: "/api/v1/user/mfa",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostUserMfaTotpStart {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<TotpSetup>,
+        method: Method::Post,
+        path: "/api/v1/user/mfa/totp/start",
+        policy: recent_sign_in(),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostUserMfaTotpFinish {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<TotpRequest>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/user/mfa/totp/finish",
+        policy: recent_sign_in(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostUserMfaWebauthnStart {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<PasskeyName>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<WebAuthnCreationOptions>,
+        method: Method::Post,
+        path: "/api/v1/user/mfa/webauthn/start",
+        policy: recent_sign_in(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostUserMfaWebauthnFinish {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<WebAuthnRegistration>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/user/mfa/webauthn/finish",
+        policy: recent_sign_in(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteUserMfaWebauthn {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<PasskeyDelete>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Delete,
+        path: "/api/v1/user/mfa/webauthn",
+        policy: recent_sign_in(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetUserSuperlevel {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<SuperlevelStatus>,
+        method: Method::Get,
+        path: "/api/v1/user/superlevel",
+        policy: session_only(),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: false,
+        query_fields: [],
+    }
+}
+
 pub(super) fn routes() -> Vec<Route> {
     let mut routes = Vec::new();
     let mut add = |route: Result<Route, crate::registry::RegistryError>| {
         routes.push(route.expect("the route is valid"));
     };
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user",
-        public(
-            "answers the account of the caller, or null when nobody is signed in; the web interface asks before it knows who is there",
-        ),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .response_shape::<CurrentUser>()
-            .no_store(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user/{id}",
-        with_right(PROFILE_RIGHT),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .path_param("id", ParamType::String)
-            .response_shape::<UserProfile>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user/auth",
-        session_only(),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<UserAuth>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user/client",
-        with_right(CLIENTS_READ_RIGHT),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<ClientList>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Delete,
-        "/api/v1/user/client/{id}",
-        with_right(CLIENTS_REVOKE_RIGHT),
-        Contract::new(ResponseKind::Empty, &[204], limits(0))
-            .path_param("id", ParamType::String)
-            .csrf(Csrf::Required),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user/mfa",
-        session_only(),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<MfaStatus>(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/user/mfa/totp/start",
-        recent_sign_in(),
-        Contract::new(ResponseKind::Json, &[200], limits(0))
-            .csrf(Csrf::Required)
-            .response_shape::<TotpSetup>()
-            .no_store(),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/user/mfa/totp/finish",
-        recent_sign_in(),
-        Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<TotpRequest>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/user/mfa/webauthn/start",
-        recent_sign_in(),
-        Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<PasskeyName>()
-            .response_shape::<WebAuthnCreationOptions>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Post,
-        "/api/v1/user/mfa/webauthn/finish",
-        recent_sign_in(),
-        Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<WebAuthnRegistration>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    ));
-    add(Route::new(
-        Method::Delete,
-        "/api/v1/user/mfa/webauthn",
-        recent_sign_in(),
-        Contract::new(ResponseKind::Empty, &[204], limits(JSON_BODY_LIMIT))
-            .request_body(BodyKind::Json)
-            .request_shape::<PasskeyDelete>()
-            .csrf(Csrf::Required),
-        not_implemented,
-    ));
+    add(placeholder::<GetUser>());
+    add(placeholder::<GetUserId>());
+    add(placeholder::<GetUserAuth>());
+    add(placeholder::<GetUserClient>());
+    add(placeholder::<DeleteUserClientId>());
+    add(placeholder::<GetUserMfa>());
+    add(placeholder::<PostUserMfaTotpStart>());
+    add(placeholder::<PostUserMfaTotpFinish>());
+    add(placeholder::<PostUserMfaWebauthnStart>());
+    add(placeholder::<PostUserMfaWebauthnFinish>());
+    add(placeholder::<DeleteUserMfaWebauthn>());
     // The handler today answers every method; only the web interface's `GET` is kept.
-    add(Route::new(
-        Method::Get,
-        "/api/v1/user/superlevel",
-        session_only(),
-        Contract::new(ResponseKind::Json, &[200], limits(0)).response_shape::<SuperlevelStatus>(),
-        not_implemented,
-    ));
+    add(placeholder::<GetUserSuperlevel>());
     routes
 }

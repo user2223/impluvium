@@ -345,6 +345,8 @@ pub struct ShapeRoot {
     name: String,
     export: fn(&Path) -> Result<(), String>,
     declarations: fn() -> Result<Vec<String>, String>,
+    visit: fn(&mut ShapeWalker<'_>),
+    generic: bool,
 }
 
 impl ShapeRoot {
@@ -354,6 +356,11 @@ impl ShapeRoot {
             name: type_name::<T>(),
             export: export_shape::<T>,
             declarations: declared_names_of::<SingleRoot<T>>,
+            visit: visit_shape::<T>,
+            generic: T::decl(&Config::new())
+                .split('=')
+                .next()
+                .is_some_and(|head| head.contains('<')),
         }
     }
 
@@ -369,6 +376,7 @@ impl ShapeRoot {
 
     /// Exports this root and all of its dependencies.
     pub fn export(&self, directory: &Path) -> Result<(), String> {
+        validate_registry_roots(std::slice::from_ref(self))?;
         (self.export)(directory)
     }
 }
@@ -480,58 +488,97 @@ pub fn declared_names() -> Result<Vec<String>, String> {
     declared_names_of::<ShapeRoots>()
 }
 
+struct ShapeWalker<'a> {
+    config: &'a Config,
+    seen: HashSet<TypeId>,
+    wide: HashSet<TypeId>,
+    declarations: HashMap<String, (String, String)>,
+    failure: Option<String>,
+}
+
+impl TypeVisitor for ShapeWalker<'_> {
+    fn visit<T: TS + 'static + ?Sized>(&mut self) {
+        if self.failure.is_some() || !self.seen.insert(TypeId::of::<T>()) {
+            return;
+        }
+        if self.wide.contains(&TypeId::of::<T>()) {
+            self.failure =
+                Some("a raw 64-bit integer is used in a shape; use DecU64 or DecI64".to_owned());
+            return;
+        }
+        if T::output_path().is_some() {
+            let name = T::ident(self.config);
+            let declaration = T::decl(self.config);
+            let identity = std::any::type_name::<T>()
+                .split('<')
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            if let Some(previous) = self
+                .declarations
+                .insert(name.clone(), (identity.clone(), declaration.clone()))
+                && previous != (identity, declaration)
+            {
+                self.failure = Some(format!("two different types are exported as {name}"));
+                return;
+            }
+        }
+        T::visit_dependencies(self);
+        T::visit_generics(self);
+    }
+}
+
+impl<'a> ShapeWalker<'a> {
+    fn new(config: &'a Config) -> Self {
+        Self {
+            config,
+            seen: HashSet::new(),
+            wide: wide_integers(),
+            declarations: HashMap::new(),
+            failure: None,
+        }
+    }
+
+    fn finish(self) -> Result<Vec<String>, String> {
+        match self.failure {
+            Some(failure) => Err(failure),
+            None => {
+                let mut names: Vec<_> = self.declarations.into_keys().collect();
+                names.sort();
+                Ok(names)
+            }
+        }
+    }
+}
+
+fn visit_shape<T: TS + 'static + ?Sized>(walker: &mut ShapeWalker<'_>) {
+    walker.visit::<T>();
+}
+
 fn declared_names_of<R: Roots>() -> Result<Vec<String>, String> {
-    struct Walker<'a> {
-        config: &'a Config,
-        seen: HashSet<TypeId>,
-        wide: HashSet<TypeId>,
-        declarations: HashMap<String, String>,
-        failure: Option<String>,
-    }
-
-    impl TypeVisitor for Walker<'_> {
-        fn visit<T: TS + 'static + ?Sized>(&mut self) {
-            if self.failure.is_some() || !self.seen.insert(TypeId::of::<T>()) {
-                return;
-            }
-            if self.wide.contains(&TypeId::of::<T>()) {
-                self.failure = Some(
-                    "a raw 64-bit integer is used in a shape; use DecU64 or DecI64".to_owned(),
-                );
-                return;
-            }
-            if T::output_path().is_some() {
-                let name = T::ident(self.config);
-                let declaration = T::decl(self.config);
-                if let Some(previous) = self.declarations.insert(name.clone(), declaration.clone())
-                    && previous != declaration
-                {
-                    self.failure = Some(format!("two different types are exported as {name}"));
-                    return;
-                }
-            }
-            T::visit_dependencies(self);
-            T::visit_generics(self);
-        }
-    }
-
     let config = Config::new();
-    let mut walker = Walker {
-        config: &config,
-        seen: HashSet::new(),
-        wide: wide_integers(),
-        declarations: HashMap::new(),
-        failure: None,
-    };
+    let mut walker = ShapeWalker::new(&config);
     R::visit_all(&mut walker);
-    match walker.failure {
-        Some(failure) => Err(failure),
-        None => {
-            let mut names: Vec<String> = walker.declarations.into_keys().collect();
-            names.sort();
-            Ok(names)
+    walker.finish()
+}
+
+/// Validates one combined walk of the supplemental roots and all registry roots,
+/// before any exporter can overwrite a declaration from another root. Generic
+/// registry roots require a type-argument-aware reference and are refused here.
+pub fn validate_registry_roots(roots: &[ShapeRoot]) -> Result<Vec<String>, String> {
+    let config = Config::new();
+    let mut walker = ShapeWalker::new(&config);
+    ShapeRoots::visit_all(&mut walker);
+    for root in roots {
+        if root.generic {
+            return Err(format!(
+                "generic registry shape {} requires explicit TypeScript type arguments",
+                root.name()
+            ));
         }
+        (root.visit)(&mut walker);
     }
+    walker.finish()
 }
 
 /// `platformValues` for `Platform`.
@@ -804,6 +851,62 @@ mod tests {
         for expected in ["ApiError", "ErrorCode", "Platform", "Page", "JsonValue"] {
             assert!(names.iter().any(|name| name == expected), "{expected}");
         }
+    }
+
+    #[test]
+    fn registry_roots_share_one_collision_check_including_dependencies() {
+        #[derive(TS)]
+        #[ts(rename = "RegistryCollision")]
+        struct First {
+            value: String,
+        }
+        #[derive(TS)]
+        #[ts(rename = "RegistryCollision")]
+        struct Second {
+            value: String,
+        }
+        #[derive(TS)]
+        struct Parent {
+            nested: Second,
+        }
+        let first = ShapeRoot::of::<First>();
+        let parent = ShapeRoot::of::<Parent>();
+        validate_registry_roots(std::slice::from_ref(&first)).unwrap();
+        validate_registry_roots(std::slice::from_ref(&parent)).unwrap();
+        assert!(
+            validate_registry_roots(&[first, parent])
+                .unwrap_err()
+                .contains("two different types are exported as RegistryCollision")
+        );
+        // A registry root also cannot overwrite a supplemental declaration.
+        #[derive(TS)]
+        #[ts(rename = "ServerInfo")]
+        struct SupplementalCollision;
+        assert!(validate_registry_roots(&[ShapeRoot::of::<SupplementalCollision>()]).is_err());
+        let _ = First {
+            value: String::new(),
+        }
+        .value;
+        let _ = Parent {
+            nested: Second {
+                value: String::new(),
+            },
+        }
+        .nested
+        .value;
+    }
+
+    #[test]
+    fn generic_registry_shape_requires_type_arguments_before_export() {
+        let root = ShapeRoot::of::<Page<String>>();
+        assert!(
+            validate_registry_roots(&[root]).unwrap_err().contains(
+                "generic registry shape Page requires explicit TypeScript type arguments"
+            )
+        );
+        // Supplemental generic declarations remain valid and retain their arguments
+        // when referenced as dependencies of concrete shapes.
+        declared_names_of::<ProbeRoots>().unwrap();
     }
 
     #[test]

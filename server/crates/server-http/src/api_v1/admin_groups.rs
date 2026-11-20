@@ -19,102 +19,153 @@ use server_api_types::contracts::admin_groups::{
 };
 use server_api_types::contracts::admin_users::UserDeleted;
 
-use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits, not_implemented};
-use crate::registry::{BodyKind, Contract, Csrf, Method, ParamType, ResponseKind, Route};
+use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits};
+use crate::registry::typed::{
+    Id, JsonBody, JsonOrEmpty, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+};
+use crate::registry::{Csrf, Method, Route};
+
+crate::endpoint! {
+    GetAdminGroups {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGroups>,
+        method: Method::Get,
+        path: "/api/v1/admin/groups",
+        policy: admin_system("user:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PostAdminGroups {
+        state: (),
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<AdminGroupWrite>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGroup>,
+        method: Method::Post,
+        path: "/api/v1/admin/groups",
+        policy: admin_system("user:delete", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    GetAdminGroupsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGroupDetail>,
+        method: Method::Get,
+        path: "/api/v1/admin/groups/{id}",
+        policy: admin_system("user:read", false),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGroupsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminGroupWrite>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminGroup>,
+        method: Method::Patch,
+        path: "/api/v1/admin/groups/{id}",
+        policy: admin_system("user:delete", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    DeleteAdminGroupsId {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<UserDeleted>,
+        method: Method::Delete,
+        path: "/api/v1/admin/groups/{id}",
+        policy: admin_system("user:delete", false),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGroupsIdMembers {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminGroupMembersPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonOrEmpty<AdminGroupMembers>,
+        method: Method::Patch,
+        path: "/api/v1/admin/groups/{id}/members",
+        policy: admin_system("user:delete", false),
+        limits: limits(LARGE_JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+crate::endpoint! {
+    PatchAdminGroupsIdRatings {
+        state: (),
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<AdminGroupRatingsPatch>,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<AdminBannedRatings>,
+        method: Method::Patch,
+        path: "/api/v1/admin/groups/{id}/ratings",
+        policy: admin_system("user:delete", false),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/groups",
-            admin_system("user:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .response_shape::<AdminGroups>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Post,
-            "/api/v1/admin/groups",
-            admin_system("user:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminGroupWrite>()
-                .response_shape::<AdminGroup>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Get,
-            "/api/v1/admin/groups/{id}",
-            admin_system("user:read", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<AdminGroupDetail>()
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/groups/{id}",
-            admin_system("user:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminGroupWrite>()
-                .response_shape::<AdminGroup>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Delete,
-            "/api/v1/admin/groups/{id}",
-            admin_system("user:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(0))
-                .path_param("id", ParamType::String)
-                .response_shape::<UserDeleted>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/groups/{id}/members",
-            admin_system("user:delete", false),
-            Contract::new(
-                ResponseKind::JsonOrEmpty,
-                &[200, 204],
-                limits(LARGE_JSON_BODY_LIMIT),
-            )
-            .path_param("id", ParamType::String)
-            .request_body(BodyKind::Json)
-            .request_shape::<AdminGroupMembersPatch>()
-            .response_shape::<AdminGroupMembers>()
-            .csrf(Csrf::Required)
-            .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
-        Route::new(
-            Method::Patch,
-            "/api/v1/admin/groups/{id}/ratings",
-            admin_system("user:delete", false),
-            Contract::new(ResponseKind::Json, &[200], limits(JSON_BODY_LIMIT))
-                .path_param("id", ParamType::String)
-                .request_body(BodyKind::Json)
-                .request_shape::<AdminGroupRatingsPatch>()
-                .response_shape::<AdminBannedRatings>()
-                .csrf(Csrf::Required)
-                .no_store(),
-            not_implemented,
-        )
-        .expect("the route is valid"),
+        placeholder::<GetAdminGroups>().expect("the route is valid"),
+        placeholder::<PostAdminGroups>().expect("the route is valid"),
+        placeholder::<GetAdminGroupsId>().expect("the route is valid"),
+        placeholder::<PatchAdminGroupsId>().expect("the route is valid"),
+        placeholder::<DeleteAdminGroupsId>().expect("the route is valid"),
+        placeholder::<PatchAdminGroupsIdMembers>().expect("the route is valid"),
+        placeholder::<PatchAdminGroupsIdRatings>().expect("the route is valid"),
     ]
 }

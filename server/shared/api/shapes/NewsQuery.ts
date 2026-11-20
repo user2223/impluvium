@@ -23,7 +23,7 @@ skip?: string,
  */
 order?: SortOrder, 
 /**
- * Match any named tag; an empty array is distinct from absence.
+ * Match any named tag; an empty array equals absence.
  */
 tags?: Array<string>, 
 /**

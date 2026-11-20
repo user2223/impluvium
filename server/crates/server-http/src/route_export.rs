@@ -419,14 +419,13 @@ fn route_type(info: &RouteInfo) -> String {
 pub fn files(registry: &Registry) -> Result<BTreeMap<String, String>, String> {
     let inventory = registry.inventory();
     validate_scope(&inventory)?;
-    let mut declared: BTreeSet<_> = server_api_types::export::declared_names()?
+    let roots: Vec<_> = inventory
+        .iter()
+        .flat_map(|info| info.contract.shape_roots().cloned())
+        .collect();
+    let declared: BTreeSet<_> = server_api_types::export::validate_registry_roots(&roots)?
         .into_iter()
         .collect();
-    for info in &inventory {
-        for root in info.contract.shape_roots() {
-            declared.extend(root.declared_names()?);
-        }
-    }
     let mut routes = format!("{HEADER}{TYPES}\nexport interface RegistryRouteMap {{\n");
     let mut metadata = BTreeMap::new();
     for info in inventory.iter().filter(|info| versioned(&info.path)) {
@@ -480,11 +479,15 @@ pub fn files(registry: &Registry) -> Result<BTreeMap<String, String>, String> {
 
 /// Exports retained registry roots and the supplemental core/runtime roots.
 pub fn export_shapes(registry: &Registry, directory: &Path) -> Result<(), String> {
+    let roots: Vec<_> = registry
+        .inventory()
+        .iter()
+        .flat_map(|info| info.contract.shape_roots().cloned())
+        .collect();
+    server_api_types::export::validate_registry_roots(&roots)?;
     std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    for info in registry.inventory() {
-        for root in info.contract.shape_roots() {
-            root.export(directory)?;
-        }
+    for root in roots {
+        root.export(directory)?;
     }
     server_api_types::export::export_roots(directory)
 }
