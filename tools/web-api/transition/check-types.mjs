@@ -56,8 +56,8 @@ async function checkIndependentClient() {
   // Typecheck the actual consumer scripts with small UI context declarations,
   // instead of Nuxt's generated globals, which also expose backend types.
   for (const file of [
-    'app.vue', 'components/ApplicationLogo.vue', 'components/DropWordmark.vue',
-    'components/UserFooter.vue', 'layouts/default.vue', 'pages/auth/signin.vue',
+    'app.vue', 'components/DropWordmark.vue',
+    'components/UserFooter.vue', 'pages/auth/signin.vue',
   ]) {
     const contents = await readFile(join(root, 'server', file), 'utf8');
     const script = contents.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)?.[1];
@@ -91,17 +91,17 @@ async function checkIndependentClient() {
     }
   }
   assertClean(ts, program);
-  // Change a DTO in memory and compile the real layout again. A consumer must
-  // fail, and restoring the DTO must restore the clean result as well.
+  // Change a DTO in memory and compile the application script again. A consumer
+  // must fail, and restoring the DTO must restore the clean result as well.
   const dtosPath = join(root, generatedDirectory, 'dtos.ts');
   const dtos = await readFile(dtosPath, 'utf8');
-  const changed = dtos.replace(/(external: string;[\s\S]*?mLogoObjectId:) null \| string;/, '$1 number;');
+  const changed = dtos.replace(/(appName: string;\s+external:) string;/, '$1 number;');
   if (changed === dtos) throw new Error('The DTO mutation control did not change the server-info contract.');
   virtual.set(dtosPath, changed);
   const mutated = ts.createProgram({ rootNames: program.getRootFileNames(), options, host });
   const mutationErrors = ts.getPreEmitDiagnostics(mutated);
-  if (!mutationErrors.some((diagnostic) => diagnostic.file?.fileName.endsWith('/layouts/default.api-contract.ts'))) {
-    throw new Error('Changing the logo DTO did not break its actual layout consumer.');
+  if (!mutationErrors.some((diagnostic) => diagnostic.file?.fileName.endsWith('/app.api-contract.ts'))) {
+    throw new Error('Changing the external URL DTO did not break its application consumer.');
   }
   virtual.delete(dtosPath);
   assertClean(ts, ts.createProgram({ rootNames: program.getRootFileNames(), options, host }));
@@ -135,6 +135,13 @@ async function checkNitro() {
   let source = [
     'import type { InternalApi } from "nitropack/types";',
     'import type { ApiRouteMap } from "./shared/api/transition/generated/routes";',
+    'import type { RegistryRouteMap } from "./shared/api/generated/routes";',
+    'type AssertRegistry<Value extends true> = Value;',
+    'type RegistryInfo = RegistryRouteMap["GET /api/v1"]["answers"]["body"];',
+    'type NitroInfo = InternalApi["/api/v1"]["get"];',
+    'export type ConcreteNitroInfo = AssertRegistry<0 extends (1 & NitroInfo) ? false : [NitroInfo] extends [never] ? false : true>;',
+    'export type RegistryInfoToNitro = AssertRegistry<[RegistryInfo] extends [NitroInfo] ? true : false>;',
+    'export type NitroInfoToRegistry = AssertRegistry<[NitroInfo] extends [RegistryInfo] ? true : false>;',
     'import type { TaskMessage, TaskLog, SystemData } from "./shared/api/transition/types";',
     'import type { TaskMessage as ServerTaskMessage, TaskLog as ServerTaskLog } from "./server/internal/tasks";',
     'import type { SystemData as ServerSystemData } from "./server/internal/system-data";',

@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import { $registryFetch } from "~/composables/request";
 const clientRequest = isClientRequest();
 
 const { t } = useI18n();
@@ -25,7 +26,7 @@ useHead({
     return title ? t("titleTemplate", [title]) : t("title");
   },
 });
-const { mLogoObjectId } = await $apiFetch("GET /api/v1");
+const { mLogoObjectId } = (await $registryFetch("GET /api/v1")).body;
 const favicon = mLogoObjectId ? useObject(mLogoObjectId) : "/favicon.ico";
 useFavicon(favicon, { rel: "icon" });
 </script>

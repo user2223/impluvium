@@ -1,5 +1,5 @@
 import type { FetchOptions } from "ofetch";
-import { requestFingerprint } from "../shared/api/transition/request.ts";
+import { requestFingerprint } from "../shared/api/request-fingerprint.ts";
 import { sessionContext } from "./session-context.ts";
 
 interface BrowserResponse {
@@ -10,8 +10,8 @@ type Dispatch = (
   url: string,
   options: FetchOptions,
 ) => Promise<BrowserResponse>;
-interface PendingRequest {
-  response: Promise<unknown>;
+interface PendingRequest<T> {
+  response: Promise<T>;
   controller: AbortController;
   readers: number;
   settled: boolean;
@@ -29,8 +29,29 @@ function stableKey(value: unknown): string {
 
 /** Each reader owns its deadline and cancellation, including for shared GETs. */
 export function createBrowserTransport(dispatch: Dispatch) {
-  const pending = new Map<string, PendingRequest>();
-  return async (url: string, options: FetchOptions = {}): Promise<unknown> => {
+  return createTransport(async (url, options) => {
+    const result = await dispatch(url, options);
+    return result.status === 204 ||
+      result._data === undefined ||
+      result._data === ""
+      ? null
+      : result._data;
+  }, true);
+}
+
+/** Preserve registry answers without normalization, cloning or shared readers. */
+export function createRegistryTransport<T>(
+  dispatch: (url: string, options: FetchOptions) => Promise<T>,
+) {
+  return createTransport(dispatch, false);
+}
+
+function createTransport<T>(
+  dispatch: (url: string, options: FetchOptions) => Promise<T>,
+  share: boolean,
+) {
+  const pending = new Map<string, PendingRequest<T>>();
+  return async (url: string, options: FetchOptions = {}): Promise<T> => {
     // Reject backslashes, C0 controls and DEL before URL normalization.
     if (
       !url.startsWith("/") ||
@@ -61,6 +82,7 @@ export function createBrowserTransport(dispatch: Dispatch) {
     delete identity.signal;
     delete identity.headers;
     const key =
+      share &&
       (options.method ?? "GET").toUpperCase() === "GET" &&
       !Object.hasOwn(options, "headers") &&
       options.responseType !== "stream" &&
@@ -87,28 +109,26 @@ export function createBrowserTransport(dispatch: Dispatch) {
       // ofetch disables its timeout when given a signal. The reader deadlines
       // above cover the complete operation, including response parsing/retries.
       // A shared dispatch ends only with its session or its last active reader.
-      let response: Promise<BrowserResponse>;
+      let response: Promise<T>;
       try {
         response = dispatch(url, {
           ...fetchOptions,
           credentials: "same-origin",
           baseURL: undefined,
-          signal: AbortSignal.any([context.signal, controller.signal]),
+          signal: AbortSignal.any([
+            context.signal,
+            controller.signal,
+            ...(!share && options.signal ? [options.signal] : []),
+          ]),
         });
       } catch (error) {
         response = Promise.reject(error);
       }
-      const created: PendingRequest = {
+      const created: PendingRequest<T> = {
         controller,
         readers: 0,
         settled: false,
-        response: response.then((result) =>
-          result.status === 204 ||
-          result._data === undefined ||
-          result._data === ""
-            ? null
-            : result._data,
-        ),
+        response,
       };
       request = created;
       if (key) pending.set(key, created);

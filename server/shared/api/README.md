@@ -19,9 +19,42 @@ behavior. UI imports, SPA middleware matching and inherited-route reconciliation
 use this map until their consumers migrate. There is no lookup fallback or union
 between the maps.
 
-`node tools/web-api/check-boundaries.mjs` rejects imports between the two contract
-namespaces. Shared error handling, the error catalog and decimal helpers are
-neutral modules. The transition composable and the existing browser transport
-are explicit adapter points, allowed to use transition contracts and neutral
-transport/session helpers. Final modules cannot import those adapters. CI also
-strictly compiles every final generated module and every DTO with no emit.
+The registry wrapper is `composables/request.ts`, exporting `$registryFetch`:
+
+```ts
+const answer = await $registryFetch("GET /api/v1");
+// { status: 200; kind: "json"; headers: ...; body: ServerInfo }
+const object = await $registryFetch("GET /api/v1/object/{id}", {
+  params: { id: "sample" },
+});
+if (object.status === 200) object.body.slice(); // Blob
+// The 304 answer has kind "empty" and no body.
+```
+
+Query fields retain their declared wire representation: repeated keys accept
+arrays and CSV fields accept comma-separated strings. JSON bodies use DTOs;
+forms use their declared fields; multipart uses FormData; binary uploads accept
+Blob or ArrayBuffer-backed Uint8Array. The wrapper owns method, content type and
+response decoding. It rejects undeclared statuses and incompatible encodings.
+Declared headers remain available, with null for absent or browser-hidden values.
+Streams remain ReadableStream values; binary answers use Blob. Registry requests
+are never shared. Redirects use manual fetch; browsers hide these as opaque
+responses, which are rejected. Authentication navigation must use browser
+navigation instead of inspecting redirects through fetch.
+
+`node tools/web-api/check-boundaries.mjs` checks source imports throughout the UI
+and server directories. It resolves `~/`, `@/`, `~~/`, `@@/` and `#shared/`,
+rejects unsupported API aliases, requires the adapters to exist and forbids
+imports across API namespaces. Only ApplicationLogo and the default layout may
+consume the final API; neither may import the transition API. Auto-imported fetch
+calls obey the same allowlist. Shared error handling, the error catalog, decimal
+helpers, request fingerprints and the browser transport are neutral modules.
+The transport preserves transition normalization through its existing entry
+point and exposes a separate registry entry point without normalization.
+
+CI strictly compiles every generated module, every DTO and the actual final
+client, request helpers and composable with no emit. Negative type fixtures
+exercise the wrapper and the checker itself. Nuxt's strict typecheck covers the
+complete Vue consumers and templates; the separate UI check retains its empty
+server tree. The Nitro comparison checks server information against the registry
+DTO in both directions before the final consumers use that handler.

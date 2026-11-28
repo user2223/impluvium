@@ -8,5 +8,7 @@
 </template>
 
 <script setup lang="ts">
-const { serverName, mLogoObjectId } = await $apiFetch("GET /api/v1");
+import { $registryFetch } from "~/composables/request";
+const { serverName, mLogoObjectId } = (await $registryFetch("GET /api/v1"))
+  .body;
 </script>
