@@ -3,18 +3,16 @@
 
 //! Liveness and readiness probes.
 
-mod common;
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::common::{get, router_with};
+use crate::emoji::EmojiFiles;
+use crate::health::ReadinessPort;
+use crate::registry;
+use crate::router::AppOptions;
 use axum::http::StatusCode;
-use common::{get, router_with};
 use server_domain::credential::BoxFuture;
-use server_http::emoji::EmojiFiles;
-use server_http::health::ReadinessPort;
-use server_http::registry;
-use server_http::router::AppOptions;
 
 struct Switch(AtomicBool);
 

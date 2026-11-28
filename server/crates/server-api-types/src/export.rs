@@ -350,9 +350,13 @@ pub struct ShapeRoot {
 }
 
 impl ShapeRoot {
-    /// Retains the type visitor through a monomorphized exporter.
-    pub fn of<T: TS + 'static + ?Sized>() -> Self {
-        Self {
+    /// Retains the type visitor through a monomorphized exporter. Refuses types
+    /// without their own declaration before asking ts-rs for a declaration.
+    pub fn of<T: TS + 'static + ?Sized>() -> Result<Self, String> {
+        if T::output_path().is_none() {
+            return Err("a shape root must have its own TypeScript declaration".to_owned());
+        }
+        Ok(Self {
             name: type_name::<T>(),
             export: export_shape::<T>,
             declarations: declared_names_of::<SingleRoot<T>>,
@@ -361,7 +365,7 @@ impl ShapeRoot {
                 .split('=')
                 .next()
                 .is_some_and(|head| head.contains('<')),
-        }
+        })
     }
 
     /// The TypeScript declaration name.
@@ -869,8 +873,8 @@ mod tests {
         struct Parent {
             nested: Second,
         }
-        let first = ShapeRoot::of::<First>();
-        let parent = ShapeRoot::of::<Parent>();
+        let first = ShapeRoot::of::<First>().unwrap();
+        let parent = ShapeRoot::of::<Parent>().unwrap();
         validate_registry_roots(std::slice::from_ref(&first)).unwrap();
         validate_registry_roots(std::slice::from_ref(&parent)).unwrap();
         assert!(
@@ -882,7 +886,9 @@ mod tests {
         #[derive(TS)]
         #[ts(rename = "ServerInfo")]
         struct SupplementalCollision;
-        assert!(validate_registry_roots(&[ShapeRoot::of::<SupplementalCollision>()]).is_err());
+        assert!(
+            validate_registry_roots(&[ShapeRoot::of::<SupplementalCollision>().unwrap()]).is_err()
+        );
         let _ = First {
             value: String::new(),
         }
@@ -898,7 +904,7 @@ mod tests {
 
     #[test]
     fn generic_registry_shape_requires_type_arguments_before_export() {
-        let root = ShapeRoot::of::<Page<String>>();
+        let root = ShapeRoot::of::<Page<String>>().unwrap();
         assert!(
             validate_registry_roots(&[root]).unwrap_err().contains(
                 "generic registry shape Page requires explicit TypeScript type arguments"
@@ -907,6 +913,13 @@ mod tests {
         // Supplemental generic declarations remain valid and retain their arguments
         // when referenced as dependencies of concrete shapes.
         declared_names_of::<ProbeRoots>().unwrap();
+    }
+
+    #[test]
+    fn registry_shape_roots_refuse_types_without_declarations() {
+        assert!(ShapeRoot::of::<String>().is_err());
+        assert!(ShapeRoot::of::<(String, bool)>().is_err());
+        assert!(ShapeRoot::of::<crate::Tri<String>>().is_err());
     }
 
     #[test]

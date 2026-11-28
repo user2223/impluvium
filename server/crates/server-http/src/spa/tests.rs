@@ -62,7 +62,8 @@ fn router() -> Router {
             Limits::new(8, Duration::from_secs(5)),
         );
         let policy = Policy::public("test route").unwrap();
-        let route = Route::new(RouteMethod::Get, path, policy, contract, server_route).unwrap();
+        let route =
+            Route::raw_for_test(RouteMethod::Get, path, policy, contract, server_route).unwrap();
         registry.register(route).unwrap();
     }
     let context = SecurityContext::new(

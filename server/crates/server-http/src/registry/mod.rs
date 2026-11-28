@@ -52,12 +52,16 @@ pub enum RegistryError {
     PathParamMismatch(String),
     /// A query parameter is declared twice.
     DuplicateQueryParam(String),
+    /// A query field's wire codec cannot represent its declared type.
+    InvalidQueryCodec(String),
     /// No success status, or one outside 200 to 399.
     InvalidSuccessStatuses(String),
     /// A safe method declares a request body.
     BodyOnSafeMethod(String),
     /// A zero timeout, or a zero body limit for a route with a body.
     InvalidLimits(String),
+    /// A DTO root has no TypeScript declaration.
+    InvalidShape(String),
     /// The CSRF mode does not fit the method, or an exemption has no reason.
     CsrfMismatch(String),
 }
@@ -79,6 +83,7 @@ impl fmt::Display for RegistryError {
             Self::DuplicateQueryParam(path) => {
                 write!(formatter, "duplicate query parameter on {path}")
             }
+            Self::InvalidQueryCodec(path) => write!(formatter, "invalid query codec on {path}"),
             Self::InvalidSuccessStatuses(path) => {
                 write!(formatter, "invalid success statuses on {path}")
             }
@@ -86,6 +91,7 @@ impl fmt::Display for RegistryError {
                 write!(formatter, "request body on a safe method at {path}")
             }
             Self::InvalidLimits(path) => write!(formatter, "invalid limits on {path}"),
+            Self::InvalidShape(error) => write!(formatter, "invalid route shape: {error}"),
             Self::CsrfMismatch(path) => {
                 write!(formatter, "CSRF mode does not fit the method at {path}")
             }

@@ -3,13 +3,12 @@
 
 //! The error shape, request identifiers and panic handling through the real router.
 
-mod common;
-
 use std::collections::HashSet;
 
 use axum::http::{StatusCode, header};
-use common::{Reply, get, post_json, router, send};
 use server_api_types::ErrorCode;
+
+use super::common::{self, Reply, get, post_json, router, send};
 
 /// Asserts that a reply is an error with the given status and code, in the full shape.
 fn error_of(reply: &Reply, status: StatusCode, code: ErrorCode) {

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Shared helpers of the integration tests: a registry with one route per
+//! Shared helpers of the boundary tests: a registry with one route per
 //! behaviour under test, and a way to send requests through the real router.
 
 #![allow(dead_code)]
@@ -23,16 +23,17 @@ use serde::Deserialize;
 use server_api_types::{ErrorCode, FieldError};
 use server_domain::credential::NoCredentials;
 use server_domain::policy::Policy;
-use server_http::auth::{ExternalOrigin, PeerAddress, Scheme, SecurityContext};
-use server_http::error::{HttpError, PreformattedError};
-use server_http::extract::{ApiJson, ApiPath, ApiQuery};
-use server_http::headers::SpaShell;
-use server_http::proxy::TrustedProxies;
-use server_http::registry::{
+use tower::ServiceExt;
+
+use crate::auth::{ExternalOrigin, PeerAddress, Scheme, SecurityContext};
+use crate::error::{HttpError, PreformattedError};
+use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::headers::SpaShell;
+use crate::proxy::TrustedProxies;
+use crate::registry::{
     BodyKind, Contract, Csrf, Limits, Method, ParamType, Registry, ResponseKind, Route,
 };
-use server_http::router::{AppOptions, build_with};
-use tower::ServiceExt;
+use crate::router::{AppOptions, build_with};
 
 pub const ORIGIN: &str = "https://app.example.test";
 
@@ -297,14 +298,14 @@ where
     H: Handler<T, ()>,
     T: 'static,
 {
-    Route::new(method, path, public(), contract, handler).unwrap()
+    Route::raw_for_test(method, path, public(), contract, handler).unwrap()
 }
 
 fn special(response: ResponseKind, status: u16) -> Contract {
     Contract::new(response, &[status], limits())
 }
 
-/// The registry of the integration tests.
+/// The registry of the boundary tests.
 pub fn registry() -> Registry {
     let routes = vec![
         route(Method::Get, "/api/v1/ok", read(), ok),

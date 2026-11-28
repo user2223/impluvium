@@ -45,7 +45,7 @@ crate::endpoint! {
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: false,
-        query_fields: [scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), scalar("tags", ParamType::StringArray), scalar("search", ParamType::String)],
+        query_fields: [scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), repeated("tags"), scalar("search", ParamType::String)],
     }
 }
 

@@ -123,14 +123,15 @@ pub fn build_with(
 ) -> ApplicationRouter {
     let mut grouped: BTreeMap<String, (Vec<Method>, MethodRouter)> = BTreeMap::new();
     for route in registry.into_routes() {
-        let path = route.path.as_str().to_owned();
+        let (method, path, endpoint) = route.into_parts();
+        let path = path.as_str().to_owned();
         match grouped.remove(&path) {
             Some((mut methods, existing)) => {
-                methods.push(route.method);
-                grouped.insert(path, (methods, existing.merge(route.endpoint)));
+                methods.push(method);
+                grouped.insert(path, (methods, existing.merge(endpoint)));
             }
             None => {
-                grouped.insert(path, (vec![route.method], route.endpoint));
+                grouped.insert(path, (vec![method], endpoint));
             }
         }
     }

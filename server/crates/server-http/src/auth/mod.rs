@@ -19,7 +19,6 @@ use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
-use axum::response::{IntoResponse, Response};
 use server_api_types::ErrorCode;
 use server_domain::credential::CredentialPort;
 use server_domain::principal::Principal;
@@ -31,7 +30,7 @@ pub use cookie::{
 pub use credentials::{CredentialsError, extract as extract_credential};
 pub use origin::{ExternalOrigin, OriginError, Scheme};
 
-use crate::error::error_response;
+use crate::error::HttpError;
 
 /// Everything the gate needs besides the policy of a route: the external
 /// origin, the trusted proxies and the credential port.
@@ -94,24 +93,14 @@ impl CurrentPrincipal {
     }
 }
 
-/// Rejection of a handler that asks for the principal without a gate.
-#[derive(Debug, Clone, Copy)]
-pub struct GateMissing;
-
-impl IntoResponse for GateMissing {
-    fn into_response(self) -> Response {
-        error_response(ErrorCode::InternalError)
-    }
-}
-
 impl<S: Send + Sync> FromRequestParts<S> for CurrentPrincipal {
-    type Rejection = GateMissing;
+    type Rejection = HttpError;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         parts
             .extensions
             .get::<CurrentPrincipal>()
             .cloned()
-            .ok_or(GateMissing)
+            .ok_or_else(|| HttpError::new(ErrorCode::InternalError))
     }
 }

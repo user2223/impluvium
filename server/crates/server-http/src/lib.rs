@@ -26,5 +26,8 @@ pub mod router;
 pub mod serve;
 pub mod spa;
 
+#[cfg(test)]
+mod boundary_tests;
+
 pub use server_api_types as api_types;
 pub use server_domain as domain;

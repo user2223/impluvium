@@ -154,10 +154,11 @@ fn requires(names: &[&'static str]) -> Policy {
 fn routes() -> Registry {
     let mut registry = Registry::new();
     let mut add = |route: Route| registry.register(route).unwrap();
-    let get =
-        |path, policy| Route::new(Method::Get, path, policy, read_contract(), whoami).unwrap();
+    let get = |path, policy| {
+        Route::raw_for_test(Method::Get, path, policy, read_contract(), whoami).unwrap()
+    };
     let write = |path, policy, csrf| {
-        Route::new(Method::Post, path, policy, write_contract(csrf), whoami).unwrap()
+        Route::raw_for_test(Method::Post, path, policy, write_contract(csrf), whoami).unwrap()
     };
     add(get(
         "/api/v1/me",
@@ -185,7 +186,7 @@ fn routes() -> Registry {
         Policy::protected(Requirement::authenticated().require_mfa(MfaLevel::Pending)),
         Csrf::Required,
     ));
-    add(Route::new(
+    add(Route::raw_for_test(
         Method::Get,
         "/api/v1/ip",
         Policy::public("address probe").unwrap(),
@@ -764,7 +765,7 @@ fn a_handler_without_the_gate_fails_before_any_effect() {
     assert_eq!(error_code(&reply), code("internal_error"));
     assert_eq!(EFFECTS.load(Ordering::SeqCst), 0);
     // A gated route in a router without the security context fails closed too.
-    let route = Route::new(
+    let route = Route::raw_for_test(
         Method::Post,
         "/gated",
         Policy::public("test").unwrap(),
@@ -773,7 +774,7 @@ fn a_handler_without_the_gate_fails_before_any_effect() {
     )
     .unwrap();
     let no_context = finish(
-        enforce(Router::new().route("/gated", route.endpoint)),
+        enforce(Router::new().route("/gated", route.into_parts().2)),
         &AppOptions::default(),
     );
     let reply = call(
@@ -864,7 +865,7 @@ fn a_forged_request_does_not_reach_the_credential_port() {
 #[test]
 fn a_csrf_exemption_is_only_allowed_on_public_routes() {
     let exempt = || write_contract(Csrf::Exempt("signed callback"));
-    let protected = Route::new(
+    let protected = Route::raw_for_test(
         Method::Post,
         "/api/v1/hook",
         Policy::protected(Requirement::authenticated()),
@@ -875,7 +876,7 @@ fn a_csrf_exemption_is_only_allowed_on_public_routes() {
         protected.map(|_| ()),
         Err(RegistryError::CsrfMismatch("/api/v1/hook".into()))
     );
-    let public = Route::new(
+    let public = Route::raw_for_test(
         Method::Post,
         "/api/v1/hook",
         Policy::public("signed callback").unwrap(),

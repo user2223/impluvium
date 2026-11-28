@@ -131,7 +131,7 @@ fixture!(
     JsonReply<NewsQuery>,
     public(),
     Csrf::NotApplicable,
-    [scalar("tags", ParamType::StringArray), scalar("limit", ParamType::String), scalar("order", ParamType::String)],
+    [repeated("tags"), scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), scalar("search", ParamType::String)],
 );
 fixture!(
     Protected,
@@ -200,18 +200,32 @@ fn state() -> Arc<AtomicUsize> {
     Arc::new(AtomicUsize::new(0))
 }
 
+fn extracted_head(method: &str) -> Option<HeadRequest> {
+    let (mut parts, _) = Request::builder()
+        .method(method)
+        .body(Body::empty())
+        .unwrap()
+        .into_parts();
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(ConditionalHeaders::extract(&mut parts))
+        .unwrap()
+        .head
+}
+
 fn send(
     router: &Router,
     method: &str,
     uri: &str,
     headers: &[(&str, &str)],
-    body: &'static str,
+    body: &str,
 ) -> (StatusCode, HeaderMap, Vec<u8>) {
     let mut request = Request::builder().method(method).uri(uri);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
-    let mut request = request.body(Body::from(body)).unwrap();
+    let mut request = request.body(Body::from(body.to_owned())).unwrap();
     request
         .extensions_mut()
         .insert(PeerAddress(([192, 0, 2, 1], 4000).into()));
@@ -336,12 +350,18 @@ fn binary_and_conditional_answers_keep_only_declared_headers() {
                     cache_control: HeaderValue::from_static("private, max-age=60"),
                 };
                 Ok(if context.headers.if_none_match.is_some() {
-                    ObjectReply::NotModified(headers)
-                } else {
-                    ObjectReply::Downloaded(
-                        Bytes::from_static(if context.headers.head { b"" } else { b"image" }),
+                    ObjectReply::NotModified {
+                        content_length: 5,
                         headers,
-                    )
+                    }
+                } else if let Some(request) = context.headers.head {
+                    ObjectReply::Head {
+                        request,
+                        content_length: 5,
+                        headers,
+                    }
+                } else {
+                    ObjectReply::Downloaded(Bytes::from_static(b"image"), headers)
                 })
             },
         )
@@ -351,6 +371,7 @@ fn binary_and_conditional_answers_keep_only_declared_headers() {
         ("GET", false, StatusCode::OK, b"image".as_slice()),
         ("GET", true, StatusCode::NOT_MODIFIED, b"".as_slice()),
         ("HEAD", false, StatusCode::OK, b"".as_slice()),
+        ("HEAD", true, StatusCode::NOT_MODIFIED, b"".as_slice()),
     ] {
         let request_headers = if conditional {
             vec![("if-none-match", "hash")]
@@ -361,7 +382,14 @@ fn binary_and_conditional_answers_keep_only_declared_headers() {
             send(&router, method, "/api/fixture/item", &request_headers, "");
         assert_eq!(status, expected);
         assert_eq!(headers[header::ETAG], "hash");
-        assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+        if conditional {
+            assert!(!headers.contains_key(header::CONTENT_TYPE));
+            assert_eq!(headers[header::CONTENT_LENGTH], "5", "{method} 304");
+        } else {
+            assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+            assert_eq!(headers[header::CONTENT_LENGTH], "5");
+        }
+        assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(headers[header::CACHE_CONTROL], "private, max-age=60");
         assert_eq!(bytes, expected_body);
     }
@@ -475,6 +503,17 @@ fn form_body_uses_url_encoding_and_rejects_other_media_types() {
         )
         .0,
         StatusCode::UNSUPPORTED_MEDIA_TYPE
+    );
+    assert_eq!(
+        send(
+            &router,
+            "POST",
+            "/api/fixture/item",
+            &[("content-type", "application/x-www-form-urlencoded")],
+            &format!("logout_token={}", "x".repeat(128)),
+        )
+        .0,
+        StatusCode::PAYLOAD_TOO_LARGE
     );
 }
 
@@ -617,7 +656,7 @@ fn uuid_path_is_validated_before_handler() {
         bind::<UuidRoute>(
             state(),
             |_context: Context<UuidRoute>, id: Uuid, (), ()| async move {
-                assert_eq!(id.0, "00000000-0000-0000-0000-000000000000");
+                assert_eq!(id.as_str(), "00000000-0000-0000-0000-000000000000");
                 Ok(NoContent)
             },
         )
@@ -654,4 +693,449 @@ fn erased_contract_refuses_array_path_parameters() {
         }),
         Err(RegistryError::PathParamMismatch(_))
     ));
+}
+
+#[test]
+fn form_bytes_preserve_delimiters_spaces_and_long_values() {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let long = "a".repeat(70_000);
+            for (encoded, expected) in [
+                ("a#b".to_owned(), "a#b".to_owned()),
+                ("a+b".to_owned(), "a b".to_owned()),
+                ("a%20b".to_owned(), "a b".to_owned()),
+                ("a b".to_owned(), "a b".to_owned()),
+                ("%23%2B%26%3D%C3%A9".to_owned(), "#+&=é".to_owned()),
+                ("%".to_owned(), "%".to_owned()),
+                ("%2".to_owned(), "%2".to_owned()),
+                ("%GG".to_owned(), "%GG".to_owned()),
+                ("%2G%41".to_owned(), "%2GA".to_owned()),
+                ("%%41+%2B".to_owned(), "%A +".to_owned()),
+                (long.clone(), long),
+            ] {
+                let request = Request::builder()
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("logout_token={encoded}")))
+                    .unwrap();
+                let form = FormBody::<OidcLogoutForm>::extract(request).await.unwrap();
+                assert_eq!(form.logout_token, expected);
+            }
+        });
+}
+
+#[test]
+fn malformed_form_bytes_are_bad_requests() {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for bytes in [
+                b"logout_token=%FF".as_slice(),
+                b"logout_token=%C3%28".as_slice(),
+                b"logout_token=\xff".as_slice(),
+                b"%FF=value".as_slice(),
+                b"logout_token=a&logout_token=b".as_slice(),
+            ] {
+                let request = Request::builder()
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(bytes))
+                    .unwrap();
+                let error = FormBody::<OidcLogoutForm>::extract(request)
+                    .await
+                    .unwrap_err();
+                assert_eq!(error.into_response().status(), StatusCode::BAD_REQUEST);
+            }
+        });
+}
+
+#[test]
+fn object_encoder_sets_security_headers_on_every_variant() {
+    let origin = ExternalOrigin::new(Scheme::Https, "example.test", None).unwrap();
+    for variant in 0..3 {
+        let headers = ObjectHeaders {
+            content_type: HeaderValue::from_static("image/png"),
+            etag: HeaderValue::from_static("hash"),
+            cache_control: HeaderValue::from_static("private, max-age=60"),
+        };
+        let reply = match variant {
+            0 => ObjectReply::Downloaded(Bytes::from_static(b"image"), headers),
+            1 => ObjectReply::Head {
+                request: extracted_head("HEAD").unwrap(),
+                content_length: 70_000,
+                headers,
+            },
+            _ => ObjectReply::NotModified {
+                content_length: 70_000,
+                headers,
+            },
+        };
+        let response = reply.encode(&origin).unwrap();
+        assert_eq!(
+            response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(response.headers()[header::ETAG], "hash");
+        assert_eq!(
+            response.headers()[header::CACHE_CONTROL],
+            "private, max-age=60"
+        );
+        if variant == 2 {
+            assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+            assert!(!response.headers().contains_key(header::CONTENT_TYPE));
+            assert_eq!(response.headers()[header::CONTENT_LENGTH], "70000");
+        } else {
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
+        }
+        if variant == 1 {
+            assert_eq!(response.headers()[header::CONTENT_LENGTH], "70000");
+        }
+    }
+}
+
+#[test]
+fn repeated_empty_values_are_decoded_by_the_query_codec() {
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Lists {
+        #[serde(default)]
+        values: Vec<String>,
+    }
+
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for (query, expected) in [
+                ("", vec![]),
+                ("values=", vec![]),
+                ("values=x", vec!["x"]),
+                ("values=&values=x&values=", vec!["", "x", ""]),
+                ("values=a%2Cb&values=c+d", vec!["a,b", "c d"]),
+            ] {
+                let (mut parts, _) = Request::builder()
+                    .uri(format!("/?{query}"))
+                    .body(Body::empty())
+                    .unwrap()
+                    .into_parts();
+                let value = ApiQuery::<Lists>::from_request_parts(&mut parts, &())
+                    .await
+                    .unwrap();
+                assert_eq!(value.0.values, expected);
+            }
+        });
+}
+
+#[test]
+fn uuid_constructor_validates_and_preserves_spelling() {
+    let value = "01234567-89AB-cdef-0123-456789abcdef";
+    assert_eq!(Uuid::new(value.to_owned()).unwrap().as_str(), value);
+    for value in [
+        "",
+        "0123456789abcdef0123456789abcdef",
+        "g1234567-89ab-cdef-0123-456789abcdef",
+    ] {
+        assert!(Uuid::new(value.to_owned()).is_err());
+    }
+}
+
+#[test]
+fn undeclared_shape_roots_fail_route_validation_without_panicking() {
+    let contract = Contract::new(
+        ResponseKind::Json,
+        &[200],
+        Limits::new(0, Duration::from_secs(1)),
+    )
+    .response_shape::<(String, bool)>();
+    assert!(matches!(
+        Route::new(
+            Method::Get,
+            "/invalid-shape",
+            public(),
+            contract,
+            || async { "ok" }
+        ),
+        Err(RegistryError::InvalidShape(_))
+    ));
+}
+
+#[test]
+fn head_reply_requires_a_token_from_a_head_request() {
+    assert!(extracted_head("GET").is_none());
+    assert!(extracted_head("POST").is_none());
+    assert!(extracted_head("HEAD").is_some());
+}
+
+#[test]
+fn codec_categories_have_separate_seals() {
+    // Inference is ambiguous if the type ever gains this category's seal.
+    macro_rules! not_sealed {
+        ($ty:ty, $bound:path) => {{
+            trait Unambiguous<A> {
+                fn check() {}
+            }
+            impl<T: ?Sized> Unambiguous<()> for T {}
+            impl<T: ?Sized + $bound> Unambiguous<u8> for T {}
+            let _ = <$ty as Unambiguous<_>>::check;
+        }};
+    }
+
+    not_sealed!(String, sealed::Reply);
+    not_sealed!(String, sealed::Body);
+    not_sealed!(String, sealed::Parts);
+    not_sealed!(Nothing, sealed::Reply);
+    not_sealed!(Nothing, sealed::Path);
+    not_sealed!(JsonReply<EmptyObject>, sealed::Parts);
+    not_sealed!(JsonReply<EmptyObject>, sealed::Body);
+    not_sealed!(JsonReply<EmptyObject>, sealed::Path);
+    not_sealed!(JsonBody<EmptyObject>, sealed::Reply);
+    not_sealed!(JsonBody<EmptyObject>, sealed::Parts);
+    not_sealed!(QueryInput<EmptyObject>, sealed::Reply);
+    not_sealed!(QueryInput<EmptyObject>, sealed::Body);
+}
+
+#[test]
+fn only_the_oidc_callback_uses_an_opaque_query() {
+    let routes: Vec<_> = crate::registry::application()
+        .inventory()
+        .into_iter()
+        .filter(|route| route.contract.has_raw_query())
+        .map(|route| (route.method, route.path))
+        .collect();
+    assert_eq!(routes, vec![("GET", "/auth/callback/oidc".to_owned())]);
+}
+
+#[test]
+fn query_codecs_are_preserved_and_inconsistent_pairs_are_rejected() {
+    use crate::registry::QueryCodec;
+
+    fixture!(
+        ScalarArray,
+        Get,
+        PathInput<String, Id>,
+        QueryInput<NewsQuery>,
+        Nothing,
+        NoHeaders,
+        NoContent,
+        public(),
+        Csrf::NotApplicable,
+        [scalar("tags", ParamType::StringArray)],
+    );
+    let contract = endpoint_contract::<ScalarArray>();
+    assert_eq!(contract.query_params()[0].codec, QueryCodec::Scalar);
+    assert!(matches!(
+        placeholder::<ScalarArray>(),
+        Err(RegistryError::InvalidQueryCodec(_))
+    ));
+
+    for kind in [
+        ParamType::String,
+        ParamType::Integer,
+        ParamType::Uuid,
+        ParamType::Boolean,
+        ParamType::StringArray,
+    ] {
+        for codec in [QueryCodec::Scalar, QueryCodec::RepeatedKey, QueryCodec::Csv] {
+            let contract = Contract::new(
+                ResponseKind::Empty,
+                &[204],
+                Limits::new(0, Duration::from_secs(1)),
+            )
+            .query_field(ParamSpec {
+                name: "q",
+                kind,
+                codec,
+            });
+            let result = Route::new(Method::Get, "/query", public(), contract, || async {
+                StatusCode::NO_CONTENT
+            });
+            let valid = match codec {
+                QueryCodec::Scalar => kind != ParamType::StringArray,
+                QueryCodec::RepeatedKey => kind == ParamType::StringArray,
+                QueryCodec::Csv => kind == ParamType::String,
+            };
+            if valid {
+                assert!(result.is_ok(), "{kind:?} {codec:?}");
+            } else {
+                assert!(matches!(result, Err(RegistryError::InvalidQueryCodec(_))));
+            }
+        }
+    }
+    let contract = Contract::new(
+        ResponseKind::Empty,
+        &[204],
+        Limits::new(0, Duration::from_secs(1)),
+    )
+    .raw_query()
+    .query_param("q", ParamType::String);
+    assert!(matches!(
+        Route::new(Method::Get, "/query", public(), contract, || async {
+            StatusCode::NO_CONTENT
+        }),
+        Err(RegistryError::InvalidQueryCodec(_))
+    ));
+}
+
+#[test]
+fn every_query_contract_declares_exactly_its_serde_field_names() {
+    use std::cell::RefCell;
+    use std::collections::BTreeSet;
+    use std::rc::Rc;
+
+    use serde::de::{IntoDeserializer, value};
+    use server_api_types::contracts::{admin_import, admin_library, admin_system, auth, store};
+
+    #[derive(Default)]
+    struct Fields {
+        names: Vec<&'static str>,
+        sequences: Rc<RefCell<BTreeSet<&'static str>>>,
+    }
+
+    struct Field {
+        name: &'static str,
+        sequences: Rc<RefCell<BTreeSet<&'static str>>>,
+    }
+
+    impl<'de> IntoDeserializer<'de, value::Error> for Field {
+        type Deserializer = Self;
+
+        fn into_deserializer(self) -> Self {
+            self
+        }
+    }
+
+    impl<'de> serde::Deserializer<'de> for Field {
+        type Error = value::Error;
+
+        fn deserialize_any<V: serde::de::Visitor<'de>>(
+            self,
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            visitor.visit_string(String::new())
+        }
+
+        fn deserialize_option<V: serde::de::Visitor<'de>>(
+            self,
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            visitor.visit_some(self)
+        }
+
+        fn deserialize_seq<V: serde::de::Visitor<'de>>(
+            self,
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            self.sequences.borrow_mut().insert(self.name);
+            visitor.visit_seq(value::SeqDeserializer::<_, value::Error>::new(
+                std::iter::empty::<String>(),
+            ))
+        }
+
+        fn deserialize_enum<V: serde::de::Visitor<'de>>(
+            self,
+            name: &'static str,
+            variants: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            serde::Deserializer::deserialize_enum(
+                value::StringDeserializer::<value::Error>::new(variants[0].to_owned()),
+                name,
+                variants,
+                visitor,
+            )
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str
+            string bytes byte_buf unit unit_struct newtype_struct
+            tuple tuple_struct map struct identifier ignored_any
+        }
+    }
+
+    impl<'de> serde::Deserializer<'de> for &mut Fields {
+        type Error = serde::de::value::Error;
+
+        fn deserialize_any<V: serde::de::Visitor<'de>>(
+            self,
+            _visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            Err(serde::de::Error::custom("expected a query struct"))
+        }
+
+        fn deserialize_struct<V: serde::de::Visitor<'de>>(
+            self,
+            _name: &'static str,
+            fields: &'static [&'static str],
+            visitor: V,
+        ) -> Result<V::Value, Self::Error> {
+            self.names.extend_from_slice(fields);
+            visitor.visit_map(value::MapDeserializer::<_, value::Error>::new(
+                fields.iter().map(|&name| {
+                    (
+                        name,
+                        Field {
+                            name,
+                            sequences: self.sequences.clone(),
+                        },
+                    )
+                }),
+            ))
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str
+            string bytes byte_buf option unit unit_struct newtype_struct seq
+            tuple tuple_struct map enum identifier ignored_any
+        }
+    }
+
+    fn fields<T: DeserializeOwned>() -> Fields {
+        let mut fields = Fields::default();
+        let _ = T::deserialize(&mut fields).unwrap();
+        assert!(!fields.names.is_empty());
+        fields
+    }
+
+    let mut seen = std::collections::BTreeSet::new();
+    for route in crate::registry::application().inventory() {
+        let Some(shape) = route.contract.query_shape_name() else {
+            assert!(route.contract.query_params().is_empty());
+            continue;
+        };
+        let mut expected = match shape {
+            "NewsQuery" => fields::<NewsQuery>(),
+            "StoreQuery" => fields::<store::StoreQuery>(),
+            "OidcCallbackQuery" => fields::<auth::OidcCallbackQuery>(),
+            "SignupQuery" => fields::<auth::SignupQuery>(),
+            "AdminGameSearchQuery" => fields::<admin_system::AdminGameSearchQuery>(),
+            "AdminLibraryQuery" => fields::<admin_library::AdminLibraryQuery>(),
+            "AdminImportSearchQuery" => fields::<admin_import::AdminImportSearchQuery>(),
+            "AdminImportVersionQuery" => fields::<admin_import::AdminImportVersionQuery>(),
+            "AdminVersionPreloadQuery" => fields::<admin_import::AdminVersionPreloadQuery>(),
+            shape => panic!("query field coverage missing for {shape}"),
+        };
+        let mut declared: Vec<_> = route
+            .contract
+            .query_params()
+            .iter()
+            .map(|field| field.name)
+            .collect();
+        expected.names.sort_unstable();
+        declared.sort_unstable();
+        assert_eq!(declared, expected.names, "{} {}", route.method, route.path);
+        let sequences = expected.sequences.borrow();
+        for field in route.contract.query_params() {
+            assert_eq!(
+                field.codec == crate::registry::QueryCodec::RepeatedKey,
+                sequences.contains(field.name),
+                "{} {} {}",
+                route.method,
+                route.path,
+                field.name
+            );
+        }
+        seen.insert(shape.to_owned());
+    }
+    assert_eq!(seen.len(), 9);
 }

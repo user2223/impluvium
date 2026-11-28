@@ -126,7 +126,7 @@ fn answer(files: &EmojiFiles, name: &str) -> Result<EmojiReply, HttpError> {
     let Some(bytes) = files.pictures.get(name) else {
         return Err(HttpError::new(ErrorCode::NotFound));
     };
-    Ok(EmojiReply(bytes.clone()))
+    Ok(EmojiReply::new(bytes.clone()))
 }
 
 crate::endpoint! {

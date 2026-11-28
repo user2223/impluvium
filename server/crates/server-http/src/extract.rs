@@ -45,7 +45,8 @@ where
 }
 
 /// The query string, deserialised into `T`. Scalar fields reject duplicate
-/// keys; sequence fields accept one or more repeated keys, preserving order.
+/// keys; sequence fields accept repeated keys, preserving order. A single empty
+/// value represents an empty sequence; empty members of longer sequences remain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ApiQuery<T>(pub T);
 
@@ -60,18 +61,71 @@ where
         let Query(pairs) = Query::<Vec<(String, String)>>::from_request_parts(parts, state)
             .await
             .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))?;
-        let mut grouped = std::collections::BTreeMap::<String, Vec<String>>::new();
-        for (name, value) in pairs {
-            grouped.entry(name).or_default().push(value);
-        }
-        T::deserialize(value::MapDeserializer::<_, value::Error>::new(
-            grouped
-                .into_iter()
-                .map(|(name, values)| (name, QueryValues(values))),
-        ))
-        .map(Self)
-        .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))
+        deserialize_pairs(pairs)
+            .map(Self)
+            .map_err(|_| HttpError::new(ErrorCode::InvalidQuery))
     }
+}
+
+fn deserialize_pairs<T: DeserializeOwned>(pairs: Vec<(String, String)>) -> Result<T, value::Error> {
+    let mut grouped = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for (name, value) in pairs {
+        grouped.entry(name).or_default().push(value);
+    }
+    T::deserialize(value::MapDeserializer::<_, value::Error>::new(
+        grouped
+            .into_iter()
+            .map(|(name, values)| (name, QueryValues(values))),
+    ))
+}
+
+/// Decodes bounded URL-encoded bytes without URI parsing or lossy UTF-8 conversion.
+pub(crate) fn decode_form<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, HttpError> {
+    fn component(bytes: &[u8]) -> Result<String, HttpError> {
+        fn hex(byte: u8) -> Option<u8> {
+            match byte {
+                b'0'..=b'9' => Some(byte - b'0'),
+                b'a'..=b'f' => Some(byte - b'a' + 10),
+                b'A'..=b'F' => Some(byte - b'A' + 10),
+                _ => None,
+            }
+        }
+
+        let mut decoded = Vec::with_capacity(bytes.len());
+        let mut remaining = bytes;
+        while let Some((&byte, rest)) = remaining.split_first() {
+            remaining = rest;
+            decoded.push(match byte {
+                b'+' => b' ',
+                b'%' => match remaining {
+                    [high, low, rest @ ..] => match (hex(*high), hex(*low)) {
+                        (Some(high), Some(low)) => {
+                            remaining = rest;
+                            (high << 4) | low
+                        }
+                        _ => b'%',
+                    },
+                    _ => b'%',
+                },
+                byte => byte,
+            });
+        }
+        String::from_utf8(decoded).map_err(|_| HttpError::new(ErrorCode::BadRequest))
+    }
+
+    let mut pairs = Vec::new();
+    for field in bytes
+        .split(|byte| *byte == b'&')
+        .filter(|field| !field.is_empty())
+    {
+        let separator = field.iter().position(|byte| *byte == b'=');
+        let (name, value) = match separator {
+            Some(index) => (&field[..index], &field[index + 1..]),
+            None => (field, &[][..]),
+        };
+        pairs.push((component(name)?, component(value)?));
+    }
+    deserialize_pairs(pairs).map_err(|_| HttpError::new(ErrorCode::BadRequest))
 }
 
 /// The path parameters, deserialised into `T`.

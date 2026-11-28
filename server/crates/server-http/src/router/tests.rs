@@ -74,8 +74,8 @@ async fn echo_length(body: Bytes) -> String {
 
 fn route(method: Method, path: &str, policy: Policy, contract: Contract) -> Route {
     match method {
-        Method::Post => Route::new(method, path, policy, contract, ping_post).unwrap(),
-        _ => Route::new(method, path, policy, contract, ping).unwrap(),
+        Method::Post => Route::raw_for_test(method, path, policy, contract, ping_post).unwrap(),
+        _ => Route::raw_for_test(method, path, policy, contract, ping).unwrap(),
     }
 }
 
@@ -111,7 +111,7 @@ where
     H: axum::handler::Handler<T, ()>,
     T: 'static,
 {
-    Route::new(Method::Get, path, public(), contract, handler).unwrap()
+    Route::raw_for_test(Method::Get, path, public(), contract, handler).unwrap()
 }
 
 #[test]
@@ -193,7 +193,7 @@ fn sample() -> Registry {
         .unwrap();
     registry
         .register(
-            Route::new(
+            Route::raw_for_test(
                 Method::Post,
                 "/api/v1/upload",
                 public(),
@@ -323,7 +323,7 @@ fn public_route_without_reason_cannot_be_registered() {
 #[test]
 fn malformed_route_declarations_name_their_cause() {
     let declare = |method, path: &str, contract| {
-        Route::new(method, path, public(), contract, ping).map(|_| ())
+        Route::raw_for_test(method, path, public(), contract, ping).map(|_| ())
     };
     assert_eq!(
         declare(Method::Get, "api", read_contract()),
@@ -445,13 +445,13 @@ fn build_installs_the_marker_check() {
     // router that build() assembles, not only by enforce() in isolation.
     let mut registry = Registry::new();
     registry
-        .register(Route {
-            method: Method::Get,
-            path: PathTemplate::parse("/api/v1/bypass").unwrap(),
-            policy: public(),
-            contract: read_contract(),
-            endpoint: get(|| async { "bypass" }),
-        })
+        .register(Route::ungated_for_test(
+            Method::Get,
+            PathTemplate::parse("/api/v1/bypass").unwrap(),
+            public(),
+            read_contract(),
+            get(|| async { "bypass" }),
+        ))
         .unwrap();
     let reply = send(app(registry), "GET", "/api/v1/bypass", "");
     assert_eq!(reply.status, StatusCode::INTERNAL_SERVER_ERROR);
@@ -617,7 +617,7 @@ fn binary_contracts_require_a_limit_and_csrf_and_have_stable_inventory_names() {
         Contract::new(ResponseKind::Json, &[200], limits()).request_body(BodyKind::Binary),
     ] {
         assert!(
-            Route::new(
+            Route::raw_for_test(
                 Method::Post,
                 "/api/v1/raw",
                 public(),
@@ -628,7 +628,7 @@ fn binary_contracts_require_a_limit_and_csrf_and_have_stable_inventory_names() {
         );
     }
     assert!(
-        Route::new(
+        Route::raw_for_test(
             Method::Get,
             "/api/v1/raw",
             public(),
@@ -642,7 +642,7 @@ fn binary_contracts_require_a_limit_and_csrf_and_have_stable_inventory_names() {
 #[test]
 fn binary_uploads_are_bounded_before_direct_request_consumers() {
     let router = cache_app(vec![
-        Route::new(
+        Route::raw_for_test(
             Method::Post,
             "/api/v1/raw",
             public(),
@@ -712,7 +712,7 @@ fn binary_uploads_are_bounded_before_direct_request_consumers() {
 #[test]
 fn binary_upload_csrf_runs_before_body_consumption() {
     let router = cache_app(vec![
-        Route::new(
+        Route::raw_for_test(
             Method::Post,
             "/api/v1/raw",
             public(),
@@ -834,7 +834,7 @@ impl http_body::Body for UnreadUpload {
 }
 
 fn upload_route(kind: BodyKind, policy: Policy) -> Route {
-    Route::new(
+    Route::raw_for_test(
         Method::Post,
         "/api/v1/form",
         policy,
@@ -964,6 +964,8 @@ fn multipart_contracts_require_limits_csrf_and_use_stable_inventory_names() {
         .csrf(Csrf::Required),
         Contract::new(ResponseKind::Json, &[200], limits()).request_body(BodyKind::Multipart),
     ] {
-        assert!(Route::new(Method::Post, "/api/v1/form", public(), contract, ping).is_err());
+        assert!(
+            Route::raw_for_test(Method::Post, "/api/v1/form", public(), contract, ping).is_err()
+        );
     }
 }

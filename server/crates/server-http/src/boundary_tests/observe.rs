@@ -3,13 +3,11 @@
 
 //! What the request logging layer hands to its sink.
 
-mod common;
-
 use std::sync::{Arc, Mutex};
 
-use common::{get, router_with, send};
-use server_http::observe::{RequestLogEntry, RequestLogSink};
-use server_http::router::AppOptions;
+use super::common::{self, get, router_with, send};
+use crate::observe::{RequestLogEntry, RequestLogSink};
+use crate::router::AppOptions;
 
 #[derive(Default)]
 struct Capture(Mutex<Vec<RequestLogEntry>>);

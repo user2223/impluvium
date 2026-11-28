@@ -26,14 +26,26 @@
 //! private, max-age=31536000, s-maxage=31536000, immutable, including on 304. The route is not
 //! forced no-store: the API default fills only an absent Cache-Control. Later handlers must
 //! explicitly set this value to retain object caching. Errors remain no-store.
+//! Every object reply sets X-Content-Type-Options: nosniff; 304 omits Content-Type.
+//! This does not prevent active HTML or SVG served with its actual media type from
+//! executing on the application origin. Before serving user uploads, the object handler
+//! must enforce a trusted passive-media allowlist and use Content-Disposition: attachment
+//! for everything else (including HTML, SVG and unknown media). Adding that disposition
+//! requires extending the declared download header contract; do not trust upload MIME
+//! metadata as an allowlist decision or silently change existing inline downloads here.
 //!
 //! The registry GET also answers HEAD. The later handler must inspect the request method:
-//! HEAD checks permission, sets Content-Type/ETag, evaluates If-None-Match and returns 200/304
+//! HEAD checks permission, sets Content-Type on 200 and ETag, evaluates If-None-Match and returns 200/304
 //! without fetching a download body, even when the backing source is missing. Hash computation
 //! may still read storage, as it does today. Match Nitro's HEAD
 //! comparison (a present request value equal to the actual hash); GET requires nonempty values.
 //! HEAD sends the same Cache-Control as GET, including on 304. Axum strips
 //! response bytes for HEAD, but avoiding the separate download fetch belongs to the handler.
+//! Use ObjectReply::Head with the stored representation length for an unconditional HEAD;
+//! an empty Downloaded value would incorrectly advertise Content-Length: 0.
+//! The HEAD variant requires the token from ConditionalHeaders::head. Conditional GET and
+//! HEAD replies also supply the representation length in ObjectReply::NotModified, so Axum
+//! preserves that length on 304 instead of inferring zero from the empty body.
 
 use server_api_types::contracts::object::ObjectMutation;
 

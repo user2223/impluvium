@@ -16,18 +16,22 @@ use server_api_types::{ErrorCode, TS};
 use server_domain::policy::Policy;
 
 use super::{
-    BodyKind, Contract, HeaderSpec, Limits, Method, ParamType, RegistryError, ResponseKind, Route,
+    BodyKind, Contract, Csrf, HeaderSpec, Limits, Method, ParamSpec, ParamType, RegistryError,
+    ResponseKind, Route,
 };
-use crate::auth::{ExternalOrigin, SecurityContext};
+use crate::auth::{CurrentPrincipal, ExternalOrigin, SecurityContext};
 use crate::error::HttpError;
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 
 mod sealed {
-    pub trait Sealed {}
+    pub trait Parts {}
+    pub trait Body {}
+    pub trait Path {}
+    pub trait Reply {}
 }
 
 /// A request component, including its registry description.
-pub trait PartsInput: sealed::Sealed + Send + Sync + 'static {
+pub trait PartsInput: sealed::Parts + Send + Sync + 'static {
     /// The value delivered to the handler.
     type Value: Send;
     /// Adds this component's metadata.
@@ -38,7 +42,8 @@ pub trait PartsInput: sealed::Sealed + Send + Sync + 'static {
 
 /// No path or query input.
 pub struct Nothing;
-impl sealed::Sealed for Nothing {}
+impl sealed::Parts for Nothing {}
+impl sealed::Body for Nothing {}
 impl PartsInput for Nothing {
     type Value = ();
     fn describe(contract: Contract) -> Contract {
@@ -66,33 +71,29 @@ impl PathName for Codepoint {
 }
 
 /// A scalar path value whose wire type is known to the registry.
-pub trait PathValue: sealed::Sealed + DeserializeOwned + Send + Sync + 'static {
+pub trait PathValue: sealed::Path + DeserializeOwned + Send + Sync + 'static {
     /// The parameter's wire type.
     const KIND: ParamType;
 }
-impl sealed::Sealed for String {}
+impl sealed::Path for String {}
 impl PathValue for String {
     const KIND: ParamType = ParamType::String;
 }
-impl sealed::Sealed for u32 {}
+impl sealed::Path for u32 {}
 impl PathValue for u32 {
     const KIND: ParamType = ParamType::Integer;
 }
-impl sealed::Sealed for bool {}
+impl sealed::Path for bool {}
 impl PathValue for bool {
     const KIND: ParamType = ParamType::Boolean;
 }
 
 /// A validated UUID path value, preserving its spelling.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Uuid(pub String);
-impl sealed::Sealed for Uuid {}
-impl PathValue for Uuid {
-    const KIND: ParamType = ParamType::Uuid;
-}
-impl<'de> Deserialize<'de> for Uuid {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = String::deserialize(deserializer)?;
+pub struct Uuid(String);
+impl Uuid {
+    /// Validates a hyphenated UUID, preserving its spelling.
+    pub fn new(value: String) -> Result<Self, HttpError> {
         if value.len() != 36
             || !value.bytes().enumerate().all(|(index, byte)| {
                 if matches!(index, 8 | 13 | 18 | 23) {
@@ -102,15 +103,30 @@ impl<'de> Deserialize<'de> for Uuid {
                 }
             })
         {
-            return Err(serde::de::Error::custom("invalid UUID"));
+            return Err(HttpError::new(ErrorCode::InvalidPathParam));
         }
         Ok(Self(value))
+    }
+
+    /// The validated UUID text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+impl sealed::Path for Uuid {}
+impl PathValue for Uuid {
+    const KIND: ParamType = ParamType::Uuid;
+}
+impl<'de> Deserialize<'de> for Uuid {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        Self::new(value).map_err(|_| serde::de::Error::custom("invalid UUID"))
     }
 }
 
 /// A single named path parameter, extracted by [`ApiPath`].
 pub struct PathInput<T, N>(PhantomData<(T, N)>);
-impl<T, N> sealed::Sealed for PathInput<T, N> {}
+impl<T: PathValue, N: PathName> sealed::Parts for PathInput<T, N> {}
 impl<T: PathValue, N: PathName> PartsInput for PathInput<T, N> {
     type Value = T;
     fn describe(contract: Contract) -> Contract {
@@ -125,7 +141,7 @@ impl<T: PathValue, N: PathName> PartsInput for PathInput<T, N> {
 
 /// A DTO query, extracted by [`ApiQuery`].
 pub struct QueryInput<T>(PhantomData<T>);
-impl<T> sealed::Sealed for QueryInput<T> {}
+impl<T: TS + DeserializeOwned + Send + Sync + 'static> sealed::Parts for QueryInput<T> {}
 impl<T: TS + DeserializeOwned + Send + Sync + 'static> PartsInput for QueryInput<T> {
     type Value = T;
     fn describe(contract: Contract) -> Contract {
@@ -139,12 +155,12 @@ impl<T: TS + DeserializeOwned + Send + Sync + 'static> PartsInput for QueryInput
 }
 
 /// An opaque query used only by the legacy callback forwarding route.
-pub struct RawQueryInput;
-impl sealed::Sealed for RawQueryInput {}
+pub(crate) struct RawQueryInput;
+impl sealed::Parts for RawQueryInput {}
 impl PartsInput for RawQueryInput {
     type Value = Option<String>;
     fn describe(contract: Contract) -> Contract {
-        contract
+        contract.raw_query()
     }
     async fn extract(parts: &mut Parts) -> Result<Self::Value, HttpError> {
         Ok(parts.uri.query().map(str::to_owned))
@@ -152,7 +168,7 @@ impl PartsInput for RawQueryInput {
 }
 
 /// A body codec that describes and extracts the same type.
-pub trait BodyInput: sealed::Sealed + Send + Sync + 'static {
+pub trait BodyInput: sealed::Body + Send + Sync + 'static {
     /// The handler's body argument.
     type Value: Send;
     /// Adds the body kind and descriptor.
@@ -172,7 +188,7 @@ impl BodyInput for Nothing {
 
 /// A JSON DTO body.
 pub struct JsonBody<T>(PhantomData<T>);
-impl<T> sealed::Sealed for JsonBody<T> {}
+impl<T: TS + DeserializeOwned + Send + Sync + 'static> sealed::Body for JsonBody<T> {}
 impl<T: TS + DeserializeOwned + Send + Sync + 'static> BodyInput for JsonBody<T> {
     type Value = T;
     fn describe(contract: Contract) -> Contract {
@@ -187,15 +203,13 @@ impl<T: TS + DeserializeOwned + Send + Sync + 'static> BodyInput for JsonBody<T>
 
 /// A URL-encoded form DTO.
 pub struct FormBody<T>(PhantomData<T>);
-impl<T> sealed::Sealed for FormBody<T> {}
+impl<T: TS + DeserializeOwned + Send + Sync + 'static> sealed::Body for FormBody<T> {}
 impl<T: TS + DeserializeOwned + Send + Sync + 'static> BodyInput for FormBody<T> {
     type Value = T;
     fn describe(contract: Contract) -> Contract {
         contract.request_body(BodyKind::Form).request_shape::<T>()
     }
     async fn extract(request: Request) -> Result<T, HttpError> {
-        // Axum's form extractor requires an optional feature. Reuse its query decoder
-        // after the bounded body extractor has read the URL-encoded bytes.
         if !request
             .headers()
             .get(header::CONTENT_TYPE)
@@ -216,14 +230,7 @@ impl<T: TS + DeserializeOwned + Send + Sync + 'static> BodyInput for FormBody<T>
                 ErrorCode::BadRequest
             })
         })?;
-        let text =
-            std::str::from_utf8(&bytes).map_err(|_| HttpError::new(ErrorCode::BadRequest))?;
-        let uri = format!("/?{text}")
-            .parse()
-            .map_err(|_| HttpError::new(ErrorCode::BadRequest))?;
-        axum::extract::Query::<T>::try_from_uri(&uri)
-            .map(|value| value.0)
-            .map_err(|_| HttpError::new(ErrorCode::BadRequest))
+        crate::extract::decode_form(&bytes)
     }
 }
 
@@ -238,7 +245,7 @@ pub struct Multipart<T> {
 }
 /// A multipart body codec; the descriptor is never deserialized as JSON.
 pub struct MultipartBody<T>(PhantomData<T>);
-impl<T> sealed::Sealed for MultipartBody<T> {}
+impl<T: TS + Send + Sync + 'static> sealed::Body for MultipartBody<T> {}
 impl<T: TS + Send + Sync + 'static> BodyInput for MultipartBody<T> {
     type Value = Multipart<T>;
     fn describe(contract: Contract) -> Contract {
@@ -265,7 +272,7 @@ impl<T: TS + Send + Sync + 'static> BodyInput for MultipartBody<T> {
 
 /// The raw upload codec, bounded by the registry before extraction.
 pub struct BinaryBody;
-impl sealed::Sealed for BinaryBody {}
+impl sealed::Body for BinaryBody {}
 impl BodyInput for BinaryBody {
     type Value = server_api_types::contracts::object::BinaryUpload;
     fn describe(contract: Contract) -> Contract {
@@ -293,10 +300,15 @@ pub type NoCookies = Nothing;
 pub struct ConditionalHeaders {
     /// The admitted conditional validator.
     pub if_none_match: Option<HeaderValue>,
-    /// Whether the request is HEAD, so storage need not fetch bytes.
-    pub head: bool,
+    /// Proof of a HEAD request, so storage need not fetch bytes.
+    pub head: Option<HeadRequest>,
 }
-impl sealed::Sealed for ConditionalHeaders {}
+
+/// Proof issued by the conditional headers extractor only for HEAD requests.
+pub struct HeadRequest {
+    _private: (),
+}
+impl sealed::Parts for ConditionalHeaders {}
 impl PartsInput for ConditionalHeaders {
     type Value = Self;
     fn describe(contract: Contract) -> Contract {
@@ -305,14 +317,18 @@ impl PartsInput for ConditionalHeaders {
     async fn extract(parts: &mut Parts) -> Result<Self, HttpError> {
         Ok(Self {
             if_none_match: parts.headers.get(header::IF_NONE_MATCH).cloned(),
-            head: parts.method == axum::http::Method::HEAD,
+            head: if parts.method == axum::http::Method::HEAD {
+                Some(HeadRequest { _private: () })
+            } else {
+                None
+            },
         })
     }
 }
 
 /// A sealed success codec. Applications select these types in endpoint definitions;
 /// they cannot implement a codec that returns arbitrary statuses or header maps.
-pub trait Reply: sealed::Sealed + Send + 'static {
+pub trait Reply: sealed::Reply + Send + 'static {
     /// Derives response statuses, shapes, headers and cookie requirements.
     fn contract(limits: Limits) -> Contract;
     /// Encodes the declared success variants.
@@ -321,7 +337,7 @@ pub trait Reply: sealed::Sealed + Send + 'static {
 
 /// JSON on 200, including JSON null when the DTO permits it.
 pub struct JsonReply<T>(pub T);
-impl<T> sealed::Sealed for JsonReply<T> {}
+impl<T: TS + Serialize + Send + 'static> sealed::Reply for JsonReply<T> {}
 impl<T: TS + Serialize + Send + 'static> Reply for JsonReply<T> {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Json, &[200], limits).response_shape::<T>()
@@ -332,7 +348,7 @@ impl<T: TS + Serialize + Send + 'static> Reply for JsonReply<T> {
 }
 /// Empty 204.
 pub struct NoContent;
-impl sealed::Sealed for NoContent {}
+impl sealed::Reply for NoContent {}
 impl Reply for NoContent {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Empty, &[204], limits)
@@ -348,7 +364,7 @@ pub enum JsonOrEmpty<T> {
     /// The update completed without a projection.
     Empty,
 }
-impl<T> sealed::Sealed for JsonOrEmpty<T> {}
+impl<T: TS + Serialize + Send + 'static> sealed::Reply for JsonOrEmpty<T> {}
 impl<T: TS + Serialize + Send + 'static> Reply for JsonOrEmpty<T> {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::JsonOrEmpty, &[200, 204], limits).response_shape::<T>()
@@ -363,7 +379,7 @@ impl<T: TS + Serialize + Send + 'static> Reply for JsonOrEmpty<T> {
 
 /// A 302 redirect with a required, validated Location value.
 pub struct Redirect(pub HeaderValue);
-impl sealed::Sealed for Redirect {}
+impl sealed::Reply for Redirect {}
 impl Reply for Redirect {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Redirect, &[302], limits)
@@ -374,7 +390,7 @@ impl Reply for Redirect {
 }
 /// A 307 redirect for the legacy callback, always uncached.
 pub struct TemporaryRedirect(pub HeaderValue);
-impl sealed::Sealed for TemporaryRedirect {}
+impl sealed::Reply for TemporaryRedirect {}
 impl Reply for TemporaryRedirect {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Redirect, &[307], limits)
@@ -405,7 +421,7 @@ pub enum SessionAction {
 }
 /// A successful sign-in reply must explicitly choose its cookie action.
 pub struct WithSession<R>(pub R, pub SessionAction);
-impl<R> sealed::Sealed for WithSession<R> {}
+impl<R: Reply> sealed::Reply for WithSession<R> {}
 impl<R: Reply> Reply for WithSession<R> {
     fn contract(limits: Limits) -> Contract {
         R::contract(limits).sets_session_cookie()
@@ -441,10 +457,24 @@ pub struct ObjectHeaders {
 pub enum ObjectReply {
     /// Downloaded bytes and their metadata.
     Downloaded(Bytes, ObjectHeaders),
+    /// HEAD metadata and the full representation length, without fetching bytes.
+    Head {
+        /// Proof that this response answers a HEAD request.
+        request: HeadRequest,
+        /// Length of the representation a GET would return.
+        content_length: u64,
+        /// The same metadata as a successful GET.
+        headers: ObjectHeaders,
+    },
     /// A matching conditional validator.
-    NotModified(ObjectHeaders),
+    NotModified {
+        /// Length of the selected representation, as a GET 200 would report it.
+        content_length: u64,
+        /// The same validators and cache policy as a successful GET.
+        headers: ObjectHeaders,
+    },
 }
-impl sealed::Sealed for ObjectReply {}
+impl sealed::Reply for ObjectReply {}
 impl Reply for ObjectReply {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::BinaryOrEmpty, &[200, 304], limits)
@@ -455,14 +485,38 @@ impl Reply for ObjectReply {
     fn encode(self, _origin: &ExternalOrigin) -> Result<Response, HttpError> {
         let (mut response, headers) = match self {
             Self::Downloaded(bytes, headers) => (Response::new(Body::from(bytes)), headers),
-            Self::NotModified(headers) => (
-                axum::http::StatusCode::NOT_MODIFIED.into_response(),
+            Self::Head {
+                request: _,
+                content_length,
                 headers,
-            ),
+            } => {
+                let mut response = Response::new(Body::empty());
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_LENGTH, HeaderValue::from(content_length));
+                (response, headers)
+            }
+            Self::NotModified {
+                content_length,
+                headers,
+            } => {
+                let mut response = axum::http::StatusCode::NOT_MODIFIED.into_response();
+                // Axum would otherwise infer zero from the empty response body.
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_LENGTH, HeaderValue::from(content_length));
+                (response, headers)
+            }
         };
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, headers.content_type);
+        if response.status() != axum::http::StatusCode::NOT_MODIFIED {
+            response
+                .headers_mut()
+                .insert(header::CONTENT_TYPE, headers.content_type);
+        }
+        response.headers_mut().insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
         response.headers_mut().insert(header::ETAG, headers.etag);
         response
             .headers_mut()
@@ -472,8 +526,14 @@ impl Reply for ObjectReply {
 }
 
 /// An emoji picture on 200. The media type and cache policy are fixed.
-pub struct EmojiReply(pub Bytes);
-impl sealed::Sealed for EmojiReply {}
+pub struct EmojiReply(Bytes);
+impl EmojiReply {
+    /// Encodes an SVG from the trusted emoji asset collection.
+    pub(crate) fn new(bytes: Bytes) -> Self {
+        Self(bytes)
+    }
+}
+impl sealed::Reply for EmojiReply {}
 impl Reply for EmojiReply {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Stream, &[200], limits)
@@ -493,7 +553,7 @@ impl Reply for EmojiReply {
 
 /// A health probe's fixed JSON response. It has no client-exported DTO.
 pub struct ProbeReply(pub(crate) &'static str);
-impl sealed::Sealed for ProbeReply {}
+impl sealed::Reply for ProbeReply {}
 impl Reply for ProbeReply {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Json, &[200], limits)
@@ -512,7 +572,7 @@ impl Reply for ProbeReply {
 /// An unimplemented, client-excluded JSON contract without a defined success DTO.
 /// There is deliberately no constructible success value.
 pub enum UnspecifiedJson {}
-impl sealed::Sealed for UnspecifiedJson {}
+impl sealed::Reply for UnspecifiedJson {}
 impl Reply for UnspecifiedJson {
     fn contract(limits: Limits) -> Contract {
         Contract::new(ResponseKind::Json, &[200], limits)
@@ -522,12 +582,71 @@ impl Reply for UnspecifiedJson {
     }
 }
 
-/// An endpoint's complete typed request and success contract.
+/// An endpoint's typed request, reply and required admission options. This trait
+/// is open to implementations; the adapter derives its contract from sealed codecs
+/// and always supplies the gate's CurrentPrincipal.
+///
+/// Hand-written endpoints must provide a policy, just like macro declarations.
+///
+/// ```no_run
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method, ParamSpec};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// struct ManualExample;
+/// impl Endpoint for ManualExample {
+///     type State = ();
+///     type Params = Nothing;
+///     type Query = Nothing;
+///     type Body = JsonBody<EmptyObject>;
+///     type Headers = NoHeaders;
+///     type Cookies = NoCookies;
+///     type Reply = JsonReply<EmptyObject>;
+///     const METHOD: Method = Method::Post;
+///     const PATH: &'static str = "/example";
+///     const CSRF: Csrf = Csrf::Required;
+///     const NO_STORE: bool = false;
+///     const QUERY_FIELDS: &'static [ParamSpec] = &[];
+///     fn policy() -> Policy { Policy::public("documentation example").unwrap() }
+///     fn limits() -> Limits { Limits::new(1024, Duration::from_secs(5)) }
+/// }
+/// let _ = bind::<ManualExample>((), |_context: Context<ManualExample>, (), (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
+///
+/// Removing only the policy makes this implementation incomplete.
+///
+/// ```compile_fail,E0046
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method, ParamSpec};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// struct ManualExample;
+/// impl Endpoint for ManualExample {
+///     type State = ();
+///     type Params = Nothing;
+///     type Query = Nothing;
+///     type Body = JsonBody<EmptyObject>;
+///     type Headers = NoHeaders;
+///     type Cookies = NoCookies;
+///     type Reply = JsonReply<EmptyObject>;
+///     const METHOD: Method = Method::Post;
+///     const PATH: &'static str = "/example";
+///     const CSRF: Csrf = Csrf::Required;
+///     const NO_STORE: bool = false;
+///     const QUERY_FIELDS: &'static [ParamSpec] = &[];
+///     fn limits() -> Limits { Limits::new(1024, Duration::from_secs(5)) }
+/// }
+/// let _ = bind::<ManualExample>((), |_context: Context<ManualExample>, (), (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
 pub trait Endpoint: Send + Sync + 'static {
     /// Captured application state.
     type State: Clone + Send + Sync + 'static;
-    /// The gate-admitted principal extractor.
-    type Principal: FromRequestParts<(), Rejection = crate::auth::GateMissing> + Send + 'static;
     /// Typed path input.
     type Params: PartsInput;
     /// Typed query input.
@@ -546,8 +665,33 @@ pub trait Endpoint: Send + Sync + 'static {
     const PATH: &'static str;
     /// Admission policy.
     fn policy() -> Policy;
-    /// The erased metadata, produced from the typed components.
-    fn contract() -> Contract;
+    /// Size and time bounds, checked when the route is built.
+    fn limits() -> Limits;
+    /// Cross-site request forgery handling.
+    const CSRF: Csrf;
+    /// Whether every response must be uncached.
+    const NO_STORE: bool;
+    /// Query field names and their wire codecs.
+    const QUERY_FIELDS: &'static [ParamSpec];
+}
+
+// Endpoint implementations supply options only. They cannot override the contract
+// derived from the sealed codecs used by the adapter.
+fn endpoint_contract<E: Endpoint>() -> Contract {
+    let contract = E::Reply::contract(E::limits()).csrf(E::CSRF);
+    let contract = E::Params::describe(contract);
+    let contract = E::Query::describe(contract);
+    let contract = E::Body::describe(contract);
+    let contract = E::Headers::describe(contract);
+    let mut contract = E::Cookies::describe(contract);
+    for field in E::QUERY_FIELDS {
+        contract = contract.query_field(*field);
+    }
+    if E::NO_STORE {
+        contract.no_store()
+    } else {
+        contract
+    }
 }
 
 /// Values that have passed the gate and endpoint-specific header extraction.
@@ -555,7 +699,7 @@ pub struct Context<E: Endpoint> {
     /// Captured state of this endpoint.
     pub state: E::State,
     /// The admitted caller; it cannot be omitted from the handler signature.
-    pub principal: E::Principal,
+    pub principal: CurrentPrincipal,
     /// Declared request headers.
     pub headers: <E::Headers as PartsInput>::Value,
     /// Declared request cookies.
@@ -599,9 +743,11 @@ where
 
 /// Checks the handler before erasing it to the registry's method router.
 ///
-/// A handler cannot return an arbitrary response.
+/// A matching handler compiles with the same prelude as the rejected examples.
+/// Stable rustdoc may treat error codes as documentation only; each negative
+/// example therefore changes only its intended defect from a compiling twin.
 ///
-/// ```compile_fail
+/// ```no_run
 /// # use std::time::Duration;
 /// # use server_http::registry::{Csrf, Limits, Method};
 /// # use server_http::registry::typed::*;
@@ -617,14 +763,37 @@ where
 /// #         csrf: Csrf::Required, no_store: false, query_fields: [],
 /// #     }
 /// # }
-/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _: EmptyObject| async {
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
+///
+/// A handler cannot return an arbitrary response.
+///
+/// ```compile_fail,E0271
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _body: EmptyObject| async move {
 ///     Ok(axum::response::Response::new(axum::body::Body::empty()))
-/// });
+/// }).unwrap();
 /// ```
 ///
 /// The body argument must match the endpoint codec.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0631
 /// # use std::time::Duration;
 /// # use server_http::registry::{Csrf, Limits, Method};
 /// # use server_http::registry::typed::*;
@@ -640,14 +809,15 @@ where
 /// #         csrf: Csrf::Required, no_store: false, query_fields: [],
 /// #     }
 /// # }
-/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _: String| async {
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _body: String| async move {
 ///     Ok(JsonReply(EmptyObject {}))
-/// });
+/// }).unwrap();
 /// ```
 ///
-/// The context carrying the gate-admitted principal cannot be omitted.
+/// Omitting the context carrying the gate-admitted principal leaves only three
+/// handler arguments, so the closure has the wrong arity.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0593
 /// # use std::time::Duration;
 /// # use server_http::registry::{Csrf, Limits, Method};
 /// # use server_http::registry::typed::*;
@@ -663,9 +833,132 @@ where
 /// #         csrf: Csrf::Required, no_store: false, query_fields: [],
 /// #     }
 /// # }
-/// let _ = bind::<Example>((), |(), (), _: EmptyObject| async {
+/// let _ = bind::<Example>((), |(), (), _body: EmptyObject| async move {
 ///     Ok(JsonReply(EmptyObject {}))
-/// });
+/// }).unwrap();
+/// ```
+///
+/// The captured state must match the endpoint.
+///
+/// ```compile_fail,E0308
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>(String::new(), |_context: Context<Example>, (), (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
+///
+/// The path argument must match the declared path codec.
+///
+/// ```compile_fail,E0631
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>((), |_context: Context<Example>, _: String, (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
+///
+/// The query argument must match the declared query codec.
+///
+/// ```compile_fail,E0631
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), _: String, _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// ```
+///
+/// A handler cannot select an undeclared success status.
+///
+/// ```compile_fail,E0271
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _body: EmptyObject| async move {
+///     Ok((axum::http::StatusCode::CREATED, JsonReply(EmptyObject {})))
+/// }).unwrap();
+/// ```
+///
+/// A raw handler cannot bypass the typed adapter through the route constructor.
+///
+/// ```compile_fail,E0624
+/// # use std::time::Duration;
+/// # use server_http::registry::{Csrf, Limits, Method};
+/// # use server_http::registry::typed::*;
+/// # use server_http::api_types::contracts::EmptyObject;
+/// # use server_http::domain::policy::Policy;
+/// # server_http::endpoint! {
+/// #     Example {
+/// #         state: (), params: Nothing, query: Nothing,
+/// #         body: JsonBody<EmptyObject>, headers: NoHeaders, cookies: NoCookies,
+/// #         reply: JsonReply<EmptyObject>, method: Method::Post, path: "/example",
+/// #         policy: Policy::public("documentation example").unwrap(),
+/// #         limits: Limits::new(1024, Duration::from_secs(5)),
+/// #         csrf: Csrf::Required, no_store: false, query_fields: [],
+/// #     }
+/// # }
+/// let _ = bind::<Example>((), |_context: Context<Example>, (), (), _body: EmptyObject| async move {
+///     Ok(JsonReply(EmptyObject {}))
+/// }).unwrap();
+/// let _ = server_http::registry::Route::new(
+///     Method::Post,
+///     "/example",
+///     Example::policy(),
+///     <JsonReply<EmptyObject> as Reply>::contract(Limits::new(1024, Duration::from_secs(5)))
+///         .csrf(Csrf::Required),
+///     || async move { axum::http::StatusCode::NO_CONTENT },
+/// );
 /// ```
 pub fn bind<E: Endpoint>(
     state: E::State,
@@ -675,7 +968,7 @@ pub fn bind<E: Endpoint>(
         E::METHOD,
         E::PATH,
         E::policy(),
-        E::contract(),
+        endpoint_contract::<E>(),
         move |request: Request| {
             let state = state.clone();
             let handler = handler.clone();
@@ -687,7 +980,7 @@ pub fn bind<E: Endpoint>(
                         .get::<std::sync::Arc<SecurityContext>>()
                         .cloned()
                         .ok_or_else(|| HttpError::new(ErrorCode::InternalError))?;
-                    let principal = E::Principal::from_request_parts(&mut parts, &())
+                    let principal = CurrentPrincipal::from_request_parts(&mut parts, &())
                         .await
                         .map_err(|_| HttpError::new(ErrorCode::InternalError))?;
                     let headers = E::Headers::extract(&mut parts).await?;
@@ -720,9 +1013,13 @@ pub fn bind<E: Endpoint>(
 /// Registers only the common missing-implementation error. It preserves gate-first
 /// behavior without extracting DTOs or admitting an untyped successful handler.
 pub fn placeholder<E: Endpoint>() -> Result<Route, RegistryError> {
-    Route::new(E::METHOD, E::PATH, E::policy(), E::contract(), || async {
-        HttpError::new(ErrorCode::NotImplemented)
-    })
+    Route::new(
+        E::METHOD,
+        E::PATH,
+        E::policy(),
+        endpoint_contract::<E>(),
+        || async { HttpError::new(ErrorCode::NotImplemented) },
+    )
 }
 
 /// Declares an endpoint. Body/reply codecs generate their own shape, encoding,
@@ -748,7 +1045,6 @@ macro_rules! endpoint {
         $vis struct $name;
         impl $crate::registry::typed::Endpoint for $name {
             type State = $state;
-            type Principal = $crate::auth::CurrentPrincipal;
             type Params = $params;
             type Query = $query;
             type Body = $body;
@@ -757,21 +1053,34 @@ macro_rules! endpoint {
             type Reply = $reply;
             const METHOD: $crate::registry::Method = $method;
             const PATH: &'static str = $path;
+            const CSRF: $crate::registry::Csrf = $csrf;
+            const NO_STORE: bool = $no_store;
+            const QUERY_FIELDS: &'static [$crate::registry::ParamSpec] = &[
+                $($crate::endpoint!(@query $codec($field $(, $kind)?))),*
+            ];
             fn policy() -> $crate::domain::policy::Policy { $policy }
-            fn contract() -> $crate::registry::Contract {
-                let contract = <$reply as $crate::registry::typed::Reply>::contract($limits).csrf($csrf);
-                let contract = <$params as $crate::registry::typed::PartsInput>::describe(contract);
-                let contract = <$query as $crate::registry::typed::PartsInput>::describe(contract);
-                let contract = <$body as $crate::registry::typed::BodyInput>::describe(contract);
-                let contract = <$headers as $crate::registry::typed::PartsInput>::describe(contract);
-                let contract = <$cookies as $crate::registry::typed::PartsInput>::describe(contract);
-                $(let contract = $crate::endpoint!(@query contract, $codec($field $(, $kind)?));)*
-                if $no_store { contract.no_store() } else { contract }
-            }
+            fn limits() -> $crate::registry::Limits { $limits }
         }
     };
-    (@query $contract:ident, scalar($name:literal, $kind:expr)) => { $contract.query_param($name, $kind) };
-    (@query $contract:ident, csv($name:literal)) => { $contract.csv_query_param($name) };
+    (@query scalar($name:literal, $kind:expr)) => {
+        $crate::registry::ParamSpec {
+            name: $name, kind: $kind, codec: $crate::registry::QueryCodec::Scalar,
+        }
+    };
+    (@query repeated($name:literal)) => {
+        $crate::registry::ParamSpec {
+            name: $name,
+            kind: $crate::registry::ParamType::StringArray,
+            codec: $crate::registry::QueryCodec::RepeatedKey,
+        }
+    };
+    (@query csv($name:literal)) => {
+        $crate::registry::ParamSpec {
+            name: $name,
+            kind: $crate::registry::ParamType::String,
+            codec: $crate::registry::QueryCodec::Csv,
+        }
+    };
 }
 
 #[cfg(test)]

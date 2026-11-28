@@ -157,7 +157,8 @@ pub enum QueryCodec {
     /// One percent-encoded value per key.
     Scalar,
     /// One occurrence per array element, including one key for a singleton.
-    /// An empty array omits the key; commas remain part of each element.
+    /// An empty array omits the key. On input, a single empty value also means
+    /// an empty array; empty members of longer arrays and commas remain values.
     RepeatedKey,
     /// A single string containing comma-separated values.
     Csv,
@@ -305,6 +306,7 @@ pub struct SessionCookieSpec {
 pub struct Contract {
     path_params: Vec<ParamSpec>,
     query_params: Vec<ParamSpec>,
+    raw_query: bool,
     request_body: BodyKind,
     response: ResponseKind,
     success_statuses: Vec<u16>,
@@ -313,6 +315,7 @@ pub struct Contract {
     request_shape: Option<ShapeRoot>,
     query_shape: Option<ShapeRoot>,
     response_shape: Option<ShapeRoot>,
+    shape_error: Option<String>,
     session_cookie: bool,
     no_store: bool,
     request_headers: Vec<HeaderSpec>,
@@ -328,6 +331,7 @@ impl Contract {
         Self {
             path_params: Vec::new(),
             query_params: Vec::new(),
+            raw_query: false,
             request_body: BodyKind::None,
             response,
             success_statuses: success_statuses.to_vec(),
@@ -336,6 +340,7 @@ impl Contract {
             request_shape: None,
             query_shape: None,
             response_shape: None,
+            shape_error: None,
             session_cookie: false,
             no_store: false,
             request_headers: Vec::new(),
@@ -346,19 +351,37 @@ impl Contract {
     /// Names the shape of the request body (a type of `server-api-types`, by its
     /// TypeScript name).
     pub fn request_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
-        self.request_shape = Some(ShapeRoot::of::<T>());
+        self.request_shape = match ShapeRoot::of::<T>() {
+            Ok(shape) => Some(shape),
+            Err(error) => {
+                self.shape_error = Some(error);
+                None
+            }
+        };
         self
     }
 
     /// Names the shape of the query string.
     pub fn query_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
-        self.query_shape = Some(ShapeRoot::of::<T>());
+        self.query_shape = match ShapeRoot::of::<T>() {
+            Ok(shape) => Some(shape),
+            Err(error) => {
+                self.shape_error = Some(error);
+                None
+            }
+        };
         self
     }
 
     /// Names the shape of a successful answer, including a raw binary body descriptor.
     pub fn response_shape<T: TS + 'static + ?Sized>(mut self) -> Self {
-        self.response_shape = Some(ShapeRoot::of::<T>());
+        self.response_shape = match ShapeRoot::of::<T>() {
+            Ok(shape) => Some(shape),
+            Err(error) => {
+                self.shape_error = Some(error);
+                None
+            }
+        };
         self
     }
 
@@ -393,7 +416,23 @@ impl Contract {
         self
     }
 
-    /// Declares a query parameter.
+    /// Retains the declared query type and codec for validation.
+    pub(in crate::registry) fn query_field(mut self, field: ParamSpec) -> Self {
+        self.query_params.push(field);
+        self
+    }
+
+    pub(in crate::registry) fn raw_query(mut self) -> Self {
+        self.raw_query = true;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_raw_query(&self) -> bool {
+        self.raw_query
+    }
+
+    /// Declares a query parameter with its default wire codec.
     pub fn query_param(mut self, name: &'static str, kind: ParamType) -> Self {
         let codec = if kind == ParamType::StringArray {
             QueryCodec::RepeatedKey
@@ -588,53 +627,18 @@ impl Contract {
 
 /// A validated route ready for registration.
 pub struct Route {
-    pub(crate) method: Method,
-    pub(crate) path: PathTemplate,
-    pub(crate) policy: Policy,
-    pub(crate) contract: Contract,
-    pub(crate) endpoint: MethodRouter,
+    pub(in crate::registry) method: Method,
+    pub(in crate::registry) path: PathTemplate,
+    pub(in crate::registry) policy: Policy,
+    pub(in crate::registry) contract: Contract,
+    pub(in crate::registry) endpoint: MethodRouter,
 }
 
 impl Route {
-    /// Declares a route. The policy and the contract are required arguments,
-    /// so a route without them does not compile:
-    ///
-    /// ```compile_fail,E0061
-    /// use std::time::Duration;
-    /// use server_http::registry::{Contract, Limits, Method, ResponseKind, Route};
-    ///
-    /// async fn handler() -> &'static str { "ok" }
-    ///
-    /// let contract = Contract::new(
-    ///     ResponseKind::Json,
-    ///     &[200],
-    ///     Limits::new(1024, Duration::from_secs(5)),
-    /// );
-    /// // The policy argument is missing.
-    /// let _ = Route::new(Method::Get, "/api/v1/ping", contract, handler);
-    /// ```
-    ///
-    /// The same call with a policy compiles:
-    ///
-    /// ```no_run
-    /// use std::time::Duration;
-    /// use server_domain::policy::Policy;
-    /// use server_http::registry::{Contract, Limits, Method, ResponseKind, Route};
-    ///
-    /// async fn handler() -> &'static str { "ok" }
-    ///
-    /// let contract = Contract::new(
-    ///     ResponseKind::Json,
-    ///     &[200],
-    ///     Limits::new(1024, Duration::from_secs(5)),
-    /// );
-    /// let policy = Policy::public("documentation example").unwrap();
-    /// let _ = Route::new(Method::Get, "/api/v1/ping", policy, contract, handler);
-    /// ```
-    ///
+    /// Declares a route inside the adapter. Public callers use typed endpoints.
     /// The handler is wrapped so that the policy runs before it and every
     /// response carries the marker the router checks at run time.
-    pub fn new<H, T>(
+    pub(in crate::registry) fn new<H, T>(
         method: Method,
         path: &str,
         policy: Policy,
@@ -697,6 +701,46 @@ impl Route {
             contract,
             endpoint,
         })
+    }
+
+    /// Consumes the checked route for router assembly without exposing mutable metadata.
+    pub(crate) fn into_parts(self) -> (Method, PathTemplate, MethodRouter) {
+        (self.method, self.path, self.endpoint)
+    }
+
+    /// Raw fixtures exercise the router independently of the typed handler adapter.
+    #[cfg(test)]
+    pub(crate) fn raw_for_test<H, T>(
+        method: Method,
+        path: &str,
+        policy: Policy,
+        contract: Contract,
+        handler: H,
+    ) -> Result<Self, RegistryError>
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        Self::new(method, path, policy, contract, handler)
+    }
+
+    /// A route whose endpoint skips the policy gate, so router tests can prove that the
+    /// marker check catches an endpoint assembled without it.
+    #[cfg(test)]
+    pub(crate) fn ungated_for_test(
+        method: Method,
+        path: PathTemplate,
+        policy: Policy,
+        contract: Contract,
+        endpoint: MethodRouter,
+    ) -> Self {
+        Self {
+            method,
+            path,
+            policy,
+            contract,
+            endpoint,
+        }
     }
 }
 
@@ -819,6 +863,9 @@ async fn set_cache_control(
 }
 
 fn validate(method: Method, path: &PathTemplate, contract: &Contract) -> Result<(), RegistryError> {
+    if let Some(error) = &contract.shape_error {
+        return Err(RegistryError::InvalidShape(error.clone()));
+    }
     let template = path.params();
     let declared: Vec<&str> = contract
         .path_params
@@ -845,6 +892,15 @@ fn validate(method: Method, path: &PathTemplate, contract: &Contract) -> Result<
     queries.sort_unstable();
     if queries.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err(RegistryError::DuplicateQueryParam(path.as_str().to_owned()));
+    }
+    if contract.query_params.iter().any(|field| {
+        (field.kind == ParamType::StringArray) != (field.codec == QueryCodec::RepeatedKey)
+            || (field.codec == QueryCodec::Csv && field.kind != ParamType::String)
+    }) {
+        return Err(RegistryError::InvalidQueryCodec(path.as_str().to_owned()));
+    }
+    if contract.raw_query && (contract.query_shape.is_some() || !contract.query_params.is_empty()) {
+        return Err(RegistryError::InvalidQueryCodec(path.as_str().to_owned()));
     }
     if contract.success_statuses.is_empty()
         || contract

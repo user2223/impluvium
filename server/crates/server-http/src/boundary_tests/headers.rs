@@ -3,20 +3,19 @@
 
 //! The protective header contract, checked against a committed fixture.
 
-mod common;
-
 use std::future::poll_fn;
 use std::task::Poll;
 
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use common::{get, request, router, router_with, runtime, send};
 use http_body::Body as _;
 use serde_json::{Map, Value};
-use server_http::headers::ScriptHash;
-use server_http::router::AppOptions;
 use tower::ServiceExt;
 
-const FIXTURE: &str = include_str!("fixtures/security-headers.json");
+use super::common::{self, get, request, router, router_with, runtime, send};
+use crate::headers::ScriptHash;
+use crate::router::AppOptions;
+
+const FIXTURE: &str = include_str!("../../tests/fixtures/security-headers.json");
 
 fn fixture() -> Value {
     serde_json::from_str(FIXTURE).unwrap()
