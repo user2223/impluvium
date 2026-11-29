@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { compiler } from '../transition/compiler.mjs';
-import { rootDirectory as root } from '../transition/generate.mjs';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 export async function loadWrapper() {
+  const { compiler } = await import('../transition/compiler.mjs');
   await readFile(join(root, 'server/shared/api/transition/generated/routes.ts'), 'utf8');
   const ts = compiler(root);
   const source = await readFile(join(root, 'server/composables/transition-request.ts'), 'utf8');
@@ -22,12 +24,12 @@ export async function loadWrapper() {
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 
-export async function loadRegistryWrapper() {
+export async function loadRegistryWrapper({ routeModule = 'server/shared/api/generated/routes.ts' } = {}) {
   const { stripTypeScriptTypes } = await import('node:module');
   const source = await readFile(join(root, 'server/composables/request.ts'), 'utf8');
   let code = stripTypeScriptTypes(source);
   for (const [specifier, file] of [
-    ['../shared/api/generated/routes', 'server/shared/api/generated/routes.ts'],
+    ['../shared/api/generated/routes', routeModule],
     ['../shared/api/request', 'server/shared/api/request.ts'],
     ['./browser-transport', 'server/composables/browser-transport.ts'],
     ['./session-context', 'server/composables/session-context.ts'],

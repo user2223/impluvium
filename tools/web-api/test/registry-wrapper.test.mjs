@@ -7,6 +7,7 @@ import { registryAnswer, registryBody, registryURL } from '../../../server/share
 import { registryRoutes } from '../../../server/shared/api/generated/routes.ts';
 import { advanceSessionContext } from '../../../server/composables/session-context.ts';
 import { loadRegistryWrapper } from './wrapper.mjs';
+import { failureStatus, failureText } from '../../../server/shared/api/error.ts';
 
 async function withFetch(dispatch, run) {
   const nativeFetch = globalThis.fetch;
@@ -132,6 +133,28 @@ test('registry requests keep session cancellation, reader deadlines and current-
     await assert.rejects(fetch('GET /api/v1', { baseURL: 'https://example.invalid' }), /Unsupported/);
     await assert.rejects(fetch('GET /api/v1', { timeout: -1 }), /non-negative/);
   });
+});
+
+test('registry failures expose status and safe presentation without an ofetch error class', async () => {
+  let response;
+  await withFetch(async () => response, async (fetch) => {
+    response = Response.json({ code: 'not_found', message: 'The object was not found.', request_id: 'sample' }, { status: 404 });
+    await assert.rejects(fetch('GET /api/v1'), (error) => {
+      assert.equal(failureStatus(error), 404);
+      assert.equal(failureText(error, 'fallback'), 'The object was not found.');
+      return true;
+    });
+    response = new Response('<html>proxy details</html>', { status: 502, headers: { 'x-request-id': 'sample' } });
+    await assert.rejects(fetch('GET /api/v1'), (error) => {
+      assert.equal(failureStatus(error), 502);
+      assert.equal(failureText(error, 'fallback'), 'The server returned an unexpected response (HTTP 502). Request id: sample.');
+      return true;
+    });
+  });
+  for (const error of [null, undefined, new TypeError('offline'), { status: 401 }, { response: { status: '401' } }]) {
+    assert.equal(failureStatus(error), undefined);
+    assert.equal(failureText(error, 'fallback'), 'fallback');
+  }
 });
 
 test('registry failure reading retains catalog errors and does not trust foreign bodies', async () => {

@@ -216,8 +216,9 @@
     <ModalUploadFile
       v-model="uploadLogoOpen"
       :target="{
-        key: 'POST /api/v1/admin/company/:id/icon',
-        path: { id: company.id },
+        key: 'POST /api/v1/admin/company/{id}/icon',
+        params: { id: company.id },
+        fields: {},
       }"
       accept="image/*"
       @company-upload="updateLogo"
@@ -225,8 +226,9 @@
     <ModalUploadFile
       v-model="uploadBannerOpen"
       :target="{
-        key: 'POST /api/v1/admin/company/:id/banner',
-        path: { id: company.id },
+        key: 'POST /api/v1/admin/company/{id}/banner',
+        params: { id: company.id },
+        fields: {},
       }"
       accept="image/*"
       @company-upload="updateBanner"

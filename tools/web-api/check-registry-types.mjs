@@ -9,24 +9,31 @@ import { checkBoundaries, sourceFiles } from './check-boundaries.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const wrapperFiles = ['server/shared/api/client.ts', 'server/shared/api/request.ts', 'server/composables/request.ts'];
+export const foundationFiles = ['server/shared/api/numbers.ts', 'server/shared/api/multipart.ts', 'server/shared/api/upload.ts', 'server/utils/format-bytes.ts'];
 
-export async function checkRegistryTypes(extraRoots = []) {
+export async function checkRegistryTypes(extraRoots = [], virtualFiles = new Map()) {
   await checkBoundaries();
   const generated = (await sourceFiles(join(root, 'server/shared/api/generated'))).filter((file) => file.endsWith('.ts'));
   if (generated.length !== 2) throw new Error('The registry client must export routes.ts and index.ts. Run cargo xtask api-routes.');
   const shapes = (await sourceFiles(join(root, 'server/shared/api/shapes'))).filter((file) => file.endsWith('.ts'));
-  const roots = [...generated, ...shapes, ...wrapperFiles.map((file) => join(root, file)),
-    join(root, 'tools/ci/fixtures/registry-api-types.ts'), ...extraRoots];
+  const roots = [...generated, ...shapes, ...[...wrapperFiles, ...foundationFiles].map((file) => join(root, file)),
+    join(root, 'tools/ci/fixtures/registry-api-types.ts'),
+    join(root, 'tools/ci/fixtures/registry-foundation-types.ts'),
+    join(root, 'tools/web-api/test/fixtures/signed-wire.ts'), ...extraRoots];
   const ts = createRequire(join(root, 'server/package.json'))('typescript');
+  const options = {
+    strict: true, noEmit: true, types: [], skipLibCheck: false,
+    allowImportingTsExtensions: true,
+    target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    lib: ['lib.esnext.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
+  };
+  // Contract mutations are compiler-host overlays; neither generated files nor the checkout change.
+  const host = ts.createCompilerHost(options);
+  const readFile = host.readFile.bind(host);
+  host.readFile = (file) => virtualFiles.get(file) ?? readFile(file);
   const program = ts.createProgram({
-    rootNames: roots,
-    options: {
-      strict: true, noEmit: true, types: [], skipLibCheck: false,
-      allowImportingTsExtensions: true,
-      target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      lib: ['lib.esnext.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-    },
+    rootNames: roots, options, host,
   });
   for (const file of roots) {
     if (!program.getSourceFile(file)) throw new Error(`Compiler omitted registry source: ${file}`);
@@ -37,7 +44,7 @@ export async function checkRegistryTypes(extraRoots = []) {
     getCanonicalFileName: (file) => file,
     getNewLine: () => '\n',
   }));
-  return `Strict registry check passed for ${generated.length} generated modules, ${shapes.length} DTO modules and all ${wrapperFiles.length} wrapper modules.`;
+  return `Strict registry check passed for ${generated.length} generated modules, ${shapes.length} DTO modules and all ${wrapperFiles.length} wrapper modules, plus ${foundationFiles.length} foundation modules.`;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

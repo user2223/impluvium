@@ -1,4 +1,7 @@
-export function formatBytes(bytes: number): string {
+import { formatByteSize } from "../shared/api/numbers.ts";
+
+export function formatBytes(bytes: number | string | bigint): string {
+  if (typeof bytes !== "number") return formatByteSize(bytes);
   // TODO: use i18n formatting https://vue-i18n.intlify.dev/guide/essentials/number.html
 
   if (bytes < 1024) {

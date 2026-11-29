@@ -66,6 +66,22 @@ macro_rules! api_enums {
 }
 
 api_enums!(
+    /// A sign-in method of the server.
+    AuthProvider {
+        /// A name and a password.
+        Simple,
+        /// Single sign-on with an identity provider.
+        #[serde(rename = "OpenID")]
+        OpenId,
+    }
+    /// A second factor an account can have.
+    MfaMethod {
+        /// A passkey or security key.
+        WebAuthn,
+        /// A one-time code from an authenticator app.
+        #[serde(rename = "TOTP")]
+        Totp,
+    }
     /// The supported depot manifest version.
     DepotManifestVersion {
         #[serde(rename = "2")]
@@ -219,10 +235,12 @@ pub(crate) mod tests {
     #[test]
     fn runtime_list_matches_the_enum() {
         let listed = runtime_enums();
-        assert_eq!(listed.len(), 12);
+        assert_eq!(listed.len(), 14);
         assert_eq!(
             listed.iter().map(|entry| entry.name).collect::<Vec<_>>(),
             [
+                "AuthProvider",
+                "MfaMethod",
                 "DepotManifestVersion",
                 "TaskGroup",
                 "LibraryBackend",

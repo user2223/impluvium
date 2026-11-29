@@ -1,0 +1,7 @@
+{
+  "area": "store-library-shell",
+  "consumers": [
+    "server/components/ApplicationLogo.vue",
+    "server/layouts/default.vue"
+  ]
+}

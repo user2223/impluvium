@@ -11,15 +11,7 @@ use ts_rs::TS;
 
 use crate::time::Timestamp;
 
-/// A sign-in method of the server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-pub enum AuthProvider {
-    /// A name and a password.
-    Simple,
-    /// Single sign-on with an identity provider.
-    #[serde(rename = "OpenID")]
-    OpenId,
-}
+pub use crate::enums::{AuthProvider, MfaMethod};
 
 /// `GET /api/v1/auth`: how a visitor can sign in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -31,16 +23,6 @@ pub struct AuthInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub oidc_provider_name: Option<String>,
-}
-
-/// A second factor an account can have.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
-pub enum MfaMethod {
-    /// A passkey or security key.
-    WebAuthn,
-    /// A one-time code from an authenticator app.
-    #[serde(rename = "TOTP")]
-    Totp,
 }
 
 /// `GET /api/v1/auth/mfa`: the second factors of the account; the body is the bare array.

@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkBoundaries, checkImportBoundary, moduleImports, finalConsumers, sourceDirectories } from '../check-boundaries.mjs';
+import { checkBoundaries, checkImportBoundary, moduleImports, finalConsumers, sourceDirectories, consumerManifestDirectory, readConsumerManifests } from '../check-boundaries.mjs';
 
 test('final and transition contracts cannot cross either way', () => {
   const final = 'server/shared/api/generated/routes.ts';
@@ -44,6 +44,8 @@ test('a removed imported DTO file breaks import closure and restoration passes',
     await mkdir(generated, { recursive: true });
     await mkdir(shapes, { recursive: true });
     await mkdir(join(root, 'server/composables'), { recursive: true });
+    await mkdir(join(root, consumerManifestDirectory), { recursive: true });
+    await writeFile(join(root, consumerManifestDirectory, 'sample.json'), JSON.stringify({ area: 'sample', consumers: [] }));
     for (const name of ['request.ts', 'transition-request.ts', 'browser-transport.ts']) {
       await writeFile(join(root, 'server/composables', name), 'export {};');
     }
@@ -62,7 +64,7 @@ test('a removed imported DTO file breaks import closure and restoration passes',
 });
 
 async function fixture(run) {
-  const { mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+  const { mkdir, mkdtemp, rm, symlink, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { dirname, join } = await import('node:path');
   const root = await mkdtemp(join(tmpdir(), 'api-boundaries-'));
@@ -76,7 +78,13 @@ async function fixture(run) {
       'server/composables/browser-transport.ts', 'server/shared/api/client.ts',
       'server/shared/api/transition/client.ts',
     ]) await put(file);
-    await run({ root, put, remove: (file) => rm(join(root, file)) });
+    for (const file of finalConsumers) await put(file);
+    await put(`${consumerManifestDirectory}/sample.json`, JSON.stringify({ area: 'sample', consumers: [...finalConsumers] }));
+    await run({
+      root, put,
+      remove: (file) => rm(join(root, file)),
+      link: (target, file) => symlink(join(root, target), join(root, file)),
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -278,4 +286,99 @@ test('exporting a call result does not forward the imported API binding', async 
       await checkBoundaries(root);
     });
   }
+});
+
+test('an area manifest authorizes only its listed files and is reloaded on every check', async () => {
+  await fixture(async ({ root, put, remove }) => {
+    await put('server/pages/Example.vue', '$registryFetch("GET /api/v1");');
+    await assert.rejects(checkBoundaries(root), /not allowlisted/);
+    await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: ['server/pages/Example.vue'] }));
+    await checkBoundaries(root);
+    await put('server/pages/Other.vue', '$registryFetch("GET /api/v1");');
+    await assert.rejects(checkBoundaries(root), /not allowlisted.*Other/);
+    await remove('server/pages/Other.vue');
+    await put('server/pages/Example.vue', 'import "~/shared/api/transition/client";');
+    await assert.rejects(checkBoundaries(root), /imports transition/);
+    await remove(`${consumerManifestDirectory}/additional.json`);
+    await put('server/pages/Example.vue', '$registryFetch("GET /api/v1");');
+    await assert.rejects(checkBoundaries(root), /not allowlisted/);
+  });
+});
+
+test('consumer manifests reject malformed schemas and mismatched area names', async () => {
+  for (const manifest of [null, [], {}, { area: 'other', consumers: [] },
+    { area: 'additional', consumers: 'all' }, { area: 'additional', consumers: [], extra: true }]) {
+    await fixture(async ({ root, put }) => {
+      await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify(manifest));
+      await assert.rejects(readConsumerManifests(root), /Invalid final consumer manifest/);
+    });
+  }
+  await fixture(async ({ root, put }) => {
+    await put(`${consumerManifestDirectory}/additional.json`, '{');
+    await assert.rejects(readConsumerManifests(root), SyntaxError);
+  });
+});
+
+test('consumer manifests reject invalid filenames, directories and an empty manifest directory', async () => {
+  for (const name of ['Additional.json', 'additional.txt', 'additional.json/nested.json']) {
+    await fixture(async ({ root, put }) => {
+      await put(`${consumerManifestDirectory}/${name}`, '{}');
+      await assert.rejects(readConsumerManifests(root), /Invalid final consumer manifest/);
+    });
+  }
+  await fixture(async ({ root, remove }) => {
+    await remove(`${consumerManifestDirectory}/sample.json`);
+    await assert.rejects(readConsumerManifests(root), /Missing final consumer manifests/);
+  });
+});
+
+test('consumer manifests reject duplicate ownership within and across areas', async () => {
+  await fixture(async ({ root, put }) => {
+    const file = 'server/pages/Example.vue';
+    await put(file);
+    await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: [file, file] }));
+    await assert.rejects(readConsumerManifests(root), /Duplicate final consumer/);
+    await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: [file] }));
+    await put(`${consumerManifestDirectory}/other.json`, JSON.stringify({ area: 'other', consumers: [file] }));
+    await assert.rejects(readConsumerManifests(root), /Duplicate final consumer/);
+  });
+});
+
+test('consumer manifests reject a symlink spelling of a source owned by another area', async () => {
+  await fixture(async ({ root, put, link }) => {
+    const source = 'server/pages/Example.vue';
+    await put(source);
+    await put('server/shared/placeholder.ts');
+    await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: [source] }));
+    await checkBoundaries(root);
+    await link(source, 'server/pages/Alias.vue');
+    await link('server/pages', 'server/shared/Alias');
+    for (const consumer of ['server/pages/Alias.vue', 'server/shared/Alias/Example.vue']) {
+      await put(`${consumerManifestDirectory}/other.json`, JSON.stringify({ area: 'other', consumers: [consumer] }));
+      await assert.rejects(readConsumerManifests(root), /Final consumer path uses a symlink/);
+    }
+  });
+});
+
+test('consumer manifests require canonical UI source paths and existing files', async () => {
+  for (const file of [null, 1, '../Example.vue', '/server/pages/Example.vue', 'server/pages/../Example.vue',
+    'server//pages/Example.vue', 'server/pages/./Example.vue', 'server/pages/*.vue', 'server/pages/[bad*]/index.vue',
+    'server/pages/Example.vue ', 'server\\pages\\Example.vue', 'server/server/handler.ts',
+    'server/shared/api/client.ts', 'server/pages/Example.json']) {
+    await fixture(async ({ root, put }) => {
+      await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: [file] }));
+      await assert.rejects(readConsumerManifests(root), /Invalid final consumer path/);
+    });
+  }
+  await fixture(async ({ root, put }) => {
+    const files = [
+      'server/pages/sample/[id]/index.vue',
+      'server/pages/sample/groups/[id].vue',
+      'server/pages/sample/authorize/[id].vue',
+    ];
+    await put(`${consumerManifestDirectory}/additional.json`, JSON.stringify({ area: 'additional', consumers: files }));
+    await assert.rejects(readConsumerManifests(root), /Missing final consumer/);
+    for (const file of files) await put(file, '$registryFetch("GET /api/v1");');
+    await checkBoundaries(root);
+  });
 });

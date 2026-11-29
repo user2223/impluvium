@@ -78,7 +78,7 @@
 
       <ModalUploadFile
         v-model="uploadLogoOpen"
-        :target="{ key: 'POST /api/v1/admin/settings/logo' }"
+        :target="{ key: 'POST /api/v1/admin/settings/logo', fields: {} }"
         accept="image/*"
         @logo-upload="updateLogo"
       />

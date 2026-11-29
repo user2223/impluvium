@@ -121,7 +121,9 @@ import type {
   GameUpload,
   LogoUpload,
   UploadTarget,
-} from "~/shared/api/transition/upload";
+} from "~/shared/api/upload";
+import { uploadMultipart } from "~/shared/api/upload";
+import { failureText } from "~/shared/api/error";
 import {
   Dialog,
   DialogPanel,
@@ -150,7 +152,6 @@ const props = defineProps<{
   target: UploadTarget;
   accept: string;
   multiple?: boolean;
-  options?: { [key: string]: string };
 }>();
 const emit = defineEmits<{
   "game-upload": [response: GameUpload];
@@ -163,42 +164,36 @@ const uploadError = ref<string | undefined>();
 async function uploadFile() {
   if (!currentFiles.value) return;
 
-  const form = new FormData();
-  for (const file of currentFiles.value) {
-    form.append(file.name, file);
-  }
-
-  if (props.options) {
-    for (const [key, value] of Object.entries(props.options)) {
-      form.append(key, value);
-    }
-  }
-
   const target = props.target;
+  const form = uploadMultipart(target, currentFiles.value);
   switch (target.key) {
     case "POST /api/v1/admin/game/image": {
-      const result = await $apiFetch(target.key, { body: form });
-      open.value = false;
-      file.value = undefined;
-      emit("game-upload", result);
-      break;
-    }
-    case "POST /api/v1/admin/company/:id/icon":
-    case "POST /api/v1/admin/company/:id/banner": {
-      const result = await $apiFetch(target.key, {
-        path: target.path,
+      const result = await $registryFetch(target.key, {
         body: form,
       });
       open.value = false;
       file.value = undefined;
-      emit("company-upload", result);
+      if (result.status === 200) emit("game-upload", result.body);
+      break;
+    }
+    case "POST /api/v1/admin/company/{id}/icon":
+    case "POST /api/v1/admin/company/{id}/banner": {
+      const result = await $registryFetch(target.key, {
+        params: target.params,
+        body: form,
+      });
+      open.value = false;
+      file.value = undefined;
+      emit("company-upload", result.body);
       break;
     }
     case "POST /api/v1/admin/settings/logo": {
-      const result = await $apiFetch(target.key, { body: form });
+      const result = await $registryFetch(target.key, {
+        body: form,
+      });
       open.value = false;
       file.value = undefined;
-      emit("logo-upload", result);
+      emit("logo-upload", result.body);
       break;
     }
     default: {
@@ -212,7 +207,7 @@ function uploadFile_wrapper() {
   uploadLoading.value = true;
   uploadFile()
     .catch((error) => {
-      uploadError.value = error.statusMessage ?? t("errors.unknown");
+      uploadError.value = failureText(error, t("errors.unknown"));
     })
     .finally(() => {
       uploadLoading.value = false;

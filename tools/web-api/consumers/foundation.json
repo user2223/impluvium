@@ -1,0 +1,9 @@
+{
+  "area": "foundation",
+  "consumers": [
+    "server/components/Modal/UploadFile.vue",
+    "server/composables/frontend.d.ts",
+    "server/composables/icons.ts",
+    "server/utils/ageRatings.ts"
+  ]
+}

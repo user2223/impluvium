@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { loadRegistryWrapper } from './wrapper.mjs';
+import { signedMinimum } from './fixtures/signed-wire.ts';
+import { registryMultipart } from '../../../server/shared/api/multipart.ts';
 
-async function fixture(run) {
+async function fixture(run, wrapperOptions) {
   const observed = [];
   let answer = { status: 200, headers: { 'Content-Type': 'application/json' }, body: '{}' };
   const server = createServer(async (request, response) => {
@@ -24,7 +26,7 @@ async function fixture(run) {
   try {
     const origin = `http://127.0.0.1:${server.address().port}`;
     globalThis.fetch = (url, options) => nativeFetch(new URL(url, origin), options);
-    const { $registryFetch } = await loadRegistryWrapper();
+    const { $registryFetch } = await loadRegistryWrapper(wrapperOptions);
     await run({ fetch: $registryFetch, observed, respond: (value) => { answer = value; } });
   } finally {
     globalThis.fetch = nativeFetch;
@@ -54,6 +56,91 @@ test('registry requests preserve encoded params, repeated-key queries and CSV wi
     await assert.rejects(fetch('GET /api/v1/admin/company/{id}', { params: { id: '..' } }), /Invalid path/);
     await assert.rejects(fetch('DELETE /api/v1/admin/token/{id}', { params: { id: 'bad-uuid' } }), /Invalid parameter/);
     assert.equal(observed.length, 5);
+  });
+});
+
+test('unsigned decimal boundaries survive the real wrapper and HTTP JSON encoding', async () => {
+  await fixture(async ({ fetch, observed, respond }) => {
+    const stats = { freeSpace: '9007199254740993', totalSpace: '18446744073709551615' };
+    const source = { id: 'sample', name: 'Sample', backend: 'Filesystem', options: { sentinels: Object.values(stats) }, working: true, fsStats: stats };
+    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([source]) });
+    const answer = await fetch('GET /api/v1/admin/library/sources');
+    assert.deepEqual(answer.body[0].fsStats, stats);
+    assert.equal(typeof answer.body[0].fsStats.totalSpace, 'string');
+    assert.equal(BigInt(answer.body[0].fsStats.freeSpace), 9007199254740993n);
+    assert.equal(BigInt(answer.body[0].fsStats.totalSpace), 18446744073709551615n);
+    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(source) });
+    await fetch('POST /api/v1/admin/library/sources', { body: { name: source.name, backend: source.backend, options: source.options } });
+    assert.deepEqual(JSON.parse(observed[1].body.toString()).options.sentinels, ['9007199254740993', '18446744073709551615']);
+    assert.match(observed[1].body.toString(), /"9007199254740993"/);
+    assert.match(observed[1].body.toString(), /"18446744073709551615"/);
+  });
+});
+
+test('an explicit signed-field fixture carries i64 minimum through the real wrapper over HTTP', async () => {
+  await fixture(async ({ fetch, observed, respond }) => {
+    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(signedMinimum) });
+    const result = await fetch('POST /api/v1/test/signed', { body: signedMinimum });
+    assert.equal(observed[0].body.toString(), '{"value":"-9223372036854775808"}');
+    assert.deepEqual(result.body, signedMinimum);
+    assert.equal(typeof result.body.value, 'string');
+    assert.equal(BigInt(result.body.value), -9223372036854775808n);
+  }, { routeModule: 'tools/web-api/test/fixtures/signed-wire.ts' });
+});
+
+test('settings sections and nullable fields preserve missing, null and value over HTTP', async () => {
+  await fixture(async ({ fetch, observed, respond }) => {
+    const settings = { generalSettings: { serverName: 'Sample', mLogoObjectId: null }, store: { showGamePanelTextDecoration: false } };
+    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
+    const patches = [{}, { generalSettings: { serverName: 'Sample', mLogoObjectId: null } },
+      { generalSettings: { serverName: 'Sample', mLogoObjectId: 'logo' } }];
+    for (const body of patches) await fetch('PATCH /api/v1/admin/settings', { body });
+    const [missing, cleared, set] = observed.map(({ body }) => JSON.parse(body.toString()));
+    assert.equal(Object.hasOwn(missing, 'generalSettings'), false);
+    assert.equal(Object.hasOwn(cleared, 'generalSettings'), true);
+    assert.equal(Object.hasOwn(cleared.generalSettings, 'mLogoObjectId'), true);
+    assert.equal(cleared.generalSettings.mLogoObjectId, null);
+    assert.equal(set.generalSettings.mLogoObjectId, 'logo');
+    const current = await fetch('GET /api/v1/settings');
+    assert.equal(current.body.generalSettings.mLogoObjectId, null);
+    for (const options of [{}, { selected: null }, { selected: 'value' }]) {
+      const source = { id: 'sample', name: 'Sample', backend: 'Filesystem', options, working: true };
+      respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(source) });
+      const answer = await fetch('PATCH /api/v1/admin/library/sources', { body: { id: source.id, name: source.name, options } });
+      const sent = JSON.parse(observed.at(-1).body.toString()).options;
+      assert.equal(Object.hasOwn(sent, 'selected'), Object.hasOwn(options, 'selected'));
+      assert.deepEqual(sent, options);
+      assert.equal(Object.hasOwn(answer.body.options, 'selected'), Object.hasOwn(options, 'selected'));
+      assert.deepEqual(answer.body.options, options);
+      assert.equal(Object.hasOwn(answer.body, 'fsStats'), false);
+    }
+  });
+});
+
+test('typed multipart retains duplicate file names and bytes through the real wrapper over HTTP', async () => {
+  await fixture(async ({ fetch, observed, respond }) => {
+    respond({ status: 204, headers: {}, body: '' });
+    const firstBytes = Buffer.from([0, 255, 128]);
+    const secondBytes = Buffer.from([42, 254, 0, 10]);
+    const form = registryMultipart('POST /api/v1/admin/game/image', {
+      files: [
+        { name: 'same', filename: 'first.png', content: new Blob([firstBytes]) },
+        { name: 'same', filename: 'second.png', content: new Uint8Array(secondBytes) },
+      ],
+      id: 'sample',
+    });
+    const answer = await fetch('POST /api/v1/admin/game/image', { body: form });
+    assert.equal(answer.status, 204);
+    assert.equal(Object.hasOwn(answer, 'body'), false);
+    const { body, headers } = observed[0];
+    const received = await new Response(body, {
+      headers: { 'Content-Type': headers['content-type'] },
+    }).formData();
+    const files = received.getAll('same');
+    assert.deepEqual(files.map((file) => file.name), ['first.png', 'second.png']);
+    assert.deepEqual(await Promise.all(files.map(async (file) => Buffer.from(await file.arrayBuffer()))),
+      [firstBytes, secondBytes]);
+    assert.equal(received.get('id'), 'sample');
   });
 });
 

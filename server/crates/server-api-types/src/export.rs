@@ -603,6 +603,7 @@ pub fn runtime_ts() -> String {
             entry.name
         ));
     }
+    text.push_str("\ntype Exhaustive<T extends true> = T;\n");
     for entry in &enums {
         let values: Vec<String> = entry.values.iter().map(|v| format!("{v:?}")).collect();
         text.push_str(&format!(
@@ -610,6 +611,11 @@ pub fn runtime_ts() -> String {
             name = entry.name,
             constant = constant_name(entry.name),
             values = values.join(", ")
+        ));
+        text.push_str(&format!(
+            "export type {name}Exhaustive = Exhaustive<[{name}] extends [(typeof {constant})[number]] ? true : false>;\n",
+            name = entry.name,
+            constant = constant_name(entry.name),
         ));
     }
     text
@@ -750,6 +756,8 @@ mod tests {
         Probe,
         ProbeOptional,
         Platform,
+        auth::AuthProvider,
+        auth::MfaMethod,
         JsonValue,
         Page<String>,
         crate::enums::MetadataSource,
@@ -998,6 +1006,11 @@ mod tests {
                 entry.name
             )));
             assert!(text.contains(&format!("export const {} =", constant_name(entry.name))));
+            assert!(text.contains(&format!(
+                "export type {name}Exhaustive = Exhaustive<[{name}] extends [(typeof {constant})[number]] ? true : false>;",
+                name = entry.name,
+                constant = constant_name(entry.name),
+            )));
         }
     }
 
@@ -1028,6 +1041,7 @@ mod tests {
             [
                 "A.ts",
                 "AgeRatingOrganization.ts",
+                "AuthProvider.ts",
                 "B.ts",
                 "CompanyAction.ts",
                 "DepotManifestVersion.ts",
@@ -1035,6 +1049,7 @@ mod tests {
                 "LibraryBackend.ts",
                 "LibraryOffline.ts",
                 "MetadataSource.ts",
+                "MfaMethod.ts",
                 "Platform.ts",
                 "SortOrder.ts",
                 "StoreSort.ts",
@@ -1056,6 +1071,7 @@ mod tests {
             [
                 "export type { A } from \"./A\";",
                 "export type { AgeRatingOrganization } from \"./AgeRatingOrganization\";",
+                "export type { AuthProvider } from \"./AuthProvider\";",
                 "export type { B } from \"./B\";",
                 "export type { CompanyAction } from \"./CompanyAction\";",
                 "export type { DepotManifestVersion } from \"./DepotManifestVersion\";",
@@ -1063,6 +1079,7 @@ mod tests {
                 "export type { LibraryBackend } from \"./LibraryBackend\";",
                 "export type { LibraryOffline } from \"./LibraryOffline\";",
                 "export type { MetadataSource } from \"./MetadataSource\";",
+                "export type { MfaMethod } from \"./MfaMethod\";",
                 "export type { Platform } from \"./Platform\";",
                 "export type { SortOrder } from \"./SortOrder\";",
                 "export type { StoreSort } from \"./StoreSort\";",

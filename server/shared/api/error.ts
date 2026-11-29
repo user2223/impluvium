@@ -127,7 +127,7 @@ interface FailureLike {
 }
 
 /**
- * Reads the failure of an HTTP request (an ofetch error). Only a failure
+ * Reads a registry or transition HTTP failure. Only a failure
  * that carries a real response counts; errors without one, such as network
  * errors or errors created by the application (including Nuxt `createError`
  * with a status code), give `undefined`.
@@ -165,9 +165,16 @@ export function failureMessage(reading: ApiErrorReading | undefined): string {
  * The text to show for a failed request: the message of an accepted catalog
  * error, a generic text with status and request id for any other HTTP
  * failure, and `fallback` when the failure has no HTTP status. The raw body
- * of a foreign response is never part of it. Works for any ofetch error.
+ * of a foreign response is never part of it. Accepts unknown caught errors.
  */
 export function failureText(error: unknown, fallback: string): string {
   const reading = readFailure(error);
   return reading ? failureMessage(reading) : fallback;
+}
+
+/** HTTP status for recovery decisions; application errors with only `status` do not count. */
+export function failureStatus(error: unknown): number | undefined {
+  if (error === null || typeof error !== "object") return undefined;
+  const response = (error as FailureLike).response;
+  return typeof response?.status === "number" ? response.status : undefined;
 }

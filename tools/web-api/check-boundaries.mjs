@@ -6,18 +6,67 @@
 // template expressions are out of scope; TypeScript and code review remain the
 // guard against those cases.
 
-import { readFile, readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const shared = 'server/shared/api/';
-const neutral = new Set(['error.ts', 'error-codes.ts', 'dec64.ts', 'request-fingerprint.ts'].map((name) => shared + name));
+const neutral = new Set(['error.ts', 'error-codes.ts', 'dec64.ts', 'numbers.ts', 'request-fingerprint.ts'].map((name) => shared + name));
 neutral.add('server/composables/browser-transport.ts');
 const adapters = new Set(['server/composables/transition-request.ts', 'server/composables/browser-transport.ts', 'server/composables/request.ts']);
-export const finalConsumers = new Set(['server/components/ApplicationLogo.vue', 'server/layouts/default.vue']);
+export const consumerManifestDirectory = 'tools/web-api/consumers';
 export const sourceDirectories = ['components', 'composables', 'layouts', 'pages', 'plugins', 'middleware', 'server', 'shared', 'utils'];
 const virtualModules = new Set(['#app', '#components', '#imports']);
+const sourceExtension = /\.(?:vue|[cm]?[jt]sx?)$/;
+const pathSegment = /^(?:[A-Za-z0-9_.-]+|\[(?:\.\.\.)?[A-Za-z0-9_]+\]|\[\[(?:\.\.\.)?[A-Za-z0-9_]+\]\])$/;
+
+function isConsumerPath(file) {
+  if (typeof file !== 'string' || file.startsWith(shared)) return false;
+  if (/^server\/(?:app|error)\.vue$/.test(file)) return true;
+  if (!/^server\/(?:components|composables|layouts|pages|plugins|middleware|shared|utils)\//.test(file) ||
+      !sourceExtension.test(file)) return false;
+  // Validate a page such as [id].vue by its route segment and source extension separately.
+  return file.replace(sourceExtension, '').split('/').every((part) =>
+    part !== '.' && part !== '..' && pathSegment.test(part));
+}
+
+/** Each area owns one manifest; every entry names an existing UI source exactly once. */
+export async function readConsumerManifests(rootDirectory) {
+  const directory = join(rootDirectory, consumerManifestDirectory);
+  const entries = await readdir(directory, { withFileTypes: true });
+  if (!entries.length) throw new Error('Missing final consumer manifests');
+  const consumers = new Set();
+  const canonicalRoot = await realpath(rootDirectory);
+  for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile() || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.json$/.test(entry.name)) {
+      throw new Error(`Invalid final consumer manifest: ${entry.name}`);
+    }
+    const manifest = JSON.parse(await readFile(join(directory, entry.name), 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest) ||
+        Object.keys(manifest).sort().join(',') !== 'area,consumers' ||
+        manifest.area !== entry.name.slice(0, -5) || !Array.isArray(manifest.consumers)) {
+      throw new Error(`Invalid final consumer manifest: ${entry.name}`);
+    }
+    for (const file of manifest.consumers) {
+      if (!isConsumerPath(file)) {
+        throw new Error(`Invalid final consumer path in ${entry.name}: ${String(file)}`);
+      }
+      if (consumers.has(file)) throw new Error(`Duplicate final consumer: ${file}`);
+      const path = join(rootDirectory, file);
+      if (!await stat(path).then((entry) => entry.isFile()).catch(() => false)) {
+        throw new Error(`Missing final consumer: ${file}`);
+      }
+      const canonical = await realpath(path);
+      if (!canonical.startsWith(`${canonicalRoot}/`)) throw new Error(`Final consumer escapes root: ${file}`);
+      if (canonical !== join(canonicalRoot, file)) throw new Error(`Final consumer path uses a symlink: ${file}`);
+      consumers.add(file);
+    }
+  }
+  return consumers;
+}
+
+export const finalConsumers = await readConsumerManifests(root);
 
 export async function sourceFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
@@ -175,8 +224,7 @@ function moduleSyntax(source) {
         } else if (tokens[next] === 'default') {
           const binding = identityBinding(tokens, next + 1);
           if (binding) exported.add(binding);
-        }
-        else if (tokens[index + 1] === 'type') exported.add(tokens[next]);
+        } else if (tokens[index + 1] === 'type') exported.add(tokens[next]);
         else if (['const', 'let', 'var'].includes(tokens[next])) exported.add(tokens[next + 1]);
       }
       // Only plain identity aliases forward bindings. Calls and other
@@ -212,17 +260,17 @@ function namespace(file) {
   return 'consumer';
 }
 
-export function checkImportBoundary(file, target) {
+export function checkImportBoundary(file, target, consumers = finalConsumers) {
   const from = namespace(file);
   const to = namespace(target);
   if (from === 'final' && to === 'transition' || from === 'transition' && to === 'final' ||
       from === 'neutral' && (to === 'final' || to === 'transition')) {
     throw new Error(`API namespace crossing: ${file} -> ${target}`);
   }
-  if (from === 'consumer' && to === 'final' && !finalConsumers.has(file)) {
+  if (from === 'consumer' && to === 'final' && !consumers.has(file)) {
     throw new Error(`Final API consumer is not allowlisted: ${file} -> ${target}`);
   }
-  if (finalConsumers.has(file) && to === 'transition') {
+  if (consumers.has(file) && to === 'transition') {
     throw new Error(`Final API consumer imports transition API: ${file} -> ${target}`);
   }
 }
@@ -270,6 +318,7 @@ async function localModule(base) {
 export async function checkBoundaries(rootDirectory = root) {
   // Missing adapters are a broken boundary, even when no import references them.
   for (const file of adapters) await readFile(join(rootDirectory, file), 'utf8');
+  const consumers = await readConsumerManifests(rootDirectory);
   const files = new Set((await Promise.all(sourceDirectories.map((directory) => sourceFiles(join(rootDirectory, 'server', directory))))).flat());
   for (const name of ['app.vue', 'error.vue']) {
     const file = join(rootDirectory, 'server', name);
@@ -283,10 +332,10 @@ export async function checkBoundaries(rootDirectory = root) {
       const name = relative(rootDirectory, file);
       const source = await readFile(file, 'utf8');
       // Nuxt auto-imports must obey the same allowlist as explicit imports.
-      if (/\$registryFetch\b/.test(source) && namespace(name) !== 'final' && !finalConsumers.has(name)) {
+      if (/\$registryFetch\b/.test(source) && namespace(name) !== 'final' && !consumers.has(name)) {
         throw new Error(`Final API consumer is not allowlisted: ${name}`);
       }
-      if (finalConsumers.has(name) && /\$apiFetch\b/.test(source)) {
+      if (consumers.has(name) && /\$apiFetch\b/.test(source)) {
         throw new Error(`Final API consumer uses transition API: ${name}`);
       }
       const syntax = moduleSyntax(source);
@@ -300,13 +349,13 @@ export async function checkBoundaries(rootDirectory = root) {
         if (!target) {
           const candidates = moduleCandidates(base);
           const lexical = /\.[cm]?[jt]sx?$/.test(base) ? candidates[0] : `${base}.ts`;
-          checkImportBoundary(name, relative(rootDirectory, lexical));
+          checkImportBoundary(name, relative(rootDirectory, lexical), consumers);
           if (name.startsWith(shared) || base.startsWith(join(rootDirectory, shared)) || adapters.has(name)) {
             throw new Error(`Missing imported module in ${name}: ${specifier}`);
           }
           continue;
         }
-        checkImportBoundary(name, relative(rootDirectory, target));
+        checkImportBoundary(name, relative(rootDirectory, target), consumers);
         imports.push(target);
         if (syntax.reexports.has(specifier)) reexports.push(target);
       }
@@ -322,7 +371,7 @@ export async function checkBoundaries(rootDirectory = root) {
     async function checkReexports(target) {
       if (seen.has(target)) return;
       seen.add(target);
-      checkImportBoundary(name, relative(rootDirectory, target));
+      checkImportBoundary(name, relative(rootDirectory, target), consumers);
       if (!/\.(?:vue|[cm]?[jt]sx?)$/.test(target)) return;
       const { reexports } = await loadModule(target);
       for (const forwarded of reexports) await checkReexports(forwarded);

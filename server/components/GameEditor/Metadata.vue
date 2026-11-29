@@ -385,9 +385,11 @@
     </div>
     <ModalUploadFile
       v-model="showUploadModal"
-      :options="{ id: game.id }"
       accept="image/*"
-      :target="{ key: 'POST /api/v1/admin/game/image' }"
+      :target="{
+        key: 'POST /api/v1/admin/game/image',
+        fields: { id: game.id },
+      }"
       :multiple="true"
       @game-upload="uploadAfterImageUpload"
     />
@@ -559,7 +561,6 @@ import type {
   AdminFetchGameType,
   ApiBody,
 } from "~/shared/api/transition/types";
-import type { GameUpload } from "~/shared/api/transition/upload";
 import { AgeRatingOrganization } from "~/shared/api/transition/generated/enums";
 import { getAvailableRatings } from "~/utils/ageRatings";
 import { micromark } from "micromark";
@@ -921,11 +922,10 @@ async function deleteImage(id: string) {
   }
 }
 
-async function uploadAfterImageUpload(result: GameUpload) {
+async function uploadAfterImageUpload(
+  result: Pick<AdminFetchGameType, "mImageLibraryObjectIds">,
+) {
   if (!game.value) return;
-  if (!result) {
-    throw new Error("The server returned no game after uploading the image");
-  }
   game.value.mImageLibraryObjectIds = result.mImageLibraryObjectIds;
 }
 

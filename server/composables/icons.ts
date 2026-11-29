@@ -1,8 +1,8 @@
 import { IconsLinuxLogo, IconsWindowsLogo, IconsMacLogo } from "#components";
-import { Platform } from "~/shared/api/transition/generated/enums";
+import type { Platform } from "~/shared/api/shapes/Platform";
 
 export const PLATFORM_ICONS = {
-  [Platform.Linux]: IconsLinuxLogo,
-  [Platform.Windows]: IconsWindowsLogo,
-  [Platform.macOS]: IconsMacLogo,
-};
+  Linux: IconsLinuxLogo,
+  Windows: IconsWindowsLogo,
+  macOS: IconsMacLogo,
+} satisfies Record<Platform, unknown>;

@@ -1,4 +1,5 @@
-import { AgeRatingOrganization } from "~/shared/api/transition/generated/enums";
+import type { AgeRatingOrganization } from "~/shared/api/shapes/AgeRatingOrganization";
+import { ageRatingOrganizationValues } from "~/shared/api/shapes/runtime";
 
 /**
  * This file will live as the known ratings that come from various sources. Each source reports a bit differently, the goal
@@ -73,13 +74,13 @@ export const ACBRating = {
 } as const;
 
 export const RATINGS_FOR_ORGANIZATION = {
-  [AgeRatingOrganization.ESRB]: ESRBRating,
-  [AgeRatingOrganization.PEGI]: PEGIRating,
-  [AgeRatingOrganization.CERO]: CEROrating,
-  [AgeRatingOrganization.USK]: USKRating,
-  [AgeRatingOrganization.GRAC]: GRACRating,
-  [AgeRatingOrganization.ClassInd]: ClassIndRating,
-  [AgeRatingOrganization.ACB]: ACBRating,
+  ESRB: ESRBRating,
+  PEGI: PEGIRating,
+  CERO: CEROrating,
+  USK: USKRating,
+  GRAC: GRACRating,
+  ClassInd: ClassIndRating,
+  ACB: ACBRating,
 } as const satisfies Record<AgeRatingOrganization, Record<string, RatingDef>>;
 
 export function getAvailableRatings(org: AgeRatingOrganization): string[] {
@@ -94,7 +95,7 @@ export function getBannedRatingsForMaxAge(
 ): Array<{ organization: AgeRatingOrganization; rating: string }> {
   const banned: Array<{ organization: AgeRatingOrganization; rating: string }> =
     [];
-  for (const org of Object.values(AgeRatingOrganization)) {
+  for (const org of ageRatingOrganizationValues) {
     const ratings = RATINGS_FOR_ORGANIZATION[org];
     for (const def of Object.values(ratings)) {
       if (def.age > maxAge) {
