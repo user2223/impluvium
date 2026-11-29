@@ -9,6 +9,7 @@
 
 mod path;
 mod route;
+mod socket;
 pub mod typed;
 
 use std::error::Error;
@@ -22,6 +23,7 @@ pub use route::{
     Answer, AnswerKind, BodyKind, Contract, Csrf, HeaderSpec, Limits, Method, ParamSpec, ParamType,
     QueryCodec, ResponseKind, Route, SessionCookieSpec,
 };
+pub use socket::{SocketFrames, SocketInfo, SocketRoute};
 
 use crate::api_v1;
 use crate::auth_paths;
@@ -41,6 +43,8 @@ pub enum RegistryError {
         /// The path of the second registration.
         path: String,
     },
+    /// The path of an upgrade is already registered.
+    SocketPathConflict(String),
     /// Two templates match the same requests but name their parameters differently.
     ConflictingPath {
         /// The template registered first.
@@ -73,6 +77,7 @@ impl fmt::Display for RegistryError {
             Self::DuplicateRoute { method, path } => {
                 write!(formatter, "duplicate route: {} {path}", method.as_str())
             }
+            Self::SocketPathConflict(path) => write!(formatter, "duplicate upgrade path: {path}"),
             Self::ConflictingPath { existing, new } => {
                 write!(formatter, "path {new} conflicts with {existing}")
             }
@@ -118,6 +123,7 @@ pub struct RouteInfo {
 #[derive(Default)]
 pub struct Registry {
     routes: Vec<Route>,
+    sockets: Vec<SocketRoute>,
 }
 
 impl Registry {
@@ -130,6 +136,15 @@ impl Registry {
     /// path, and paths that name a shared parameter position
     /// differently.
     pub fn register(&mut self, route: Route) -> Result<(), RegistryError> {
+        if self
+            .sockets
+            .iter()
+            .any(|socket| socket.info.path == route.path)
+        {
+            return Err(RegistryError::SocketPathConflict(
+                route.path.as_str().to_owned(),
+            ));
+        }
         for existing in &self.routes {
             if existing.path.conflicts_with(&route.path) {
                 return Err(RegistryError::ConflictingPath {
@@ -151,17 +166,32 @@ impl Registry {
         Ok(())
     }
 
+    /// Adds a WebSocket upgrade at a path reserved for that transport.
+    pub fn register_socket(&mut self, socket: SocketRoute) -> Result<(), RegistryError> {
+        let path = &socket.info.path;
+        if self.routes.iter().any(|route| &route.path == path)
+            || self
+                .sockets
+                .iter()
+                .any(|existing| &existing.info.path == path)
+        {
+            return Err(RegistryError::SocketPathConflict(path.as_str().to_owned()));
+        }
+        self.sockets.push(socket);
+        Ok(())
+    }
+
     /// Number of registered routes.
     pub fn len(&self) -> usize {
-        self.routes.len()
+        self.routes.len() + self.sockets.len()
     }
 
     /// Whether no route is registered.
     pub fn is_empty(&self) -> bool {
-        self.routes.is_empty()
+        self.routes.is_empty() && self.sockets.is_empty()
     }
 
-    /// The inventory of all registered routes, ordered by path and method.
+    /// The inventory of registered HTTP routes, ordered by path and method.
     pub fn inventory(&self) -> Vec<RouteInfo> {
         let mut entries: Vec<(Method, RouteInfo)> = self
             .routes
@@ -182,13 +212,20 @@ impl Registry {
         entries.into_iter().map(|(_, info)| info).collect()
     }
 
+    /// The inventory of WebSocket upgrades, ordered by path.
+    pub fn socket_inventory(&self) -> Vec<&SocketInfo> {
+        let mut entries: Vec<_> = self.sockets.iter().map(|socket| &socket.info).collect();
+        entries.sort_unstable_by_key(|&entry| entry.path.as_str());
+        entries
+    }
+
     /// The built-in answers for unknown paths and unsupported methods.
     pub fn fallbacks(&self) -> Vec<FallbackInfo> {
         fallbacks()
     }
 
-    pub(crate) fn into_routes(self) -> Vec<Route> {
-        self.routes
+    pub(crate) fn into_routes(self) -> (Vec<Route>, Vec<SocketRoute>) {
+        (self.routes, self.sockets)
     }
 }
 
@@ -214,6 +251,11 @@ pub fn application_with(readiness: Arc<dyn ReadinessPort>, emoji: Arc<EmojiFiles
         registry
             .register(route)
             .expect("the built-in routes do not conflict");
+    }
+    for socket in api_v1::sockets::routes() {
+        registry
+            .register_socket(socket)
+            .expect("the built-in upgrades do not conflict");
     }
     registry
 }

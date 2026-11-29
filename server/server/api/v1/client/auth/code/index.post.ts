@@ -1,9 +1,8 @@
 import clientHandler from "~/server/internal/clients/handler";
-import sessionHandler from "~/server/internal/session";
+import { requirePairingSession } from "~/server/internal/clients/pairing-session";
 
 export default defineEventHandler(async (h3) => {
-  const user = await sessionHandler.getSession(h3);
-  if (!user || !user.authenticated) throw createError({ statusCode: 403 });
+  const { userId } = await requirePairingSession(h3);
 
   const body = await readBody(h3);
   const clientId = await body.id;
@@ -15,7 +14,7 @@ export default defineEventHandler(async (h3) => {
       statusMessage: "Invalid or expired client ID.",
     });
 
-  if (client.userId != user.authenticated.userId)
+  if (client.userId !== userId)
     throw createError({
       statusCode: 403,
       statusMessage: "Not allowed to authorize this client.",

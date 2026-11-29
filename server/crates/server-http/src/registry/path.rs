@@ -76,6 +76,18 @@ impl PathTemplate {
             .collect()
     }
 
+    /// Whether this template matches a path known to contain only literals.
+    pub(crate) fn matches_literal(&self, path: &Self) -> bool {
+        self.segments.len() == path.segments.len()
+            && self
+                .segments
+                .iter()
+                .zip(&path.segments)
+                .all(|(pattern, segment)| {
+                    matches!(pattern, Segment::Param(_)) || pattern == segment
+                })
+    }
+
     /// Whether the two templates would share a parameter position under
     /// different names. The framework router keeps one name per position and
     /// refuses such a pair, so the registry has to reject it first. Templates

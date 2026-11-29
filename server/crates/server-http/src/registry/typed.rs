@@ -346,6 +346,19 @@ impl<T: TS + Serialize + Send + 'static> Reply for JsonReply<T> {
         Ok(axum::Json(self.0).into_response())
     }
 }
+
+/// Plain text on 200.
+pub struct TextReply(pub String);
+impl sealed::Reply for TextReply {}
+impl Reply for TextReply {
+    fn contract(limits: Limits) -> Contract {
+        Contract::new(ResponseKind::Text, &[200], limits)
+    }
+    fn encode(self, _origin: &ExternalOrigin) -> Result<Response, HttpError> {
+        Ok(self.0.into_response())
+    }
+}
+
 /// Empty 204.
 pub struct NoContent;
 impl sealed::Reply for NoContent {}

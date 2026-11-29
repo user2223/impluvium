@@ -24,6 +24,13 @@ pub const MAX_NODES: usize = 10_000;
 #[ts(type = "string | number | boolean | null | Array<JsonValue> | { [key: string]: JsonValue }")]
 pub struct JsonValue(Value);
 
+/// JSON emitted from existing data, with no additional request validation limits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(
+    type = "string | number | boolean | null | Array<ResponseJsonValue> | { [key: string]: ResponseJsonValue }"
+)]
+pub struct ResponseJsonValue(pub Value);
+
 /// Why a value exceeds the bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JsonBound {
@@ -114,6 +121,17 @@ mod tests {
             &json!({"a": [1, "x", null, true, {"b": 1.5}]})
         );
         assert_eq!(serde_json::to_string(&value).unwrap(), body);
+    }
+
+    #[test]
+    fn response_json_declaration_is_self_contained() {
+        let name = "ResponseJsonValue";
+        assert_eq!(
+            ResponseJsonValue::decl(&ts_rs::Config::new()),
+            format!(
+                "type {name} = string | number | boolean | null | Array<{name}> | {{ [key: string]: {name} }};"
+            )
+        );
     }
 
     #[test]

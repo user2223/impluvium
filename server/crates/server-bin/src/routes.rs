@@ -71,7 +71,7 @@ mod tests {
         use std::collections::BTreeSet;
 
         use server_http::api_v1::classified::{Category, InheritedMethod, ROUTES};
-        use server_http::registry::PathTemplate;
+        use server_http::registry::{PathTemplate, SocketInfo};
 
         let inherited: Value = serde_json::from_str(include_str!(
             "../../../shared/api/transition/generated/inventory.json"
@@ -104,11 +104,24 @@ mod tests {
                 websocket_inventory.insert((method, path));
             }
         }
-        let application = registry::application().inventory();
+        let registry = registry::application();
+        let application = registry.inventory();
         let registered: BTreeSet<_> = application
             .iter()
             .map(|entry| (entry.method.to_owned(), entry.path.clone()))
             .collect();
+        let upgrades: BTreeSet<_> = registry
+            .socket_inventory()
+            .iter()
+            .map(|entry| {
+                (
+                    SocketInfo::METHOD.to_owned(),
+                    entry.path.as_str().to_owned(),
+                )
+            })
+            .collect();
+        assert!(registered.is_disjoint(&websocket_inventory));
+        assert!(upgrades.is_subset(&websocket_inventory));
         let mut redirects = BTreeSet::new();
         for rule in inherited["redirectRules"].as_array().unwrap() {
             let path = normalize(rule["path"].as_str().unwrap());
@@ -161,7 +174,7 @@ mod tests {
                 key.1
             );
             assert!(
-                !registered.contains(&key),
+                !registered.contains(&key) && !upgrades.contains(&key),
                 "registered and classified: {} {}",
                 key.0,
                 key.1
@@ -201,16 +214,15 @@ mod tests {
                 );
             }
         }
-        assert_eq!(classified_websockets, websocket_inventory);
+        assert_eq!(
+            websocket_inventory
+                .difference(&upgrades)
+                .cloned()
+                .collect::<BTreeSet<_>>(),
+            classified_websockets
+        );
         let mut explained_overlaps = BTreeSet::new();
         for (method, path, registered_method, template, reason) in [
-            (
-                "GET",
-                "/api/v1/notifications/ws",
-                "GET",
-                "/api/v1/notifications/{id}",
-                "Register the later WebSocket as a static path before the by-id route; unknown notification ids return 400, never a fallback.",
-            ),
             (
                 "*",
                 "/api/v1/user/superlevel",
@@ -255,6 +267,11 @@ mod tests {
         }
         for (method, path) in &inventory {
             let key = (method.clone(), path.clone());
+            let registered = if websocket_inventory.contains(&key) {
+                &upgrades
+            } else {
+                &registered
+            };
             assert!(
                 registered.contains(&key) || classified.contains(&key),
                 "unexplained inherited route: {method} {path}"
@@ -290,20 +307,20 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 141);
+        assert_eq!(registered.len(), 145);
+        assert_eq!(upgrades.len(), 3);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            136
+            140
         );
-        assert_eq!(inventory.intersection(&registered).count(), 138);
-        assert_eq!(classified.len(), 44);
+        assert_eq!(inventory.intersection(&registered).count(), 142);
+        assert_eq!(classified.len(), 37);
         for (category, count) in [
-            (Category::WebSocket, 4),
+            (Category::WebSocket, 1),
             (Category::DesktopConnect, 34),
-            (Category::BrowserPairing, 4),
             (Category::Removed, 1),
             (Category::RouterHead, 1),
         ] {
@@ -423,6 +440,10 @@ mod tests {
                 ("POST", "/api/v1/auth/signin/simple"),
                 ("GET", "/api/v1/auth/signup/simple"),
                 ("POST", "/api/v1/auth/signup/simple"),
+                ("GET", "/api/v1/client/auth"),
+                ("POST", "/api/v1/client/auth/callback"),
+                ("GET", "/api/v1/client/auth/code"),
+                ("POST", "/api/v1/client/auth/code"),
                 ("GET", "/api/v1/collection"),
                 ("POST", "/api/v1/collection"),
                 ("GET", "/api/v1/collection/default"),
@@ -564,6 +585,10 @@ mod tests {
                 "/api/v1/auth/mfa/totp",
                 "/api/v1/auth/mfa/webauthn/finish",
                 "/api/v1/auth/mfa/webauthn/start",
+                "/api/v1/client/auth",
+                "/api/v1/client/auth/callback",
+                "/api/v1/client/auth/code",
+                "/api/v1/client/auth/code",
                 "/api/v1/collection",
                 "/api/v1/collection",
                 "/api/v1/collection/default",

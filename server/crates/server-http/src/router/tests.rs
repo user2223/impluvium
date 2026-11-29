@@ -213,17 +213,29 @@ struct Reply {
 }
 
 fn send(router: Router, method: &str, path: &str, body: &'static str) -> Reply {
+    send_with_headers(router, method, path, body, &[])
+}
+
+fn send_with_headers(
+    router: Router,
+    method: &str,
+    path: &str,
+    body: &'static str,
+    headers: &[(axum::http::HeaderName, &str)],
+) -> Reply {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
     runtime.block_on(async move {
-        let request = Request::builder()
+        let mut request = Request::builder()
             .method(method)
             .uri(path)
             .header(header::ORIGIN, TEST_ORIGIN)
-            .extension(PeerAddress(test_peer()))
-            .body(Body::from(body))
-            .unwrap();
+            .extension(PeerAddress(test_peer()));
+        for (name, value) in headers {
+            request = request.header(name.as_str(), *value);
+        }
+        let request = request.body(Body::from(body)).unwrap();
         let response = router.oneshot(request).await.unwrap();
         let (parts, body) = response.into_parts();
         let bytes = to_bytes(body, usize::MAX).await.unwrap();
@@ -393,6 +405,14 @@ fn malformed_route_declarations_name_their_cause() {
         declare(Method::Get, "/a", read_contract().csrf(Csrf::Required)),
         Err(RegistryError::CsrfMismatch("/a".into()))
     );
+    assert_eq!(
+        declare(
+            Method::Post,
+            "/a",
+            write_contract().csrf(Csrf::SameOriginGet)
+        ),
+        Err(RegistryError::CsrfMismatch("/a".into()))
+    );
 }
 
 #[test]
@@ -427,6 +447,74 @@ fn inventory_and_router_agree() {
     // Bodies identify which registered handler answered.
     assert_eq!(send(router.clone(), "GET", "/api/v1/ping", "").body, "ping");
     assert_eq!(send(router, "POST", "/api/v1/ping", "").body, "ping-post");
+}
+
+#[test]
+fn socket_overlap_preserves_http_path_extraction() {
+    use axum::extract::Path;
+
+    use crate::registry::{SocketFrames, SocketRoute};
+
+    let mut registry = Registry::new();
+    registry
+        .register(
+            Route::raw_for_test(
+                Method::Get,
+                "/api/v1/items/{id}",
+                public(),
+                Contract::new(ResponseKind::Text, &[200], limits())
+                    .path_param("id", ParamType::String),
+                |Path(id): Path<String>| async move { id },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    registry
+        .register(
+            Route::raw_for_test(
+                Method::Delete,
+                "/api/v1/items/{id}",
+                public(),
+                Contract::new(ResponseKind::Text, &[200], limits())
+                    .path_param("id", ParamType::String)
+                    .csrf(Csrf::Required),
+                |Path(id): Path<String>| async move { id },
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    registry
+        .register_socket(
+            SocketRoute::placeholder(
+                "/api/v1/items/ws",
+                public(),
+                SocketFrames::default(),
+                SocketFrames::default(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    let router = app(registry);
+    let socket = send_with_headers(
+        router.clone(),
+        "GET",
+        "/api/v1/items/ws",
+        "",
+        &[
+            (header::UPGRADE, "websocket"),
+            (header::CONNECTION, "upgrade"),
+        ],
+    );
+    assert_eq!(socket.status, StatusCode::NOT_IMPLEMENTED);
+    let read = send(router.clone(), "GET", "/api/v1/items/ws", "");
+    assert_eq!(read.status, StatusCode::OK);
+    assert_eq!(read.body, "ws");
+    let head = send(router.clone(), "HEAD", "/api/v1/items/ws", "");
+    assert_eq!(head.status, StatusCode::OK);
+    assert!(head.body.is_empty());
+    let delete = send(router, "DELETE", "/api/v1/items/ws", "");
+    assert_eq!(delete.status, StatusCode::OK);
+    assert_eq!(delete.body, "ws");
 }
 
 #[test]

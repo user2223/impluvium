@@ -11,7 +11,7 @@ use axum::handler::Handler;
 use axum::http::{HeaderValue, header};
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{self, MethodRouter};
+use axum::routing::{self, MethodFilter, MethodRouter};
 use server_api_types::export::ShapeRoot;
 use server_api_types::{ErrorCode, TS};
 use server_domain::policy::Policy;
@@ -23,7 +23,7 @@ use crate::router::{GateState, enforce_policy};
 /// HTTP methods a route may use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Method {
-    /// `GET`; also answers `HEAD`.
+    /// `GET`; read contracts also answer `HEAD`.
     Get,
     /// `POST`.
     Post,
@@ -44,6 +44,16 @@ impl Method {
             Self::Put => "PUT",
             Self::Patch => "PATCH",
             Self::Delete => "DELETE",
+        }
+    }
+
+    pub(crate) fn filter(self) -> MethodFilter {
+        match self {
+            Self::Get => MethodFilter::GET,
+            Self::Post => MethodFilter::POST,
+            Self::Put => MethodFilter::PUT,
+            Self::Patch => MethodFilter::PATCH,
+            Self::Delete => MethodFilter::DELETE,
         }
     }
 
@@ -125,6 +135,8 @@ impl BodyKind {
 pub enum ResponseKind {
     /// A JSON document.
     Json,
+    /// A plain-text body.
+    Text,
     /// No body.
     Empty,
     /// A redirect.
@@ -142,6 +154,7 @@ impl ResponseKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Json => "json",
+            Self::Text => "text",
             Self::Empty => "empty",
             Self::Redirect => "redirect",
             Self::Stream => "stream",
@@ -191,6 +204,8 @@ pub struct Answer {
 pub enum AnswerKind {
     /// JSON, including JSON null.
     Json,
+    /// Plain text.
+    Text,
     /// No response body.
     Empty,
     /// Browser navigation with a Location header.
@@ -206,6 +221,7 @@ impl AnswerKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Json => "json",
+            Self::Text => "text",
             Self::Empty => "empty",
             Self::Redirect => "redirect",
             Self::Binary => "binary",
@@ -229,6 +245,8 @@ pub enum HeaderSpec {
     CacheControl,
     /// Session mutation, with the shared cookie attributes.
     SetCookie,
+    /// Browser proof of intent for device pairing over plain HTTP.
+    PairingIntent,
 }
 
 impl HeaderSpec {
@@ -241,6 +259,7 @@ impl HeaderSpec {
             Self::IfNoneMatch => "If-None-Match",
             Self::CacheControl => "Cache-Control",
             Self::SetCookie => "Set-Cookie",
+            Self::PairingIntent => "X-Impluvium-Pairing",
         }
     }
 }
@@ -252,6 +271,8 @@ pub enum Csrf {
     NotApplicable,
     /// The request must pass the CSRF check.
     Required,
+    /// A legacy state-changing GET requires same-origin evidence and rejects HEAD.
+    SameOriginGet,
     /// A state-changing route that is deliberately exempt, with the reason.
     Exempt(&'static str),
 }
@@ -262,6 +283,7 @@ impl Csrf {
         match self {
             Self::NotApplicable => "not_applicable",
             Self::Required => "required",
+            Self::SameOriginGet => "same_origin_get",
             Self::Exempt(_) => "exempt",
         }
     }
@@ -480,6 +502,7 @@ impl Contract {
                 } else {
                     match self.response {
                         ResponseKind::Json | ResponseKind::JsonOrEmpty => AnswerKind::Json,
+                        ResponseKind::Text => AnswerKind::Text,
                         ResponseKind::Empty => AnswerKind::Empty,
                         ResponseKind::Redirect => AnswerKind::Redirect,
                         ResponseKind::Stream => AnswerKind::Stream,
@@ -490,7 +513,7 @@ impl Contract {
                     AnswerKind::Json | AnswerKind::Binary | AnswerKind::Stream => {
                         self.response_shape.clone()
                     }
-                    AnswerKind::Empty | AnswerKind::Redirect => None,
+                    AnswerKind::Empty | AnswerKind::Redirect | AnswerKind::Text => None,
                 };
                 Answer {
                     status,
@@ -515,9 +538,13 @@ impl Contract {
         self
     }
 
-    /// Declared request headers.
-    pub fn request_headers(&self) -> &[HeaderSpec] {
-        &self.request_headers
+    /// Declared request headers, including headers consumed by the gate.
+    pub fn request_headers(&self) -> Vec<HeaderSpec> {
+        let mut headers = self.request_headers.clone();
+        if self.csrf == Csrf::SameOriginGet {
+            headers.push(HeaderSpec::PairingIntent);
+        }
+        headers
     }
 
     /// Declared answer headers, including codec, cookie and cache requirements.
@@ -580,6 +607,11 @@ impl Contract {
     /// CSRF handling.
     pub fn csrf_mode(&self) -> Csrf {
         self.csrf
+    }
+
+    /// Whether this contract uses the ordinary GET-to-HEAD behavior.
+    pub(crate) fn allows_head(&self) -> bool {
+        self.csrf != Csrf::SameOriginGet
     }
 
     /// Size and time limits.
@@ -656,13 +688,7 @@ impl Route {
         if matches!(contract.csrf, Csrf::Exempt(_)) && policy.public_reason().is_none() {
             return Err(RegistryError::CsrfMismatch(path.as_str().to_owned()));
         }
-        let mut base: MethodRouter = match method {
-            Method::Get => routing::get(handler),
-            Method::Post => routing::post(handler),
-            Method::Put => routing::put(handler),
-            Method::Patch => routing::patch(handler),
-            Method::Delete => routing::delete(handler),
-        };
+        let mut base: MethodRouter = routing::on(method.filter(), handler);
         let limit = usize::try_from(contract.limits.max_body_bytes).unwrap_or(usize::MAX);
         // DefaultBodyLimit is extractor-based and cannot bound a handler reading Request's
         // body directly. Raw and multipart uploads are buffered inside the policy gate,
@@ -704,8 +730,9 @@ impl Route {
     }
 
     /// Consumes the checked route for router assembly without exposing mutable metadata.
-    pub(crate) fn into_parts(self) -> (Method, PathTemplate, MethodRouter) {
-        (self.method, self.path, self.endpoint)
+    pub(crate) fn into_parts(self) -> (Method, PathTemplate, MethodRouter, bool) {
+        let head = self.method == Method::Get && self.contract.allows_head();
+        (self.method, self.path, self.endpoint, head)
     }
 
     /// Raw fixtures exercise the router independently of the typed handler adapter.
@@ -924,6 +951,7 @@ fn validate(method: Method, path: &PathTemplate, contract: &Contract) -> Result<
     let csrf_ok = match contract.csrf {
         Csrf::NotApplicable => method.is_safe(),
         Csrf::Required => !method.is_safe(),
+        Csrf::SameOriginGet => method == Method::Get,
         Csrf::Exempt(reason) => !method.is_safe() && !reason.trim().is_empty(),
     };
     if csrf_ok {

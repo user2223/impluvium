@@ -13,8 +13,12 @@ export const foundationFiles = ['server/shared/api/numbers.ts', 'server/shared/a
 
 export async function checkRegistryTypes(extraRoots = [], virtualFiles = new Map()) {
   await checkBoundaries();
-  const generated = (await sourceFiles(join(root, 'server/shared/api/generated'))).filter((file) => file.endsWith('.ts'));
-  if (generated.length !== 2) throw new Error('The registry client must export routes.ts and index.ts. Run cargo xtask api-routes.');
+  const directory = join(root, 'server/shared/api/generated');
+  const generated = (await sourceFiles(directory)).filter((file) => file.endsWith('.ts')).sort();
+  const expected = ['index.ts', 'routes.ts', 'sockets.ts'].map((file) => join(directory, file));
+  if (generated.length !== expected.length || generated.some((file, index) => file !== expected[index])) {
+    throw new Error('The registry client must export index.ts, routes.ts, and sockets.ts. Run cargo xtask api-routes.');
+  }
   const shapes = (await sourceFiles(join(root, 'server/shared/api/shapes'))).filter((file) => file.endsWith('.ts'));
   const roots = [...generated, ...shapes, ...[...wrapperFiles, ...foundationFiles].map((file) => join(root, file)),
     join(root, 'tools/ci/fixtures/registry-api-types.ts'),

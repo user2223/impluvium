@@ -47,6 +47,28 @@ test('the registry wrapper keeps JSON and empty answers distinct and rejects und
   });
 });
 
+test('the registry wrapper decodes a pairing code lookup as plain text', async () => {
+  let response;
+  await withFetch(async (url, options) => {
+    assert.equal(new URL(url, 'https://example.invalid').pathname, '/api/v1/client/auth/code');
+    assert.equal(new URL(url, 'https://example.invalid').searchParams.get('code'), 'SAMPLE');
+    assert.equal(options.method, 'GET');
+    return response;
+  }, async (fetch) => {
+    const key = 'GET /api/v1/client/auth/code';
+    const query = { code: 'SAMPLE' };
+    for (const media of ['text/html; charset=utf-8', 'text/plain; charset=UTF-8']) {
+      response = new Response('pending-client', { headers: { 'Content-Type': media } });
+      const answer = await fetch(key, { query });
+      assert.equal(answer.kind, 'text');
+      assert.equal(answer.body, 'pending-client');
+      assert.equal(answer.headers['Content-Type'], media);
+    }
+    response = Response.json('pending-client');
+    await assert.rejects(fetch(key, { query }), /Expected a text registry response/);
+  });
+});
+
 test('registry codecs produce bytes without mutating DTOs or normalising query representations', async () => {
   const news = registryRoutes['GET /api/v1/news'];
   assert.equal(registryURL(news, undefined, { tags: ['one & ü', 'two,three'], search: '?#' }), '/api/v1/news?tags=one+%26+%C3%BC&tags=two%2Cthree&search=%3F%23');

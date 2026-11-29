@@ -76,6 +76,10 @@ async fn admit(state: &GateState, mut request: Request) -> Result<Request, Rejec
         .map_err(|_| Reject(ErrorCode::InvalidForwardingHeaders))?;
     let credential = extract_credential(request.headers(), context.origin())
         .map_err(|_| Reject(ErrorCode::InvalidCredentials))?;
+    if state.csrf == Csrf::SameOriginGet {
+        csrf::check_same_origin_get(request.headers(), context.origin())
+            .map_err(|_| Reject(ErrorCode::CsrfRejected))?;
+    }
     // Without a bearer token the check runs first, so a request from another
     // origin never reaches the credential port. A bearer token is exempt only
     // when it resolves to a principal; an unresolved one is checked as well.

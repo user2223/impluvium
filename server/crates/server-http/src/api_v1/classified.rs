@@ -2,12 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Explicit dispositions of inherited routes without a separate Rust contract.
-//! These entries register no handlers. WebSocket reasons describe the inherited access and
-//! stream rules for later implementations, not an HTTP policy or a new stream schema.
-//! Desktop routes await their own Connect contracts; the browser side of device pairing
-//! needs separate browser-session contracts, including a finished sign-in before claiming
-//! or approving a client. The inherited session.authenticated guard also accepts MFA-pending
-//! sessions and must not be repeated.
+//! These entries register no handlers. Desktop routes await their own Connect contracts.
 
 /// An inherited method, including the wildcard and the router's implicit HEAD method.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,15 +32,13 @@ impl InheritedMethod {
     }
 }
 
-/// Why a route receives no separate HTTP contract.
+/// Why a route receives no separate contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
     /// A later authenticated streaming implementation.
     WebSocket,
     /// A later desktop-client Connect contract.
     DesktopConnect,
-    /// Browser pages claiming or approving a device pairing after a finished sign-in.
-    BrowserPairing,
     /// An inherited method or route deliberately removed.
     Removed,
     /// HEAD is already served by the router's corresponding GET registration.
@@ -65,28 +58,8 @@ pub struct ClassifiedRoute {
     pub reason: &'static str,
 }
 
-const BROWSER_PAIRING_REASON: &str = "Browser pairing used by server/pages/client/authorize/[id].vue and server/pages/client/code/index.vue needs a browser session with a finished sign-in; refuse MFA-pending sessions despite the inherited session.authenticated guard. GET /api/v1/client/auth claims the pending client for the caller.";
-
 /// Every inherited route without a separate registry key; never a wildcard path exclusion.
 pub const ROUTES: &[ClassifiedRoute] = &[
-    ClassifiedRoute {
-        method: InheritedMethod::Get,
-        path: "/api/v1/admin/system-data/ws",
-        category: Category::WebSocket,
-        reason: "Account credentials with user system-data:listen stream total/free RAM, CPU load and cores; not an admin-only ACL despite the path.",
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Get,
-        path: "/api/v1/notifications/ws",
-        category: Category::WebSocket,
-        reason: "Account credentials with notifications:listen stream their own ACL-matching notifications, catch-up oldest first; no automatic system subscription. The later WebSocket must be a static path registered before the by-id route; unknown ids return 400, never a fallback.",
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Get,
-        path: "/api/v1/task",
-        category: Category::WebSocket,
-        reason: "Authenticated credentials open the task stream; revalidate each message and check task ACLs before catch-up, progress, logs, actions and results.",
-    },
     ClassifiedRoute {
         method: InheritedMethod::Get,
         path: "/api/v1/client/auth/code/ws",
@@ -95,33 +68,9 @@ pub const ROUTES: &[ClassifiedRoute] = &[
     },
     ClassifiedRoute {
         method: InheritedMethod::Post,
-        path: "/api/v1/client/auth/callback",
-        category: Category::BrowserPairing,
-        reason: BROWSER_PAIRING_REASON,
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Get,
-        path: "/api/v1/client/auth/code",
-        category: Category::BrowserPairing,
-        reason: BROWSER_PAIRING_REASON,
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Post,
-        path: "/api/v1/client/auth/code",
-        category: Category::BrowserPairing,
-        reason: BROWSER_PAIRING_REASON,
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Post,
         path: "/api/v1/client/auth/handshake",
         category: Category::DesktopConnect,
         reason: "Desktop pairing and credential exchange awaits the Connect contract.",
-    },
-    ClassifiedRoute {
-        method: InheritedMethod::Get,
-        path: "/api/v1/client/auth",
-        category: Category::BrowserPairing,
-        reason: BROWSER_PAIRING_REASON,
     },
     ClassifiedRoute {
         method: InheritedMethod::Post,

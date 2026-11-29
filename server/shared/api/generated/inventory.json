@@ -26,7 +26,7 @@
       "reason": "Top-level browser navigation outside the fetch client"
     }
   ],
-  "head": "derived-from-get",
+  "head": "declared-per-route",
   "routes": {
     "DELETE /api/v1/admin/auth/invitation": {
       "answers": [
@@ -3066,6 +3066,125 @@
           }
         ],
         "shape": "SignupQuery"
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": null
+    },
+    "GET /api/v1/client/auth": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "PairingClient",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "same_origin_get"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "GET",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/client/auth",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "completed",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "id",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "PairingClientId"
+      },
+      "request": {
+        "codec": "none",
+        "headers": [
+          {
+            "descriptor": "set to claim for browser requests without Origin or Fetch Metadata",
+            "name": "X-Impluvium-Pairing"
+          }
+        ],
+        "shape": null
+      },
+      "session_cookie": null
+    },
+    "GET /api/v1/client/auth/code": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "text",
+          "shape": null,
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "not_applicable"
+      },
+      "head": true,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "GET",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/client/auth/code",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "completed",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "code",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "PairingCodeQuery"
       },
       "request": {
         "codec": "none",
@@ -6632,6 +6751,100 @@
       },
       "session_cookie": null
     },
+    "POST /api/v1/client/auth/callback": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "PairingCallback",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 65536,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/client/auth/callback",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "completed",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "PairingClientId"
+      },
+      "session_cookie": null
+    },
+    "POST /api/v1/client/auth/code": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 65536,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/client/auth/code",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "completed",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "PairingClientId"
+      },
+      "session_cookie": null
+    },
     "POST /api/v1/collection": {
       "answers": [
         {
@@ -7320,6 +7533,84 @@
         "shape": "TokenCreate"
       },
       "session_cookie": null
+    }
+  },
+  "websockets": {
+    "/api/v1/admin/system-data/ws": {
+      "client_to_server": {
+        "json": null,
+        "text": null
+      },
+      "csrf": {
+        "mode": "required"
+      },
+      "method": "GET",
+      "path": "/api/v1/admin/system-data/ws",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "system-data:listen"
+        ],
+        "session": "account"
+      },
+      "server_to_client": {
+        "json": "SystemData",
+        "text": "SocketUnauthenticated"
+      },
+      "transport": "websocket",
+      "upgrade_status": 101
+    },
+    "/api/v1/notifications/ws": {
+      "client_to_server": {
+        "json": null,
+        "text": null
+      },
+      "csrf": {
+        "mode": "required"
+      },
+      "method": "GET",
+      "path": "/api/v1/notifications/ws",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "notifications:listen"
+        ],
+        "session": "account"
+      },
+      "server_to_client": {
+        "json": "Notification",
+        "text": "SocketUnauthenticated"
+      },
+      "transport": "websocket",
+      "upgrade_status": 101
+    },
+    "/api/v1/task": {
+      "client_to_server": {
+        "json": null,
+        "text": "TaskClientText"
+      },
+      "csrf": {
+        "mode": "required"
+      },
+      "method": "GET",
+      "path": "/api/v1/task",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [],
+        "session": "any"
+      },
+      "server_to_client": {
+        "json": "TaskMessage",
+        "text": "TaskServerText"
+      },
+      "transport": "websocket",
+      "upgrade_status": 101
     }
   }
 }

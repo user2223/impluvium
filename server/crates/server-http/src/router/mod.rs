@@ -14,14 +14,15 @@
 
 mod gate;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::extract::Request;
-use axum::http::{StatusCode, header};
+use axum::handler::Handler;
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware;
 use axum::response::Response;
-use axum::routing::MethodRouter;
+use axum::routing::{self, MethodFilter, MethodRouter};
 use axum::{Extension, Router};
 use server_api_types::ErrorCode;
 use server_domain::policy::Policy;
@@ -31,7 +32,7 @@ use crate::error::{error_response, render_errors};
 use crate::guard::catch_panics;
 use crate::headers::{HeaderPolicy, ScriptHash, apply};
 use crate::observe::{DiscardLogs, RequestLogSink, observe};
-use crate::registry::{Method, Registry};
+use crate::registry::{Method, Registry, SocketInfo};
 use crate::spa::{self, SpaFiles};
 
 pub(crate) use gate::{GateState, enforce_policy};
@@ -121,28 +122,61 @@ pub fn build_with(
     context: SecurityContext,
     options: &AppOptions,
 ) -> ApplicationRouter {
-    let mut grouped: BTreeMap<String, (Vec<Method>, MethodRouter)> = BTreeMap::new();
-    for route in registry.into_routes() {
-        let (method, path, endpoint) = route.into_parts();
+    let mut grouped: BTreeMap<String, (Vec<&str>, MethodRouter)> = BTreeMap::new();
+    let (routes, sockets) = registry.into_routes();
+    let mut socket_overlaps = vec![(BTreeSet::new(), false); sockets.len()];
+    for route in routes {
+        let (method, path, endpoint, head) = route.into_parts();
+        for (socket, (methods, http_head)) in sockets.iter().zip(&mut socket_overlaps) {
+            if path.matches_literal(socket.path()) {
+                methods.insert(method);
+                *http_head |= head;
+            }
+        }
         let path = path.as_str().to_owned();
+        let mut names = vec![method.as_str()];
+        if head {
+            names.push("HEAD");
+        }
         match grouped.remove(&path) {
             Some((mut methods, existing)) => {
-                methods.push(method);
+                methods.extend(names);
                 grouped.insert(path, (methods, existing.merge(endpoint)));
             }
             None => {
-                grouped.insert(path, (vec![method], endpoint));
+                grouped.insert(path, (names, endpoint));
             }
         }
     }
     let mut router = Router::new();
     for (path, (methods, endpoint)) in grouped {
-        let allow = allow_header(&methods);
-        let endpoint = endpoint.fallback(move || {
-            let allow = allow.clone();
-            async move { method_not_allowed(allow) }
-        });
-        router = router.route(&path, endpoint);
+        let reject_head = methods.contains(&"GET") && !methods.contains(&"HEAD");
+        router = router.route(
+            &path,
+            reject_unsupported_methods(endpoint, methods, reject_head),
+        );
+    }
+    let http = router.clone();
+    for (socket, (mut methods, http_head)) in sockets.into_iter().zip(socket_overlaps) {
+        let (path, mut endpoint) = socket.into_parts();
+        let mut allowed = vec![SocketInfo::METHOD];
+        if methods.remove(&Method::Get) {
+            endpoint = socket_or_http_read(endpoint, http.clone());
+        }
+        if http_head {
+            endpoint = endpoint.on_service(MethodFilter::HEAD, http.clone());
+            allowed.push("HEAD");
+        }
+        for method in methods {
+            // Reuse the HTTP router so the template still supplies path
+            // parameters and the handler still runs under its original policy.
+            endpoint = endpoint.on_service(method.filter(), http.clone());
+            allowed.push(method.as_str());
+        }
+        router = router.route(
+            path.as_str(),
+            reject_unsupported_methods(endpoint, allowed, !http_head),
+        );
     }
     let router = match &options.spa {
         Some(files) => {
@@ -157,6 +191,32 @@ pub fn build_with(
     ApplicationRouter {
         router: finish(enforce(router.layer(Extension(Arc::new(context)))), options),
     }
+}
+
+// At a shared URL, select a transport before either policy runs. The HTTP
+// router still performs its own template match and extracts the original ID.
+fn socket_or_http_read(upgrade: MethodRouter, http: Router) -> MethodRouter {
+    let read = routing::get_service(http);
+    routing::get(move |request: Request| {
+        let endpoint = if is_websocket_upgrade(request.headers()) {
+            upgrade.clone()
+        } else {
+            read.clone()
+        };
+        async move { Handler::call(endpoint, request, ()).await }
+    })
+}
+
+fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
+    let has_token = |name, token: &str| {
+        headers
+            .get_all(name)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .any(|value| value.trim().eq_ignore_ascii_case(token))
+    };
+    has_token(header::CONNECTION, "upgrade") && has_token(header::UPGRADE, "websocket")
 }
 
 /// Adds the layers around the routes: the panic guard, the error renderer,
@@ -179,13 +239,23 @@ pub(crate) fn enforce(router: Router) -> Router {
     router.layer(middleware::from_fn(require_marker))
 }
 
-fn allow_header(methods: &[Method]) -> String {
-    let mut names: Vec<&str> = methods.iter().map(|method| method.as_str()).collect();
-    if methods.contains(&Method::Get) {
-        names.push("HEAD");
-    }
-    names.sort_unstable();
-    names.join(", ")
+fn reject_unsupported_methods(
+    endpoint: MethodRouter,
+    mut allowed: Vec<&str>,
+    reject_head: bool,
+) -> MethodRouter {
+    allowed.sort_unstable();
+    let allow = allowed.join(", ");
+    let reject = move || {
+        let allow = allow.clone();
+        async move { method_not_allowed(allow) }
+    };
+    let endpoint = if reject_head {
+        endpoint.head(reject.clone())
+    } else {
+        endpoint
+    };
+    endpoint.fallback(reject)
 }
 
 fn method_not_allowed(allow: String) -> Response {

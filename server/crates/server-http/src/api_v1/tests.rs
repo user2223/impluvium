@@ -16,7 +16,7 @@ use server_domain::principal::{
 };
 use tower::ServiceExt;
 
-use super::routes;
+use super::{routes, sockets};
 use crate::auth::{ExternalOrigin, PeerAddress, Scheme, SecurityContext};
 use crate::proxy::TrustedProxies;
 use crate::registry::{self, Registry};
@@ -24,6 +24,7 @@ use crate::router::{AppOptions, build_with};
 
 const SESSION: &str = "__Host-impluvium_session";
 const ORIGIN: &str = "https://app.example.test";
+const PAIRING_CLAIM: &str = "/api/v1/client/auth";
 
 #[path = "admin_catalog_tests.rs"]
 mod admin_catalog_tests;
@@ -88,6 +89,22 @@ fn table() -> Table {
         token(&["settings:read"], role_rights(Role::User)),
     );
     entries.insert("tok-emoji", token(&["emoji:read"], role_rights(Role::User)));
+    entries.insert(
+        "tok-notifications-read",
+        personal_token(&["notifications:read"], role_rights(Role::User)),
+    );
+    entries.insert(
+        "tok-notifications-listen",
+        personal_token(&["notifications:listen"], role_rights(Role::User)),
+    );
+    entries.insert(
+        "tok-system-data-listen",
+        personal_token(&["system-data:listen"], role_rights(Role::User)),
+    );
+    entries.insert(
+        "service-notifications-listen",
+        token(&["notifications:listen"], role_rights(Role::User)),
+    );
     entries.insert(
         "store",
         Principal::Session(Session::new(
@@ -173,12 +190,19 @@ fn built() -> Registry {
     for route in routes() {
         registry.register(route).unwrap();
     }
+    for socket in sockets::routes() {
+        registry.register_socket(socket).unwrap();
+    }
     registry
 }
 
 fn router() -> Router {
+    router_at(Scheme::Https)
+}
+
+fn router_at(scheme: Scheme) -> Router {
     let context = SecurityContext::new(
-        ExternalOrigin::new(Scheme::Https, "app.example.test", None).unwrap(),
+        ExternalOrigin::new(scheme, "app.example.test", None).unwrap(),
         TrustedProxies::default(),
         Arc::new(table()),
     );
@@ -246,11 +270,13 @@ fn origin() -> (&'static str, String) {
     ("origin", ORIGIN.to_owned())
 }
 
-/// Calls a route as a browser would: a state-changing method carries the origin.
+/// Calls a route with the same-origin evidence normally sent by browsers.
 fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, String)>) -> Reply {
     let mut headers: Vec<(&str, String)> = credential.into_iter().collect();
     if method != "GET" {
         headers.push(origin());
+    } else if path.split('?').next() == Some(PAIRING_CLAIM) {
+        headers.push(("sec-fetch-site", "same-origin".to_owned()));
     }
     if method == "POST"
         && (path.ends_with("/metadata")
@@ -269,7 +295,11 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 135] = [
+const ROUTES: [(&str, &str, bool); 139] = [
+    ("GET", PAIRING_CLAIM, false),
+    ("POST", "/api/v1/client/auth/callback", false),
+    ("GET", "/api/v1/client/auth/code", false),
+    ("POST", "/api/v1/client/auth/code", false),
     ("GET", "/api/v1/news", false),
     ("GET", "/api/v1/news/{id}", false),
     ("GET", "/api/v1/notifications", false),
@@ -647,11 +677,12 @@ fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
 
 #[test]
 fn every_named_shape_is_an_exported_type() {
-    let exported: BTreeSet<String> = server_api_types::export::declared_names()
-        .unwrap()
-        .into_iter()
-        .collect();
-    for info in built().inventory() {
+    let registry = built();
+    let directory =
+        std::env::temp_dir().join(format!("registry-named-shapes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    crate::route_export::export_shapes(&registry, &directory).unwrap();
+    for info in registry.inventory() {
         for name in [
             info.contract.request_shape_name(),
             info.contract.query_shape_name(),
@@ -661,13 +692,24 @@ fn every_named_shape_is_an_exported_type() {
         .flatten()
         {
             assert!(
-                exported.contains(name),
+                directory.join(format!("{name}.ts")).is_file(),
                 "{} {}: {name}",
                 info.method,
                 info.path
             );
         }
     }
+    for socket in registry.socket_inventory() {
+        for root in socket.shape_roots() {
+            let name = root.name();
+            assert!(
+                directory.join(format!("{name}.ts")).is_file(),
+                "{}: {name}",
+                socket.path.as_str()
+            );
+        }
+    }
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
@@ -1236,6 +1278,353 @@ fn overview_and_token_routes_of_the_account_are_for_a_finished_browser_session_o
 }
 
 #[test]
+fn browser_pairing_routes_pin_the_query_body_answers_and_policy() {
+    use crate::registry::Csrf;
+    use server_domain::policy::{MfaLevel, SessionKind};
+
+    let registry = built();
+    let inventory = registry.inventory();
+    let pairing: Vec<_> = inventory
+        .iter()
+        .filter(|entry| entry.path.starts_with("/api/v1/client/auth"))
+        .collect();
+    assert_eq!(pairing.len(), 4);
+    for (entry, method, path, query, body, shape, kind, status) in [
+        (
+            pairing[0],
+            "GET",
+            "/api/v1/client/auth",
+            Some(("id", "PairingClientId")),
+            None,
+            Some("PairingClient"),
+            "json",
+            200,
+        ),
+        (
+            pairing[1],
+            "POST",
+            "/api/v1/client/auth/callback",
+            None,
+            Some("PairingClientId"),
+            Some("PairingCallback"),
+            "json",
+            200,
+        ),
+        (
+            pairing[2],
+            "GET",
+            "/api/v1/client/auth/code",
+            Some(("code", "PairingCodeQuery")),
+            None,
+            None,
+            "text",
+            200,
+        ),
+        (
+            pairing[3],
+            "POST",
+            "/api/v1/client/auth/code",
+            None,
+            Some("PairingClientId"),
+            None,
+            "empty",
+            204,
+        ),
+    ] {
+        assert_eq!((entry.method, entry.path.as_str()), (method, path));
+        let requirement = entry.policy.requirement().unwrap();
+        assert_eq!(requirement.session(), SessionKind::Interactive);
+        assert_eq!(requirement.mfa(), MfaLevel::Completed);
+        assert!(requirement.rights().is_empty());
+        assert_eq!(
+            entry.contract.query_shape_name(),
+            query.map(|(_, shape)| shape)
+        );
+        let query_fields = entry.contract.query_params();
+        if let Some((name, _)) = query {
+            assert_eq!(query_fields.len(), 1);
+            assert_eq!(query_fields[0].name, name);
+            assert_eq!(query_fields[0].kind, registry::ParamType::String);
+            assert_eq!(query_fields[0].codec, registry::QueryCodec::Scalar);
+        } else {
+            assert!(query_fields.is_empty());
+        }
+        assert_eq!(entry.contract.request_shape_name(), body);
+        assert_eq!(entry.contract.response_shape_name(), shape);
+        let answers = entry.contract.answers();
+        assert_eq!(answers.len(), 1);
+        assert_eq!(
+            (answers[0].kind.as_str(), answers[0].status),
+            (kind, status)
+        );
+        assert_eq!(
+            entry.contract.csrf_mode(),
+            if method == "POST" {
+                Csrf::Required
+            } else if path == PAIRING_CLAIM {
+                Csrf::SameOriginGet
+            } else {
+                Csrf::NotApplicable
+            }
+        );
+        assert!(entry.contract.is_no_store());
+        assert!(!entry.contract.session_cookie_is_set());
+    }
+}
+
+#[test]
+fn pairing_claim_requires_same_origin_and_rejects_head() {
+    let router = router();
+    let path = "/api/v1/client/auth?id=pending-client";
+    let site = |value: &str| ("sec-fetch-site", value.to_owned());
+    for evidence in [
+        vec![site("same-origin")],
+        vec![origin()],
+        vec![site("same-origin"), origin()],
+    ] {
+        let mut headers = vec![cookie("user")];
+        headers.extend(evidence);
+        let reply = send(&router, "GET", path, &headers);
+        assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(reply.code(), "not_implemented");
+    }
+    for evidence in [
+        vec![],
+        vec![site("same-site")],
+        vec![site("cross-site")],
+        vec![site("none")],
+        vec![site("same-origin"), site("same-origin")],
+        vec![
+            site("same-origin"),
+            ("origin", "https://other.example.test".to_owned()),
+        ],
+        vec![site("cross-site"), origin()],
+        vec![origin(), origin()],
+    ] {
+        let mut headers = vec![cookie("user")];
+        headers.extend(evidence);
+        let reply = send(&router, "GET", path, &headers);
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{headers:?}");
+        assert_eq!(reply.code(), "csrf_rejected", "{headers:?}");
+    }
+    let reply = send(
+        &router,
+        "HEAD",
+        path,
+        &[cookie("user"), site("same-origin")],
+    );
+    assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(reply.headers["allow"], "GET");
+    assert!(reply.body.is_empty());
+}
+
+#[test]
+fn pairing_claim_accepts_plain_http_browser_intent_with_a_finished_session() {
+    let router = router_at(Scheme::Http);
+    let path = "/api/v1/client/auth?id=pending-client";
+    let cookie = |value| {
+        (
+            "cookie",
+            format!("{}={value}", crate::auth::PLAIN_COOKIE_NAME),
+        )
+    };
+    let intent = |value: &str| {
+        (
+            registry::HeaderSpec::PairingIntent.as_str(),
+            value.to_owned(),
+        )
+    };
+
+    let finished = send(&router, "GET", path, &[cookie("user"), intent("claim")]);
+    assert_eq!(finished.status, StatusCode::NOT_IMPLEMENTED);
+    let pending = send(&router, "GET", path, &[cookie("pending"), intent("claim")]);
+    assert_eq!(pending.code(), "forbidden");
+
+    for evidence in [
+        vec![],
+        vec![intent("wrong")],
+        vec![intent("claim"), intent("claim")],
+        vec![intent("claim"), ("sec-fetch-site", "cross-site".to_owned())],
+        vec![
+            intent("claim"),
+            ("origin", "http://other.example.test".to_owned()),
+        ],
+    ] {
+        let mut headers = vec![cookie("user")];
+        headers.extend(evidence);
+        let refused = send(&router, "GET", path, &headers);
+        assert_eq!(refused.code(), "csrf_rejected");
+    }
+
+    let preflight = send(
+        &router,
+        "OPTIONS",
+        path,
+        &[
+            ("origin", "http://other.example.test".to_owned()),
+            ("access-control-request-method", "GET".to_owned()),
+            (
+                "access-control-request-headers",
+                "x-impluvium-pairing".to_owned(),
+            ),
+        ],
+    );
+    assert_eq!(preflight.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert!(
+        !preflight
+            .headers
+            .contains_key("access-control-allow-origin")
+    );
+    let head = send(&router, "HEAD", path, &[cookie("user"), intent("claim")]);
+    assert_eq!(head.status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(head.headers["allow"], "GET");
+}
+
+#[test]
+fn browser_pairing_rejects_pending_mfa_before_the_placeholder() {
+    let router = router();
+    for (method, path) in [
+        ("GET", "/api/v1/client/auth?id=pending-client"),
+        ("POST", "/api/v1/client/auth/callback"),
+        ("GET", "/api/v1/client/auth/code?code=EXAMPLE"),
+        ("POST", "/api/v1/client/auth/code"),
+    ] {
+        for (credential, status, code) in [
+            (Some(cookie("user")), 501, "not_implemented"),
+            (Some(cookie("admin")), 501, "not_implemented"),
+            (Some(cookie("pending")), 403, "forbidden"),
+            (Some(cookie("admin-pending")), 403, "forbidden"),
+            (Some(cookie("store")), 403, "forbidden"),
+            (Some(bearer("tok-admin")), 403, "forbidden"),
+            (None, 401, "unauthenticated"),
+        ] {
+            let reply = call(&router, method, path, credential);
+            assert_eq!(reply.status.as_u16(), status, "{method} {path} {code}");
+            assert_eq!(reply.code(), code);
+        }
+        if method == "POST" {
+            let reply = send(&router, method, path, &[cookie("user")]);
+            assert_eq!(reply.code(), "csrf_rejected", "{method} {path}");
+        }
+    }
+}
+
+#[test]
+fn websocket_upgrades_use_their_own_paths_and_policies() {
+    let router = router();
+    for (path, token, other_token, other_status, allow) in [
+        (
+            "/api/v1/admin/system-data/ws",
+            "tok-system-data-listen",
+            "tok-notifications-listen",
+            403,
+            "GET",
+        ),
+        (
+            "/api/v1/notifications/ws",
+            "tok-notifications-listen",
+            "tok-system-data-listen",
+            403,
+            "DELETE, GET, HEAD",
+        ),
+        (
+            "/api/v1/task",
+            "tok-system-data-listen",
+            "tok-notifications-listen",
+            501,
+            "GET",
+        ),
+    ] {
+        for (mut headers, status) in [
+            (vec![origin(), cookie("user")], 501),
+            (vec![origin(), cookie("pending")], 403),
+            (vec![origin()], 401),
+            (vec![bearer(token)], 501),
+            (vec![bearer(other_token)], other_status),
+            (vec![bearer("service-notifications-listen")], other_status),
+        ] {
+            headers.extend(websocket_headers());
+            let reply = send(&router, "GET", path, &headers);
+            assert_eq!(reply.status.as_u16(), status, "{path}");
+        }
+        let mut cross_site = vec![cookie("user")];
+        cross_site.extend(websocket_headers());
+        let reply = send(&router, "GET", path, &cross_site);
+        assert_eq!(reply.code(), "csrf_rejected", "{path}");
+        for method in ["HEAD", "POST"] {
+            if method == "HEAD" && path == "/api/v1/notifications/ws" {
+                continue;
+            }
+            let reply = send(&router, method, path, &[]);
+            assert_eq!(
+                reply.status,
+                StatusCode::METHOD_NOT_ALLOWED,
+                "{method} {path}"
+            );
+            assert_eq!(reply.headers["allow"], allow);
+        }
+    }
+    let path = "/api/v1/notifications/ws";
+    let delete = call(&router, "DELETE", path, Some(cookie("user")));
+    assert_eq!(delete.code(), "not_implemented");
+    let listen_only = call(
+        &router,
+        "DELETE",
+        path,
+        Some(bearer("tok-notifications-listen")),
+    );
+    assert_eq!(listen_only.code(), "forbidden");
+    let cross_site = send(&router, "DELETE", path, &[cookie("user")]);
+    assert_eq!(cross_site.code(), "csrf_rejected");
+}
+
+fn websocket_headers() -> [(&'static str, String); 2] {
+    [
+        ("upgrade", "WebSocket".to_owned()),
+        ("connection", "keep-alive, UpGrAdE".to_owned()),
+    ]
+}
+
+#[test]
+fn notification_socket_and_by_id_reads_enforce_distinct_policies() {
+    let router = router();
+    let path = "/api/v1/notifications/ws";
+    for (method, token, status) in [
+        ("GET", "tok-notifications-read", StatusCode::NOT_IMPLEMENTED),
+        (
+            "HEAD",
+            "tok-notifications-read",
+            StatusCode::NOT_IMPLEMENTED,
+        ),
+        ("GET", "tok-notifications-listen", StatusCode::FORBIDDEN),
+        ("HEAD", "tok-notifications-listen", StatusCode::FORBIDDEN),
+    ] {
+        let reply = send(&router, method, path, &[bearer(token)]);
+        assert_eq!(reply.status, status, "{method} {token}");
+        if method == "HEAD" {
+            assert!(reply.body.is_empty());
+        }
+    }
+    for header in websocket_headers() {
+        let reply = send(
+            &router,
+            "GET",
+            path,
+            &[bearer("tok-notifications-read"), header],
+        );
+        assert_eq!(reply.code(), "not_implemented", "partial upgrade uses HTTP");
+    }
+    for (token, code) in [
+        ("tok-notifications-read", "forbidden"),
+        ("tok-notifications-listen", "not_implemented"),
+    ] {
+        let mut headers = vec![bearer(token)];
+        headers.extend(websocket_headers());
+        assert_eq!(send(&router, "GET", path, &headers).code(), code);
+    }
+}
+
+#[test]
 fn changing_a_second_factor_needs_a_recent_sign_in() {
     let router = router();
     let routes = [
@@ -1447,6 +1836,10 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         .map(|info| (info.method, info.path))
         .collect();
     let expected: BTreeSet<(&str, String)> = [
+        ("GET", PAIRING_CLAIM),
+        ("POST", "/api/v1/client/auth/callback"),
+        ("GET", "/api/v1/client/auth/code"),
+        ("POST", "/api/v1/client/auth/code"),
         // Account notification answers, including empty mutations.
         ("GET", "/api/v1/notifications"),
         ("GET", "/api/v1/notifications/{id}"),
@@ -1557,8 +1950,8 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
             "{method} {path}"
         );
         assert_eq!(cache_control(&allowed), Some("no-store"), "{method} {path}");
-        if *method == "POST" {
-            // Without the origin the gate rejects the request; the header is still there.
+        if *method == "POST" || path == PAIRING_CLAIM {
+            // Without same-origin evidence the gate rejects the request and keeps no-store.
             let rejected = send(&router, method, path, &[cookie("admin")]);
             assert_eq!(rejected.status, StatusCode::FORBIDDEN, "{method} {path}");
             assert_eq!(

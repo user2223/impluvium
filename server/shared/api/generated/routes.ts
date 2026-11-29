@@ -6,7 +6,7 @@
 import type * as S from "../shapes";
 
 export type BodyCodec = "none" | "json" | "form" | "multipart" | "binary";
-export type AnswerCodec = "json" | "empty" | "redirect" | "binary" | "stream";
+export type AnswerCodec = "json" | "text" | "empty" | "redirect" | "binary" | "stream";
 export type RequestBody<C extends BodyCodec, D> = {
   codec: C;
   descriptor: D;
@@ -17,12 +17,14 @@ export type Answer<S extends number, K extends AnswerCodec, D> = {
   status: S;
   kind: K;
   descriptor: D;
-  body: K extends "json" ? D : K extends "binary" ? Blob
+  body: K extends "json" ? D : K extends "text" ? string : K extends "binary" ? Blob
     : K extends "stream" ? ReadableStream<Uint8Array> : never;
 };
-export type Route<M extends string, P extends string, Params, Query, Body, Answers> = {
+export type Route<M extends string, P extends string, Params, Query, Body, Answers,
+  Head extends boolean = M extends "GET" ? true : false> = {
   method: M;
   template: P;
+  head: Head;
   params: Params;
   query: Query;
   body: Body;
@@ -56,18 +58,19 @@ type AnswerMetadata<A> = A extends {
   status: infer S extends number; kind: infer K extends AnswerCodec;
 } ? { status: S; kind: K; shape: string | null; headers: readonly HeaderMetadata[] } : never;
 export type RegistryMetadata<M extends { [K in keyof M]: {
-  method: string; template: string; body: { codec: BodyCodec }; answers: { status: number; kind: AnswerCodec };
+  method: string; template: string; head: boolean;
+  body: { codec: BodyCodec }; answers: { status: number; kind: AnswerCodec };
 } }> = { [K in keyof M]: {
   method: M[K]["method"];
   path: M[K]["template"];
-  head: M[K]["method"] extends "GET" ? true : false;
+  head: M[K]["head"];
   params: readonly ParamMetadata[];
   query: { codec: "url-encoded"; shape: string | null; fields: readonly QueryFieldMetadata[] };
   request: { codec: M[K]["body"]["codec"]; shape: string | null; headers: readonly HeaderMetadata[] };
   answers: readonly AnswerMetadata<M[K]["answers"]>[];
   session_cookie: SessionCookieMetadata | null;
   policy: PolicyMetadata;
-  csrf: { mode: "not_applicable" | "required" | "exempt"; reason?: string };
+  csrf: { mode: "not_applicable" | "required" | "same_origin_get" | "exempt"; reason?: string };
   limits: { max_body_bytes: number; timeout_ms: number };
   no_store: boolean;
 } };
@@ -158,6 +161,10 @@ export interface RegistryRouteMap {
   "POST /api/v1/auth/signin/simple": Route<"POST", "/api/v1/auth/signin/simple", never, never, RequestBody<"json", S.SigninRequest>, Answer<200, "json", Exclude<S.SigninResponse, undefined>>>;
   "GET /api/v1/auth/signup/simple": Route<"GET", "/api/v1/auth/signup/simple", never, S.SignupQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.SignupInvitation, undefined>>>;
   "POST /api/v1/auth/signup/simple": Route<"POST", "/api/v1/auth/signup/simple", never, never, RequestBody<"json", S.SignupRequest>, Answer<200, "json", Exclude<S.SignupAccount, undefined>>>;
+  "GET /api/v1/client/auth": Route<"GET", "/api/v1/client/auth", never, S.PairingClientId, RequestBody<"none", never>, Answer<200, "json", Exclude<S.PairingClient, undefined>>, false>;
+  "POST /api/v1/client/auth/callback": Route<"POST", "/api/v1/client/auth/callback", never, never, RequestBody<"json", S.PairingClientId>, Answer<200, "json", Exclude<S.PairingCallback, undefined>>>;
+  "GET /api/v1/client/auth/code": Route<"GET", "/api/v1/client/auth/code", never, S.PairingCodeQuery, RequestBody<"none", never>, Answer<200, "text", never>>;
+  "POST /api/v1/client/auth/code": Route<"POST", "/api/v1/client/auth/code", never, never, RequestBody<"json", S.PairingClientId>, Answer<204, "empty", never>>;
   "GET /api/v1/collection": Route<"GET", "/api/v1/collection", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionList, undefined>>>;
   "POST /api/v1/collection": Route<"POST", "/api/v1/collection", never, never, RequestBody<"json", S.CollectionCreate>, Answer<200, "json", Exclude<S.Collection, undefined>>>;
   "GET /api/v1/collection/default": Route<"GET", "/api/v1/collection/default", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.DefaultCollection, undefined>>>;
@@ -3250,6 +3257,125 @@ export const registryRoutes = {
         }
       ],
       "shape": "SignupQuery"
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "GET /api/v1/client/auth": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "PairingClient",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "same_origin_get"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "GET",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/client/auth",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "completed",
+      "rights": [],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "PairingClientId"
+    },
+    "request": {
+      "codec": "none",
+      "headers": [
+        {
+          "descriptor": "set to claim for browser requests without Origin or Fetch Metadata",
+          "name": "X-Impluvium-Pairing"
+        }
+      ],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "GET /api/v1/client/auth/code": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "text",
+        "shape": null,
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "not_applicable"
+    },
+    "head": true,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "GET",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/client/auth/code",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "completed",
+      "rights": [],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "code",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "PairingCodeQuery"
     },
     "request": {
       "codec": "none",
@@ -6813,6 +6939,100 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "SignupRequest"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/client/auth/callback": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "PairingCallback",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/client/auth/callback",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "completed",
+      "rights": [],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "PairingClientId"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/client/auth/code": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/client/auth/code",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "completed",
+      "rights": [],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "PairingClientId"
     },
     "session_cookie": null
   },

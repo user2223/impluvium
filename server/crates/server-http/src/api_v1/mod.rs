@@ -40,8 +40,10 @@ mod collection;
 mod news;
 mod notifications;
 mod object;
+mod pairing;
 mod screenshot;
 mod server;
+pub(crate) mod sockets;
 mod store;
 mod token;
 mod user;
@@ -115,6 +117,7 @@ pub fn routes() -> Vec<Route> {
     server::routes()
         .into_iter()
         .chain(auth::routes())
+        .chain(pairing::routes())
         .chain(admin_auth::routes())
         .chain(user::routes())
         .chain(token::routes())

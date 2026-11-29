@@ -984,7 +984,9 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
     use std::rc::Rc;
 
     use serde::de::{IntoDeserializer, value};
-    use server_api_types::contracts::{admin_import, admin_library, admin_system, auth, store};
+    use server_api_types::contracts::{
+        admin_import, admin_library, admin_system, auth, pairing, store,
+    };
 
     #[derive(Default)]
     struct Fields {
@@ -1108,6 +1110,8 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
             "StoreQuery" => fields::<store::StoreQuery>(),
             "OidcCallbackQuery" => fields::<auth::OidcCallbackQuery>(),
             "SignupQuery" => fields::<auth::SignupQuery>(),
+            "PairingClientId" => fields::<pairing::PairingClientId>(),
+            "PairingCodeQuery" => fields::<pairing::PairingCodeQuery>(),
             "AdminGameSearchQuery" => fields::<admin_system::AdminGameSearchQuery>(),
             "AdminLibraryQuery" => fields::<admin_library::AdminLibraryQuery>(),
             "AdminImportSearchQuery" => fields::<admin_import::AdminImportSearchQuery>(),
@@ -1137,5 +1141,5 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         }
         seen.insert(shape.to_owned());
     }
-    assert_eq!(seen.len(), 9);
+    assert_eq!(seen.len(), 11);
 }

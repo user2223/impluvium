@@ -199,6 +199,12 @@ export async function registryAnswer(
     ?.trim()
     .toLowerCase();
   switch (answer.kind) {
+    case "text":
+      if (!media?.startsWith("text/")) {
+        void response.body?.cancel();
+        throw new Error("Expected a text registry response");
+      }
+      return { ...result, body: await response.text() };
     case "empty":
       if (response.body !== null && (await response.arrayBuffer()).byteLength) {
         throw new Error("Expected an empty registry response");

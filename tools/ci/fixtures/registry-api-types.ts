@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { RegistryFetch } from "../../../server/shared/api/client";
+import { registryRoutes, type RegistrySocketMap } from "../../../server/shared/api/generated";
 import type { ServerInfo } from "../../../server/shared/api/shapes/ServerInfo";
 
 declare const fetchRegistry: RegistryFetch;
@@ -30,6 +31,19 @@ async function registryCalls() {
   await fetchRegistry("POST /api/v1/admin/settings/logo", { body: new FormData() });
   await fetchRegistry("POST /api/v1/object/{id}", { params: { id: "sample" }, body: new Uint8Array([1, 2]) });
   await fetchRegistry("POST /api/v1/auth/oidc/logout", { body: { logout_token: "sample" } });
+  const pairingCode = await fetchRegistry("GET /api/v1/client/auth/code", { query: { code: "SAMPLE" } });
+  const clientId: string = pairingCode.body;
+  const answerKind: "text" = pairingCode.kind;
+  const claimHead: false = registryRoutes["GET /api/v1/client/auth"].head;
+  await fetchRegistry("GET /api/v1/client/auth", {
+    query: { id: clientId }, headers: { "X-Impluvium-Pairing": "claim" },
+  });
+  type TaskClientText = RegistrySocketMap["/api/v1/task"]["clientToServer"]["text"];
+  const subscription: TaskClientText = "connect/sample";
+  // @ts-expect-error The task socket accepts only subscription commands.
+  const disconnect: TaskClientText = "disconnect/sample";
+  // @ts-expect-error Socket upgrades are absent from the HTTP fetch map.
+  await fetchRegistry("GET /api/v1/notifications/ws");
   // @ts-expect-error Registry templates use braces.
   await fetchRegistry("GET /api/v1/object/:id", { params: { id: "sample" } });
   // @ts-expect-error Required path parameters cannot be omitted.

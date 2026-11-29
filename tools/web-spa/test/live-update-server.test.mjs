@@ -63,6 +63,26 @@ test('version imports create separate notification IDs and reuse the ID for the 
   assert.equal(rows.size, 4);
 });
 
+test('system sockets withhold samples with unsafe RAM fields', async () => {
+  let publish;
+  const { default: route } = await loadServerSource('server/server/api/v1/admin/system-data/ws.get.ts', {
+    '~/server/internal/acls': { getUserIdACL: async () => 'sample-user' },
+    '~/server/internal/logging': { logger: {} },
+    '~/server/internal/system-data': { listen(_user, _peer, notify) { publish = notify; } },
+  }, { defineWebSocketHandler: (handler) => handler });
+  const frames = [];
+  await route.open({ id: 'sample-peer', send: (frame) => frames.push(frame) });
+  const sample = { totalRam: 9_007_199_254_740_991, freeRam: 0, cpuLoad: 25, cpuCores: 4 };
+  for (const field of ['totalRam', 'freeRam']) {
+    for (const invalid of [9_007_199_254_740_992, -1, 0.5, Infinity]) {
+      publish({ ...sample, [field]: invalid });
+    }
+  }
+  assert.deepEqual(frames, []);
+  publish(sample);
+  assert.deepEqual(frames, [JSON.stringify(sample)]);
+});
+
 test('task sockets reject missing or incomplete authentication at open and on later messages before looking up tasks', async () => {
   const { state, route, peer, signIn, taskHandler } = await taskSocketFixture();
   for (const session of [undefined, {}, { authenticated: { level: 10, requiredLevel: 20 } }]) {

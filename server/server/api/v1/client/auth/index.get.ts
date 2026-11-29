@@ -1,10 +1,8 @@
 import clientHandler from "~/server/internal/clients/handler";
-import sessionHandler from "~/server/internal/session";
+import { requirePairingSession } from "~/server/internal/clients/pairing-session";
 
 export default defineEventHandler(async (h3) => {
-  const session = await sessionHandler.getSession(h3);
-  if (!session || !session.authenticated)
-    throw createError({ statusCode: 403 });
+  const { userId } = await requirePairingSession(h3);
 
   const query = getQuery(h3);
   const providedClientId = query.id?.toString();
@@ -21,16 +19,13 @@ export default defineEventHandler(async (h3) => {
       statusMessage: "Request not found.",
     });
 
-  if (client.userId && session.authenticated.userId !== client.userId)
+  if (client.userId && userId !== client.userId)
     throw createError({
       statusCode: 400,
       statusMessage: "Client already claimed.",
     });
 
-  await clientHandler.attachUserId(
-    providedClientId,
-    session.authenticated.userId,
-  );
+  await clientHandler.attachUserId(providedClientId, userId);
 
   return client.data;
 });

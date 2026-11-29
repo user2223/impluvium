@@ -13,11 +13,12 @@ fn generations_have_identical_complete_file_sets_and_bytes() {
     assert_eq!(first, generated());
     assert_eq!(
         first.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["index.ts", "inventory.json", "routes.ts"]
+        ["index.ts", "inventory.json", "routes.ts", "sockets.ts"]
     );
     assert!(first["routes.ts"].contains("satisfies RegistryMetadata<RegistryRouteMap>"));
     assert!(first["routes.ts"].contains("FormData"));
     assert!(first["routes.ts"].contains("ReadableStream<Uint8Array>"));
+    assert!(first["index.ts"].contains("export * from \"./sockets\";"));
     for content in first.values() {
         assert!(!content.contains('\r'));
         assert!(content.ends_with('\n'));
@@ -72,6 +73,26 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
     assert_eq!(setup["answers"][0]["kind"], "empty");
     assert_eq!(setup["answers"][0]["status"], 204);
     assert!(setup["answers"][0]["shape"].is_null());
+    let claim = metadata("GET", "/api/v1/client/auth");
+    assert_eq!(claim["head"], false);
+    assert_eq!(claim["csrf"]["mode"], "same_origin_get");
+    assert_eq!(
+        claim["request"]["headers"][0]["name"],
+        "X-Impluvium-Pairing"
+    );
+    let lookup = metadata("GET", "/api/v1/client/auth/code");
+    assert_eq!(lookup["answers"][0]["kind"], "text");
+    assert_eq!(lookup["answers"][0]["status"], 200);
+    let mut headers: Vec<_> = lookup["answers"][0]["headers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|header| header["name"].as_str().unwrap())
+        .collect();
+    headers.sort_unstable();
+    assert_eq!(headers, ["Cache-Control", "Content-Type"]);
+    assert_eq!(lookup["head"], true);
+    assert_eq!(lookup["query"]["shape"], "PairingCodeQuery");
     let upload = metadata("POST", "/api/v1/admin/settings/logo");
     assert_eq!(upload["request"]["codec"], "multipart");
     assert_eq!(upload["request"]["shape"], "AdminSettingsLogoForm");
@@ -112,6 +133,94 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
             .iter()
             .any(|field| field["name"] == "tags" && field["codec"] == "csv")
     );
+}
+
+#[test]
+fn sockets_export_directional_payloads_without_http_fetch_keys() {
+    let registry = crate::registry::application();
+    let files = files(&registry).unwrap();
+    let document: Value = serde_json::from_str(&files["inventory.json"]).unwrap();
+    let sockets = document["websockets"].as_object().unwrap();
+    assert_eq!(sockets.len(), 3);
+    for (path, right, server_text, server_json, client_text) in [
+        (
+            "/api/v1/admin/system-data/ws",
+            Some("system-data:listen"),
+            "SocketUnauthenticated",
+            "SystemData",
+            None,
+        ),
+        (
+            "/api/v1/notifications/ws",
+            Some("notifications:listen"),
+            "SocketUnauthenticated",
+            "Notification",
+            None,
+        ),
+        (
+            "/api/v1/task",
+            None,
+            "TaskServerText",
+            "TaskMessage",
+            Some("TaskClientText"),
+        ),
+    ] {
+        let entry = &sockets[path];
+        assert_eq!(entry["method"], "GET");
+        assert_eq!(entry["path"], path);
+        assert_eq!(entry["transport"], "websocket");
+        assert_eq!(entry["upgrade_status"], 101);
+        assert_eq!(entry["csrf"]["mode"], "required");
+        assert_eq!(
+            entry["policy"]["rights"],
+            json!(right.into_iter().collect::<Vec<_>>())
+        );
+        assert_eq!(
+            entry["policy"]["session"],
+            if right.is_some() { "account" } else { "any" }
+        );
+        assert_eq!(
+            entry["server_to_client"],
+            json!({ "text": server_text, "json": server_json })
+        );
+        assert_eq!(
+            entry["client_to_server"],
+            json!({ "text": client_text, "json": null })
+        );
+        let key = format!("GET {path}");
+        assert!(document["routes"].get(key.as_str()).is_none());
+        assert!(!files["routes.ts"].contains(path));
+        let client = shape_type(client_text);
+        assert!(files["sockets.ts"].contains(&format!(
+            "SocketContract<{path:?}, SocketMessages<S.{server_text}, S.{server_json}>, SocketMessages<{client}, never>>"
+        )));
+    }
+    let directory =
+        std::env::temp_dir().join(format!("registry-socket-shapes-{}", std::process::id()));
+    export_shapes(&registry, &directory).unwrap();
+    for name in [
+        "Notification",
+        "SystemData",
+        "TaskMessage",
+        "TaskLog",
+        "SocketUnauthenticated",
+        "TaskServerText",
+        "TaskClientText",
+    ] {
+        assert!(directory.join(format!("{name}.ts")).is_file(), "{name}");
+    }
+    let client_text = std::fs::read_to_string(directory.join("TaskClientText.ts")).unwrap();
+    assert!(client_text.contains("`connect/${string}`"));
+    let server_text = std::fs::read_to_string(directory.join("TaskServerText.ts")).unwrap();
+    for frame in [
+        "\"connect\"",
+        "\"unauthenticated\"",
+        "`disconnect/${string}`",
+        "`error/${string}/${string}/${string}`",
+    ] {
+        assert!(server_text.contains(frame), "{frame}");
+    }
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

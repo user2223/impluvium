@@ -18,6 +18,15 @@ export default defineWebSocketHandler({
     socketSessions.set(peer.id, userId);
 
     systemManager.listen(userId, peer.id, (systemData) => {
+      const { totalRam, freeRam } = systemData;
+      if (
+        !Number.isSafeInteger(totalRam) ||
+        totalRam < 0 ||
+        !Number.isSafeInteger(freeRam) ||
+        freeRam < 0
+      ) {
+        return;
+      }
       peer.send(JSON.stringify(systemData));
     });
   },

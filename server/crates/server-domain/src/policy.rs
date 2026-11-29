@@ -19,10 +19,15 @@ use crate::principal::{Principal, Role, SessionClass, SessionStage, TokenKind};
 pub struct Right(&'static str);
 
 impl Right {
-    /// Validates two or more nonempty lowercase words joined by colons.
-    /// Each word starts with a letter and continues with letters, digits or underscores.
+    /// Validates two or more lowercase segments joined by colons.
+    /// A segment can join words with hyphens. Each word starts with a letter
+    /// and continues with letters, digits or underscores.
     pub fn new(name: &'static str) -> Result<Self, PolicyError> {
-        if name.contains(':') && name.split(':').all(is_word) {
+        if name.contains(':')
+            && name
+                .split(':')
+                .all(|segment| segment.split('-').all(is_word))
+        {
             Ok(Self(name))
         } else {
             Err(PolicyError::InvalidRight(name))
@@ -330,7 +335,7 @@ pub enum PolicyError {
     PublicWithoutReason,
     /// A rights requirement with an empty list.
     EmptyRights,
-    /// A right name without two or more lowercase colon-separated words.
+    /// A right name with invalid colon-separated segments.
     InvalidRight(&'static str),
     /// A login freshness of zero seconds.
     ZeroFreshness,
@@ -373,6 +378,10 @@ mod tests {
     fn right_names_are_validated() {
         assert_eq!(Right::new("emoji:read").unwrap().as_str(), "emoji:read");
         assert!(Right::new("game:version:update").is_ok());
+        assert_eq!(
+            Right::new("system-data:listen").unwrap().as_str(),
+            "system-data:listen"
+        );
         for bad in [
             "",
             "emoji",
@@ -382,6 +391,10 @@ mod tests {
             "emoji:read:",
             "1a:read",
             "emoji:re ad",
+            "-system:listen",
+            "system-:listen",
+            "system--data:listen",
+            "system-1data:listen",
         ] {
             assert_eq!(
                 Right::new(bad),

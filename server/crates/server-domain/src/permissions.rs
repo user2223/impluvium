@@ -73,6 +73,8 @@ pub fn role_rights(role: Role) -> RightSet {
             "notifications:read",
             "notifications:mark",
             "notifications:delete",
+            "notifications:listen",
+            "system-data:listen",
             "emoji:read",
             "settings:read",
             "profile:read",
@@ -100,6 +102,8 @@ pub fn role_rights(role: Role) -> RightSet {
             "notifications:read",
             "notifications:mark",
             "notifications:delete",
+            "notifications:listen",
+            "system-data:listen",
             "emoji:read",
             "settings:read",
             "profile:read",
@@ -272,6 +276,8 @@ mod tests {
             "notifications:read",
             "notifications:mark",
             "notifications:delete",
+            "notifications:listen",
+            "system-data:listen",
         ] {
             assert!(user.contains(right(name)), "{name}");
             assert!(admin.contains(right(name)), "{name}");
