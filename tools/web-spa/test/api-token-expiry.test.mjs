@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { compiler } from '../../web-api/transition/compiler.mjs';
-import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
+import { compiler } from '../../web-api/compiler.mjs';
+import { rootDirectory as root } from '../../web-api/files.mjs';
 
 const now = Date.parse('2030-01-01T00:00:00.000Z');
 const request = { headers: new Headers({ Authorization: 'Bearer api-token' }) };

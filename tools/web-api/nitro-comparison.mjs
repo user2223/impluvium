@@ -4,11 +4,6 @@ type WireJsonValue = string | number | boolean | null | WireJsonValue[] | WireJs
 type WireJsonObject = { [key: string]: WireJsonValue };
 `;
 
-export function comparisonResponse(route, index) {
-  const module = `./${route.file.slice('server/'.length).replace(/\.ts$/, '')}`;
-  return { declarations: [`type Raw${index} = Awaited<ReturnType<typeof import(${JSON.stringify(module)}).default>>;`] };
-}
-
 export function responseMismatch(route, problems) {
   return `HTTP response contract: ${route}\nResponse mismatch:\n${problems.map((problem) => `  ${problem}`).join('\n')}`;
 }
@@ -20,16 +15,29 @@ export function responseComparator(ts, checker, aliases) {
   const absent = (type) => !!(type.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Never));
   const equivalent = (left, right) => checker.isTypeAssignableTo(left, right) && checker.isTypeAssignableTo(right, left);
   const propertyType = (property) => checker.getTypeOfSymbol(property);
+  function arrayElement(type) {
+    if (checker.isArrayType(type)) return checker.getTypeArguments(type)[0];
+    // Prisma's recursive JSON uses an interface extending Array<JsonValue>.
+    if (type.isClassOrInterface()) {
+      for (const base of type.getBaseTypes() ?? []) {
+        const element = arrayElement(base);
+        if (element) return element;
+      }
+    }
+  }
   const rawParts = (hints) => hints.flatMap(parts).filter((type) => !absent(type));
   const rawField = (hints, key) => rawParts(hints).flatMap((type) => {
     const property = type.getProperty(key);
     return property ? [propertyType(property)] : [];
   });
-  const rawElements = (hints) => rawParts(hints).flatMap((type) =>
-    checker.isArrayType(type) || checker.isTupleType(type) ? checker.getTypeArguments(type) : []);
+  const rawElements = (hints) => rawParts(hints).flatMap((type) => {
+    const element = arrayElement(type);
+    return checker.isTupleType(type) ? checker.getTypeArguments(type) : element ? [element] : [];
+  });
   const rawTupleElement = (hints, index) => rawParts(hints).flatMap((type) => {
     if (checker.isTupleType(type)) return checker.getTypeArguments(type).slice(index, index + 1);
-    return checker.isArrayType(type) ? checker.getTypeArguments(type) : [];
+    const element = arrayElement(type);
+    return element ? [element] : [];
   });
 
   // Assignability alone accepts any inside arrays, dictionaries and unions.
@@ -40,10 +48,13 @@ export function responseComparator(ts, checker, aliases) {
     }
     if (seen.has(type)) return;
     seen.add(type);
+    const element = arrayElement(type);
     if (type.isUnion()) {
       for (const member of type.types) requireTyped(member, path, seen);
-    } else if (checker.isArrayType(type) || checker.isTupleType(type)) {
+    } else if (checker.isTupleType(type)) {
       for (const element of checker.getTypeArguments(type)) requireTyped(element, `${path}[]`, seen);
+    } else if (element) {
+      requireTyped(element, `${path}[]`, seen);
     } else if (type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) {
       for (const property of checker.getPropertiesOfType(type)) {
         if (property.name.startsWith('__@')) continue;
@@ -78,7 +89,7 @@ export function responseComparator(ts, checker, aliases) {
       const flags = type.flags;
       if (flags & ts.TypeFlags.Never) return finish({ kind: 'never' });
       if (flags & (ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void)) {
-        if (position === 'root') return finish({ kind: 'empty' });
+        if (position === 'root' && !(flags & ts.TypeFlags.Null)) return finish({ kind: 'empty' });
         return finish({ kind: (flags & ts.TypeFlags.Null) || position === 'array' ? 'null' : 'undefined' });
       }
       // String enums carry nominal TS identities, which JSON does not retain.
@@ -89,6 +100,7 @@ export function responseComparator(ts, checker, aliases) {
       if (flags & ts.TypeFlags.String) return finish({ kind: 'string' });
       if (flags & ts.TypeFlags.Number) return finish({ kind: 'number' });
       if (flags & ts.TypeFlags.Boolean) return finish({ kind: 'union', members: [{ kind: 'literal', value: false }, { kind: 'literal', value: true }] });
+      if (flags & ts.TypeFlags.NonPrimitive) return finish({ kind: 'object-keyword' });
       if (checker.isTupleType(type)) {
         const elements = checker.getTypeArguments(type);
         return finish({ kind: 'tuple', elements: elements.map((element, index) => ({
@@ -96,9 +108,13 @@ export function responseComparator(ts, checker, aliases) {
           value: shape(element, rawTupleElement(hints, index), `${path}[${index}]`, 'array'),
         })) });
       }
-      if (checker.isArrayType(type)) {
-        return finish({ kind: 'array', element: shape(checker.getTypeArguments(type)[0], rawElements(hints), `${path}[]`, 'array') });
+      const element = arrayElement(type);
+      if (element) {
+        return finish({ kind: 'array', element: shape(element, rawElements(hints), `${path}[]`, 'array') });
       }
+      const toJSON = type.getProperty('toJSON');
+      const serializer = toJSON && propertyType(toJSON).getCallSignatures()[0];
+      if (serializer) return finish(shape(checker.getReturnTypeOfSignature(serializer), [], path, position));
       if (!(flags & (ts.TypeFlags.Object | ts.TypeFlags.Intersection)) || type.getCallSignatures().length) {
         throw new Error(`${path}: unsupported ${checker.typeToString(type)}`);
       }

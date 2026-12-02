@@ -1,6 +1,7 @@
 {
   "area": "store-library-shell",
   "consumers": [
+    "server/app.vue",
     "server/components/AddLibraryButton.vue",
     "server/components/ApplicationLogo.vue",
     "server/components/DropWordmark.vue",

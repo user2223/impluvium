@@ -14,6 +14,7 @@ export default defineEventHandler(async (h3) => {
       credentials: true,
     },
   });
-  const authMecMap = Object.fromEntries(authMecs.map((v) => [v.mec, v]));
-  return { mecs: authMecMap, available: Object.keys(AuthMec) };
+  const authMecMap: Partial<Record<AuthMec, (typeof authMecs)[number]>> = {};
+  for (const method of authMecs) authMecMap[method.mec] = method;
+  return { mecs: authMecMap, available: Object.values(AuthMec) };
 });

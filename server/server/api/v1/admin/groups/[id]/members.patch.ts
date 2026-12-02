@@ -41,6 +41,9 @@ export default defineEventHandler(async (h3) => {
     },
   });
 
-  if (!updated) setResponseStatus(h3, 204);
+  if (!updated) {
+    setResponseStatus(h3, 204);
+    return;
+  }
   return updated;
 });

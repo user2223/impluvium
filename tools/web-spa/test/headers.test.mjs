@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { compiler } from '../../web-api/transition/compiler.mjs';
-import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
+import { compiler } from '../../web-api/compiler.mjs';
+import { rootDirectory as root } from '../../web-api/files.mjs';
 import { hashBytes, spaSecurityHeaders } from '../../../server/server/utils/spa-contract.ts';
 
 test('early redirects receive all replacement headers and HTML keeps its build hashes', async () => {

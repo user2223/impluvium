@@ -9,9 +9,6 @@ import {
   spaSecurityHeaders,
 } from "../utils/spa-contract";
 import { spaOutputManifest, spaRoot } from "../utils/spa-output";
-import { apiRoutes } from "../../shared/api/transition/generated/routes";
-
-const routes = Object.values(apiRoutes);
 
 const contentTypes: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -51,7 +48,7 @@ export default defineEventHandler(async (event) => {
     if (
       (rawPath === "/api" || rawPath.startsWith("/api/")) &&
       event.method !== "OPTIONS" &&
-      !matchesApiRoute(rawPath, event.method, routes)
+      !matchesApiRoute(rawPath, event.method)
     ) {
       setResponseStatus(event, 404);
       setHeader(event, "Content-Type", "application/json; charset=utf-8");

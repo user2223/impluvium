@@ -15,9 +15,9 @@ test('the import boundary rejects types, runtime enums, dynamic imports and rela
     'const types = import("nitropack/types");',
     'import type { Result } from "../server/api/example";',
   ]) assert.throws(() => checkConsumer(source, '/sample/server/components/Example.vue'), /Backend import/);
-  assert.throws(() => checkConsumer('$dropFetch("/api/v1");', 'sample.ts'), /Obsolete fetch/);
-  assert.throws(() => checkConsumer('$apiFetch<Result>("GET /api/v1");', 'sample.ts'), /Free fetch return type/);
-  assert.doesNotThrow(() => checkConsumer('import type { ApiResponse } from "~/shared/api/transition/types";', 'sample.ts'));
+  assert.throws(() => checkConsumer('$dropFetch("/api/v1");', 'sample.ts'), /Removed API reference/);
+  assert.throws(() => checkConsumer('$apiFetch<Result>("GET /api/v1");', 'sample.ts'), /Removed API reference/);
+  assert.throws(() => checkConsumer('import type { ApiResponse } from "~/shared/api/transition/types";', 'sample.ts'), /Removed API reference/);
 });
 
 test('browser consumers reject server context, forwarded headers and hydration paths', () => {
@@ -38,7 +38,7 @@ test('browser consumers reject server context, forwarded headers and hydration p
     'useState("api-fetch-credentials", () => ({}));',
   ]) assert.throws(() => checkConsumer(source, 'sample.vue'), /Server rendering or hydration/);
   for (const source of [
-    '$apiFetch("GET /api/v1", { headers: { Authorization: token } });',
+    '$registryFetch("GET /api/v1", { headers: { Authorization: token } });',
     'const cookie = document.cookie;', 'useState("notifications", () => []);',
     '<LazyUserHeader />',
   ]) assert.doesNotThrow(() => checkConsumer(source, 'sample.vue'));

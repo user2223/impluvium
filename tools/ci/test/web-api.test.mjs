@@ -1,54 +1,54 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import test from 'node:test';
-import { describe, extraHandlers, handlers, normalize, readInventory, validateInventory, validateRedirectRules } from '../../web-api/transition/inventory.mjs';
-import { assertApiFetchOptions, requestFingerprint, resolveApiPath } from '../../../server/shared/api/transition/request.ts';
+import { checkedSockets } from '../../web-api/check-nitro.mjs';
+import {
+  nitroInventoryFile, nitroOnlyRoutes, normalizeHandler, readNitroInventory, registryHandlers,
+  validateHandlers, validateRedirectRules,
+} from '../../web-api/nitro-inventory.mjs';
 
-test('route inventory rejects missing, additional and duplicate mappings', () => {
-  const file = 'server/server/api/v1/things/[id]/index.get.ts';
-  const route = describe(file);
-  assert.deepEqual(normalize(file), { file, method: 'GET', path: '/api/v1/things/:id' });
-  assert.throws(() => validateInventory([route], []), /Missing handler/);
-  assert.throws(() => validateInventory([], [file]), /Unmapped handler/);
-  assert.throws(() => validateInventory([route, route], [file]), /Duplicate handler/);
-  assert.throws(() => validateInventory([route, { ...route, file: 'another.ts' }], [file, 'another.ts']), /Duplicate method\/path/);
-  assert.doesNotThrow(() => validateInventory([route], [file]));
+const handler = 'server/server/api/v1/things/[id]/index.get.ts';
+const route = { file: handler, method: 'GET', path: '/api/v1/things/{id}' };
+const rule = { kind: 'redirect', path: '/auth/callback/oidc', target: '/api/v1/auth/oidc/callback' };
+const ruleSource = '"/auth/callback/oidc": { redirect: "/api/v1/auth/oidc/callback" }';
+const defineConfig = (source) => `export default defineNuxtConfig({ routeRules: {\n${source}\n} });`;
+const config = defineConfig(ruleSource);
+
+test('route inventory rejects missing, additional, duplicate and incorrectly normalized mappings', () => {
+  assert.deepEqual(normalizeHandler(handler), route);
+  assert.throws(() => validateHandlers([route], []), /Missing handler/);
+  assert.throws(() => validateHandlers([], [handler]), /Unmapped handler/);
+  assert.throws(() => validateHandlers([route, route], [handler]), /Duplicate handler/);
+  assert.throws(() => validateHandlers([route, { ...route, file: 'another.ts' }], [handler]), /Duplicate method\/path/);
+  assert.throws(() => validateHandlers([{ ...route, path: '/api/v1/things/:id' }], [handler]), /Incorrect handler mapping/);
+  assert.doesNotThrow(() => validateHandlers([route], [handler]));
 });
 
 test('route normalization preserves methodless routes and separate auth handlers', () => {
-  assert.equal(normalize('server/server/api/v1/user/superlevel.ts').method, '*');
-  assert.equal(describe('server/server/routes/auth/oidc.get.ts').kind, 'redirect');
-  assert.equal(describe('server/server/api/v1/task/index.get.ts').kind, 'websocket');
-  assert.equal(describe('server/server/api/v1/object/[id]/index.get.ts').kind, 'binary-or-empty');
-  assert.equal(describe('server/server/api/v1/setup.post.ts').kind, 'empty');
-  assert.equal(describe('server/server/api/v1/client/user/webtoken.post.ts').kind, 'text');
-  assert.throws(() => normalize('server/server/api/v1/[...rest].get.ts'), /Unsupported route/);
+  assert.equal(normalizeHandler('server/server/api/v1/user/superlevel.ts').method, '*');
+  assert.equal(normalizeHandler('server/server/routes/auth/oidc.get.ts').path, '/auth/oidc');
+  assert.throws(() => normalizeHandler('server/server/api/v1/[...rest].get.ts'), /Unsupported route/);
 });
 
-test('the filesystem scan rejects every unsupported Nitro handler extension in both route trees', async () => {
+test('the filesystem scan rejects unmapped handlers and every unsupported extension in both Nitro trees', async () => {
   const root = await mkdtemp(join(tmpdir(), 'http-inventory-'));
   try {
-    // Populate real directories so this exercises discovery, not only validation
-    // of a preconstructed list. An unmodified scan must first pass completely.
-    await Promise.all([...handlers, ...extraHandlers].map(async (file) => {
-      const target = join(root, file);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, 'export default () => null;\n');
-    }));
-    await writeFile(join(root, 'server/nuxt.config.ts'), '{ "/auth/callback/oidc": { redirect: "/api/v1/auth/oidc/callback" } }');
-    assert.equal((await readInventory(root)).length, handlers.length + extraHandlers.length);
+    await mkdir(join(root, 'server/server/api/v1/things/[id]'), { recursive: true });
+    await mkdir(join(root, 'server/server/routes'));
+    await writeFile(join(root, handler), 'export default () => null;\n');
+    await writeFile(join(root, nitroInventoryFile), JSON.stringify({ handlers: [route], redirectRules: [rule] }));
+    await writeFile(join(root, 'server/nuxt.config.ts'), config);
+    assert.deepEqual((await readNitroInventory(root)).handlers, [route]);
     for (const directory of ['server/server/api/v1', 'server/server/routes']) {
-      for (const extension of ['js', 'mjs', 'cjs', 'mts', 'cts', 'tsx', 'jsx']) {
-        const relative = `${directory}/nested/sample.get.${extension}`;
-        const target = join(root, relative);
-        await mkdir(dirname(target), { recursive: true });
+      for (const extension of ['ts', 'js', 'mjs', 'cjs', 'mts', 'cts', 'tsx', 'jsx']) {
+        const file = `${directory}/sample.get.${extension}`;
+        const target = join(root, file);
         await writeFile(target, 'export default () => null;\n');
-        await assert.rejects(readInventory(root), (error) => {
-          assert.match(error.message, /Unsupported Nitro handler extensions/);
-          assert.ok(error.message.includes(relative), error.message);
+        await assert.rejects(readNitroInventory(root), (error) => {
+          assert.match(error.message, extension === 'ts' ? /Unmapped handler/ : /Unsupported Nitro handler extensions/);
+          assert.ok(error.message.includes(file), error.message);
           return true;
         });
         await rm(target);
@@ -60,48 +60,51 @@ test('the filesystem scan rejects every unsupported Nitro handler extension in b
 });
 
 test('redirect inventory rejects missing, changed and additional rules', () => {
-  const rule = '"/auth/callback/oidc": { redirect: "/api/v1/auth/oidc/callback" }';
-  assert.doesNotThrow(() => validateRedirectRules(rule));
-  assert.throws(() => validateRedirectRules(''), /redirect rule/);
-  assert.throws(() => validateRedirectRules(rule.replace('/api/v1/auth/oidc/callback', '/different')), /redirect rule/);
-  assert.throws(() => validateRedirectRules(`${rule}, "/extra": { redirect: "/target" }`), /redirect rule/);
-  assert.throws(() => validateRedirectRules(`${rule}, "/dynamic": { redirect: target }`), /redirect rule/);
+  assert.doesNotThrow(() => validateRedirectRules(config, [rule]));
+  for (const source of ['', config.replace('/api/v1/auth/oidc/callback', '/different'),
+    defineConfig(`${ruleSource}, "/extra": { redirect: "/target" }`),
+    defineConfig(`${ruleSource}, "/dynamic": { redirect: target }`)]) {
+    assert.throws(() => validateRedirectRules(source, [rule]), /redirect rule/);
+  }
 });
 
-test('path parameters are encoded once without mutation or substitution of query data', () => {
-  const path = { id: 'a/b %?#ü' };
-  assert.equal(resolveApiPath('/api/v1/games/:id', path), '/api/v1/games/a%2Fb%20%25%3F%23%C3%BC');
-  assert.deepEqual(path, { id: 'a/b %?#ü' });
-  assert.equal(resolveApiPath('/items/:id', { id: '%2F' }), '/items/%252F');
-  assert.equal(resolveApiPath('/items/:id', { id: 0 }), '/items/0');
-  assert.throws(() => resolveApiPath('/items/:id'), /Missing path/);
-  assert.throws(() => resolveApiPath('/items/:id', { id: '' }), /Invalid path/);
-  for (const id of ['.', '..']) {
-    assert.throws(() => resolveApiPath('/items/:id', { id }), /Invalid path parameter: id/);
-  }
-  for (const id of ['.hidden', '...', 'game..name', '%2e', '%2E%2E']) {
-    const path = resolveApiPath('/items/:id', { id });
-    assert.equal(new URL(path, 'https://example.invalid').pathname, path);
-  }
-  assert.throws(() => resolveApiPath('/items/:id', { id: 'x', query: 'y' }), /Unexpected path/);
+test('redirect inventory inspects active tokens and ignores comments and example strings', () => {
+  assert.throws(() => validateRedirectRules(defineConfig(`// ${ruleSource}`), [rule]), /redirect rule/);
+  assert.throws(() => validateRedirectRules(defineConfig(`/* ${ruleSource} */`), [rule]), /redirect rule/);
+  assert.throws(() => validateRedirectRules(`const example = ${JSON.stringify(ruleSource)}; ${defineConfig('')}`, [rule]), /redirect rule/);
+  assert.throws(() => validateRedirectRules(`const inactive = { ${ruleSource} }; ${defineConfig('')}`, [rule]), /redirect rule/);
+  assert.doesNotThrow(() => validateRedirectRules(defineConfig(`/* ${ruleSource} */\n${ruleSource}\n// "/ignored": { redirect: "/target" }`), [rule]));
+  assert.throws(() => validateRedirectRules(config.replace('"/api/v1/auth/oidc/callback"', '"/api/v1/auth/oidc" + "/callback"'), [rule]), /redirect rule/);
 });
 
-test('typed requests reject mutable hooks and dispatch overrides before building their identity', () => {
-  for (const name of ['onRequest', 'onRequestError', 'onResponse', 'onResponseError']) {
-    for (const value of [() => {}, [() => {}]]) {
-      assert.throws(() => assertApiFetchOptions({ [name]: value }), /Unsupported typed request option/);
-    }
-  }
-  for (const options of [
-    { method: 'POST' }, { responseType: 'text' }, { baseURL: 'https://example.invalid' },
-    { parseResponse: () => 'changed' }, { dispatcher: {} }, { agent: {} },
-  ]) assert.throws(() => assertApiFetchOptions(options), /Unsupported typed request option/);
-  assert.throws(() => assertApiFetchOptions({ retryDelay: () => 0 }), /retryDelay must be a number/);
-  assert.doesNotThrow(() => assertApiFetchOptions({ headers: { Authorization: 'Bearer sample' }, retryDelay: 25 }));
+test('registry HTTP routes and sockets require Nitro handlers of the right transport', () => {
+  const wildcard = { ...route, method: '*' };
+  const socket = { method: 'GET', path: '/api/v1/stream', kind: 'websocket' };
+  const registry = { routes: { ['GET ' + route.path]: route }, websockets: { [socket.path]: socket } };
+  assert.deepEqual(registryHandlers({ handlers: [wildcard, socket] }, registry), [
+    ['GET ' + route.path, wildcard], ['GET ' + socket.path, socket],
+  ]);
+  assert.throws(() => registryHandlers({ handlers: [wildcard, { ...socket, kind: undefined }] }, registry), /socket has no Nitro handler/);
+  assert.throws(() => registryHandlers({ handlers: [{ ...route, kind: 'websocket' }, socket] }, registry), /route has no Nitro handler/);
 });
 
-test('request fingerprints match SHA-256 for empty, Unicode and multiple-block inputs', () => {
-  for (const value of ['', 'abc', 'sample/ü?token=synthetic', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), 'a'.repeat(1000)]) {
-    assert.equal(requestFingerprint(value), createHash('sha256').update(value).digest('hex'));
-  }
+test('matching the registered GET leaves the inherited wildcard methods classified', () => {
+  const wildcard = normalizeHandler('server/server/api/v1/user/superlevel.ts');
+  const inventory = { handlers: [wildcard], redirectRules: [] };
+  const key = 'GET /api/v1/user/superlevel';
+  const matched = registryHandlers(inventory, { routes: { [key]: { path: wildcard.path } }, websockets: {} });
+  assert.deepEqual(matched, [[key, wildcard]]);
+  assert.deepEqual(nitroOnlyRoutes(inventory, matched).map(([route]) => route), ['* /api/v1/user/superlevel']);
+  assert.match(nitroOnlyRoutes(inventory, matched)[0][1], /Inherited methods other than GET are classified/);
+});
+
+test('promoting a classified socket requires a Nitro payload check for that socket', () => {
+  const paths = ['/api/v1/task', '/api/v1/notifications/ws', '/api/v1/admin/system-data/ws'];
+  const registry = { websockets: Object.fromEntries(paths.map(path => [path, { method: 'GET' }])) };
+  assert.deepEqual(checkedSockets(registry).map(([path]) => path), paths);
+  registry.websockets['/api/v1/client/auth/code/ws'] = { method: 'GET' };
+  assert.throws(() => checkedSockets(registry), /no Nitro payload check: \/api\/v1\/client\/auth\/code\/ws/);
+  delete registry.websockets['/api/v1/client/auth/code/ws'];
+  delete registry.websockets['/api/v1/task'];
+  assert.throws(() => checkedSockets(registry), /Stale Nitro socket payload check: \/api\/v1\/task/);
 });

@@ -222,9 +222,7 @@ export class ObjectHandler {
    * @returns
    * @description If we need to fetch a remote resource, it doesn't make sense
    * to immediately fetch the object, *then* check permissions.
-   * Instead the caller can pass a simple anonymous function, like
-   * () => $dropFetch('/my-image');
-   * And if we actually have permission to write, it fetches it then.
+   * Pass a callback that fetches the source after the permission check.
    */
   async writeWithPermissions(
     id: ObjectReference,

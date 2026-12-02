@@ -5,5 +5,6 @@ export default defineEventHandler(async (h3) => {
   const userId = await aclManager.getUserIdACL(h3, []); // No ACLs only allows session authentication
   if (!userId) throw createError({ statusCode: 403 });
 
-  return userACLDescriptions;
+  const descriptions: Record<string, string> = userACLDescriptions;
+  return descriptions;
 });

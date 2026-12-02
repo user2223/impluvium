@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
-import { loadRegistryWrapper, loadWrapper } from '../../web-api/test/wrapper.mjs';
+import { isClientRequest } from '../../../server/composables/client-request.ts';
+import { loadRegistryWrapper } from '../../web-api/test/wrapper.mjs';
 import { WebSocketHandler } from '../../../server/composables/ws.ts';
 import { advanceSessionContext, confirmSessionContext } from '../../../server/composables/session-context.ts';
 import { startNotificationConnection, useNotifications, useNotificationConnection } from '../../../server/composables/notifications.ts';
@@ -78,7 +79,6 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
   };
   try {
     advanceSessionContext();
-    const { isClientRequest } = await loadWrapper();
     install('isClientRequest', isClientRequest);
     // Evaluate the app's actual computed value against the consumer states.
     const app = await readFile(new URL('../../../server/app.vue', import.meta.url), 'utf8');

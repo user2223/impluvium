@@ -3,6 +3,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { load } from "cheerio";
 
+export { matchesApiRoute } from "./spa-routes.ts";
+
 export const hashBytes = (bytes: string | Buffer) =>
   createHash("sha256").update(bytes).digest("base64");
 export interface SpaManifest {
@@ -131,31 +133,6 @@ export function isServerPath(path: string) {
     path === "/auth/signout" ||
     path === "/auth/callback/oidc"
   );
-}
-
-/** A namespace miss must stay an API error rather than reach Nuxt's renderer. */
-export function matchesApiRoute(
-  path: string,
-  method: string,
-  routes: readonly { path: string; method: string }[],
-) {
-  const segments = path.replace(/\/$/, "").split("/");
-  return routes.some((route) => {
-    if (
-      route.method !== method &&
-      !(method === "HEAD" && route.method === "GET")
-    ) {
-      return false;
-    }
-    const template = route.path.split("/");
-    return (
-      template.length === segments.length &&
-      template.every(
-        (segment, index) =>
-          segment.startsWith(":") || segment === segments[index],
-      )
-    );
-  });
 }
 
 export function spaFile(

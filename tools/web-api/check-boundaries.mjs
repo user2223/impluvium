@@ -10,11 +10,13 @@ import { readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+import { filesBelow, rootDirectory as root } from './files.mjs';
+import { literal, specifier, tokenize } from './source-syntax.mjs';
+
 const shared = 'server/shared/api/';
-const neutral = new Set(['error.ts', 'error-codes.ts', 'dec64.ts', 'numbers.ts', 'request-fingerprint.ts'].map((name) => shared + name));
+const neutral = new Set(['error.ts', 'error-codes.ts', 'dec64.ts', 'numbers.ts'].map((name) => shared + name));
 neutral.add('server/composables/browser-transport.ts');
-const adapters = new Set(['server/composables/transition-request.ts', 'server/composables/browser-transport.ts', 'server/composables/request.ts']);
+const adapters = new Set(['server/composables/browser-transport.ts', 'server/composables/request.ts']);
 export const consumerManifestDirectory = 'tools/web-api/consumers';
 export const sourceDirectories = ['components', 'composables', 'layouts', 'pages', 'plugins', 'middleware', 'server', 'shared', 'utils'];
 const virtualModules = new Set(['#app', '#components', '#imports']);
@@ -67,82 +69,6 @@ export async function readConsumerManifests(rootDirectory) {
 }
 
 export const finalConsumers = await readConsumerManifests(root);
-
-export async function sourceFiles(directory) {
-  const entries = await readdir(directory, { withFileTypes: true }).catch((error) => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  return (await Promise.all(entries.map((entry) => entry.isDirectory()
-    ? sourceFiles(join(directory, entry.name)) : [join(directory, entry.name)]))).flat().sort();
-}
-
-// Keep template text opaque while visiting each interpolation as code. Nested
-// templates, strings, comments and object braces retain their own boundaries.
-function tokenize(source) {
-  let position = 0;
-  function code(interpolation = false) {
-    const tokens = [];
-    const expressions = [];
-    let braces = 0;
-    while (position < source.length) {
-      const start = position;
-      const character = source[position];
-      if (/\s/.test(character)) { position++; continue; }
-      if (source.startsWith('//', position)) {
-        while (position < source.length && source[position] !== '\n') position++;
-        continue;
-      }
-      if (source.startsWith('/*', position)) {
-        const end = source.indexOf('*/', position + 2);
-        position = end === -1 ? source.length : end + 2;
-        continue;
-      }
-      if (character === '"' || character === "'") {
-        position++;
-        while (position < source.length) {
-          if (source[position] === '\\') position += 2;
-          else if (source[position++] === character) break;
-        }
-      } else if (character === '`') {
-        position++;
-        let interpolated = false;
-        while (position < source.length) {
-          if (source[position] === '\\') position += 2;
-          else if (source[position] === '`') { position++; break; }
-          else if (source.startsWith('${', position)) {
-            position += 2;
-            interpolated = true;
-            expressions.push(code(true));
-          } else position++;
-        }
-        tokens.push(interpolated ? '<template>' : source.slice(start, position));
-        continue;
-      } else if (character === '}' && interpolation && braces === 0) {
-        position++;
-        break;
-      } else if (/[A-Za-z_$]/.test(character)) {
-        while (position < source.length && /[\w$]/.test(source[position])) position++;
-      } else {
-        if (character === '{') braces++;
-        if (character === '}') braces--;
-        position++;
-      }
-      tokens.push(source.slice(start, position));
-    }
-    return { tokens, expressions };
-  }
-  return code();
-}
-
-const literal = (token) => token && /^["'`]/.test(token);
-function specifier(token) {
-  return token.slice(1, -1).replace(
-    /\\(?:u\{([0-9a-f]+)\}|u([0-9a-f]{4})|x([0-9a-f]{2})|(.))/gi,
-    (_, point, unicode, byte, escaped) => point || unicode || byte
-      ? String.fromCodePoint(Number.parseInt(point || unicode || byte, 16)) : escaped,
-  );
-}
 
 // A binding itself may be named `from`. Only a top-level `from` followed by a
 // literal introduces the module specifier, outside named import/export braces.
@@ -255,23 +181,71 @@ export function moduleImports(source) {
 
 function namespace(file) {
   if (neutral.has(file)) return 'neutral';
-  if (file.startsWith(`${shared}transition/`) || file === 'server/composables/transition-request.ts') return 'transition';
+  if (file.startsWith('server/server/')) return 'backend';
   if (file.startsWith(shared) || file === 'server/composables/request.ts') return 'final';
   return 'consumer';
 }
 
+export const removedApi = /\$(?:apiFetch|dropFetch)\b|\b(?:api\/transition\b|transition-request\b|web-api\/transition\b)/;
+const removedPaths = ['server/shared/api/transition', 'server/composables/transition-request.ts', 'tools/web-api/transition'];
+
+function removedPathReference(rootDirectory, file, value) {
+  return removedApi.test(value) ||
+    (value.startsWith('.') && removedApi.test(relative(rootDirectory, resolve(dirname(file), value))));
+}
+
+function removedFileReference(rootDirectory, file, { tokens, expressions }) {
+  for (const token of tokens) {
+    if (!literal(token)) continue;
+    const value = specifier(token);
+    if (/^(?:\.\.?\/|[/#@~]|(?:server|tools)\/)[^\s"'\x60]+$/.test(value) &&
+        removedPathReference(rootDirectory, file, value)) return value;
+  }
+  for (const expression of expressions) {
+    const value = removedFileReference(rootDirectory, file, expression);
+    if (value) return value;
+  }
+}
+
+async function checkTooling(rootDirectory) {
+  const files = (await Promise.all(['.gitea/workflows', 'tools'].map((dir) => filesBelow(join(rootDirectory, dir))))).flat();
+  for (const file of files.filter((path) => sourceExtension.test(path) || /\.ya?ml$/.test(path))) {
+    const name = relative(rootDirectory, file);
+    if (name === 'tools/web-api/check-boundaries.mjs') continue;
+    const source = await readFile(file, 'utf8');
+    if (!name.includes('/test/') && removedApi.test(source)) {
+      throw new Error(`Removed API reference: ${name}`);
+    }
+    if (!sourceExtension.test(file)) continue;
+    for (const target of moduleImports(source)) {
+      if (removedPathReference(rootDirectory, file, target)) {
+        throw new Error(`Removed API import in ${name}: ${target}`);
+      }
+    }
+    // These marked lines pass deleted paths as data to the rejection fixtures.
+    // Scan executable imports above even on marked lines.
+    const checked = name === 'tools/web-api/test/boundaries.test.mjs'
+      ? source.replace(/^.*\/\/ Removed API fixture input\.$/gm, '')
+      : source;
+    const reference = removedFileReference(rootDirectory, file, tokenize(checked));
+    if (reference) throw new Error(`Removed API file reference in ${name}: ${reference}`);
+  }
+}
+
 export function checkImportBoundary(file, target, consumers = finalConsumers) {
+  if (removedApi.test(file) || removedApi.test(target)) {
+    throw new Error(`Removed API reference: ${file} -> ${target}`);
+  }
   const from = namespace(file);
   const to = namespace(target);
-  if (from === 'final' && to === 'transition' || from === 'transition' && to === 'final' ||
-      from === 'neutral' && (to === 'final' || to === 'transition')) {
+  if (to === 'backend' && from !== 'backend') {
+    throw new Error(`Backend import in ${file}: ${target}`);
+  }
+  if (from === 'neutral' && to === 'final') {
     throw new Error(`API namespace crossing: ${file} -> ${target}`);
   }
   if (from === 'consumer' && to === 'final' && !consumers.has(file)) {
     throw new Error(`Final API consumer is not allowlisted: ${file} -> ${target}`);
-  }
-  if (consumers.has(file) && to === 'transition') {
-    throw new Error(`Final API consumer imports transition API: ${file} -> ${target}`);
   }
 }
 
@@ -316,10 +290,17 @@ async function localModule(base) {
 }
 
 export async function checkBoundaries(rootDirectory = root) {
+  for (const name of removedPaths) {
+    if (await stat(join(rootDirectory, name)).then(() => true, (error) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    })) throw new Error(`Removed API path: ${name}`);
+  }
+  await checkTooling(rootDirectory);
   // Missing adapters are a broken boundary, even when no import references them.
   for (const file of adapters) await readFile(join(rootDirectory, file), 'utf8');
   const consumers = await readConsumerManifests(rootDirectory);
-  const files = new Set((await Promise.all(sourceDirectories.map((directory) => sourceFiles(join(rootDirectory, 'server', directory))))).flat());
+  const files = new Set((await Promise.all(sourceDirectories.map((directory) => filesBelow(join(rootDirectory, 'server', directory))))).flat());
   for (const name of ['app.vue', 'error.vue']) {
     const file = join(rootDirectory, 'server', name);
     if (await stat(file).then((entry) => entry.isFile()).catch(() => false)) files.add(file);
@@ -331,12 +312,12 @@ export async function checkBoundaries(rootDirectory = root) {
     const loading = (async () => {
       const name = relative(rootDirectory, file);
       const source = await readFile(file, 'utf8');
-      // Nuxt auto-imports must obey the same allowlist as explicit imports.
-      if (/\$registryFetch\b/.test(source) && namespace(name) !== 'final' && !consumers.has(name)) {
-        throw new Error(`Final API consumer is not allowlisted: ${name}`);
+      if (removedApi.test(name) || removedApi.test(source)) {
+        throw new Error(`Removed API reference: ${name}`);
       }
-      if (consumers.has(name) && /\$apiFetch\b/.test(source)) {
-        throw new Error(`Final API consumer uses transition API: ${name}`);
+      // Nuxt auto-imports must obey the same allowlist as explicit imports.
+      if (/\$registryFetch\b/.test(source) && !['final', 'backend'].includes(namespace(name)) && !consumers.has(name)) {
+        throw new Error(`Final API consumer is not allowlisted: ${name}`);
       }
       const syntax = moduleSyntax(source);
       const imports = [];

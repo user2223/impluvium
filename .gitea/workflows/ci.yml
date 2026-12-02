@@ -82,7 +82,7 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
-          # Feature gates and Nitro comparison exclusions may only shrink compared with the base revision.
+          # Feature gates may only shrink compared with the base revision.
           # A missing base fails the run; only a new branch, a tag push and a manual run have none.
           mkdir -p "$RUNNER_TEMP/base"
           case "$EVENT_NAME:$GITHUB_REF" in
@@ -136,18 +136,6 @@ jobs:
           else
             echo "tools/env-register.json: new, $base does not use it yet"
           fi
-          if git cat-file -e "$base:tools/web-api/transition/non-comparable.json" 2>/dev/null; then
-            git show "$base:tools/web-api/transition/non-comparable.json" > "$RUNNER_TEMP/base/non-comparable.json"
-            echo "tools/web-api/transition/non-comparable.json: compared with $base"
-          elif git cat-file -e "$base:tools/web-api/non-comparable.json" 2>/dev/null; then
-            git show "$base:tools/web-api/non-comparable.json" > "$RUNNER_TEMP/base/non-comparable.json"
-            echo "Transition comparison policy: compared with the previous location in $base"
-          elif grep -Eq "tools/web-api/(transition/)?non-comparable" "$RUNNER_TEMP/base/ci.yml"; then
-            echo "tools/web-api/transition/non-comparable.json is used by $base but missing there"
-            exit 1
-          else
-            echo "tools/web-api/transition/non-comparable.json: new, $base does not use it yet"
-          fi
       - name: Feature gates (only the listed nightly features, only in the listed crates)
         run: |
           previous=()
@@ -169,13 +157,6 @@ jobs:
             previous=(--previous-register "$RUNNER_TEMP/base/env-register.json")
           fi
           node tools/ci/check-env.mjs --root . "${previous[@]}"
-      - name: Nitro comparison exclusions (may only shrink)
-        run: |
-          previous=()
-          if [ -f "$RUNNER_TEMP/base/non-comparable.json" ]; then
-            previous=(--previous "$RUNNER_TEMP/base/non-comparable.json")
-          fi
-          node tools/web-api/transition/non-comparable.mjs "${previous[@]}"
       - name: Identity document (docs/dev/identity.md matches the identity table and the register)
         run: node tools/ci/identity-doc.mjs --root . --check
       - name: Identity bindings (every renamed place carries the value of the identity table)
@@ -406,11 +387,10 @@ jobs:
       - name: HTTP contracts (generated files, independent client types and Nitro comparison)
         run: |
           node tools/web-api/check-consumers.mjs
-          node tools/web-api/transition/generate.mjs --check
-          node tools/web-api/transition/check-types.mjs
+          node tools/web-api/check-nitro.mjs
           node tools/web-api/check-registry-types.mjs
           node tools/web-api/check-boundaries.mjs
-          node --test --test-concurrency=1 tools/web-api/test/*.test.mjs tools/web-api/transition/test/*.test.mjs
+          node --test --test-concurrency=1 tools/web-api/test/*.test.mjs
       - name: Typecheck
         working-directory: server
         run: pnpm run typecheck

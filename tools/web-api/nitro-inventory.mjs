@@ -1,0 +1,149 @@
+import { readFile } from 'node:fs/promises';
+import { extname, join, relative } from 'node:path';
+import { filesBelow } from './files.mjs';
+import { literal, specifier, tokenize } from './source-syntax.mjs';
+
+export const nitroInventoryFile = 'server/server/route-inventory.json';
+export const registryInventoryFile = 'server/shared/api/generated/inventory.json';
+
+export function normalizeHandler(file) {
+  const match = /^server\/server\/(api|routes)\/(.+)\.ts$/.exec(file);
+  if (!match) throw new Error(`Invalid handler path: ${file}`);
+  const [, directory, name] = match;
+  const suffix = /\.(get|head|post|put|patch|delete|options|connect|trace)$/.exec(name);
+  const method = suffix ? suffix[1].toUpperCase() : '*';
+  const segments = (suffix ? name.slice(0, -suffix[0].length) : name).split('/');
+  if (segments.at(-1) === 'index') segments.pop();
+  const path = `${directory === 'api' ? '/api' : ''}/${segments.map((segment) => {
+    if (/^\[\w+\]$/.test(segment)) return `{${segment.slice(1, -1)}}`;
+    if (/[\[\]{}]/.test(segment)) throw new Error(`Unsupported route segment: ${file}`);
+    return segment;
+  }).join('/')}`;
+  return { file, method, path };
+}
+
+export function validateHandlers(handlers, actual) {
+  const files = new Set();
+  const keys = new Set();
+  for (const { file, method, path, kind } of handlers) {
+    if (files.has(file)) throw new Error(`Duplicate handler: ${file}`);
+    const key = `${method} ${path}`;
+    if (keys.has(key)) throw new Error(`Duplicate method/path: ${key}`);
+    files.add(file);
+    keys.add(key);
+    const expected = normalizeHandler(file);
+    if (expected.method !== method || expected.path !== path) throw new Error(`Incorrect handler mapping: ${file}`);
+    if (kind !== undefined && (kind !== 'websocket' || method !== 'GET')) {
+      throw new Error(`Invalid handler transport: ${key}`);
+    }
+  }
+  for (const file of actual) {
+    if (!files.delete(file)) throw new Error(`Unmapped handler: ${file}`);
+  }
+  if (files.size) throw new Error(`Missing handler: ${[...files].join(', ')}`);
+}
+
+function routeRuleTokens(tokens) {
+  const config = tokens.findIndex((token, i) => token === 'export' &&
+    tokens[i + 1] === 'default' && tokens[i + 2] === 'defineNuxtConfig' &&
+    tokens[i + 3] === '(' && tokens[i + 4] === '{');
+  if (config === -1) return;
+  let depth = 1;
+  let first;
+  let rules;
+  for (let i = config + 5; i < tokens.length && depth > 0; i++) {
+    const token = tokens[i];
+    if (depth === 1 && (token === 'routeRules' || (literal(token) && specifier(token) === 'routeRules')) &&
+        tokens[i + 1] === ':') {
+      if (first !== undefined || tokens[i + 2] !== '{') return;
+      first = i + 3;
+    }
+    if (token === '{') depth++;
+    if (token === '}' && --depth === 1 && first !== undefined && !rules) rules = tokens.slice(first, i);
+  }
+  return rules;
+}
+
+export function validateRedirectRules(config, rules) {
+  const tokens = routeRuleTokens(tokenize(config).tokens);
+  const matches = [];
+  const invalid = () => new Error('Missing, additional or changed redirect rule. Update the Nitro route inventory.');
+  if (!tokens) throw invalid();
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i + 1] !== ':' || (tokens[i] !== 'redirect' &&
+        !(literal(tokens[i]) && specifier(tokens[i]) === 'redirect'))) continue;
+    const path = tokens[i - 3];
+    const target = tokens[i + 2];
+    if (tokens[i - 1] !== '{' || tokens[i - 2] !== ':' || !literal(path) ||
+        !specifier(path).startsWith('/') || !literal(target) || ![',', '}'].includes(tokens[i + 3])) {
+      throw invalid();
+    }
+    matches.push({ kind: 'redirect', path: specifier(path), target: specifier(target) });
+  }
+  if (matches.length !== rules.length || matches.some((rule, i) =>
+    rule.kind !== rules[i].kind || rule.path !== rules[i].path || rule.target !== rules[i].target)) {
+    throw invalid();
+  }
+}
+
+export async function readNitroInventory(root) {
+  const inventory = JSON.parse(await readFile(join(root, nitroInventoryFile), 'utf8'));
+  // Refuse extensions and route forms that this inventory cannot normalize.
+  const extensions = new Set(['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', '.jsx']);
+  const actual = (await Promise.all(['api', 'routes'].map((dir) => filesBelow(join(root, 'server/server', dir)))))
+    .flat().filter((file) => extensions.has(extname(file))).map((file) => relative(root, file));
+  const unsupported = actual.filter((file) => extname(file) !== '.ts');
+  if (unsupported.length) throw new Error(`Unsupported Nitro handler extensions: ${unsupported.join(', ')}`);
+  validateHandlers(inventory.handlers, actual);
+  const config = await readFile(join(root, 'server/nuxt.config.ts'), 'utf8');
+  validateRedirectRules(config, inventory.redirectRules);
+  return inventory;
+}
+
+/** Exact matches, or a methodless Nitro handler serving a registry method. */
+export function registryHandlers(inventory, registry) {
+  const http = new Map();
+  const sockets = new Map();
+  for (const route of inventory.handlers) {
+    (route.kind === 'websocket' ? sockets : http).set(`${route.method} ${route.path}`, route);
+  }
+  return [
+    ...Object.entries(registry.routes).map(([key, { path }]) => {
+      const route = http.get(key) ?? http.get(`* ${path}`);
+      if (!route) throw new Error(`Registry route has no Nitro handler: ${key}`);
+      return [key, route];
+    }),
+    ...Object.entries(registry.websockets).map(([path, { method }]) => {
+      const key = `${method} ${path}`;
+      const route = sockets.get(key);
+      if (!route) throw new Error(`Registry socket has no Nitro handler: ${key}`);
+      return [key, route];
+    }),
+  ];
+}
+
+export function nitroOnlyRoutes(inventory, registryMatches) {
+  const covered = new Set(registryMatches.map(([key]) => key));
+  const results = [];
+  for (const route of inventory.handlers) {
+    const key = `${route.method} ${route.path}`;
+    if (covered.has(key)) continue;
+    if (route.method === '*') {
+      const methods = [...covered].map((key) => key.split(' '))
+        .filter(([, path]) => path === route.path).map(([method]) => method);
+      const reason = methods.length ? `Inherited methods other than ${methods.join(', ')} are classified without a fetch registry DTO.`
+        : 'The classified wildcard handler has no fetch registry DTO.';
+      results.push([key, reason]);
+      continue;
+    }
+    const reason = route.path.startsWith('/auth/') ? 'Browser navigation outside the fetch registry.'
+      : key === 'HEAD /api/v1/object/{id}' ? 'HEAD is covered by the object GET contract.'
+        : route.kind === 'websocket' ? 'Desktop pairing socket has no registry socket contract.'
+          : 'Classified desktop route with no fetch registry DTO.';
+    results.push([key, reason]);
+  }
+  for (const rule of inventory.redirectRules) {
+    results.push([`GET ${rule.path}`, 'Nuxt redirect rule for browser navigation outside the fetch registry.']);
+  }
+  return results;
+}

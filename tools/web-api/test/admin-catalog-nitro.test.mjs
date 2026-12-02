@@ -12,9 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadServerSource } from '../../web-spa/test/server-fixture.mjs';
 import { registryMultipart } from '../../../server/shared/api/multipart.ts';
 import * as versionSize from '../../../server/server/internal/admin-catalog/version-size.ts';
-import { createProgram, formatDiagnostics } from '../transition/compiler.mjs';
-import { callbackResponseType } from '../transition/generate.mjs';
-import { comparisonTypes, responseComparator } from '../transition/nitro-comparison.mjs';
+import { callbackResponseType, createProgram, formatDiagnostics } from '../compiler.mjs';
+import { comparisonTypes, responseComparator } from '../nitro-comparison.mjs';
 import { loadRegistryWrapper } from './wrapper.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));

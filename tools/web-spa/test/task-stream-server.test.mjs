@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { Writable } from 'node:stream';
 import test from 'node:test';
 
-async function loadTaskSource(file, bindings) {
+async function loadSocketSource(file, bindings) {
   const source = await readFile(new URL(`../../../server/server/${file}`, import.meta.url), 'utf8');
   const code = stripTypeScriptTypes(source)
     .replace(/^import .*;$/gm, '')
@@ -22,7 +22,7 @@ async function taskFixture() {
   const persisting = Promise.withResolvers();
   const saved = Promise.withResolvers();
   const aclManager = { isAuthenticated: async () => true, hasACL: async () => true };
-  const handler = await loadTaskSource('internal/tasks/index.ts', {
+  const handler = await loadSocketSource('internal/tasks/index.ts', {
     aclManager,
     prisma: { task: {
       findFirst: async ({ where }) => tasks.get(where.id),
@@ -50,7 +50,7 @@ async function taskFixture() {
     checkIntegrity: { taskGroup: 'import:check-integrity' },
     setTimeout: (callback) => timers.push(callback),
   });
-  const route = await loadTaskSource('api/v1/task/index.get.ts', {
+  const route = await loadSocketSource('api/v1/task/index.get.ts', {
     taskHandler: handler, aclManager, defineWebSocketHandler: (callbacks) => callbacks,
   });
   async function peer(id) {
@@ -71,6 +71,43 @@ async function taskFixture() {
   }
   return { tasks, handler, persisting, saved, peer, flush, aclManager };
 }
+
+test('Nitro notification sockets serialize the notification itself and send the unauthenticated frame', async () => {
+  let publish;
+  let permitted = false;
+  const route = await loadSocketSource('api/v1/notifications/ws.get.ts', {
+    defineWebSocketHandler: (callbacks) => callbacks,
+    aclManager: {
+      async getUserIdACL() { return permitted ? 'sample-user' : undefined; },
+      async fetchAllACLs() { return ['user:notifications:listen']; },
+    },
+    logger: {},
+    notificationSystem: {
+      listen(userId, acls, peerId, listener) {
+        assert.equal(userId, 'sample-user');
+        assert.deepEqual(acls, ['user:notifications:listen']);
+        assert.equal(peerId, 'sample-peer');
+        publish = listener;
+      },
+    },
+  });
+  const frames = [];
+  const peer = { id: 'sample-peer', request: { headers: new Headers() }, send(frame) { frames.push(frame); } };
+  await route.open(peer);
+  assert.deepEqual(frames, ['unauthenticated']);
+  assert.equal(publish, undefined);
+  permitted = true;
+  await route.open(peer);
+
+  const notice = {
+    id: 'sample-notice', nonce: null, userId: 'sample-user', acls: ['user:notifications:read'],
+    created: new Date('2026-01-01T00:00:00.000Z'), title: 'Sample', description: 'Sample notification',
+    actions: ['open:/store'], read: false,
+  };
+  publish(notice);
+  assert.equal(frames.length, 2);
+  assert.deepEqual(JSON.parse(frames[1]), { ...notice, created: notice.created.toISOString() });
+});
 
 test('Nitro delivers an archived task as a snapshot followed by the existing disconnect frame', async () => {
   const { tasks, handler, peer } = await taskFixture();

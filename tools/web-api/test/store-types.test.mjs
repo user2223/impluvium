@@ -13,6 +13,7 @@ const fixture = join(root, 'tools/web-api/test/fixtures/store-types.ts');
 const collection = join(root, 'server/composables/collection.ts');
 const context = join(root, 'tools/web-api/test/fixtures/store-context.d.ts');
 const components = [
+  'app.vue',
   'components/Modal/CreateCollection.vue',
   'components/StoreView.vue',
   'pages/store/[id]/index.vue',
@@ -49,6 +50,18 @@ async function sources() {
       declare function useRoute(): { params: { id: string | string[] } };
       declare function useUser(): { value: { admin: boolean } | null | undefined };
       declare function isClientRequest(): boolean;
+      declare function initializeUser(): Promise<void>;
+      declare function onMounted(callback: () => void): void;
+      declare function onScopeDispose(callback: () => void): void;
+      declare function useNuxtApp(): { runWithContext<T>(callback: () => T): T };
+      declare function clearNuxtState(keys: string[]): void;
+      declare function startNotificationConnection(): () => void;
+      declare function startTaskConnection(): () => void;
+      declare function startSystemConnection(): () => void;
+      declare function useNotificationConnection(): { value: string };
+      declare function useTaskConnection(): { value: string };
+      declare function useSystemConnection(): { value: string };
+      declare function createError(error: { statusCode: number; fatal: boolean; statusMessage: string; cause: unknown }): Error;
       declare function micromark(markdown: string): string;
       declare function useHead(head: { title: string }): void;
       declare function defineProps<T>(): Readonly<T>;
@@ -66,7 +79,7 @@ async function sources() {
   ]);
 }
 
-test('store and collection type fixtures accept the registry contracts', async () => {
+test('store, collection and shell type fixtures accept the registry contracts', async () => {
   assert.match(await checkRegistryTypes(roots, await sources()), /Strict registry check passed/);
 });
 
@@ -76,6 +89,7 @@ const detail = /pages\/store\/\[id\]\/index\.api-contract\.ts/;
 const store = /StoreView\.api-contract\.ts/;
 const create = /CreateCollection\.api-contract\.ts/;
 for (const [file, before, after, ...consumers] of [
+  [shape('ServerInfo'), 'external: string', 'external: number', /server\/app\.api-contract\.ts/],
   [shape('GameVersionSize'), 'installSize: DecU64', 'installSize: number', detail, contract],
   // Accepting only known sizes would still be safe for the consumer. Pin the
   // nullable wire representation independently from the consumer diagnostics.

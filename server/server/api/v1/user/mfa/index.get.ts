@@ -12,27 +12,29 @@ export default defineEventHandler(async (h3) => {
       userId,
     },
   });
-  // Sanitise and convert to map
-  const mfaMecMap = Object.fromEntries(
-    mfaMecs.map((v) => {
-      switch (v.mec) {
-        case MFAMec.TOTP:
-          v.credentials = {};
-          break;
-        case MFAMec.WebAuthn: {
-          const newCredentials = (
-            v.credentials as unknown as WebAuthNv1Credentials
-          ).passkeys.map((v) => ({
-            name: v.name,
-            id: v.id,
-            created: new Date(v.created).toISOString(),
-          }));
-          v.credentials = newCredentials;
-          break;
-        }
+  type ListedMethod = Omit<(typeof mfaMecs)[number], "credentials"> & {
+    credentials:
+      | Record<string, never>
+      | { name: string; id: string; created: string }[];
+  };
+  const mfaMecMap: Partial<Record<MFAMec, ListedMethod>> = {};
+  for (const { credentials, ...method } of mfaMecs) {
+    switch (method.mec) {
+      case MFAMec.TOTP:
+        mfaMecMap[method.mec] = { ...method, credentials: {} };
+        break;
+      case MFAMec.WebAuthn: {
+        const passkeys = (
+          credentials as unknown as WebAuthNv1Credentials
+        ).passkeys.map(({ name, id, created }) => ({
+          name,
+          id,
+          created: new Date(created).toISOString(),
+        }));
+        mfaMecMap[method.mec] = { ...method, credentials: passkeys };
+        break;
       }
-      return [v.mec, v];
-    }),
-  );
-  return { mecs: mfaMecMap, available: Object.keys(MFAMec) };
+    }
+  }
+  return { mecs: mfaMecMap, available: Object.values(MFAMec) };
 });

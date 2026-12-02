@@ -3,23 +3,23 @@
 
 // CI-only semantic check. Generated modules, DTOs and the real wrapper are roots.
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkBoundaries, sourceFiles } from './check-boundaries.mjs';
+import { checkBoundaries } from './check-boundaries.mjs';
+import { filesBelow, rootDirectory as root } from './files.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const wrapperFiles = ['server/shared/api/client.ts', 'server/shared/api/request.ts', 'server/composables/request.ts'];
 export const foundationFiles = ['server/shared/api/numbers.ts', 'server/shared/api/multipart.ts', 'server/shared/api/upload.ts', 'server/utils/format-bytes.ts'];
 
 export async function checkRegistryTypes(extraRoots = [], virtualFiles = new Map()) {
   await checkBoundaries();
   const directory = join(root, 'server/shared/api/generated');
-  const generated = (await sourceFiles(directory)).filter((file) => file.endsWith('.ts')).sort();
+  const generated = (await filesBelow(directory)).filter((file) => file.endsWith('.ts'));
   const expected = ['index.ts', 'routes.ts', 'sockets.ts'].map((file) => join(directory, file));
   if (generated.length !== expected.length || generated.some((file, index) => file !== expected[index])) {
     throw new Error('The registry client must export index.ts, routes.ts, and sockets.ts. Run cargo xtask api-routes.');
   }
-  const shapes = (await sourceFiles(join(root, 'server/shared/api/shapes'))).filter((file) => file.endsWith('.ts'));
+  const shapes = (await filesBelow(join(root, 'server/shared/api/shapes'))).filter((file) => file.endsWith('.ts'));
   const roots = [...generated, ...shapes, ...[...wrapperFiles, ...foundationFiles].map((file) => join(root, file)),
     join(root, 'tools/ci/fixtures/registry-api-types.ts'),
     join(root, 'tools/ci/fixtures/registry-foundation-types.ts'),

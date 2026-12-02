@@ -5,8 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { canonicalSpaPath, createSpaManifest, hashBytes, inlineHashes, isServerPath, matchesApiRoute, spaCacheControl, spaFile, spaSecurityHeaders, validateSpaManifest } from '../../../server/server/utils/spa-contract.ts';
-import { apiRoutes } from '../../../server/shared/api/transition/generated/routes.ts';
+import { canonicalSpaPath, createSpaManifest, hashBytes, inlineHashes, isServerPath, spaCacheControl, spaFile, spaSecurityHeaders, validateSpaManifest } from '../../../server/server/utils/spa-contract.ts';
 
 const tools = dirname(dirname(fileURLToPath(import.meta.url)));
 const html = '<!doctype html><html><head><link rel="stylesheet" href="/loading.css"></head><body><script type="module">window.synthetic = true;</script><script type="importmap">{"imports":{}}</script><script type="application/json">{"synthetic":true}</script></body></html>';
@@ -185,16 +184,6 @@ test('missing assets never receive the shell; deep links and dotted client route
     assert.equal(spaFile(canonicalSpaPath(raw), files), 'index.html', raw);
   }
   assert.equal(spaFile('/_nuxt/entry.samplehash.js', files), '_nuxt/entry.samplehash.js');
-});
-
-test('API misses stay errors and encoded API parameters remain owned by Nitro', () => {
-  const routes = Object.values(apiRoutes);
-  for (const path of ['/api', '/api/v1/unknown-handler']) assert.equal(matchesApiRoute(path, 'GET', routes), false);
-  assert.equal(matchesApiRoute('/api/v1/object/a%2Fb%20c', 'GET', routes), true);
-  assert.equal(matchesApiRoute('/api/v1/user', 'HEAD', routes), true);
-  assert.equal(matchesApiRoute('/api/v1/user', 'DELETE', routes), false);
-  assert.equal(matchesApiRoute('/api/v1/task', 'GET', routes), true);
-  assert.equal(matchesApiRoute('/api/v1/auth/oidc/callback', 'GET', routes), true);
 });
 
 test('hash-only and named hashed build assets are immutable while HTML and metadata revalidate', () => {

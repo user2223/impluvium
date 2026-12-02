@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { filesBelow } from './transition/inventory.mjs';
+import { filesBelow, rootDirectory as root } from './files.mjs';
+import { removedApi } from './check-boundaries.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const uiDirectories = ['components', 'pages', 'composables', 'utils', 'layouts', 'plugins', 'middleware', 'shared'];
 const serverRenderingAccess = [
   /\b(?:import\.meta|process)\s*\.\s*(?:server|client)\b/,
@@ -16,8 +16,7 @@ const serverRenderingAccess = [
 ];
 
 export function checkConsumer(source, file) {
-  if (/\$dropFetch\b/.test(source)) throw new Error(`Obsolete fetch access in ${file}`);
-  if (/\$apiFetch\s*</.test(source)) throw new Error(`Free fetch return type in ${file}`);
+  if (removedApi.test(source)) throw new Error(`Removed API reference: ${file}`);
   if (serverRenderingAccess.some((pattern) => pattern.test(source))) {
     throw new Error(`Server rendering or hydration access in browser UI: ${file}`);
   }
@@ -27,7 +26,7 @@ export function checkConsumer(source, file) {
   for (const match of source.matchAll(/\b(?:from|import)\s*(?:\(\s*)?["']([^"']+)["']/g)) {
     const name = match[1];
     const relative = name.startsWith('.') ? resolve(dirname(file), name) : '';
-    if (/^(?:~\/|@\/)(?:server|prisma)(?:\/|$)|^nitropack(?:\/|$)/.test(name) ||
+    if (/^(?:~\/|@\/)(?:server|prisma)(?:\/|$)|^(?:h3|nitropack|@prisma\/client)(?:\/|$)/.test(name) ||
         /\/server\/(?:server|prisma)(?:\/|$)/.test(relative)) {
       throw new Error(`Backend import in ${file}: ${name}`);
     }

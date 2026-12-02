@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { catalogFile, clientFile, expected } from '../error-codes.mjs';
-import { createBrowserTransport } from '../../../server/composables/browser-transport.ts';
 import { errorCodes } from '../../../server/shared/api/error-codes.ts';
 import { failureMessage, failureText, readApiError, readFailure } from '../../../server/shared/api/error.ts';
 
@@ -115,11 +114,4 @@ test('failureText works on getter-only ofetch errors and falls back without a st
   assert.equal(failureText(proxied, 'fallback'), 'The server returned an unexpected response (HTTP 502).');
   assert.equal(failureText(new TypeError('network'), 'fallback'), 'fallback');
   assert.equal(failureText(undefined, 'fallback'), 'fallback');
-});
-
-test('the transport still turns 204 and empty successful bodies into null', async () => {
-  for (const [status, data] of [[204, undefined], [200, ''], [200, undefined]]) {
-    const transport = createBrowserTransport(async () => ({ status, _data: data }));
-    assert.equal(await transport('/api/v1/x', { method: 'DELETE' }), null);
-  }
 });

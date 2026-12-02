@@ -1,7 +1,7 @@
 The final browser contract is generated from the Rust application registry with
-`cargo xtask api-routes`. It owns `generated/routes.ts`, `generated/inventory.json`
-and `generated/index.ts`. DTO declarations come only from `shapes/`, written by
-`cargo xtask api-types`. Both commands support `--check`, which fails on missing,
+`cargo xtask api-routes`. It owns `generated/routes.ts`, `generated/inventory.json`,
+`generated/sockets.ts` and `generated/index.ts`. DTO declarations come from
+`shapes/`, written by `cargo xtask api-types`. Both commands support `--check`, which fails on missing,
 changed or stray output without writing repairs. Generate shapes before routes.
 
 The final map includes every registered `/api/v1` route. HEAD capability derives
@@ -14,13 +14,11 @@ inputs use FormData, while their DTO roots describe the multipart fields.
 before encoding them. The `files` array supplies arbitrary field names and keeps
 duplicate names and wire order; it never becomes a literal `files` part.
 
-`transition/` retains the Nitro-derived map, client, request helpers, upload types
-and UI aliases. Its generator and semantic comparison live in
-`tools/web-api/transition/`. The transition composable is
-`composables/transition-request.ts`; it keeps the existing `$apiFetch` name and
-behavior. UI imports, SPA middleware matching and inherited-route reconciliation
-use this map until their consumers migrate. There is no lookup fallback or union
-between the maps.
+Nitro's SPA middleware matches the registry's HTTP and WebSocket templates in
+brace syntax. Its backend route inventory supplies the remaining Nitro handlers.
+CI checks each inventory entry against the Nitro filesystem and Nuxt redirect
+rules. The Rust route reconciliation test checks every inherited path against a
+registration or an explicit classification.
 
 The registry wrapper is `composables/request.ts`, exporting `$registryFetch`:
 
@@ -47,18 +45,11 @@ navigation instead of inspecting redirects through fetch.
 
 `node tools/web-api/check-boundaries.mjs` checks source imports throughout the UI
 and server directories. It resolves `~/`, `@/`, `~~/`, `@@/` and `#shared/`,
-rejects unsupported API aliases, requires the adapters to exist and forbids
-imports across API namespaces. Each area owns its manifest in
-`tools/web-api/consumers/`: a JSON object with `area` matching the filename stem
-and `consumers` containing exact repository-relative UI source paths. Add a file
-only when all of its transition imports and calls are gone. Entries must exist;
-duplicates, traversal, glob paths and unknown manifest fields fail validation.
-An empty array reserves an area's manifest until its consumers migrate.
-Auto-imported fetch calls obey the same manifests. Shared error handling, the
-error catalog, decimal and number helpers, request fingerprints and the browser
-transport are neutral modules.
-The transport preserves transition normalization through its existing entry
-point and exposes a separate registry entry point without normalization.
+rejects unsupported API aliases and requires the registry adapters. Each area
+owns its manifest in `tools/web-api/consumers/`. The `area` must match the
+filename stem, and `consumers` must contain exact repository-relative UI
+source paths. Entries must exist. Duplicates, traversal, glob paths and unknown
+manifest fields fail validation. Auto-imported calls obey the same manifests.
 
 Use `failureText(error, fallback)` for caught request errors and
 `failureStatus(error)` for HTTP recovery decisions. Both accept unknown errors
@@ -88,6 +79,22 @@ signed-integer case substitutes an explicit test-only route descriptor because
 no production routed DTO contains a signed 64-bit field. Settings tests preserve
 absent sections and null or non-null logos; JSON-valued source options exercise
 all three states of the same property in both directions. Nuxt's strict typecheck
-covers the complete Vue consumers and templates; the separate UI check retains its empty
-server tree. The Nitro comparison checks server information against the registry
-DTO in both directions before the final consumers use that handler.
+covers the complete Vue consumers and templates. The separate UI check runs
+with an empty server tree.
+
+The backend-only `node tools/web-api/check-nitro.mjs` check compares inferred
+Nitro callback return values with the final registry DTOs, including socket JSON
+payloads. It compares each JSON field, its presence and its wire value domain.
+Compiler-only copies infer annotated handlers from their bodies. Real handler
+tests check H3 status, headers and body for the OIDC redirect, emoji SVG,
+conditional object download and anonymous token lookup. Socket tests capture the
+frames sent by the handlers. Every registered socket requires a payload check.
+
+`GET /api/v1/client/auth` retains a narrow compatibility limit for its
+capabilities. The Nitro declaration has three optional object configurations.
+The registry admits JSON values and an optional `trackPlaytime` configuration.
+The checker pins each shape independently and reports this difference.
+
+The inventory records the desktop handlers awaiting Connect contracts, the
+desktop pairing socket, the explicit object HEAD handler, the extra methods on
+the inherited superlevel handler and top-level authentication navigation.

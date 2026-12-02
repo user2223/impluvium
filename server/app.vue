@@ -31,12 +31,13 @@
 
 <script setup lang="ts">
 import { XMarkIcon } from "@heroicons/vue/24/outline";
+import { $registryFetch } from "./composables/request";
 import {
   advanceSessionContext,
   onSessionContext,
   sessionContext,
 } from "./composables/session-context";
-import type { ApiResponse } from "./shared/api/transition/types";
+import type { ServerInfo } from "./shared/api/shapes/ServerInfo";
 
 const user = useUser();
 const nuxtApp = useNuxtApp();
@@ -95,10 +96,12 @@ onScopeDispose(() => {
   stopSystem();
 });
 
-let apiDetails: ApiResponse<"GET /api/v1">;
+let apiDetails: ServerInfo;
 try {
   await initializeUser();
-  const details = await $apiFetch("GET /api/v1", { timeout: 15000 });
+  const { body: details } = await $registryFetch("GET /api/v1", {
+    timeout: 15000,
+  });
   if (!details || typeof details.external !== "string") {
     throw new Error("The server returned invalid application information");
   }

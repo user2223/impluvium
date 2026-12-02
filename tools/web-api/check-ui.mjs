@@ -1,12 +1,11 @@
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkConsumers } from './check-consumers.mjs';
-import { filesBelow } from './transition/inventory.mjs';
+import { filesBelow, rootDirectory as root } from './files.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 function run(command, args, cwd) {
   return new Promise((accept, reject) => {

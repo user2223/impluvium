@@ -73,29 +73,12 @@ mod tests {
         use server_http::api_v1::classified::{Category, InheritedMethod, ROUTES};
         use server_http::registry::{PathTemplate, SocketInfo};
 
-        let inherited: Value = serde_json::from_str(include_str!(
-            "../../../shared/api/transition/generated/inventory.json"
-        ))
-        .unwrap();
-        let normalize = |path: &str| {
-            path.split('/')
-                .map(|segment| match segment.strip_prefix(':') {
-                    Some(name) => format!("{{{name}}}"),
-                    None => segment.to_owned(),
-                })
-                .collect::<Vec<_>>()
-                .join("/")
-        };
+        let inherited = parse(include_str!("../../../server/route-inventory.json"));
         let mut inventory = BTreeSet::new();
         let mut websocket_inventory = BTreeSet::new();
-        for entry in inherited["handlers"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .chain(inherited["serverRoutes"].as_array().unwrap())
-        {
+        for entry in inherited["handlers"].as_array().unwrap() {
             let method = entry["method"].as_str().unwrap().to_owned();
-            let path = normalize(entry["path"].as_str().unwrap());
+            let path = entry["path"].as_str().unwrap().to_owned();
             assert!(
                 inventory.insert((method.clone(), path.clone())),
                 "duplicate inventory {method} {path}"
@@ -124,8 +107,8 @@ mod tests {
         assert!(upgrades.is_subset(&websocket_inventory));
         let mut redirects = BTreeSet::new();
         for rule in inherited["redirectRules"].as_array().unwrap() {
-            let path = normalize(rule["path"].as_str().unwrap());
-            let target = normalize(rule["target"].as_str().unwrap());
+            let path = rule["path"].as_str().unwrap().to_owned();
+            let target = rule["target"].as_str().unwrap().to_owned();
             assert_eq!(rule["kind"], "redirect", "{path}");
             assert!(
                 inventory.insert(("GET".to_owned(), path.clone())),

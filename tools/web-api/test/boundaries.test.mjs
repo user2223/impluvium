@@ -5,16 +5,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkBoundaries, checkImportBoundary, moduleImports, finalConsumers, sourceDirectories, consumerManifestDirectory, readConsumerManifests } from '../check-boundaries.mjs';
 
-test('final and transition contracts cannot cross either way', () => {
+test('the removed API is forbidden for every source, and the registry remains available to Nitro', () => {
   const final = 'server/shared/api/generated/routes.ts';
-  const transition = 'server/shared/api/transition/generated/routes.ts';
-  assert.throws(() => checkImportBoundary(final, transition), /namespace crossing/);
-  assert.throws(() => checkImportBoundary(transition, final), /namespace crossing/);
-  assert.throws(() => checkImportBoundary('server/shared/api/shapes/ServerInfo.ts', transition), /namespace crossing/);
-  assert.throws(() => checkImportBoundary('server/composables/request.ts', transition), /namespace crossing/);
-  assert.doesNotThrow(() => checkImportBoundary(final, 'server/shared/api/shapes/ServerInfo.ts'));
-  assert.doesNotThrow(() => checkImportBoundary('server/composables/transition-request.ts', transition));
-  assert.doesNotThrow(() => checkImportBoundary(transition, 'server/shared/api/error.ts'));
+  const removed = 'server/shared/api/transition/generated/routes.ts'; // Removed API fixture input.
+  for (const file of [final, 'server/pages/Example.vue', 'server/server/middleware/00.spa.ts']) {
+    assert.throws(() => checkImportBoundary(file, removed), /Removed API reference/);
+  }
+  assert.doesNotThrow(() => checkImportBoundary('server/server/middleware/00.spa.ts', final));
+  assert.throws(() => checkImportBoundary('server/app.vue', 'server/server/api/v1/index.get.ts'), /Backend import/);
 });
 
 test('import scanning covers type, value, re-export and dynamic imports', () => {
@@ -33,6 +31,33 @@ test('repository API imports are closed and isolated', async () => {
   assert.ok(await checkBoundaries() > 2);
 });
 
+test('removed API paths and tooling references fail the boundary', async () => {
+  await fixture(async ({ root, put, remove }) => {
+    await put('server/composables/transition-request.ts'); // Removed API fixture input.
+    await assert.rejects(checkBoundaries(root), /Removed API path/);
+    await remove('server/composables/transition-request.ts'); // Removed API fixture input.
+    await put('tools/web-api/test/wrapper.mjs', 'import { compiler } from "../transition/compiler.mjs";');
+    await assert.rejects(checkBoundaries(root), /Removed API import.*wrapper/);
+    await remove('tools/web-api/test/wrapper.mjs');
+    await put('.gitea/workflows/ci.yml', 'run: node tools/web-api/transition/generate.mjs');
+    await assert.rejects(checkBoundaries(root), /Removed API reference.*ci\.yml/);
+  });
+});
+
+test('tooling TypeScript imports and executable test-loader paths cannot name the removed API', async () => {
+  await fixture(async ({ root, put, remove }) => {
+    const contract = 'tools/ci/fixtures/registry-api-types.ts';
+    const loader = 'tools/web-spa/test/contract-loader.mjs';
+    await put(contract, 'import type { Dto } from "../../../server/shared/api/transition/generated/dtos";');
+    await assert.rejects(checkBoundaries(root), /Removed API reference.*registry-api-types/);
+    await remove(contract);
+    await put(loader, 'readFile(new URL("../../web-api/transition/generate.mjs", import.meta.url));');
+    await assert.rejects(checkBoundaries(root), /Removed API file reference.*contract-loader/);
+    await put(loader, 'readFile(new URL("./fixtures/sample.json", import.meta.url));');
+    await checkBoundaries(root);
+  });
+});
+
 test('a removed imported DTO file breaks import closure and restoration passes', async () => {
   const { mkdir, mkdtemp, rm, writeFile } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
@@ -46,7 +71,7 @@ test('a removed imported DTO file breaks import closure and restoration passes',
     await mkdir(join(root, 'server/composables'), { recursive: true });
     await mkdir(join(root, consumerManifestDirectory), { recursive: true });
     await writeFile(join(root, consumerManifestDirectory, 'sample.json'), JSON.stringify({ area: 'sample', consumers: [] }));
-    for (const name of ['request.ts', 'transition-request.ts', 'browser-transport.ts']) {
+    for (const name of ['request.ts', 'browser-transport.ts']) {
       await writeFile(join(root, 'server/composables', name), 'export {};');
     }
     await writeFile(join(generated, 'routes.ts'), 'import type * as S from "../shapes";\nexport type Info = S.ServerInfo;\n');
@@ -74,9 +99,8 @@ async function fixture(run) {
   };
   try {
     for (const file of [
-      'server/composables/request.ts', 'server/composables/transition-request.ts',
+      'server/composables/request.ts',
       'server/composables/browser-transport.ts', 'server/shared/api/client.ts',
-      'server/shared/api/transition/client.ts',
     ]) await put(file);
     for (const file of finalConsumers) await put(file);
     await put(`${consumerManifestDirectory}/sample.json`, JSON.stringify({ area: 'sample', consumers: [...finalConsumers] }));
@@ -91,15 +115,16 @@ async function fixture(run) {
 }
 
 test('every UI directory and the application entry enforce the final consumer allowlist', async () => {
-  for (const name of [...sourceDirectories.map((directory) => `${directory}/Example.vue`), 'app.vue']) {
+  for (const name of [...sourceDirectories.filter((directory) => directory !== 'server').map((directory) => `${directory}/Example.vue`), 'app.vue']) {
     await fixture(async ({ root, put }) => {
+      await put(`${consumerManifestDirectory}/sample.json`, JSON.stringify({ area: 'sample', consumers: [] }));
       await put(`server/${name}`, 'import { $registryFetch } from "~/composables/request";');
       await assert.rejects(checkBoundaries(root), /not allowlisted/);
     });
   }
 });
 
-test('all supported aliases resolve both API namespaces, including dynamic imports and re-exports', async () => {
+test('all supported aliases resolve registry imports and reject removed references, including dynamic imports and re-exports', async () => {
   for (const prefix of ['~/', '@/', '~~/', '@@/', '#shared/']) {
     const final = `${prefix}${prefix === '#shared/' ? '' : 'shared/'}api/client`;
     const transition = `${prefix}${prefix === '#shared/' ? '' : 'shared/'}api/transition/client`;
@@ -108,7 +133,7 @@ test('all supported aliases resolve both API namespaces, including dynamic impor
         await put(consumer, `export * from "${final}";`);
         await checkBoundaries(root);
         await put(consumer, `import("${transition}");`);
-        await assert.rejects(checkBoundaries(root), /imports transition/);
+        await assert.rejects(checkBoundaries(root), /Removed API reference/);
         await put(consumer);
       }
       await put('server/pages/Example.vue', `import("${final}");`);
@@ -117,8 +142,8 @@ test('all supported aliases resolve both API namespaces, including dynamic impor
   }
 });
 
-test('unrecognised aliases cannot hide either API', async () => {
-  for (const specifier of ['~api/client', '#api/client', '$root/shared/api/client', '@root/shared/api/transition/client', '@shared/api/client', '@api/client', '#shared-api/client']) {
+test('unrecognised aliases cannot hide API paths', async () => {
+  for (const specifier of ['~api/client', '#api/client', '$root/shared/api/client', '@shared/api/client', '@api/client', '#shared-api/client']) {
     await fixture(async ({ root, put }) => {
       await put('server/pages/Example.vue', `import "${specifier}";`);
       await assert.rejects(checkBoundaries(root), /Unsupported API alias/);
@@ -127,7 +152,7 @@ test('unrecognised aliases cannot hide either API', async () => {
 });
 
 test('missing adapters fail even when nothing imports them', async () => {
-  for (const adapter of ['request.ts', 'transition-request.ts', 'browser-transport.ts']) {
+  for (const adapter of ['request.ts', 'browser-transport.ts']) {
     await fixture(async ({ root, remove }) => {
       await checkBoundaries(root);
       await remove(`server/composables/${adapter}`);
@@ -144,7 +169,7 @@ test('relative imports, neutral bridges and Nuxt auto-imports obey the same boun
     await assert.rejects(checkBoundaries(root), /not allowlisted/);
     await put('server/pages/Example.vue');
     await put('server/components/ApplicationLogo.vue', '$apiFetch("GET /api/v1");');
-    await assert.rejects(checkBoundaries(root), /uses transition/);
+    await assert.rejects(checkBoundaries(root), /Removed API reference/);
     await put('server/components/ApplicationLogo.vue');
     await put('server/shared/api/error.ts', 'export * from "./client";');
     await assert.rejects(checkBoundaries(root), /namespace crossing/);
@@ -157,9 +182,7 @@ test('literal template and CommonJS imports cannot bypass boundaries', async () 
     await put('server/pages/Example.vue', 'import(`~/shared/api/client`);');
     await assert.rejects(checkBoundaries(root), /not allowlisted/);
     await put('server/pages/Example.vue', 'require("@@/shared/api/transition/client");');
-    await checkBoundaries(root);
-    await put('server/components/ApplicationLogo.vue', 'require("@@/shared/api/transition/client");');
-    await assert.rejects(checkBoundaries(root), /imports transition/);
+    await assert.rejects(checkBoundaries(root), /Removed API reference/);
   });
 });
 
@@ -178,20 +201,20 @@ test('JavaScript extensions and extensionless imports resolve to source before c
       await assert.rejects(checkBoundaries(root), /not allowlisted/);
       await put('server/pages/Example.vue');
       await put('server/components/ApplicationLogo.vue', `import "~/composables/transition-request${extension}";`);
-      await assert.rejects(checkBoundaries(root), /imports transition/);
+      await assert.rejects(checkBoundaries(root), /Removed API reference/);
     });
   }
   for (const [extension, source] of [['.js', '.ts'], ['.js', '.tsx'], ['.js', '.vue'], ['.mjs', '.mts'], ['.cjs', '.cts'], ['', '.vue']]) {
     await fixture(async ({ root, put }) => {
       await put(`server/utils/legacy${source}`, 'export * from "~/composables/transition-request";');
       await put('server/components/ApplicationLogo.vue', `import * as legacy from "~/utils/legacy${extension}";`);
-      await assert.rejects(checkBoundaries(root), /imports transition/);
+      await assert.rejects(checkBoundaries(root), /Removed API reference/);
     });
   }
 });
 
 test('template interpolation expressions recursively expose dynamic imports', async () => {
-  const target = '~/shared/api/transition/generated/routes';
+  const target = '~/shared/api/transition/generated/routes'; // Removed API fixture input.
   const sources = [
     'const text = `${(await import("~/shared/api/transition/generated/routes")).apiRoutes}`;',
     'const text = `outer ${`inner ${(await import("~/shared/api/transition/generated/routes")).apiRoutes}`}`;',
@@ -201,7 +224,7 @@ test('template interpolation expressions recursively expose dynamic imports', as
     assert.deepEqual(moduleImports(source), [target]);
     await fixture(async ({ root, put }) => {
       await put('server/components/ApplicationLogo.vue', source);
-      await assert.rejects(checkBoundaries(root), /imports transition/);
+      await assert.rejects(checkBoundaries(root), /Removed API reference/);
     });
   }
   assert.deepEqual(moduleImports('const text = `import("./text") \\${import("./escaped")}`;'), []);
@@ -235,15 +258,13 @@ test('final consumers cannot reach transition exports through re-export chains',
       await put('server/utils/legacy.ts', bridge);
       await put('server/utils/forward.ts', 'export * from "./legacy.js";');
       await put('server/components/ApplicationLogo.vue', 'import * as bridge from "~/utils/forward";');
-      await assert.rejects(checkBoundaries(root), /Final API consumer imports transition/);
-      await put('server/components/ApplicationLogo.vue');
-      await put('server/shared/api/client.ts', 'import * as bridge from "~/utils/forward";');
-      await assert.rejects(checkBoundaries(root), /namespace crossing/);
+      await assert.rejects(checkBoundaries(root), /Removed API reference/);
+
     });
   }
 });
 
-test('transition and unallowlisted consumers cannot reach final exports through approved consumers', async () => {
+test('unallowlisted consumers cannot reach final exports through approved consumers', async () => {
   for (const bridge of [
     'export { RegistryOptions as Options } from "~/shared/api/client";',
     'export * from "~/shared/api/client";',
@@ -252,25 +273,21 @@ test('transition and unallowlisted consumers cannot reach final exports through 
     await fixture(async ({ root, put }) => {
       await put('server/components/ApplicationLogo.vue', bridge);
       await put('server/layouts/default.vue', 'export * from "~/components/ApplicationLogo.vue";');
-      await put('server/shared/api/transition/client.ts', 'import type { Options } from "~/layouts/default.vue";');
-      await assert.rejects(checkBoundaries(root), /namespace crossing/);
-      await put('server/shared/api/transition/client.ts');
       await put('server/pages/Example.vue', 'import type { Options } from "~/layouts/default.vue";');
       await assert.rejects(checkBoundaries(root), /not allowlisted/);
     });
   }
 });
 
-test('cyclic re-export chains terminate and private imports do not become re-exports', async () => {
+test('cyclic re-export chains terminate and removed imports fail', async () => {
   await fixture(async ({ root, put }) => {
     await put('server/utils/first.ts', 'export * from "./second";');
     await put('server/utils/second.ts', 'export * from "./first";');
     await put('server/components/ApplicationLogo.vue', 'import * as bridge from "~/utils/first";');
     await checkBoundaries(root);
     await put('server/utils/second.ts', 'export * from "./first"; export * from "~/composables/transition-request";');
-    await assert.rejects(checkBoundaries(root), /imports transition/);
-    await put('server/utils/second.ts', 'import { $apiFetch as fetch } from "~/composables/transition-request"; export const label = "sample";');
-    await checkBoundaries(root);
+    await assert.rejects(checkBoundaries(root), /Removed API reference/);
+
   });
 });
 
@@ -281,8 +298,8 @@ test('exporting a call result does not forward the imported API binding', async 
     'export default fetch("GET /api/v1");',
   ]) {
     await fixture(async ({ root, put }) => {
-      await put('server/utils/result.ts', `import { $apiFetch as fetch } from "~/composables/transition-request"; ${declaration}`);
-      await put('server/components/ApplicationLogo.vue', 'import * as result from "~/utils/result";');
+      await put('server/components/ApplicationLogo.vue', `import { $registryFetch as fetch } from "~/composables/request"; ${declaration}`);
+      await put('server/utils/result.ts', 'import * as result from "~/components/ApplicationLogo.vue";');
       await checkBoundaries(root);
     });
   }
@@ -298,7 +315,7 @@ test('an area manifest authorizes only its listed files and is reloaded on every
     await assert.rejects(checkBoundaries(root), /not allowlisted.*Other/);
     await remove('server/pages/Other.vue');
     await put('server/pages/Example.vue', 'import "~/shared/api/transition/client";');
-    await assert.rejects(checkBoundaries(root), /imports transition/);
+    await assert.rejects(checkBoundaries(root), /Removed API reference/);
     await remove(`${consumerManifestDirectory}/additional.json`);
     await put('server/pages/Example.vue', '$registryFetch("GET /api/v1");');
     await assert.rejects(checkBoundaries(root), /not allowlisted/);

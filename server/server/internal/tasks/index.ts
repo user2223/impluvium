@@ -1,5 +1,6 @@
 import type { MinimumRequestObject } from "~/server/h3";
 import type { GlobalACL } from "../acls";
+import type { TaskModel } from "~/prisma/client/models";
 import aclManager from "../acls";
 import { taskGroups, type TaskGroup } from "./group";
 import prisma from "../db/database";
@@ -310,12 +311,10 @@ class TaskHandler {
       id: taskId,
       name: task.name,
       success: task.success,
-      error: task.error as unknown as
-        | { title: string; description: string }
-        | undefined,
+      error: task.error,
       log: task.log,
       progress: task.progress,
-      actions: task.actions as TaskActionLink[],
+      actions: task.actions,
     };
     if (!isCurrent()) return;
     const runningTask = this.taskPool.get(taskId);
@@ -506,10 +505,10 @@ export type TaskMessage = {
   name: string;
   success: boolean;
   progress: number;
-  error: null | undefined | { title: string; description: string };
+  error?: TaskModel["error"] | undefined;
   log: string[];
   reset?: boolean;
-  actions: TaskActionLink[];
+  actions: string[];
 };
 
 export type PeerImpl = {

@@ -1,49 +1,50 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import test from 'node:test';
-import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
-import { createBrowserTransport } from '../../../server/composables/browser-transport.ts';
+import { loadRegistryWrapper } from '../../web-api/test/wrapper.mjs';
 
-test('the transport deadline aborts a hanging real ofetch dispatch with a supplied signal', async () => {
-  const require = createRequire(join(root, 'server/package.json'));
-  const { ofetch } = require('ofetch');
-  const set = globalThis.setTimeout;
-  const clear = globalThis.clearTimeout;
+test('the registry deadline aborts a hanging response body and leaves no timer', async () => {
+  const { $registryFetch } = await loadRegistryWrapper();
+  const { fetch, setTimeout, clearTimeout } = globalThis;
   const timers = new Map();
   let id = 0;
-  globalThis.setTimeout = (callback, delay) => { const key = ++id; timers.set(key, { callback, delay }); return key; };
+  globalThis.setTimeout = (callback, delay) => {
+    const key = ++id;
+    timers.set(key, { callback, delay });
+    return key;
+  };
   globalThis.clearTimeout = (key) => { timers.delete(key); };
-  let dispatches = 0;
   let signal;
-  try {
-    const fetch = ofetch.create({}, {
-      fetch: (_url, options) => {
-        dispatches++;
-        signal = options.signal;
+  let dispatches = 0;
+  let startRead;
+  const reading = new Promise((resolve) => { startRead = resolve; });
+  globalThis.fetch = async (_url, options) => {
+    dispatches++;
+    signal = options.signal;
+    return {
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      json() {
+        startRead();
         return new Promise((_, reject) => {
           signal.addEventListener('abort', () => reject(signal.reason), { once: true });
         });
       },
-    });
-    const transport = createBrowserTransport((url, options) => fetch.raw(url, options));
-    const pending = transport('/api/v1/user', { timeout: 15000 });
-    const failure = assert.rejects(pending, { name: 'TimeoutError' });
+    };
+  };
+  try {
+    const failure = assert.rejects($registryFetch('GET /api/v1', { timeout: 15000 }), { name: 'TimeoutError' });
+    await reading;
     assert.equal(dispatches, 1);
     assert.equal(signal.aborted, false);
-    assert.equal(timers.size, 1, 'The transport must own a timeout despite ofetch receiving a signal');
-    const [key, timer] = [...timers][0];
+    assert.equal(timers.size, 1);
+    const [timer] = timers.values();
     assert.equal(timer.delay, 15000);
-    timers.delete(key);
     timer.callback();
     await failure;
     assert.equal(signal.aborted, true);
-    await Promise.resolve();
-    await Promise.resolve();
-    assert.equal(dispatches, 1, 'The expired request must not be retried by ofetch');
+    assert.equal(dispatches, 1);
     assert.equal(timers.size, 0);
   } finally {
-    globalThis.setTimeout = set;
-    globalThis.clearTimeout = clear;
+    Object.assign(globalThis, { fetch, setTimeout, clearTimeout });
   }
 });

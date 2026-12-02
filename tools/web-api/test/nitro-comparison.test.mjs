@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { compiler } from '../compiler.mjs';
-import { rootDirectory as root } from '../generate.mjs';
-import { comparisonResponse, comparisonTypes, responseComparator, responseMismatch } from '../nitro-comparison.mjs';
+import { bodyOfAnswer, compareRegistryReply, registryReplyProbe } from '../check-nitro.mjs';
+import { callbackResponseType, compiler, inferHandlerResponseSource } from '../compiler.mjs';
+import { rootDirectory as root } from '../files.mjs';
+import { comparisonTypes, responseComparator, responseMismatch } from '../nitro-comparison.mjs';
 
-function fixture(source) {
+function compileFixture(source, { infer = false, overrides = new Map() } = {}) {
   const ts = compiler(root);
   const file = join(root, 'server/nitro-comparison-type-fixture.ts');
+  const text = `export {};\n${comparisonTypes}\n${source}`;
+  const virtual = new Map(overrides);
+  virtual.set(file, infer ? inferHandlerResponseSource(ts, file, text) : text);
   const options = {
     noEmit: true, strict: true, types: [], skipLibCheck: true,
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext,
@@ -16,15 +21,21 @@ function fixture(source) {
   const host = ts.createCompilerHost(options);
   const read = host.readFile.bind(host);
   const exists = host.fileExists.bind(host);
-  host.readFile = (path) => path === file ? `export {};\n${comparisonTypes}\n${source}` : read(path);
-  host.fileExists = (path) => path === file || exists(path);
+  host.readFile = (path) => virtual.get(path) ?? read(path);
+  host.fileExists = (path) => virtual.has(path) || exists(path);
   const program = ts.createProgram({ rootNames: [file], options, host });
   assert.deepEqual(ts.getPreEmitDiagnostics(program).map((diagnostic) =>
     ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')), []);
   const checker = program.getTypeChecker();
-  const aliases = new Map(program.getSourceFile(file).statements.filter(ts.isTypeAliasDeclaration)
+  const handler = program.getSourceFile(file);
+  const aliases = new Map(handler.statements.filter(ts.isTypeAliasDeclaration)
     .map((node) => [node.name.text, checker.getTypeAtLocation(node)]));
   const compare = responseComparator(ts, checker, aliases);
+  return { ts, checker, handler, aliases, compare };
+}
+
+function fixture(source) {
+  const { aliases, compare } = compileFixture(source);
   return (contract, observed, raw, kind = 'json') => {
     assert.ok(aliases.has(contract), `Missing fixture contract: ${contract}`);
     assert.ok(aliases.has(observed), `Missing fixture response: ${observed}`);
@@ -32,6 +43,62 @@ function fixture(source) {
     return compare(aliases.get(contract), aliases.get(observed), { raw: aliases.get(raw), kind });
   };
 }
+
+test('an annotated handler cannot hide an extra field in a returned variable', () => {
+  const source = `
+    type Expected = { name: string };
+    declare function defineEventHandler<T>(callback: () => Promise<T>): unknown;
+    export default defineEventHandler(async (): Promise<Expected> => {
+      const answer = { name: "sample", unexpected: true };
+      return answer;
+    });
+  `;
+  const annotated = compileFixture(source);
+  assert.throws(() => callbackResponseType(annotated.ts, annotated.checker, annotated.handler), /Infer the handler response/);
+  for (const [text, expected] of [
+    [source, ['$.unexpected: field missing from contract']],
+    [source.replace(', unexpected: true', ''), []],
+  ]) {
+    const { ts, checker, handler, aliases, compare } = compileFixture(text, { infer: true });
+    assert.deepEqual(compare(aliases.get('Expected'), callbackResponseType(ts, checker, handler)), expected);
+  }
+});
+
+function replyFixture(key, actual, overrides) {
+  const { aliases, compare } = compileFixture([
+    'import type { RegistryRouteMap } from "./shared/api/generated/routes";',
+    bodyOfAnswer,
+    ...registryReplyProbe(key, 0),
+    `type Actual = ${actual};`,
+  ].join('\n'), { overrides });
+  return compareRegistryReply(key, 0, compare, aliases, aliases.get('Actual'));
+}
+
+test('the pairing capability limitation rejects registry-side shape mutations', async () => {
+  const key = 'GET /api/v1/client/auth';
+  const actual = `Omit<Reply0, "capabilities"> & {
+    capabilities: { peerAPI?: object; userStatus?: object; cloudSaves?: object }
+  }`;
+  const file = join(root, 'server/shared/api/shapes/PairingClient.ts');
+  const original = await readFile(file, 'utf8');
+  assert.deepEqual(replyFixture(key, actual), []);
+  for (const type of ['number', 'string']) {
+    const changed = original.replace('capabilities: PairingCapabilities', `capabilities: ${type}`);
+    assert.notEqual(changed, original);
+    assert.match(replyFixture(key, actual, new Map([[file, changed]])).join('\n'), /Registry capabilities/);
+  }
+});
+
+test('removing JSON null from the token registry DTO fails the exact reply comparison', async () => {
+  const key = 'GET /api/v1/token';
+  const actual = 'string[] | null';
+  const file = join(root, 'server/shared/api/shapes/GrantedAcls.ts');
+  const original = await readFile(file, 'utf8');
+  const changed = original.replace('Array<string> | null', 'Array<string>');
+  assert.notEqual(changed, original);
+  assert.deepEqual(replyFixture(key, actual), []);
+  assert.match(replyFixture(key, actual, new Map([[file, changed]])).join('\n'), /different value domains/);
+});
 
 test('only a proven void result can turn Nitro never into an empty response', () => {
   const compare = fixture(`
@@ -74,11 +141,7 @@ test('undefined fields normalize to omission at any depth without changing other
   for (const observed of ['Required', 'Nullable', 'Untyped', 'Missing']) {
     assert.notDeepEqual(compare('VersionContract', observed), [], observed);
   }
-  // Only static handler type evidence is requested; no route-specific bridge is selected.
-  const route = { method: 'GET', path: '/arbitrary', kind: 'json', file: 'server/server/api/v1/arbitrary.get.ts' };
-  assert.deepEqual(comparisonResponse(route, 0), {
-    declarations: ['type Raw0 = Awaited<ReturnType<typeof import("./server/api/v1/arbitrary.get").default>>;'],
-  });
+
 });
 
 test('response errors retain route names and reject changes outside omission rules', () => {
@@ -96,6 +159,23 @@ test('response errors retain route names and reject changes outside omission rul
     assert.match(responseMismatch('GET /sample/:id', errors), /GET \/sample\/:id/);
   }
   assert.notDeepEqual(compare('Empty', 'Json', 'Json', 'empty'), []);
+});
+
+test('inferred callback results preserve JSON null, body absence and Date serialization', () => {
+  const compare = fixture(`
+    type Contract = { created: string | null } | undefined;
+    type Callback = { created: Date | null } | void;
+    type WrongBody = { created: Date } | null;
+    type JsonNull = null;
+    type Empty = undefined;
+    interface JsonArray extends Array<Json> {}
+    type Json = number | JsonArray;
+    type ExpectedJson = number | ExpectedJson[];
+  `);
+  assert.deepEqual(compare('Contract', 'Callback'), []);
+  assert.notDeepEqual(compare('Contract', 'WrongBody'), []);
+  assert.notDeepEqual(compare('JsonNull', 'Empty'), []);
+  assert.deepEqual(compare('ExpectedJson', 'Json'), []);
 });
 
 test('real Nitro serialization preserves the five documented representation classes', () => {

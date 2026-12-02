@@ -49,11 +49,9 @@ class AuthManager {
   }
 
   getEnabledAuthProviders() {
-    const authManagers = Object.entries(this.authProviders)
-      .filter((e) => !!e[1])
-      .map((e) => e[0]);
-
-    return authManagers;
+    return Object.values(AuthMec).filter(
+      (method) => this.authProviders[method],
+    );
   }
 }
 
