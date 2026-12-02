@@ -1,0 +1,9 @@
+{
+  "area": "browser-pairing",
+  "consumers": [
+    "server/composables/pairing.ts",
+    "server/middleware/pairing-session.global.ts",
+    "server/pages/client/authorize/[id].vue",
+    "server/pages/client/code/index.vue"
+  ]
+}

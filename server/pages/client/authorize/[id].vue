@@ -61,15 +61,11 @@
         <p class="mt-6 text-base leading-7 text-zinc-400">
           {{ $t("auth.callback.requestedAccess", { name: clientData.name }) }}
         </p>
-        <div
-          action="/api/v1/client/callback"
-          method="post"
-          class="mt-10 gap-x-6"
-        >
-          <input type="text" class="hidden" name="id" :value="clientId" />
+        <div class="mt-10 gap-x-6">
           <button
             class="rounded-md bg-blue-600 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-            @click="() => authorize_wrapper()"
+            :disabled="authorizing"
+            @click="authorize"
           >
             {{ $t("auth.callback.authorize") }}
           </button>
@@ -157,53 +153,40 @@ import {
 import { LockClosedIcon } from "@heroicons/vue/20/solid";
 import { CheckCircleIcon, CloudIcon } from "@heroicons/vue/24/outline";
 import { ChevronDownIcon, ChevronUpIcon } from "@heroicons/vue/24/solid";
-import type { FetchError } from "ofetch";
+import { approvePairing, claimPairing } from "~/composables/pairing";
+import { failureMessage, failureStatus, readFailure } from "~/shared/api/error";
 
 const route = useRoute();
 const clientId = route.params.id.toString();
 
-const clientData = await $apiFetch("GET /api/v1/client/auth", {
-  query: { id: clientId },
+const clientData = await claimPairing(clientId).catch((error: unknown) => {
+  throw createError({
+    statusCode: failureStatus(error) ?? 500,
+    message: failureMessage(readFailure(error)),
+    fatal: true,
+  });
 });
 
 const completed = ref(false);
-const error = ref();
+const authorizing = ref(false);
+const error = ref<string>();
 const authToken = ref<string | undefined>();
 
 async function authorize() {
-  switch (clientData.mode) {
-    case "callback": {
-      const { redirect, token } = await $apiFetch(
-        "POST /api/v1/client/auth/callback",
-        { body: { id: clientId } },
-      );
-      authToken.value = token;
-      window.location.replace(redirect);
-      return;
-    }
-    case "code": {
-      await $apiFetch("POST /api/v1/client/auth/code", {
-        body: { id: clientId },
-      });
-      return;
-    }
-  }
-  throw createError({
-    statusCode: 500,
-    statusMessage: "Unknown client auth mode: " + clientData.mode,
-    fatal: true,
-  });
-}
-
-async function authorize_wrapper() {
+  if (authorizing.value) return;
+  authorizing.value = true;
+  error.value = undefined;
   try {
-    await authorize();
-  } catch (e) {
-    const errorMessage =
-      (e as FetchError)?.statusMessage || "An unknown error occurred.";
-    error.value = errorMessage;
-  } finally {
+    const callback = await approvePairing(clientId, clientData.mode);
     completed.value = true;
+    if (callback) {
+      authToken.value = callback.token;
+      window.location.replace(callback.redirect);
+    }
+  } catch (failure) {
+    error.value = failureMessage(readFailure(failure));
+  } finally {
+    authorizing.value = false;
   }
 }
 
@@ -222,21 +205,21 @@ const scopes = [
     href: "/docs/access/status",
     icon: UserGroupIcon,
   },
-  clientData.capabilities["peerAPI"] && {
+  Object.hasOwn(clientData.capabilities, "peerAPI") && {
     name: "Access the impluvium network",
     description:
       "The client will be able to establish P2P connections with other users to enable features like download aggregation, Remote LAN play and P2P multiplayer.",
     href: "/docs/access/network",
     icon: LockClosedIcon,
   },
-  clientData.capabilities["cloudSaves"] && {
+  Object.hasOwn(clientData.capabilities, "cloudSaves") && {
     name: "Upload and sync cloud saves",
     description:
       "The client will be able to upload new cloud saves, and edit your existing ones.",
     href: "/docs/access/cloud",
     icon: CloudIcon,
   },
-].filter((e) => e !== undefined);
+].filter((scope) => scope !== false);
 
 useHead({
   title: "Authorize",

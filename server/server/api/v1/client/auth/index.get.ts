@@ -1,8 +1,13 @@
 import clientHandler from "~/server/internal/clients/handler";
-import { requirePairingSession } from "~/server/internal/clients/pairing-session";
+import {
+  requirePairingOrigin,
+  requirePairingSession,
+} from "~/server/internal/clients/pairing-session";
 
 export default defineEventHandler(async (h3) => {
+  setHeader(h3, "Cache-Control", "no-store");
   const { userId } = await requirePairingSession(h3);
+  requirePairingOrigin(h3);
 
   const query = getQuery(h3);
   const providedClientId = query.id?.toString();

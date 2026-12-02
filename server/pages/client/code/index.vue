@@ -50,27 +50,24 @@
 
 <script setup lang="ts">
 import { XCircleIcon } from "@heroicons/vue/24/solid";
-import { FetchError } from "ofetch";
+import { lookupPairingCode } from "~/composables/pairing";
+import { failureMessage, readFailure } from "~/shared/api/error";
 
 const router = useRouter();
 const loading = ref(false);
 const error = ref<string | undefined>(undefined);
 
 async function complete(code: string) {
+  if (loading.value) return;
   loading.value = true;
+  error.value = undefined;
   try {
-    const clientId = await $apiFetch("GET /api/v1/client/auth/code", {
-      query: { code },
-    });
-    router.push(`/client/authorize/${clientId}`);
-  } catch (e) {
-    if (e instanceof FetchError) {
-      error.value =
-        e.statusMessage ?? e.message ?? "An unknown error occurred.";
-    } else {
-      error.value = (e as string)?.toString();
-    }
+    const clientId = await lookupPairingCode(code);
+    await router.push(`/client/authorize/${encodeURIComponent(clientId)}`);
+  } catch (failure) {
+    error.value = failureMessage(readFailure(failure));
+  } finally {
+    loading.value = false;
   }
-  loading.value = false;
 }
 </script>
