@@ -225,6 +225,22 @@ test('runtime inventory checks the packaged tools, static assets and DATA mode',
   assert.throws(verify, /unexpected runtime tool/);
 });
 
+test('runtime inventory rejects inherited image configuration and files', () => {
+  const image = rustRuntimeFixture();
+  const verify = () => assertRustImage(image, 'test', 'revision');
+  for (const name of ['DATA', 'LIBRARY', 'EXTERNAL_URL', 'NGINX_CONFIG', 'PORT', 'NODE_ENV', 'NUXT_TELEMETRY_DISABLED']) {
+    image.config.Env.push(`${name}=legacy`);
+    assert.throws(verify, { message: `unexpected baked-in environment variable ${name}` });
+    image.config.Env.pop();
+  }
+  for (const path of ['nginx.conf', 'startup/launch.sh', 'prisma.config.ts']) {
+    image.files.set(path, { uid: 0, gid: 0 });
+    assert.throws(verify, { message: `unexpected runtime path /${path}` });
+    image.files.delete(path);
+  }
+  assert.doesNotThrow(verify);
+});
+
 test('runtime inventory rejects a loopback-only, specific or duplicated baked listener', async () => {
   const { address: loopback } = await lookup('localhost', { family: 4 });
   const image = rustRuntimeFixture();

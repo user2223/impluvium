@@ -24,13 +24,15 @@ export async function completeCandidate(evidence, cleanup, stage, signal) {
   await cleanup();
   signal?.throwIfAborted();
   evidence.stage = 'staging';
-  await stage();
-  evidence.status = 'passed';
-  evidence.stage = 'complete';
+  const completed = { ...evidence, status: 'passed', stage: 'complete' };
+  await stage(completed);
+  Object.assign(evidence, completed);
 }
 
-export async function stageCandidate(archive, digest, output, signal, hash = sha256) {
+export async function stageCandidate(archive, output, evidence, signal, hash = sha256) {
   signal?.throwIfAborted();
+  assert.equal(evidence.status, 'passed', 'publication requires passing smoke evidence');
+  const digest = evidence.digests.archive;
   const parent = await lstat(dirname(output));
   assert.ok(parent.isDirectory() && parent.uid === process.getuid() && (!(parent.mode & 0o022) || (parent.mode & 0o1000)),
     'candidate publication requires a protected parent directory');
@@ -39,14 +41,16 @@ export async function stageCandidate(archive, digest, output, signal, hash = sha
   });
   assert.ok(!destination, 'candidate publication directory already exists');
   const staging = await mkdtemp(join(dirname(output), '.rust-candidate-'));
-  const candidate = join(staging, 'rust-candidate.tar');
+  const archiveName = 'server-image.tar';
+  const candidate = join(staging, archiveName);
   let published = false;
   try {
     // Hold a read-only handle to the source and give the upload a new inode.
     await withArchive(archive, signal, source => pipeline(source,
       createWriteStream(candidate, { flags: 'wx', mode: 0o600 }), { signal }));
     assert.equal(await hash(candidate, signal), digest, 'staged archive digest mismatch');
-    await writeFile(join(staging, 'SHA256SUMS'), digest.slice(7) + '  rust-candidate.tar\n', { flag: 'wx', mode: 0o600, signal });
+    await writeFile(join(staging, 'SHA256SUMS'), `${digest.slice(7)}  ${archiveName}\n`, { flag: 'wx', mode: 0o600, signal });
+    await writeFile(join(staging, 'evidence.json'), JSON.stringify(evidence, null, 2) + '\n', { flag: 'wx', mode: 0o600, signal });
     signal?.throwIfAborted();
     await rename(staging, output);
     published = true;
@@ -291,7 +295,7 @@ async function smoke({ archive, output, report, canary, version, revision, root 
       assert.equal(await archiveSha256(archive, signal), archiveDigest, 'OCI archive changed during smoke');
       const checked = await inspectLayout(layout, { canary: token, signal });
       assert.deepEqual(checked.digests, image.digests, 'OCI descriptor chain changed during smoke');
-    }, () => completeCandidate(evidence, cleanup, () => stageCandidate(archive, archiveDigest, output, signal), signal));
+    }, () => completeCandidate(evidence, cleanup, completed => stageCandidate(archive, output, completed, signal), signal));
   } catch (error) {
     // Keep the failing stage in the uploaded evidence. Raw process output
     // stays in the job log; backup contents and workspace paths are excluded.
@@ -300,18 +304,14 @@ async function smoke({ archive, output, report, canary, version, revision, root 
   } finally {
     try {
       if (workspacePresent && boundary.reaped) await cleanup();
-    } finally {
-      await writeFile(report, JSON.stringify(evidence, null, 2) + '\n');
       if (evidence.status === 'passed' && signal.aborted) {
         evidence.status = 'failed';
         evidence.stage = 'publication cancelled';
-        try {
-          await rm(output, { recursive: true, force: true });
-        } finally {
-          await writeFile(report, JSON.stringify(evidence, null, 2) + '\n');
-        }
+        await rm(output, { recursive: true, force: true });
         signal.throwIfAborted();
       }
+    } finally {
+      if (evidence.status === 'failed') await writeFile(report, JSON.stringify(evidence, null, 2) + '\n');
     }
   }
 }

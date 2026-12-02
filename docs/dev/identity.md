@@ -135,9 +135,9 @@ Names ending in `*` stand for a family of names. Shell scripts are not scanned; 
 |---|---|---|---|---|---|---|---|---|
 | `DATABASE_URL` | runtime | server | active | read | yes | yes | keep: Not planned; the name belongs to the tool that reads it. | PostgreSQL connection string, including the password. |
 | `NODE_ENV` | runtime | server | active | read | yes | no | remove: When the inherited Node server is replaced. | Node environment switch (production or development). |
-| `EXTERNAL_URL` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_EXTERNAL_URL`: With the Rust server configuration. | Public base URL of the server. |
-| `DATA` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_DATA_DIR`: With the Rust server configuration. | Directory for server data. |
-| `LIBRARY` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_LIBRARY_DIR`: With the Rust server configuration. | Directory that holds the game library. |
+| `EXTERNAL_URL` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_EXTERNAL_URL`: When switching to the default server image. | Public base URL read by the legacy Node server. |
+| `DATA` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_DATA_DIR`: When switching to the default server image. | Data directory read by the legacy Node server. |
+| `LIBRARY` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_LIBRARY_DIR`: When switching to the default server image. | Game library directory read by the legacy Node server. |
 | `WEBAUTHN_DOMAIN` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_WEBAUTHN_RP_ID`: With the Rust server configuration. | Relying-party domain for passkey sign-in; defaults to the host of the external URL. |
 | `DISABLE_SIMPLE_AUTH` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_DISABLE_PASSWORD_LOGIN`: With the Rust server configuration. | Turns off username and password sign-in. |
 | `METADATA_TIMEOUT` | runtime | server | active | read | no | no | rename to `IMPLUVIUM_METADATA_TIMEOUT`: With the Rust server configuration. | Timeout in milliseconds for metadata requests. |
@@ -186,23 +186,23 @@ Names ending in `*` stand for a family of names. Shell scripts are not scanned; 
 | `NUXT_*` | runtime | server | active | consumer: Nuxt (runtime configuration overrides) | yes | no | remove: When the inherited Node server is replaced. | Nuxt maps NUXT_<KEY> variables onto its runtime configuration without any code reading them. |
 | `POSTGRES_USER` | runtime | deploy | active | consumer: the PostgreSQL container image | yes | no | keep: Not planned; the name belongs to the tool that reads it. | Database user of the example deployment. |
 | `POSTGRES_PASSWORD` | runtime | deploy | active | consumer: the PostgreSQL container image | yes | yes | keep: Not planned; the name belongs to the tool that reads it. | Database password of the example deployment. |
-| `IMPLUVIUM_EXTERNAL_URL` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Public base URL of the server. |
-| `IMPLUVIUM_DATA_DIR` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Directory for server data. |
-| `IMPLUVIUM_LIBRARY_DIR` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Directory that holds the game library. |
+| `IMPLUVIUM_EXTERNAL_URL` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Required public origin of the Rust server, including the scheme. |
+| `IMPLUVIUM_DATA_DIR` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Writable directory for server data. The default server image sets it to /data. |
+| `IMPLUVIUM_LIBRARY_DIR` | runtime | server | active | read | no | no | keep: Not planned; this is the target name. | Directory that holds the game library. The default server image sets it to /library. |
 | `IMPLUVIUM_TRUSTED_PROXIES` | runtime | server | active | read | no | no | keep: Not planned. | Networks (CIDR, comma-separated) of reverse proxies whose forwarding headers are trusted; empty by default. |
 | `IMPLUVIUM_INSECURE_LAN` | runtime | server | active | read | no | no | keep: Not planned. | Allows a plain http external origin for a host that is not this machine. |
 | `DATABASE_URL_FILE` | runtime | server | active | read | yes | no | keep: Not planned. | Path of a file that holds the value of DATABASE_URL; setting both is an error. |
 | `IMPLUVIUM_DB_POOL_MAX` | runtime | server | active | read | no | no | keep: Not planned. | Largest number of database connections in the pool. |
 | `IMPLUVIUM_DB_POOL_MIN` | runtime | server | active | read | no | no | keep: Not planned. | Number of database connections kept open. |
 | `IMPLUVIUM_DB_TIMEOUT_SECS` | runtime | server | active | read | no | no | keep: Not planned. | Seconds to wait for a free database connection. |
-| `IMPLUVIUM_SPA_DIR` | runtime | server | active | read | no | no | keep: Not planned. | Directory with the built web application. |
+| `IMPLUVIUM_SPA_DIR` | runtime | server | active | read | no | no | keep: Not planned. | Directory with the built web application. The default server image sets it to /app/spa. |
 | `IMPLUVIUM_EMOJI_DIR` | runtime | server | active | read | no | no | keep: Not planned. | Directory with the emoji pictures. |
 | `IMPLUVIUM_LOG` | runtime | server | active | read | no | no | keep: Not planned. | Log filter: a level, or target=level directives separated by commas. |
 | `IMPLUVIUM_LOG_FORMAT` | runtime | server | active | read | no | no | keep: Not planned. | Format of log lines: text or json. |
 | `IMPLUVIUM_BACKUP_MODE` | runtime | server | active | read | no | no | keep: Not planned. | How the backup before pending migrations is made: auto, command or off. |
 | `IMPLUVIUM_BACKUP_COMMAND` | runtime | server | active | read | no | no | keep: Not planned. | JSON array with the operator backup program and its arguments, started without a shell. |
 | `IMPLUVIUM_BACKUP_TIMEOUT_SECS` | runtime | server | active | read | no | no | keep: Not planned. | Seconds after which a running backup is stopped and counted as failed. |
-| `IMPLUVIUM_LISTEN` | runtime | server | active | read | no | no | keep: Not planned. | IP address and port the server listens on. The default is 127.0.0.1:8080. |
+| `IMPLUVIUM_LISTEN` | runtime | server | active | read | no | no | keep: Not planned. | IP address and port the server listens on. The binary defaults to loopback on port 8080. The default server image listens on all IPv4 interfaces on port 8080. |
 | `IMPLUVIUM_ACCEPT_NEW_DATABASE` | runtime | server | active | read | no | no | keep: Not planned. | Instance identifier for which an empty database may be bound to the existing data directory. |
 | `PGHOST` | runtime | server | active | read | yes | no | keep: Not planned; the name belongs to the tool that reads it. | libpq server host or socket directory. The backup refuses to run when it is set and the database URL has no host, because the server would use it and pg_dump would not. |
 | `PGHOSTADDR` | runtime | server | active | read | yes | no | keep: Not planned; the name belongs to the tool that reads it. | libpq server address. Treated like PGHOST by the backup check. |

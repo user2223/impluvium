@@ -64,7 +64,7 @@ A set holds four files:
 - `instance.key`: a byte-for-byte copy of the instance key. The backup directory holds a secret and is
   protected like the key itself.
 - `.impluvium-instance`: a copy of the data directory marker, when the data directory has one.
-- `manifest.json`: kind, creation time (UTC), the PostgreSQL server version number, the `pg_dump` version, the names
+- `manifest.json`: kind, creation time (UTC), the PostgreSQL server version number, `pg_dump_version`, the names
   and sizes of the files and, when the database has one, the instance identifier and the layout version.
 
 The directories are readable by the owner only (mode `0700`) and the files too (`0600`).
@@ -79,6 +79,16 @@ next backup removes `.partial-*` directories that a crashed run left behind. A l
 ```text
 impluvium-server backup
 ```
+
+For a running container named `impluvium`, execute the command with its existing database configuration and
+DATA mount. The image includes `pg_dump` and `pg_restore`, and the backup files are written as `10001:10001`.
+
+```sh
+docker exec impluvium /usr/local/bin/impluvium-server backup
+```
+
+Copy the finished backup set to protected storage outside the DATA mount. For rollback, retain the rest of
+DATA from the same backup point as well. See [Upgrades](upgrades.md).
 
 The command reads the same environment as the server, uses the built-in `pg_dump` backup whatever
 `IMPLUVIUM_BACKUP_MODE` says, prints the name of the new set and exits with a non-zero status on failure. The error
@@ -109,6 +119,10 @@ Manual sets are never deleted by the server, and nothing is deleted when a backu
 
 ## Restoring
 
+Use `pg_restore` 18 or the image's own `pg_restore` for backups made with the image, regardless of the database
+server version. The image uses `pg_dump` 18 even against PostgreSQL 16. For other backup sets, read
+`pg_dump_version` in `manifest.json` and use a `pg_restore` from the same major version or a newer one.
+
 1. Stop the server.
 2. Create an empty database and restore the dump into it, giving the connection settings through the environment
    rather than on the command line:
@@ -118,19 +132,21 @@ Manual sets are never deleted by the server, and nothing is deleted when a backu
    pg_restore --no-owner --dbname=impluvium backups/<set>/database.dump
    ```
 
-   Use `--no-owner` unless the original database users exist; set `PGHOST`, `PGUSER` and `PGPASSWORD` as for any
-   other PostgreSQL client. Use a `pg_restore` of at least the version of the database server.
-   Restoring with a `pg_restore` of version 17 or newer into a server older than 17 reports one harmless error about
-   the setting `transaction_timeout`; the data is restored.
+   Use `--no-owner` unless the original database users exist. Set `PGHOST`, `PGUSER` and `PGPASSWORD` as for any
+   other PostgreSQL client.
+   On PostgreSQL 16, a newer `pg_restore` can report one error for `SET transaction_timeout = 0`. Verify the
+   restored data and investigate any other restore error before starting the server.
 3. Copy `instance.key` and `.impluvium-instance` from the set into the data directory, with the account that runs the
    server as owner and mode `0600`:
 
    ```text
    cp -p backups/<set>/instance.key backups/<set>/.impluvium-instance /srv/impluvium/data/
-   chmod 600 /srv/impluvium/data/instance.key
+   chmod 600 /srv/impluvium/data/instance.key /srv/impluvium/data/.impluvium-instance
    ```
 
    The key must belong to the database it was backed up with. The manifest names the instance identifier of the set.
+   For a container, set both files and the writable DATA directory to the ownership that maps to `10001:10001`
+   before starting it. See [Server image](image.md#prepare-the-data-directory).
 4. Point `DATABASE_URL` at the restored database and start the server.
 
 ## What a set does not contain

@@ -368,7 +368,10 @@ export function assertRustImage({ files, config }, version, revision) {
     IMPLUVIUM_DATA_DIR: '/data', IMPLUVIUM_LIBRARY_DIR: '/library', IMPLUVIUM_SPA_DIR: '/app/spa',
     IMPLUVIUM_LISTEN: `${wildcardIpv4}:${imagePort}`,
   })) assert.equal(env.get(key), value, key);
-  for (const name of ['DATABASE_URL', 'DATABASE_URL_FILE', 'IMPLUVIUM_EXTERNAL_URL', 'LD_LIBRARY_PATH', 'LD_PRELOAD']) {
+  for (const name of [
+    'DATABASE_URL', 'DATABASE_URL_FILE', 'IMPLUVIUM_EXTERNAL_URL', 'LD_LIBRARY_PATH', 'LD_PRELOAD',
+    'DATA', 'LIBRARY', 'EXTERNAL_URL', 'NGINX_CONFIG', 'PORT', 'NODE_ENV', 'NUXT_TELEMETRY_DISABLED',
+  ]) {
     assert.ok(!env.has(name), `unexpected baked-in environment variable ${name}`);
   }
   for (const [name, value] of Object.entries({
@@ -386,7 +389,7 @@ export function assertRustImage({ files, config }, version, revision) {
   ]) assert.ok(files.has(path), `Rust runtime is missing /${path}`);
   assert.ok([...files.keys()].some(path => /^app\/spa\/flags\/.+\.svg$/.test(path)), 'SPA flags missing');
   for (const [path, entry] of files) {
-    assert.ok(!/(?:^|\/)(?:\.git|\.env[^/]*|node_modules|prisma|nginx|torrential)(?:\/|$)/.test(path),
+    assert.ok(!/(?:^|\/)(?:\.git|\.env[^/]*|node_modules|prisma(?:\.config\.ts)?|nginx(?:\.conf)?|launch\.sh|torrential)(?:\/|$)/.test(path),
       `unexpected runtime path /${path}`);
     assert.ok(!/^(?:usr\/)?(?:local\/)?(?:s?bin)\/(?:node(?:js)?|npm|npx|pnpm|corepack|cargo|rustc|gcc|g\+\+|cc)$/.test(path),
       `unexpected runtime tool /${path}`);

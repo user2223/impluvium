@@ -974,7 +974,7 @@ jobs:
             kill "$daemon" 2>/dev/null || true
             wait "$daemon" 2>/dev/null || true
             if [ "$status" -ne 0 ]; then
-              rm -f "$OUT/server-image.tar" "$OUT/rust-candidate.tar"
+              rm -f "$OUT/legacy-server-image.tar" "$OUT/rust-candidate.tar"
             fi
           }
           trap cleanup EXIT
@@ -1015,8 +1015,8 @@ jobs:
               --opt build-arg:IMPLUVIUM_GIT_REF="$GITHUB_SHA" \
               --opt target="$1" --output type=oci,dest="$OUT/$2"
           }
-          image legacy-runtime server-image.tar
-          image rust-runtime rust-candidate.tar
+          image legacy-runtime legacy-server-image.tar
+          image runtime rust-candidate.tar
           EOS
           chmod 0755 "$RUNNER_TEMP/build.sh"
           build_runtime="$(mktemp -d)"
@@ -1028,15 +1028,13 @@ jobs:
             BUILD_RUNTIME="$build_runtime" \
             IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" GITHUB_SHA="$GITHUB_SHA" bash "$RUNNER_TEMP/build.sh" 3>"$build_receipt"
           test "$(cat "$build_receipt")" = reaped
-          mv "$RUNNER_TEMP/out/server-image.tar" server-image.tar
-          sha256sum server-image.tar
-      - name: Leak test part 2 (the canary is in no image blob)
+      - name: Legacy image leak test (the Rust image is scanned during smoke)
         run: |
           canary="$(cat "$RUNNER_TEMP/canary")"
           # A string the image must contain (from launch.sh) proves that the scan reads the layers.
           marker='[impluvium] performing migrations'
           dir="$(mktemp -d)"
-          tar -xf server-image.tar -C "$dir"
+          tar -xf "$RUNNER_TEMP/out/legacy-server-image.tar" -C "$dir"
           for f in "$dir"/blobs/sha256/*; do
             if gzip -t "$f" 2>/dev/null; then gzip -dc "$f"; else cat "$f"; fi
           done | { grep -aoF -e "$marker" -e "$canary" || true; } | sort | uniq -c | sed "s|$canary|<canary>|" > "$dir/counts"
@@ -1048,10 +1046,10 @@ jobs:
           fi
           echo "no canary in $(ls "$dir"/blobs/sha256 | wc -l) blobs"
           rm -rf "$dir"
-      - name: Server image contents (runtime file list and invariants)
+      - name: Legacy image contents (runtime file list and invariants)
         run: |
           dir="$(mktemp -d)"
-          tar -xf server-image.tar -C "$dir"
+          tar -xf "$RUNNER_TEMP/out/legacy-server-image.tar" -C "$dir"
           python3 -I - "$dir" <<'EOPY'
           import json, os, sys, tarfile
           d = sys.argv[1]
@@ -1116,14 +1114,14 @@ jobs:
         env:
           IMPLUVIUM_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          node tools/ci/oci-smoke.mjs --root . \
+          exec node tools/ci/oci-smoke.mjs --root . \
             --archive "$RUNNER_TEMP/out/rust-candidate.tar" \
             --output "$RUNNER_TEMP/tested-rust-image" \
             --report "$RUNNER_TEMP/rust-smoke/evidence.json" \
             --canary "$RUNNER_TEMP/canary" \
             --version "$IMPLUVIUM_VERSION" --revision "$GITHUB_SHA"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always()
+        if: failure()
         with:
           name: rust-image-smoke
           path: ${{ runner.temp }}/rust-smoke/evidence.json
@@ -1131,16 +1129,18 @@ jobs:
           retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: rust-server-candidate
-          path: ${{ runner.temp }}/tested-rust-image/
+          name: server-image
+          path: ${{ runner.temp }}/tested-rust-image/server-image.tar
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: server-image
-          path: server-image.tar
-          # Each image is about 180 MB; keep only what smoke tests and publication need.
-          retention-days: 7
+          name: server-image-evidence
+          path: |
+            ${{ runner.temp }}/tested-rust-image/SHA256SUMS
+            ${{ runner.temp }}/tested-rust-image/evidence.json
+          if-no-files-found: error
+          retention-days: 30
 
   client-linux:
     runs-on: impluvium-linux

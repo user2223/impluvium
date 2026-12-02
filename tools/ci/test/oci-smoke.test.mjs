@@ -4,11 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { assertPrivateProc, mappedId, restoreSucceeded, usePrivateProc } from '../oci-smoke-bundle.mjs';
 import { sha256 } from '../oci-inventory.mjs';
 import { assertReaped, completeCandidate, publishAfterSmoke, stageCandidate } from '../oci-smoke.mjs';
 import { reservedUidRanges } from '../oci-smoke-scope.mjs';
-import { cancellation, deadline } from '../smoke-process.mjs';
+import { commands } from '../shell.mjs';
+import { cancellation, command, deadline } from '../smoke-process.mjs';
+import { yaml } from '../yaml.mjs';
+
+const root = new URL('../../../', import.meta.url);
+const workflow = fileURLToPath(new URL('.gitea/workflows/ci.yml', root));
+const passingEvidence = digest => ({ status: 'passed', stage: 'complete', digests: { archive: digest } });
 
 const pg16Warning = [
   'pg_restore: error: could not execute query: ERROR:  unrecognized configuration parameter "transaction_timeout"',
@@ -93,7 +100,11 @@ test('reserves only the builder and its nonoverlapping subordinate UIDs', () => 
 test('a missing kernel teardown receipt or failed cleanup leaves failed evidence and blocks publication', async () => {
   const evidence = { status: 'failed', stage: 'digest recheck' };
   let staged = 0;
-  const publish = async () => { staged++; };
+  const publish = async completed => {
+    assert.deepEqual(completed, { status: 'passed', stage: 'complete' });
+    assert.deepEqual(evidence, { status: 'failed', stage: 'staging' });
+    staged++;
+  };
   for (const receipt of ['', 'reaped', 'reaped\nextra\n']) {
     await assert.rejects(completeCandidate(evidence, async () => assertReaped(receipt), publish), /did not verify/);
     assert.deepEqual(evidence, { status: 'failed', stage: 'cleanup' });
@@ -104,6 +115,10 @@ test('a missing kernel teardown receipt or failed cleanup leaves failed evidence
   }, publish), /filesystem cleanup failed/);
   assert.deepEqual(evidence, { status: 'failed', stage: 'cleanup' });
   assert.equal(staged, 0);
+  await assert.rejects(completeCandidate(evidence, async () => assertReaped('reaped\n'), async () => {
+    throw new Error('evidence write failed');
+  }), /evidence write failed/);
+  assert.deepEqual(evidence, { status: 'failed', stage: 'staging' });
   await completeCandidate(evidence, async () => assertReaped('reaped\n'), publish);
   assert.deepEqual(evidence, { status: 'passed', stage: 'complete' });
   assert.equal(staged, 1);
@@ -117,8 +132,11 @@ test('intentional smoke or digest failure blocks publication of the actual stagi
   const bytes = 'fixture archive';
   await writeFile(archive, bytes);
   const digest = await sha256(archive);
-  const publish = () => stageCandidate(archive, digest, output);
+  const evidence = passingEvidence(digest);
+  const publish = () => stageCandidate(archive, output, evidence);
   const verify = async () => assert.equal(await sha256(archive), digest, 'changed archive');
+  await assert.rejects(stageCandidate(archive, output, { ...evidence, status: 'failed' }), /requires passing smoke evidence/);
+  await assert.rejects(access(output), /ENOENT/);
   await assert.rejects(publishAfterSmoke(async () => { throw new Error('intentional smoke failure'); }, verify, publish),
     /intentional smoke failure/);
   await assert.rejects(access(output), /ENOENT/);
@@ -126,13 +144,15 @@ test('intentional smoke or digest failure blocks publication of the actual stagi
   await writeFile(archive, 'modified fixture');
   await assert.rejects(publishAfterSmoke(smoke, verify, publish), /changed archive/);
   await assert.rejects(access(output), /ENOENT/);
-  await assert.rejects(stageCandidate(archive, digest, output), /staged archive digest mismatch/);
+  await assert.rejects(publish(), /staged archive digest mismatch/);
   await assert.rejects(access(output), /ENOENT/);
   assert.equal(await readFile(archive, 'utf8'), 'modified fixture');
   await writeFile(archive, bytes);
   await publishAfterSmoke(smoke, verify, publish);
-  assert.equal(await readFile(join(output, 'rust-candidate.tar'), 'utf8'), bytes);
-  assert.equal(await readFile(join(output, 'SHA256SUMS'), 'utf8'), digest.slice(7) + '  rust-candidate.tar\n');
+  assert.deepEqual((await readdir(output)).sort(), ['SHA256SUMS', 'evidence.json', 'server-image.tar']);
+  assert.equal(await readFile(join(output, 'server-image.tar'), 'utf8'), bytes);
+  assert.equal(await readFile(join(output, 'SHA256SUMS'), 'utf8'), digest.slice(7) + '  server-image.tar\n');
+  assert.deepEqual(JSON.parse(await readFile(join(output, 'evidence.json'), 'utf8')), evidence);
 });
 
 test('publication owns a fresh inode independent of source hard links and open writers', async t => {
@@ -145,9 +165,9 @@ test('publication owns a fresh inode independent of source hard links and open w
   const writer = await open(alias, 'r+');
   try {
     const digest = await sha256(archive);
-    await stageCandidate(archive, digest, output);
+    await stageCandidate(archive, output, passingEvidence(digest));
     await writer.write('changed');
-    const candidate = join(output, 'rust-candidate.tar');
+    const candidate = join(output, 'server-image.tar');
     assert.notEqual((await stat(candidate)).ino, (await stat(alias)).ino);
     assert.equal(await readFile(candidate, 'utf8'), bytes);
     assert.equal(await sha256(candidate), digest);
@@ -172,7 +192,7 @@ test('cancellation during private staging removes the partial publication', asyn
       }
     }
   })();
-  await assert.rejects(stageCandidate(archive, digest, output, controller.signal), /abort|cancel/i);
+  await assert.rejects(stageCandidate(archive, output, passingEvidence(digest), controller.signal), /abort|cancel/i);
   await abort;
   assert.deepEqual(await readdir(dir), ['source.tar']);
 });
@@ -193,7 +213,7 @@ test('cancellation interrupts the final hash before staging can publish', async 
     startHash();
     return deadline(new Promise(() => {}), 250, 'final hash stayed active after cancellation', signal);
   };
-  const staging = stageCandidate(archive, digest, output, controller.signal, hash);
+  const staging = stageCandidate(archive, output, passingEvidence(digest), controller.signal, hash);
   const failed = assert.rejects(staging, error => error === reason);
   await deadline(hashing, 1_000, 'final hash did not start');
   controller.abort(reason);
@@ -201,19 +221,72 @@ test('cancellation interrupts the final hash before staging can publish', async 
   assert.deepEqual(await readdir(dir), ['source.tar']);
 });
 
-test('the workflow exports the candidate once and places upload behind the mandatory smoke', async () => {
-  const yaml = await readFile(new URL('../../../.gitea/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = yaml.split('\n  server-image:\n')[1].split('\n  client-linux:\n')[0];
-  assert.equal([...job.matchAll(/image rust-runtime rust-candidate\.tar/g)].length, 1);
+test('the workflow exports the default image once and uploads its files only after mandatory smoke', async () => {
+  const dockerfile = await readFile(new URL('Dockerfile', root), 'utf8');
+  assert.equal(dockerfile.trimEnd().split('\n').at(-1), 'FROM rust-runtime AS runtime');
+  const source = await readFile(workflow, 'utf8');
+  const job = source.split('\n  server-image:\n')[1].split('\n  client-linux:\n')[0];
+  assert.equal([...job.matchAll(/^\s+image runtime rust-candidate\.tar$/gm)].length, 1);
+  assert.match(job, /image legacy-runtime legacy-server-image\.tar/);
   assert.match(job, /python3 -I -B tools\/ci\/oci-smoke-supervisor\.py \\\n\s+runuser -u builder/);
-  assert.match(job, /test "\$\(cat "\$build_receipt"\)" = reaped\n\s+mv /);
-  const smoke = job.split('- name: Smoke the exported Rust image')[1].split('\n      - ')[0];
+  assert.match(job, /test "\$\(cat "\$build_receipt"\)" = reaped/);
+  const steps = job.split('\n      - ');
+  const smoke = steps.find(step => step.startsWith('name: Smoke the exported Rust image'));
   assert.match(smoke, /node tools\/ci\/oci-smoke\.mjs/);
+  assert.match(smoke, /--archive "\$RUNNER_TEMP\/out\/rust-candidate\.tar"/);
+  assert.match(smoke, /--output "\$RUNNER_TEMP\/tested-rust-image"/);
   assert.doesNotMatch(smoke, /continue-on-error|\n\s+if:/);
-  const upload = job.split('\n      - ').find(step => step.includes('name: rust-server-candidate'));
-  assert.doesNotMatch(upload, /\n\s+if:/);
-  assert.match(upload, /tested-rust-image\//);
-  assert.ok(job.indexOf(smoke) < job.indexOf(upload));
+  const uploads = steps.filter(step => step.startsWith('uses: actions/upload-artifact@'));
+  assert.equal(uploads.length, 3);
+  const [diagnostics, upload, evidence] = uploads;
+  assert.match(diagnostics, /if: failure\(\)/);
+  assert.match(diagnostics, /path: \$\{\{ runner\.temp \}\}\/rust-smoke\/evidence\.json\n/);
+  assert.match(upload, /name: server-image\n/);
+  assert.match(upload, /\n\s+path: \$\{\{ runner\.temp \}\}\/tested-rust-image\/server-image\.tar\n/);
+  assert.match(upload, /retention-days: 30\n?$/);
+  assert.match(evidence, /name: server-image-evidence\n/);
+  assert.match(evidence, /retention-days: 30\n?$/);
+  for (const step of [upload, evidence]) assert.doesNotMatch(step, /\n\s+(?:continue-on-error|if):/);
+  const paths = evidence.split('path: |\n')[1].split('if-no-files-found: error')[0].trim().split('\n').map(line => line.trim());
+  assert.deepEqual(paths, ['SHA256SUMS', 'evidence.json']
+    .map(name => '${{ runner.temp }}/tested-rust-image/' + name));
+  assert.ok(steps.indexOf(smoke) < steps.indexOf(upload));
+  assert.ok(steps.indexOf(upload) < steps.indexOf(evidence));
+});
+
+test('the workflow smoke command returns failure and creates only a diagnostic report for an invalid image', async t => {
+  const steps = yaml(workflow).value.jobs.value['server-image'].value.steps.value.map(step => step.value);
+  const run = steps.find(step => step.name?.value.startsWith('Smoke the exported Rust image')).run.value;
+  const invocation = commands(run, workflow);
+  assert.equal(invocation.length, 1, 'the smoke must be the only shell command in the step');
+  const [exec, node, script, ...args] = invocation[0].map(token => token.value);
+  assert.deepEqual([exec, node, script], ['exec', 'node', 'tools/ci/oci-smoke.mjs']);
+  assert.match(run, /--revision "\$GITHUB_SHA"\s*$/);
+
+  const dir = await mkdtemp(join(tmpdir(), 'oci-workflow-failure-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, 'out'));
+  await writeFile(join(dir, 'out', 'rust-candidate.tar'), '');
+  const revision = 'a'.repeat(40);
+  const env = { RUNNER_TEMP: dir, IMPLUVIUM_VERSION: 'test', GITHUB_SHA: revision };
+  const argv = [script, ...args.map(arg => arg.replace(/\$([A-Z_]+)/g, (_, key) => env[key]))];
+  const logPath = join(dir, 'smoke.log');
+  const log = await open(logPath, 'w');
+  try {
+    const result = await command(process.execPath, argv, {
+      cwd: fileURLToPath(root), ms: 5_000, stdio: ['ignore', 'ignore', log.fd],
+    });
+    const stderr = await readFile(logPath, 'utf8');
+    assert.equal(result.code, 1, stderr);
+    assert.match(stderr, /OCI archive is empty/);
+    assert.match(stderr, /Rust image smoke failed during archive inventory/);
+  } finally {
+    await log.close();
+  }
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'rust-smoke', 'evidence.json'), 'utf8')), {
+    status: 'failed', mechanism: 'rootless-runc', version: 'test', revision, stage: 'archive inventory', postgres: [],
+  });
+  await assert.rejects(access(join(dir, 'tested-rust-image')), /ENOENT/);
 });
 
 test('cancels a pending smoke operation and enforces operation deadlines', async () => {

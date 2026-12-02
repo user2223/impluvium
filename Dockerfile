@@ -192,4 +192,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["/us
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/impluvium-server"]
 CMD ["start"]
 
-FROM legacy-runtime AS runtime
+FROM rust-runtime AS runtime

@@ -5,6 +5,10 @@
 ends the process with a message that names the cause and holds no secret. Nothing listens until all checks
 have passed.
 
+For container deployments, see [Server image](image.md) for the port `8080` mapping, UID/GID `10001:10001`
+and bind-mount preparation. The container starts directly as that user. Prepare ownership and permissions
+before starting it, including after a restore.
+
 ## The order of the start
 
 1. **Configuration.** The same checks as `impluvium-server config check`.

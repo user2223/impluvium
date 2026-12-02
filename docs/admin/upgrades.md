@@ -5,12 +5,19 @@
 Migrations only go forward. The server has no down migrations, and it never edits a migration after it was
 applied: a database whose applied history differs from the migrations of the installed version is refused.
 
-The way back to an older version is to restore the backup that was made before the upgrade:
+Rollback requires matching database and DATA backups from before the upgrade. Keep the previous image or binary
+and its configuration. Stop the old server and take the matching backups while its database and DATA have no
+writers. When [switching from the legacy image](image.md#switch-from-the-legacy-image), preserve the legacy
+database and DATA together and provision a separate empty database and DATA directory for the Rust instance.
+
+To roll back:
 
 1. Stop the new server.
-2. Restore the pre-migration set of the upgrade into an empty database, and restore `instance.key` and the data
-   directory marker from the same set (see [Backups](backup.md#restoring)).
-3. Start the older version against the restored database.
+2. Restore the pre-upgrade database into an empty database and restore DATA from the same backup point. A Rust
+   backup set provides the database dump, `instance.key` and the data directory marker (see
+   [Backups](backup.md#restoring)). Restore other DATA files from the matching DATA backup.
+3. Prepare the restored DATA ownership for the old deployment. Start the previous image or binary with its
+   original settings, pointed at the restored database and restored DATA.
 
 Anything written to the database after the upgrade is lost by this. Game files in the library are not part of a
 backup set; they stay as they are.
