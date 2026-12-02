@@ -6,6 +6,8 @@
 # The Rust version must match rust-toolchain.toml.
 ARG NODE_BASE_IMAGE=node:24-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446
 ARG RUST_BUILD_IMAGE=rust:1.99.1-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247
+ARG IMPLUVIUM_DEBIAN_BASE_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+ARG IMPLUVIUM_GIT_REF=unknown
 
 ### Leak check of the build context. CI builds this target on its own, with a planted
 ### server/.env; the image build does not use it.
@@ -80,8 +82,8 @@ WORKDIR /build
 COPY . .
 RUN cargo build --release --locked -p torrential
 
-### Build the Nuxt app and collect the runtime files under /rootfs
-FROM deps AS build-system
+### Common settings for the two web builds
+FROM deps AS web-build
 
 ENV NODE_ENV=production
 ENV NUXT_TELEMETRY_DISABLED=1
@@ -89,8 +91,14 @@ ENV NUXT_TELEMETRY_DISABLED=1
 ARG IMPLUVIUM_VERSION
 ## The build context has no .git directory, so the git ref must be passed in
 ## (CI passes the commit); without it the build reports "unknown".
-ARG IMPLUVIUM_GIT_REF=unknown
+ARG IMPLUVIUM_GIT_REF
 
+### Generate the SPA without the inherited Nitro backend
+FROM web-build AS spa-build
+RUN pnpm -C server run generate
+
+### Build the Nuxt app and collect the runtime files under /rootfs
+FROM web-build AS build-system
 RUN pnpm -C server run postinstall && pnpm -C server run build
 RUN mkdir -p /rootfs/app \
     && cp -a server/.output/server /rootfs/app/app \
@@ -100,7 +108,7 @@ RUN mkdir -p /rootfs/app \
     && cp -a server/build/nginx.conf /rootfs/nginx.conf
 
 ### Runtime: the plain Node image plus the files copied below, no build context
-FROM ${NODE_BASE_IMAGE} AS runtime
+FROM ${NODE_BASE_IMAGE} AS legacy-runtime
 
 ENV NODE_ENV=production
 ENV NUXT_TELEMETRY_DISABLED=1
@@ -136,3 +144,55 @@ ENV NGINX_CONFIG="/nginx.conf"
 ENV PORT=4000
 
 CMD ["sh", "-c", "node /app/app/server/index.mjs --check-static-output && exec sh /app/startup/launch.sh"]
+
+FROM ${RUST_BUILD_IMAGE} AS rust-build
+ENV RUSTUP_TOOLCHAIN=1.99.1
+WORKDIR /build
+COPY . .
+RUN SQLX_OFFLINE=true cargo build --release --locked -p server-bin --bin impluvium-server
+
+FROM ${IMPLUVIUM_DEBIAN_BASE_IMAGE} AS rust-runtime
+ARG IMPLUVIUM_VERSION=0.0.0-dev
+ARG IMPLUVIUM_GIT_REF
+LABEL org.opencontainers.image.version="${IMPLUVIUM_VERSION}" \
+      org.opencontainers.image.source="https://github.com/user2223/impluvium" \
+      org.opencontainers.image.revision="${IMPLUVIUM_GIT_REF}"
+
+# APT checks each package's SHA-256 against metadata signed by the pinned key.
+# Keep the PGDG package versions explicit and let APT install the library closure.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates tini=0.19.0-3+b8 curl \
+    && curl -fsSLo /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76  /tmp/pgdg.asc" | sha256sum -c - \
+    && printf '%s\n' \
+        'deb [signed-by=/tmp/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main 18' \
+        'deb [signed-by=/tmp/pgdg.asc] https://apt-archive.postgresql.org/pub/repos/apt trixie-pgdg-archive main' \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        postgresql-client-18=18.7-1.pgdg13+2 \
+        libpq5=18.7-1.pgdg13+2 \
+        postgresql-client-common=295.pgdg13+1 \
+    && apt-get purge -y --auto-remove curl \
+    && rm -rf /var/lib/apt/lists/* /tmp/pgdg.asc /etc/apt/sources.list.d/pgdg.list \
+    && groupadd --gid 10001 impluvium \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin impluvium \
+    && install -d -m 0700 -o 10001 -g 10001 /data \
+    && install -d -m 0755 /library \
+    && ln -s /usr/lib/postgresql/18/bin/pg_dump /usr/local/bin/pg_dump \
+    && ln -s /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/pg_restore
+
+COPY --from=rust-build /build/target/release/impluvium-server /usr/local/bin/impluvium-server
+COPY --from=spa-build /app/server/.output/spa/public/ /app/spa/
+WORKDIR /app
+ENV IMPLUVIUM_DATA_DIR=/data \
+    IMPLUVIUM_LIBRARY_DIR=/library \
+    IMPLUVIUM_SPA_DIR=/app/spa \
+    IMPLUVIUM_LISTEN=0.0.0.0:8080
+EXPOSE 8080
+USER 10001:10001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["/usr/local/bin/impluvium-server", "healthcheck"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/impluvium-server"]
+CMD ["start"]
+
+FROM legacy-runtime AS runtime

@@ -42,6 +42,8 @@ env:
   COREPACK_VERSION: 0.36.0
   BUILDKIT_VERSION: v0.34.1
   BUILDKIT_SHA256: a59539daf547fe0958efe2d07e41c0a6944e1112a66d7e519ec1cf5b673ef15b
+  UMOCI_VERSION: v0.6.0
+  UMOCI_SHA256: b51c267ec394499e42c6fde47f240b7b7dba57ea49df0b5acd304378b82a3b71
   CARGO_DENY_VERSION: 0.20.2
   CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
   BUF_VERSION: 1.75.0
@@ -912,6 +914,7 @@ jobs:
         run: |
           export DEBIAN_FRONTEND=noninteractive
           apt-get update -qq && apt-get install -y -qq uidmap rootlesskit libcap2-bin
+          command -v python3 >/dev/null || apt-get install -y -qq python3
           # newuidmap/newgidmap need file capabilities; the setuid variant fails in an unprivileged container.
           chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap
           setcap cap_setuid+ep /usr/bin/newuidmap
@@ -921,6 +924,9 @@ jobs:
           echo "${BUILDKIT_SHA256}  buildkit-${BUILDKIT_VERSION}.linux-amd64.tar.gz" | sha256sum -c -
           tar xzf "buildkit-${BUILDKIT_VERSION}.linux-amd64.tar.gz"
           install -m 0755 bin/* /usr/local/bin/
+          wget -q --timeout=30 "https://github.com/opencontainers/umoci/releases/download/${UMOCI_VERSION}/umoci.linux.amd64"
+          echo "${UMOCI_SHA256}  umoci.linux.amd64" | sha256sum -c -
+          install -m 0755 umoci.linux.amd64 /usr/local/bin/umoci
           useradd -m builder
           install -d -o builder "$RUNNER_TEMP/out"
       - name: Plant .env canaries (must stay out of the build context and the image)
@@ -940,18 +946,47 @@ jobs:
             exit 1
           fi
           chmod -R a+rX "$RUNNER_TEMP/control"
-      - name: Build server image (OCI archive)
+      - name: Build legacy and Rust server images (OCI archives)
         env:
           IMPLUVIUM_VERSION: ${{ steps.version.outputs.version }}
         run: |
           cat > "$RUNNER_TEMP/build.sh" <<'EOS'
           set -eu
-          export XDG_RUNTIME_DIR=/tmp/run-builder
-          mkdir -p "$XDG_RUNTIME_DIR"
-          rootlesskit --net=host --disable-host-loopback --copy-up=/etc --copy-up=/run \
-            buildkitd --oci-worker-no-process-sandbox --addr "unix://$XDG_RUNTIME_DIR/bk.sock" > /tmp/buildkitd.log 2>&1 &
-          for i in $(seq 1 60); do buildctl --addr "unix://$XDG_RUNTIME_DIR/bk.sock" debug workers >/dev/null 2>&1 && break; sleep 1; done
-          bk() { buildctl --addr "unix://$XDG_RUNTIME_DIR/bk.sock" build --frontend dockerfile.v0 --progress plain "$@"; }
+          export XDG_RUNTIME_DIR="$BUILD_RUNTIME"
+          timeout --kill-after=10s 90m rootlesskit --net=host --disable-host-loopback --copy-up=/etc --copy-up=/run \
+            buildkitd --oci-worker-no-process-sandbox --root "$XDG_RUNTIME_DIR/state" \
+            --addr "unix://$XDG_RUNTIME_DIR/bk.sock" > "$OUT/buildkitd.log" 2>&1 &
+          daemon=$!
+          build=""
+          cleanup() {
+            status=$?
+            if [ -n "$build" ]; then
+              kill "$build" 2>/dev/null || true
+              wait "$build" 2>/dev/null || true
+            fi
+            kill "$daemon" 2>/dev/null || true
+            wait "$daemon" 2>/dev/null || true
+            if [ "$status" -ne 0 ]; then
+              rm -f "$OUT/server-image.tar" "$OUT/rust-candidate.tar"
+            fi
+          }
+          trap cleanup EXIT
+          trap 'exit 1' HUP INT TERM
+          address="unix://$XDG_RUNTIME_DIR/bk.sock"
+          for i in $(seq 1 60); do
+            if timeout 2 buildctl --addr "$address" debug workers >/dev/null 2>&1; then break; fi
+            kill -0 "$daemon"
+            sleep 1
+          done
+          timeout 5 buildctl --addr "$address" debug workers >/dev/null
+          bk() {
+            timeout --kill-after=10s 20m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
+            build=$!
+            result=0
+            wait "$build" || result=$?
+            build=""
+            return "$result"
+          }
 
           echo "== Leak test part 1: the build context contains no .env file"
           bk --local context=. --local dockerfile=. --opt target=context-audit
@@ -967,15 +1002,25 @@ jobs:
             && grep -E '^#[0-9]+ [0-9.]+ /ctx/server/\.env$' "$OUT/control.log" \
             || { cat "$OUT/control.log"; echo "positive control: failed for another reason"; exit 1; }
 
-          echo "== Server image"
-          bk --local context=. --local dockerfile=. \
-            --opt build-arg:IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" \
-            --opt build-arg:IMPLUVIUM_GIT_REF="$GITHUB_SHA" \
-            --output type=oci,dest="$OUT/server-image.tar"
+          image() {
+            bk --local context=. --local dockerfile=. \
+              --opt build-arg:IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" \
+              --opt build-arg:IMPLUVIUM_GIT_REF="$GITHUB_SHA" \
+              --opt target="$1" --output type=oci,dest="$OUT/$2"
+          }
+          image legacy-runtime server-image.tar
+          image rust-runtime rust-candidate.tar
           EOS
           chmod 0755 "$RUNNER_TEMP/build.sh"
-          runuser -u builder -- env OUT="$RUNNER_TEMP/out" CONTROL="$RUNNER_TEMP/control" \
-            IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" GITHUB_SHA="$GITHUB_SHA" bash "$RUNNER_TEMP/build.sh"
+          build_runtime="$(mktemp -d)"
+          build_receipt="$(mktemp)"
+          trap 'if [ "$(cat "$build_receipt")" = reaped ]; then rm -rf "$build_runtime"; fi; rm -f "$build_receipt"' EXIT
+          chown builder "$build_runtime"
+          python3 -I -B tools/ci/oci-smoke-supervisor.py \
+            runuser -u builder -- env OUT="$RUNNER_TEMP/out" CONTROL="$RUNNER_TEMP/control" \
+            BUILD_RUNTIME="$build_runtime" \
+            IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" GITHUB_SHA="$GITHUB_SHA" bash "$RUNNER_TEMP/build.sh" 3>"$build_receipt"
+          test "$(cat "$build_receipt")" = reaped
           mv "$RUNNER_TEMP/out/server-image.tar" server-image.tar
           sha256sum server-image.tar
       - name: Leak test part 2 (the canary is in no image blob)
@@ -998,7 +1043,6 @@ jobs:
           rm -rf "$dir"
       - name: Server image contents (runtime file list and invariants)
         run: |
-          command -v python3 >/dev/null || apt-get install -y -qq python3
           dir="$(mktemp -d)"
           tar -xf server-image.tar -C "$dir"
           python3 -I - "$dir" <<'EOPY'
@@ -1058,6 +1102,32 @@ jobs:
           sys.exit(1 if problems else 0)
           EOPY
           rm -rf "$dir"
+      - name: PostgreSQL for the OCI smoke
+        run: timeout --kill-after=10s 10m bash tools/ci/install-smoke-postgres.sh
+      - name: Smoke the exported Rust image on PostgreSQL 16, 17 and 18
+        timeout-minutes: 35
+        env:
+          IMPLUVIUM_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node tools/ci/oci-smoke.mjs --root . \
+            --archive "$RUNNER_TEMP/out/rust-candidate.tar" \
+            --output "$RUNNER_TEMP/tested-rust-image" \
+            --report "$RUNNER_TEMP/rust-smoke/evidence.json" \
+            --canary "$RUNNER_TEMP/canary" \
+            --version "$IMPLUVIUM_VERSION" --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: rust-image-smoke
+          path: ${{ runner.temp }}/rust-smoke/evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rust-server-candidate
+          path: ${{ runner.temp }}/tested-rust-image/
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: server-image
