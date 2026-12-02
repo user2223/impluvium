@@ -9,6 +9,10 @@ license = "0BSD"
 publish = false
 description = "Shared impluvium HTTP client and protected Connect transport"
 
+[[example]]
+name = "product-manifest-verifier"
+path = "../../protocol/benchmarks/product/verify.rs"
+
 [features]
 default = []
 
