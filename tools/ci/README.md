@@ -1076,13 +1076,12 @@ its version:
 node tools/ci/check-lock-versions.mjs --lock Cargo.lock --expect tools/ci/locked-versions.json
 ```
 
-Every named package must be locked, at the expected version and at no other.
-It holds the Tauri crates together: the desktop manifest pins `tauri` and its
-plugins with `~` requirements, but Tauri's internal crates (`tauri-build`,
-`-codegen`, `-macros`, `-plugin`, `-runtime`, `-runtime-wry`, `-utils`) are
-held only by the lock file. A plain `cargo update` would move them to newer
-minor versions than the locked `tauri` release was built with. Update Tauri as
-one set: change the manifest, the lock and this file in the same change.
+Every named package must be locked at exactly the expected version. The desktop
+manifests pin the direct Tauri dependencies. The lock check also covers internal
+crates, the dialog plugin's filesystem dependency, and the WebView runtime
+crates. When updating Tauri, update these expectations and the manifests
+together. Use `cargo update --precise` as needed to resolve the transitive
+versions in `Cargo.lock` to the expected set.
 
 `check-names` is a ratchet on names inherited from the upstream project. It
 counts, per file and pattern, the lines that match one of ten patterns (the

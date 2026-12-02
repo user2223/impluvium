@@ -26,6 +26,8 @@ packages:
   - "engine/protocol/conformance/reference/"
   - "engine/protocol/conformance/interop/"
 
+# Use the same Tauri API for the desktop UI and its plugins.
+
 onlyBuiltDependencies:
   - "@bufbuild/buf"
   - "@parcel/watcher"

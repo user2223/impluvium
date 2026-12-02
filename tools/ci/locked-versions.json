@@ -4,13 +4,19 @@
     "buffa": "0.9.2",
     "buffa-types": "0.9.2",
     "connectrpc": "0.9.1",
-    "tauri": "2.9.5",
-    "tauri-build": "2.5.3",
-    "tauri-codegen": "2.5.2",
-    "tauri-macros": "2.5.2",
-    "tauri-plugin": "2.5.2",
-    "tauri-runtime": "2.9.2",
-    "tauri-runtime-wry": "2.9.3",
-    "tauri-utils": "2.8.2"
+    "tao": "0.37.3",
+    "tauri": "2.12.5",
+    "tauri-build": "2.7.4",
+    "tauri-codegen": "2.7.6",
+    "tauri-macros": "2.7.6",
+    "tauri-plugin": "2.7.4",
+    "tauri-plugin-fs": "2.7.1",
+    "tauri-runtime": "2.12.4",
+    "tauri-runtime-wry": "2.12.5",
+    "tauri-utils": "2.10.4",
+    "tauri-winres": "0.3.7",
+    "webview2-com": "0.39.1",
+    "webview2-com-sys": "0.39.1",
+    "wry": "0.57.1"
   }
 }
