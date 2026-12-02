@@ -1,23 +1,23 @@
-import type { ApiResponse } from "~/shared/api/transition/types";
-
-type FullCollection = ApiResponse<"GET /api/v1/collection">[number];
-type Library = ApiResponse<"GET /api/v1/collection/default">;
+import { $registryFetch } from "./request";
+import type { Collection, DefaultCollection } from "../shared/api/shapes";
 
 export const useCollections = async () => {
-  // @ts-expect-error undefined is used to tell if value has been fetched or not
-  const state = useState<FullCollection[]>("collections", () => undefined);
+  const state = useState<Collection[]>("collections");
   if (state.value === undefined) {
-    state.value = await $apiFetch("GET /api/v1/collection");
+    state.value = (await $registryFetch("GET /api/v1/collection")).body;
   }
 
   return state;
 };
 
 export async function refreshCollection(id: string) {
-  const state = useState<FullCollection[]>("collections");
-  const collection = await $apiFetch("GET /api/v1/collection/:id", {
-    path: { id },
-  });
+  const state = useState<Collection[]>("collections");
+  const { body: collection } = await $registryFetch(
+    "GET /api/v1/collection/{id}",
+    {
+      params: { id },
+    },
+  );
   const index = state.value.findIndex((e) => e.id == id);
   if (index == -1) {
     state.value.push(collection);
@@ -27,8 +27,7 @@ export async function refreshCollection(id: string) {
 }
 
 export const useLibrary = async () => {
-  // @ts-expect-error undefined is used to tell if value has been fetched or not
-  const state = useState<Library>("library", () => undefined);
+  const state = useState<DefaultCollection>("library");
   if (state.value === undefined) {
     await refreshLibrary();
   }
@@ -37,6 +36,6 @@ export const useLibrary = async () => {
 };
 
 export async function refreshLibrary() {
-  const state = useState<Library>("library");
-  state.value = await $apiFetch("GET /api/v1/collection/default");
+  const state = useState<DefaultCollection>("library");
+  state.value = (await $registryFetch("GET /api/v1/collection/default")).body;
 }

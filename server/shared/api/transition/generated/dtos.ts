@@ -271,7 +271,7 @@ export type Dto37 = {
 };
 
 export type Dto38 = {
-  string: Dto39;
+  [key: string]: Dto39;
 };
 
 export type Dto39 = {
@@ -1815,12 +1815,18 @@ export type Dto325 = {
 };
 
 export type Dto326 = {
-  mReviewCount: null | number;
+  mReviewCount: null | string;
 };
 
-export type Dto327 = Array<Dto57>;
+export type Dto327 = Array<null | Dto328>;
 
 export type Dto328 = {
+  downloadSize: string;
+  installSize: string;
+  versionId: string;
+};
+
+export type Dto329 = {
   appName: string;
   external: string;
   gitRef: string;
@@ -1829,7 +1835,7 @@ export type Dto328 = {
   version: string;
 };
 
-export type Dto329 = {
+export type Dto330 = {
   limit?: Dto8;
   order?: Dto149;
   search?: Dto8;
@@ -1837,9 +1843,9 @@ export type Dto329 = {
   tags?: Dto71;
 };
 
-export type Dto330 = Record<string, never>;
+export type Dto331 = Record<string, never>;
 
-export type Dto331 = {
+export type Dto332 = {
   acls: Dto19;
   actions: Dto19;
   created: string;
@@ -1851,17 +1857,17 @@ export type Dto331 = {
   userId: string;
 };
 
-export type Dto332 = Array<Dto331>;
-
-export type Dto333 = {
-  success: false | true;
-};
+export type Dto333 = Array<Dto332>;
 
 export type Dto334 = {
   success: false | true;
 };
 
 export type Dto335 = {
+  success: false | true;
+};
+
+export type Dto336 = {
   createdAt: string;
   gameId: string;
   id: string;
@@ -1870,35 +1876,35 @@ export type Dto335 = {
   userId: string;
 };
 
-export type Dto336 = Array<Dto335>;
+export type Dto337 = Array<Dto336>;
 
-export type Dto337 = Array<Dto338>;
+export type Dto338 = Array<Dto339>;
 
-export type Dto338 = {
-  developers: Dto339;
+export type Dto339 = {
+  developers: Dto340;
   id: string;
   mBannerObjectId: string;
   mCoverObjectId: string;
   mName: string;
   mShortDescription: string;
-  publishers: Dto341;
+  publishers: Dto342;
 };
 
-export type Dto339 = Array<Dto340>;
+export type Dto340 = Array<Dto341>;
 
-export type Dto340 = {
+export type Dto341 = {
   id: string;
   mName: string;
 };
 
-export type Dto341 = Array<Dto342>;
-
-export type Dto342 = {
-  id: string;
-  mName: string;
-};
+export type Dto342 = Array<Dto343>;
 
 export type Dto343 = {
+  id: string;
+  mName: string;
+};
+
+export type Dto344 = {
   company?: Dto8;
   companyActions?: Dto8;
   order?: Dto149;
@@ -1909,16 +1915,16 @@ export type Dto343 = {
   take?: Dto8;
 };
 
-export type Dto344 = {
+export type Dto345 = {
   count: number;
   results: Dto25;
 };
 
-export type Dto345 = {
+export type Dto346 = {
   tag: Dto54;
 };
 
-export type Dto346 = Array<
+export type Dto347 = Array<
   | "user:read"
   | "system:setup"
   | "system:depot:read"
@@ -1993,33 +1999,33 @@ export type Dto346 = Array<
   | "user:settings:read"
 >;
 
-export type Dto347 = {
+export type Dto348 = {
   displayName: string;
   id: string;
   profilePictureObjectId: string;
   username: string;
 };
 
-export type Dto348 = {
-  available: Dto19;
-  mecs: Dto349;
-};
-
 export type Dto349 = {
-  [key: string]: Dto350;
+  available: Dto19;
+  mecs: Dto350;
 };
 
 export type Dto350 = {
+  [key: string]: Dto351;
+};
+
+export type Dto351 = {
   enabled: false | true;
   mec: "OpenID" | "Simple";
   userId: string;
   version: number;
 };
 
-export type Dto351 = Array<Dto352>;
+export type Dto352 = Array<Dto353>;
 
-export type Dto352 = {
-  capabilities: Dto353;
+export type Dto353 = {
+  capabilities: Dto354;
   id: string;
   lastConnected: string;
   name: string;
@@ -2027,20 +2033,20 @@ export type Dto352 = {
   userId: string;
 };
 
-export type Dto353 = Array<
+export type Dto354 = Array<
   "PeerAPI" | "UserStatus" | "CloudSaves" | "TrackPlaytime"
 >;
 
-export type Dto354 = {
-  available: Dto19;
-  mecs: Dto355;
-};
-
 export type Dto355 = {
-  [key: string]: Dto356;
+  available: Dto19;
+  mecs: Dto356;
 };
 
 export type Dto356 = {
+  [key: string]: Dto357;
+};
+
+export type Dto357 = {
   credentials: JsonObject | JsonValue[] | false | null | number | string | true;
   enabled: false | true;
   mec: "TOTP" | "WebAuthn";
@@ -2048,40 +2054,40 @@ export type Dto356 = {
   version: number;
 };
 
-export type Dto357 = {
+export type Dto358 = {
   code: string;
 };
 
-export type Dto358 = {
+export type Dto359 = {
   secret: string;
   url: string;
 };
 
-export type Dto359 = {
+export type Dto360 = {
   authenticatorAttachment?: Dto218;
   clientExtensionResults: Dto219;
   id: string;
   rawId: string;
-  response: Dto360;
+  response: Dto361;
   type: "public-key";
 };
 
-export type Dto360 = {
+export type Dto361 = {
   attestationObject: string;
   authenticatorData?: Dto8;
   clientDataJSON: string;
   publicKey?: Dto8;
-  publicKeyAlgorithm?: Dto361;
-  transports?: Dto362;
+  publicKeyAlgorithm?: Dto362;
+  transports?: Dto363;
 };
 
-export type Dto361 = number | undefined;
+export type Dto362 = number | undefined;
 
-export type Dto362 = Dto363 | undefined;
+export type Dto363 = Dto364 | undefined;
 
-export type Dto363 = Array<Dto364>;
+export type Dto364 = Array<Dto365>;
 
-export type Dto364 =
+export type Dto365 =
   | "ble"
   | "cable"
   | "hybrid"
@@ -2090,29 +2096,29 @@ export type Dto364 =
   | "smart-card"
   | "usb";
 
-export type Dto365 = {
+export type Dto366 = {
   id: string;
 };
 
-export type Dto366 = {
+export type Dto367 = {
   name: string;
 };
 
-export type Dto367 = {
+export type Dto368 = {
   attestation?: "direct" | "enterprise" | "indirect" | "none";
-  attestationFormats?: Dto368;
-  authenticatorSelection?: Dto369;
+  attestationFormats?: Dto369;
+  authenticatorSelection?: Dto370;
   challenge: string;
   excludeCredentials?: Dto225;
   extensions?: Dto228;
   hints?: Dto229;
-  pubKeyCredParams: Dto370;
-  rp: Dto372;
+  pubKeyCredParams: Dto371;
+  rp: Dto373;
   timeout?: number;
-  user: Dto373;
+  user: Dto374;
 };
 
-export type Dto368 = Array<
+export type Dto369 = Array<
   | "none"
   | "fido-u2f"
   | "packed"
@@ -2122,32 +2128,32 @@ export type Dto368 = Array<
   | "apple"
 >;
 
-export type Dto369 = {
+export type Dto370 = {
   authenticatorAttachment?: "cross-platform" | "platform";
   requireResidentKey?: false | true;
   residentKey?: "discouraged" | "preferred" | "required";
   userVerification?: "discouraged" | "preferred" | "required";
 };
 
-export type Dto370 = Array<Dto371>;
+export type Dto371 = Array<Dto372>;
 
-export type Dto371 = {
+export type Dto372 = {
   alg: number;
   type: "public-key";
 };
 
-export type Dto372 = {
+export type Dto373 = {
   id?: string;
   name: string;
 };
 
-export type Dto373 = {
+export type Dto374 = {
   displayName: string;
   id: string;
   name: string;
 };
 
-export type Dto374 = {
+export type Dto375 = {
   "clients:read": string;
   "clients:revoke": string;
   "collections:add": string;
@@ -2175,9 +2181,9 @@ export type Dto374 = {
   "system-data:listen": string;
 };
 
-export type Dto375 = Array<Dto376>;
+export type Dto376 = Array<Dto377>;
 
-export type Dto376 = {
+export type Dto377 = {
   acls: Dto19;
   clientId: null | string;
   expiresAt: null | string;
@@ -2187,14 +2193,14 @@ export type Dto376 = {
   userId: null | string;
 };
 
-export type Dto377 = {
-  acls: Dto378;
+export type Dto378 = {
+  acls: Dto379;
   expiry?: Dto8;
   name: string;
 };
 
-export type Dto378 = Array<string>;
+export type Dto379 = Array<string>;
 
-export type Dto379 = {
+export type Dto380 = {
   redirect?: Dto8;
 };

@@ -93,6 +93,9 @@
 <script setup lang="ts">
 import { PlusIcon, ChevronDownIcon, CheckIcon } from "@heroicons/vue/24/solid";
 import { Menu, MenuButton, MenuItems, MenuItem } from "@headlessui/vue";
+import { $registryFetch } from "~/composables/request";
+import { sessionContext } from "~/composables/session-context";
+import { failureMessage, readFailure } from "~/shared/api/error";
 
 const props = defineProps<{
   gameId: string;
@@ -117,15 +120,12 @@ const inCollections = computed(() =>
 async function toggleLibrary() {
   isLibraryLoading.value = true;
   try {
-    await $apiFetch(
-      inLibrary.value
-        ? "DELETE /api/v1/collection/default/entry"
-        : "POST /api/v1/collection/default/entry",
-      {
-        body: { id: props.gameId },
-        failTitle: t("errors.library.add.title"),
-      },
-    );
+    const { signal } = sessionContext();
+    const options = { body: { id: props.gameId } };
+    const mutation = inLibrary.value
+      ? $registryFetch("DELETE /api/v1/collection/default/entry", options)
+      : $registryFetch("POST /api/v1/collection/default/entry", options);
+    await mutation.catch((error: unknown) => showEntryFailure(error, signal));
     await refreshLibrary();
   } finally {
     isLibraryLoading.value = false;
@@ -133,25 +133,34 @@ async function toggleLibrary() {
 }
 
 async function toggleCollection(id: string) {
-  try {
-    const collection = collections.value.find((e) => e.id == id);
-    if (!collection) return;
-    const index = collection.entries.findIndex((e) => e.gameId == props.gameId);
+  const collection = collections.value.find((e) => e.id == id);
+  if (!collection) return;
+  const index = collection.entries.findIndex((e) => e.gameId == props.gameId);
 
-    await $apiFetch(
-      index == -1
-        ? "POST /api/v1/collection/:id/entry"
-        : "DELETE /api/v1/collection/:id/entry",
+  const { signal } = sessionContext();
+  const options = { params: { id }, body: { id: props.gameId } };
+  const mutation =
+    index == -1
+      ? $registryFetch("POST /api/v1/collection/{id}/entry", options)
+      : $registryFetch("DELETE /api/v1/collection/{id}/entry", options);
+  await mutation.catch((error: unknown) => showEntryFailure(error, signal));
+  await refreshCollection(id);
+}
+
+function showEntryFailure(error: unknown, signal: AbortSignal): never {
+  if (
+    !signal.aborted &&
+    !(error instanceof DOMException && error.name === "AbortError")
+  ) {
+    createModal(
+      ModalType.Notification,
       {
-        path: { id },
-        body: { id: props.gameId },
-        failTitle: t("errors.library.add.title"),
+        title: t("errors.library.add.title"),
+        description: failureMessage(readFailure(error)),
       },
+      (_, close) => close(),
     );
-
-    await refreshCollection(id);
-  } finally {
-    /* empty */
   }
+  throw error;
 }
 </script>

@@ -374,27 +374,36 @@ import {
   PlusIcon,
   Squares2X2Icon,
 } from "@heroicons/vue/20/solid";
-import type { ApiQuery, GameModel } from "~/shared/api/transition/types";
-import { Platform } from "~/shared/api/transition/generated/enums";
+import { $registryFetch } from "~/composables/request";
+import type {
+  CatalogGame,
+  SortOrder,
+  StoreQuery,
+  StoreSort,
+} from "~/shared/api/shapes";
+import { platformValues } from "~/shared/api/shapes/runtime";
+
 const {
-  store: { showGamePanelTextDecoration },
-} = await $apiFetch("GET /api/v1/settings");
+  body: {
+    store: { showGamePanelTextDecoration },
+  },
+} = await $registryFetch("GET /api/v1/settings");
 
 const mobileFiltersOpen = ref(false);
 
 const props = defineProps<{
-  params?: ApiQuery<"GET /api/v1/store">;
+  params?: StoreQuery;
   extraOptions?: Array<StoreFilterOption>;
   prefilled?: {
     [key: string]: { [key: string]: string | { [key: string]: boolean } };
   };
 }>();
 
-const tags = await $apiFetch("GET /api/v1/store/tags");
+const { body: tags } = await $registryFetch("GET /api/v1/store/tags");
 
 type SortOption = {
   name: string;
-  param: NonNullable<ApiQuery<"GET /api/v1/store">["sort"]>;
+  param: StoreSort;
 };
 const sorts: SortOption[] = [
   {
@@ -415,7 +424,7 @@ const sorts: SortOption[] = [
   },
 ];
 const currentSort = ref(sorts[0].param);
-const sortOrder = ref<"asc" | "desc">("desc");
+const sortOrder = ref<SortOrder>("desc");
 
 const options: Array<StoreFilterOption> = [
   ...(tags.length > 0
@@ -432,7 +441,7 @@ const options: Array<StoreFilterOption> = [
     name: "Platform",
     param: "platform",
     multiple: true,
-    options: Object.values(Platform).map((e) => ({ name: e, param: e })),
+    options: platformValues.map((e) => ({ name: e, param: e })),
   },
   ...(props.extraOptions ?? []),
 ];
@@ -445,8 +454,8 @@ const optionValues = ref<{
 );
 Object.assign(optionValues.value, props.prefilled);
 
-const filterQuery = computed<ApiQuery<"GET /api/v1/store">>(() => {
-  const query: ApiQuery<"GET /api/v1/store"> = { ...props.params };
+const filterQuery = computed<StoreQuery>(() => {
+  const query: StoreQuery = { ...props.params };
   // Only these API fields are exposed by the store's filter controls.
   for (const name of ["tags", "platform", "companyActions"] as const) {
     const value = optionValues.value[name];
@@ -462,7 +471,7 @@ const filterQuery = computed<ApiQuery<"GET /api/v1/store">>(() => {
   return query;
 });
 
-const games = ref<Array<GameModel>>();
+const games = ref<Array<CatalogGame>>();
 const loading = ref(false);
 
 const productGrid = useTemplateRef<HTMLElement>("product-grid");
@@ -479,13 +488,10 @@ const { reset } = useInfiniteScroll(
 );
 
 const canLoadMore = ref(true);
-async function updateGames(
-  query: ApiQuery<"GET /api/v1/store">,
-  resetGames: boolean,
-) {
+async function updateGames(query: StoreQuery, resetGames: boolean) {
   loading.value = true;
   games.value ??= [];
-  const newValues = await $apiFetch("GET /api/v1/store", {
+  const { body: newValues } = await $registryFetch("GET /api/v1/store", {
     query: {
       ...query,
       take: "50",

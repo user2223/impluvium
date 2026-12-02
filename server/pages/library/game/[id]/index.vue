@@ -127,14 +127,17 @@ import {
   ArrowUpRightIcon,
 } from "@heroicons/vue/20/solid";
 import { micromark } from "micromark";
+import { $registryFetch } from "~/composables/request";
 
 const { t } = useI18n();
 
 const route = useRoute();
 const id = route.params.id.toString();
 
-const { game: rawGame } = await $apiFetch("GET /api/v1/games/:id", {
-  path: { id },
+const {
+  body: { game: rawGame },
+} = await $registryFetch("GET /api/v1/games/{id}", {
+  params: { id },
 });
 const game = computed(() => {
   if (!rawGame) {

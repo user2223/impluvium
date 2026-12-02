@@ -23,5 +23,9 @@
 </template>
 
 <script setup lang="ts">
-const { serverName } = await $apiFetch("GET /api/v1");
+import { $registryFetch } from "../composables/request";
+
+const {
+  body: { serverName },
+} = await $registryFetch("GET /api/v1");
 </script>

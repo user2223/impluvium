@@ -1,7 +1,21 @@
 {
   "area": "store-library-shell",
   "consumers": [
+    "server/components/AddLibraryButton.vue",
     "server/components/ApplicationLogo.vue",
-    "server/layouts/default.vue"
+    "server/components/DropWordmark.vue",
+    "server/components/GameCarousel.vue",
+    "server/components/Modal/CreateCollection.vue",
+    "server/components/Modal/DeleteCollection.vue",
+    "server/components/StoreView.vue",
+    "server/components/UserFooter.vue",
+    "server/composables/collection.ts",
+    "server/layouts/default.vue",
+    "server/pages/library/game/[id]/index.vue",
+    "server/pages/library/index.vue",
+    "server/pages/store/[id]/index.vue",
+    "server/pages/store/c/[id]/index.vue",
+    "server/pages/store/index.vue",
+    "server/pages/store/t/[id]/index.vue"
   ]
 }

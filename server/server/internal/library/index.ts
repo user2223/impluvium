@@ -19,7 +19,6 @@ import type { WorkingLibrarySource } from "~/server/api/v1/admin/library/sources
 import gameSizeManager from "~/server/internal/gamesize";
 import type { ImportVersion } from "~/server/api/v1/admin/import/version/index.post";
 import { GameType, type Platform } from "~/prisma/client/enums";
-import { castManifest } from "./manifest/utils";
 import { Shescape } from "shescape";
 import type { Prisma } from "~/prisma/client/client";
 
@@ -476,12 +475,17 @@ class LibraryManager {
     const library = this.libraries.get(game.libraryId);
     if (!library) return undefined;
 
-    const unimportedVersion =
+    const [unimportedVersion] =
       version.type === "depot"
-        ? await prisma.unimportedGameVersion.findUnique({
-            where: { id: version.identifier },
-          })
-        : undefined;
+        ? await prisma.$queryRaw<
+            { manifest: string | null; fileList: string[] }[]
+          >`
+            SELECT manifest #>> '{}' AS manifest,
+                   COALESCE("fileList", ARRAY[]::text[]) AS "fileList"
+            FROM "UnimportedGameVersion"
+            WHERE id = ${version.identifier}
+          `
+        : [];
 
     return await taskHandler.create(
       {
@@ -514,8 +518,11 @@ class LibraryManager {
               versionPath,
             );
             logger.info("Created manifest successfully!");
-          } else if (version.type === "depot" && unimportedVersion) {
-            manifest = castManifest(unimportedVersion.manifest);
+          } else if (
+            version.type === "depot" &&
+            unimportedVersion?.manifest != null
+          ) {
+            manifest = unimportedVersion.manifest;
             fileList = unimportedVersion.fileList;
             progress(90);
           } else {

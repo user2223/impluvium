@@ -1,6 +1,13 @@
+import type { Prisma } from "~/prisma/client/client";
 import cacheHandler from "../../cache";
 import prisma from "../../db/database";
 import { castManifest, type DropletManifest } from "./utils";
+import {
+  manifestCacheKey,
+  type ManifestVersion,
+  manifestVersionOrder,
+  versionChain,
+} from "./versions";
 
 export type DownloadManifestDetails = {
   /***
@@ -23,65 +30,77 @@ function convertMap<T>(map: Map<string, T>): { [key: string]: T } {
 const manifestCache =
   cacheHandler.createCache<DownloadManifestDetails>("manifestCache");
 
-/**
- *
- * @param gameId Game ID
- * @param versionId Version ID
- */
 export async function createDownloadManifestDetails(
   versionId: string,
   previous?: string,
   refresh = false,
 ): Promise<DownloadManifestDetails> {
-  const manifestKey = `${versionId}${previous ? `-from-${previous}` : ""}`;
-  if ((await manifestCache.has(manifestKey)) && !refresh)
-    return (await manifestCache.get(manifestKey))!;
-  const mainVersion = await prisma.gameVersion.findUnique({
-    where: { versionId },
+  const requested = previous ? [versionId, previous] : [versionId];
+  return prisma.$transaction(
+    async (db) => {
+      const versions = await db.gameVersion.findMany({
+        where: {
+          game: { versions: { some: { versionId: { in: requested } } } },
+        },
+        orderBy: manifestVersionOrder,
+        select: {
+          gameId: true,
+          versionId: true,
+          delta: true,
+          versionIndex: true,
+        },
+      });
+
+      function chainFor(id: string) {
+        const version = versions.find(({ versionId }) => versionId === id);
+        if (!version)
+          throw createError({ statusCode: 404, message: "Version not found" });
+        const ordered = versions.filter(
+          ({ gameId }) => gameId === version.gameId,
+        );
+        const chain = versionChain(ordered, ordered.indexOf(version));
+        if (!chain)
+          throw createError({
+            statusCode: 500,
+            message: "Delta version without version underneath it.",
+          });
+        return chain;
+      }
+
+      return buildDownloadManifest(
+        db,
+        chainFor(versionId),
+        previous ? chainFor(previous) : undefined,
+        refresh,
+      );
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+}
+
+async function buildDownloadManifest(
+  db: Prisma.TransactionClient,
+  chain: ManifestVersion[],
+  previous: ManifestVersion[] | undefined,
+  refresh: boolean,
+): Promise<DownloadManifestDetails> {
+  const manifestKey = manifestCacheKey(chain, previous);
+  if (!refresh) {
+    const cached = await manifestCache.get(manifestKey);
+    if (cached != null) return cached;
+  }
+
+  const rows = await db.gameVersion.findMany({
+    where: { versionId: { in: chain.map(({ versionId }) => versionId) } },
     select: {
       versionId: true,
-      delta: true,
-      versionIndex: true,
       fileList: true,
       negativeFileList: true,
-      gameId: true,
       dropletManifest: true,
     },
   });
-  if (!mainVersion)
-    throw createError({ statusCode: 404, message: "Version not found" });
-
-  const collectedVersions = [];
-  let versionIndex = mainVersion.versionIndex;
-  while (mainVersion.delta) {
-    const nextVersion = await prisma.gameVersion.findFirst({
-      where: { gameId: mainVersion.gameId, versionIndex: { lt: versionIndex } },
-      orderBy: {
-        versionIndex: "desc",
-      },
-      select: {
-        versionId: true,
-        versionIndex: true,
-        delta: true,
-        fileList: true,
-        negativeFileList: true,
-        dropletManifest: true,
-      },
-    });
-    if (!nextVersion)
-      throw createError({
-        statusCode: 500,
-        message: "Delta version without version underneath it.",
-      });
-
-    versionIndex = nextVersion.versionIndex;
-    collectedVersions.push(nextVersion);
-    if (!nextVersion.delta) break;
-  }
-
-  collectedVersions.reverse();
-  // Apply fileList in lowest priority to newest priority
-  const versionOrder = [...collectedVersions, mainVersion];
+  const byId = new Map(rows.map((version) => [version.versionId, version]));
+  const versionOrder = chain.map(({ versionId }) => byId.get(versionId)!);
 
   const fileList = new Map<string, string>();
   for (const version of versionOrder) {
@@ -97,7 +116,7 @@ export async function createDownloadManifestDetails(
   let downloadSize = 0;
 
   const existingChunks = previous
-    ? await createDownloadManifestDetails(previous)
+    ? await buildDownloadManifest(db, previous, undefined, false)
     : undefined;
 
   // Now that we have our file list, filter the manifests

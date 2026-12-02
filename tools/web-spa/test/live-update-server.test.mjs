@@ -7,6 +7,8 @@ import { loadServerSource, taskSocketFixture } from './server-fixture.mjs';
 test('version imports create separate notification IDs and reuse the ID for the same source version', async () => {
   const rows = new Map();
   const deliveries = [];
+  const manifests = [];
+  const depotManifest = '{"chunks":{"length":{"files":[{"filename":"game","length":9007199254740993}]}}}';
   const prisma = {
     user: { findMany: async () => [{ id: 'sample-admin' }] },
     notification: { upsert: async ({ where, create, update }) => {
@@ -18,8 +20,15 @@ test('version imports create separate notification IDs and reuse the ID for the 
       return row;
     } },
     game: { findUnique: async () => ({ mName: 'Sample game', libraryId: 'sample-library', libraryPath: 'sample-game', type: 'Game' }) },
-    gameVersion: { findFirst: async () => null, create: async () => ({ versionId: 'sample-version' }) },
-    unimportedGameVersion: { findUnique: async () => ({ manifest: {}, fileList: [] }), delete: async () => {} },
+    gameVersion: { findFirst: async () => null, create: async ({ data }) => {
+      manifests.push(data.dropletManifest);
+      return { versionId: 'sample-version' };
+    } },
+    async $queryRaw(parts) {
+      assert.match(parts.join('?'), /SELECT manifest #>> '\{\}' AS manifest/);
+      return [{ manifest: depotManifest, fileList: [] }];
+    },
+    unimportedGameVersion: { delete: async () => {} },
   };
   const { default: notifications } = await loadServerSource('server/server/internal/notifications/index.ts', {
     '../db/database': prisma,
@@ -36,7 +45,6 @@ test('version imports create separate notification IDs and reuse the ID for the 
     'node:crypto': crypto,
     '~/server/internal/gamesize': { getVersionSize: async () => 0 },
     '~/prisma/client/enums': { GameType: { Game: 'Game', Dependency: 'Dependency', Emulator: 'Emulator' } },
-    './manifest/utils': { castManifest: (manifest) => manifest },
     shescape: { Shescape: class {} },
   });
   library.addLibrary({
@@ -59,6 +67,7 @@ test('version imports create separate notification IDs and reuse the ID for the 
   assert.equal(deliveries[0].id, deliveries[2].id, 'Re-importing the same source updates its notification');
   assert.match(deliveries[2].title, /Renamed first/);
   assert.notEqual(deliveries[0].id, deliveries[3].id, 'Source types have separate identities');
+  assert.equal(manifests[3], depotManifest, 'Depot import must preserve the exact stored manifest');
   assert.notEqual(deliveries[0].id, deliveries[4].id, 'Games have separate identities');
   assert.equal(rows.size, 4);
 });

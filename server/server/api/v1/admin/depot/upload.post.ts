@@ -12,7 +12,7 @@ const UploadManifest = type({
     size: "number",
     key: "16 <= number[] <= 16",
     chunks: type({
-      ["string"]: {
+      "[string]": {
         checksum: "string",
         iv: "16 <= number[] <= 16",
         files: type({
@@ -31,8 +31,18 @@ export default defineEventHandler(async (h3) => {
   const allowed = await aclManager.allowSystemACL(h3, ["depot:upload:new"]);
   if (!allowed) throw createError({ statusCode: 403 });
 
-  const { gameId, versionName, manifest, fileList } =
-    await readDropValidatedBody(h3, UploadManifest);
+  const { gameId, versionName, fileList } = await readDropValidatedBody(
+    h3,
+    UploadManifest,
+  );
+
+  // H3 validates the JSON as JavaScript values. Extract the manifest from the
+  // cached raw body so large integer tokens survive storage.
+  const rawBody = await readRawBody(h3);
+  if (!rawBody) throw createError({ statusCode: 400 });
+  const [{ manifest }] = await prisma.$queryRaw<{ manifest: string }[]>`
+    SELECT (${rawBody}::jsonb -> 'manifest')::text AS manifest
+  `;
 
   const version = await prisma.unimportedGameVersion.create({
     data: {

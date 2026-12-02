@@ -95,12 +95,12 @@
 
 <script setup lang="ts">
 import { TrashIcon, PlusIcon } from "@heroicons/vue/20/solid";
-import type { CollectionModel } from "~/shared/api/transition/types";
+import type { Collection } from "~/shared/api/shapes";
 
 const collections = await useCollections();
 const collectionCreateOpen = ref(false);
 
-const currentlyDeleting = ref<CollectionModel | undefined>();
+const currentlyDeleting = ref<Collection | undefined>();
 
 const { t } = useI18n();
 const library = await useLibrary();

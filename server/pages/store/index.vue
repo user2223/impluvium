@@ -91,8 +91,9 @@
 
 <script setup lang="ts">
 import { ArrowTopRightOnSquareIcon } from "@heroicons/vue/24/outline";
+import { $registryFetch } from "~/composables/request";
 
-const recent = await $apiFetch("GET /api/v1/store/featured");
+const { body: recent } = await $registryFetch("GET /api/v1/store/featured");
 
 const user = useUser();
 

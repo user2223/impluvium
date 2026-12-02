@@ -93,23 +93,23 @@
                   {{ $t("store.size") }}
                 </td>
                 <td
-                  v-if="sizes.length > 0"
+                  v-if="availableSizes.length > 0"
                   class="whitespace-nowrap inline-flex gap-x-4 px-3 py-4 text-sm text-zinc-400"
                 >
                   <ul class="flex flex-col">
                     <ol
-                      v-for="version in sizes"
+                      v-for="version in availableSizes"
                       :key="version.versionId"
                       class="inline-flex items-center gap-x-1"
                     >
                       <ServerIcon class="size-4" />
                       {{
-                        formatBytes(version.installSize)
+                        version.installSize
                       }}
 
                       <CloudIcon class="size-4 ml-3" />
                       {{
-                        formatBytes(version.downloadSize)
+                        version.downloadSize
                       }}
                     </ol>
                   </ul>
@@ -119,7 +119,9 @@
                   class="whitespace-nowrap inline-flex gap-x-4 px-3 py-4 text-sm text-zinc-400"
                 >
                   <span class="font-semibold text-blue-600">{{
-                    $t("store.commingSoon")
+                    sizes.length === 0
+                      ? $t("store.commingSoon")
+                      : $t("store.sizeUnavailable")
                   }}</span>
                 </td>
               </tr>
@@ -141,7 +143,7 @@
                     ]"
                   />
                   <span class="text-zinc-600">{{
-                    $t("store.reviews", [$n(rating._sum.mReviewCount ?? 0)])
+                    $t("store.reviews", [reviewCount])
                   }}</span>
                 </td>
               </tr>
@@ -287,18 +289,29 @@
 import { ArrowTopRightOnSquareIcon } from "@heroicons/vue/24/outline";
 import { StarIcon, ServerIcon, CloudIcon } from "@heroicons/vue/24/solid";
 import { micromark } from "micromark";
-import { formatBytes } from "~/utils/format-bytes";
+import { $registryFetch } from "~/composables/request";
+import { formatByteSize, formatCount } from "~/shared/api/numbers";
 
+const { locale } = useI18n();
 const route = useRoute();
 const gameId = route.params.id.toString();
 
 const user = useUser();
 
-const { game, rating, sizes, platforms } = await $apiFetch(
-  "GET /api/v1/games/:id",
-  {
-    path: { id: gameId },
-  },
+const {
+  body: { game, rating, sizes, platforms },
+} = await $registryFetch("GET /api/v1/games/{id}", {
+  params: { id: gameId },
+});
+const availableSizes = sizes
+  .filter((size) => size !== null)
+  .map(({ versionId, installSize, downloadSize }) => ({
+    versionId,
+    installSize: formatByteSize(installSize),
+    downloadSize: formatByteSize(downloadSize),
+  }));
+const reviewCount = computed(() =>
+  formatCount(rating._sum.mReviewCount ?? "0", locale.value),
 );
 
 const isClient = isClientRequest();

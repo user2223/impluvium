@@ -66,6 +66,7 @@ async function checkIndependentClient() {
   }
   const options = {
     noEmit: true,
+    allowImportingTsExtensions: true,
     strict: true,
     target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.ESNext,

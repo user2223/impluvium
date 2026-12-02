@@ -35,10 +35,12 @@
 </template>
 
 <script setup lang="ts">
-import type { CollectionModel } from "~/shared/api/transition/types";
 import { DialogTitle } from "@headlessui/vue";
+import { $registryFetch } from "~/composables/request";
+import { failureText } from "~/shared/api/error";
+import type { Collection } from "~/shared/api/shapes";
 
-const collection = defineModel<CollectionModel | undefined>();
+const collection = defineModel<Collection | undefined>();
 const deleteLoading = ref(false);
 
 const collections = await useCollections();
@@ -49,8 +51,8 @@ async function deleteCollection() {
     if (!collection.value) return;
 
     deleteLoading.value = true;
-    await $apiFetch("DELETE /api/v1/collection/:id", {
-      path: {
+    await $registryFetch("DELETE /api/v1/collection/{id}", {
+      params: {
         id: collection.value.id,
       },
     });
@@ -60,14 +62,13 @@ async function deleteCollection() {
     collections.value.splice(index, 1);
 
     collection.value = undefined;
-  } catch (e) {
+  } catch (error) {
     createModal(
       ModalType.Notification,
       {
         title: t("errors.library.add.title"),
         description: t("errors.library.add.desc", [
-          // @ts-expect-error attempt to display statusMessage on error
-          e?.statusMessage ?? t("errors.unknown"),
+          failureText(error, t("errors.unknown")),
         ]),
       },
       (_, c) => c(),

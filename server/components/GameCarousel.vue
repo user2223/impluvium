@@ -21,24 +21,25 @@
 </template>
 
 <script setup lang="ts">
-import type { ApiResponse } from "~/shared/api/transition/types";
-
-type CarouselGame = ApiResponse<"GET /api/v1/store/featured">[number];
+import { $registryFetch } from "~/composables/request";
+import type { FeaturedGame } from "~/shared/api/shapes";
 
 const props = defineProps<{
-  items: Array<CarouselGame>;
+  items: Array<FeaturedGame>;
   min?: number;
   width?: number;
 }>();
 
 const {
-  store: { showGamePanelTextDecoration },
-} = await $apiFetch("GET /api/v1/settings");
+  body: {
+    store: { showGamePanelTextDecoration },
+  },
+} = await $registryFetch("GET /api/v1/settings");
 
 const currentComponent = ref<HTMLDivElement>();
 
 const min = computed(() => Math.max(props.min ?? 8, props.items.length));
-const games: Ref<Array<CarouselGame | undefined>> = computed(() =>
+const games: Ref<Array<FeaturedGame | undefined>> = computed(() =>
   Array(min.value)
     .fill(0)
     .map((_, i) => props.items[i]),

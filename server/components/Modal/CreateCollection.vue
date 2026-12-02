@@ -46,6 +46,9 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { DialogTitle } from "@headlessui/vue";
+import { $registryFetch } from "~/composables/request";
+import { sessionContext } from "~/composables/session-context";
+import { failureMessage, readFailure } from "~/shared/api/error";
 
 const props = defineProps<{
   gameId?: string;
@@ -64,22 +67,26 @@ const collections = await useCollections();
 async function createCollection() {
   if (!collectionName.value || createCollectionLoading.value) return;
 
+  const { signal } = sessionContext();
+  let failureTitle = "Failed to create collection";
   try {
     createCollectionLoading.value = true;
 
     // Create the collection
-    const response = await $apiFetch("POST /api/v1/collection", {
+    const { body: response } = await $registryFetch("POST /api/v1/collection", {
       body: { name: collectionName.value },
-      failTitle: "Failed to create collection",
     });
 
     // Add the game if provided
     if (props.gameId) {
-      const entry = await $apiFetch("POST /api/v1/collection/:id/entry", {
-        path: { id: response.id },
-        body: { id: props.gameId },
-        failTitle: "Failed to add game to collection",
-      });
+      failureTitle = "Failed to add game to collection";
+      const { body: entry } = await $registryFetch(
+        "POST /api/v1/collection/{id}/entry",
+        {
+          params: { id: response.id },
+          body: { id: props.gameId },
+        },
+      );
       response.entries.push(entry);
     }
 
@@ -90,6 +97,21 @@ async function createCollection() {
     open.value = false;
 
     emit("created", response.id);
+  } catch (error) {
+    if (
+      !signal.aborted &&
+      !(error instanceof DOMException && error.name === "AbortError")
+    ) {
+      createModal(
+        ModalType.Notification,
+        {
+          title: failureTitle,
+          description: failureMessage(readFailure(error)),
+        },
+        (_, close) => close(),
+      );
+    }
+    throw error;
   } finally {
     createCollectionLoading.value = false;
   }

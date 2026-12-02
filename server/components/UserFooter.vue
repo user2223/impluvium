@@ -112,10 +112,11 @@
 
 <script setup lang="ts">
 import { IconsDiscordLogo, IconsGithubLogo } from "#components";
+import { $registryFetch } from "../composables/request";
 
 const { t } = useI18n();
 
-const versionInfo = await $apiFetch("GET /api/v1");
+const { body: versionInfo } = await $registryFetch("GET /api/v1");
 
 const navigation = computed(() => ({
   games: [

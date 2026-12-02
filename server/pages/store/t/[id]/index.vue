@@ -37,11 +37,15 @@
 </template>
 
 <script setup lang="ts">
+import { $registryFetch } from "~/composables/request";
+
 const route = useRoute();
 const tagId = route.params.id.toString();
 
-const { tag } = await $apiFetch("GET /api/v1/tags/:id", {
-  path: { id: tagId },
+const {
+  body: { tag },
+} = await $registryFetch("GET /api/v1/tags/{id}", {
+  params: { id: tagId },
 });
 
 useHead({
