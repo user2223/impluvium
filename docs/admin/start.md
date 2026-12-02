@@ -22,9 +22,10 @@ have passed.
    that are not UTF-8 text containing an `<svg` element, files over 256 KiB, more than 20000 files and more than 64 MiB in total are
    refused. The server reads the files into memory and serves exactly those bytes. Without the setting the
    emoji route knows no pictures and answers `404`.
-3. **Data directory.** It must exist, belong to the user that runs the server and must not be writable by its
-   group or by others. The server takes an exclusive lock on the file `.impluvium-lock` inside it and keeps
-   it as long as it runs.
+3. **Data directory.** It must exist, belong to the effective UID running the server, allow its owner to
+   write and search it, and must not be writable by its group or by others. The mount must be writable.
+   The server takes an exclusive lock on `.impluvium-lock` before checking file creation, removal and
+   writing. It keeps the lock as long as it runs. See [DATA ownership](#data-ownership).
 4. **PostgreSQL version.** PostgreSQL 16, 17 and 18 are supported. An older major version is refused; a newer
    one starts with a warning.
 5. **Database start guard.** The server takes the database lock, checks that database, data directory and
@@ -41,6 +42,7 @@ have passed.
 | `another server uses this data directory` | Another process holds `.impluvium-lock` in this data directory. Stop it or use another directory. |
 | `another server owns this database` | Another server holds the lock of this database. Each database has at most one server. |
 | `the data directory is not owned by the user running the server` | Change the owner or run the server as the owner. |
+| `the data directory is not writable and searchable by its owner` | Give the owner write and search permissions and make the DATA mount writable. |
 | `the data directory can be written by its group or by other users` | Remove those rights, for example `chmod go-w`. |
 | `PostgreSQL N is not supported` | Upgrade PostgreSQL to version 16 or newer. |
 | `foreign database or foreign data directory` and the other identity messages | Database, data directory and instance key do not belong together, for example after restoring only one of them. Nothing was changed. Restore the matching parts. |
@@ -49,6 +51,52 @@ have passed.
 | `IMPLUVIUM_SPA_DIR: ...` | The web application directory is missing, does not match its manifest, or exceeds a size limit. Rebuild or redeploy it. |
 | `IMPLUVIUM_EMOJI_DIR: ...` | The emoji directory is missing, holds something other than plain `<code point>.svg` files, or exceeds a limit. |
 | `cannot listen on the configured address` | The address in `IMPLUVIUM_LISTEN` is in use or not available on this machine. |
+
+## DATA ownership
+
+Create `IMPLUVIUM_DATA_DIR` before starting the server. Give the directory and its existing contents to the
+effective UID/GID of the server process and use mode `0700` for the directory. For a deployment running as
+`10001:10001`, for example:
+
+```sh
+install -d -m 0700 -o 10001 -g 10001 /srv/impluvium/data
+# For an existing directory, while the server is stopped:
+chown -R 10001:10001 /srv/impluvium/data
+chmod 0700 /srv/impluvium/data
+```
+
+The directory owner must match the process's effective UID. Its group need not match the process's GID;
+giving both to the deployment identity is the recommended setup. With a bind mount or user namespaces,
+use the host ownership that maps to the UID/GID inside the container. Ensure the mount is writable and
+that ACLs permit file creation and removal. The server never repairs ownership or permissions.
+If the server cannot open an existing `.impluvium-lock`, check that the same user owns the file and can
+read and write it. Use mode `0600` for that file.
+
+A startup failure identifies the configured directory, the effective UID/GID and an ownership or mount
+remedy. Text output quotes the path; JSON logs put it in `data_directory`. This explicitly configured
+path is intentionally visible even though other paths are redacted from logs. DATA checks run before
+any database connection or migration.
+
+## Readiness healthcheck
+
+Run the probe in the same environment and network namespace as the server:
+
+```sh
+impluvium-server healthcheck
+```
+
+It sends `GET /api/health/ready` directly to `IMPLUVIUM_LISTEN`, using the same setting, default
+(`127.0.0.1:8080`) and validation as `start`. An unspecified IPv4 listener (`0.0.0.0:8080`) is probed at
+`127.0.0.1:8080`; an unspecified IPv6 listener (`[::]:8080`) is probed at `[::1]:8080`. The configured port
+is preserved, and a specific listen address is used as configured. It uses plain HTTP without a proxy,
+TLS, redirects or authentication, and needs no database credentials or secret files.
+
+Only a final HTTP `200` succeeds, with exit code 0 and no output. Any other final status, including
+readiness `503`, makes the command exit with code 1 and a one-line reason on standard error. An invalid
+response, a refused connection or a timeout produces the same exit code. Connecting, sending the
+request and reading the response headers share a two-second total
+deadline; at most 8 KiB of response headers are read. The body is not needed. Give the supervisor a
+timeout longer than two seconds and a startup grace period for migrations and initialisation.
 
 ## What the web application serves
 

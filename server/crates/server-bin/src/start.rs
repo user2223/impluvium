@@ -23,7 +23,7 @@
 use std::cell::Cell;
 use std::future::{Future, poll_fn};
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -52,7 +52,7 @@ use server_http::serve::{BoundListener, serve};
 use crate::config::{
     self, BackupMode as ConfiguredBackup, Cidr, Config, ExternalUrl, LogFormat, Scheme, Source,
 };
-use crate::data_dir::{self, DataDirectory};
+use crate::data_dir::{self, DataDirError, DataDirectory};
 use crate::emoji;
 use crate::instance_keys::FileKeys;
 use crate::logging::{self, JsonLogger, Level};
@@ -149,6 +149,18 @@ impl Console {
         self.log(Level::Error, message);
     }
 
+    fn preparation_error(&self, error: &PrepareError) {
+        match error {
+            PrepareError::DataDirectory { path, source } => match &self.json {
+                Some(logger) => logger.data_directory_error(path, &source.guidance()),
+                None => {
+                    let _ = writeln!(std::io::stderr(), "error {}", source.diagnostic(path));
+                }
+            },
+            PrepareError::Other(message) => self.error(message),
+        }
+    }
+
     fn request_sink(&self) -> Arc<dyn RequestLogSink> {
         match &self.json {
             Some(logger) => Arc::clone(logger) as Arc<dyn RequestLogSink>,
@@ -185,22 +197,41 @@ struct Prepared {
     _data_dir: DataDirectory,
 }
 
+#[derive(Debug)]
+enum PrepareError {
+    Other(String),
+    DataDirectory { path: PathBuf, source: DataDirError },
+}
+
+impl std::fmt::Display for PrepareError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Other(message) => formatter.write_str(message),
+            Self::DataDirectory { path, source } => formatter.write_str(&source.diagnostic(path)),
+        }
+    }
+}
+
 /// Steps 2 and 3: the web application directory, the emoji directory when one is configured, and
 /// the data directory.
-fn prepare(config: &Config) -> Result<Prepared, String> {
+fn prepare(config: &Config) -> Result<Prepared, PrepareError> {
     let Some(dir) = &config.spa_dir else {
-        return Err("IMPLUVIUM_SPA_DIR is required to start".to_owned());
+        return Err(PrepareError::Other(
+            "IMPLUVIUM_SPA_DIR is required to start".to_owned(),
+        ));
     };
     let spa = spa::validate_artifact(Path::new(dir))
-        .map_err(|error| format!("IMPLUVIUM_SPA_DIR: {error}"))?;
+        .map_err(|error| PrepareError::Other(format!("IMPLUVIUM_SPA_DIR: {error}")))?;
     let emoji = match &config.emoji_dir {
-        Some(dir) => {
-            emoji::load(Path::new(dir)).map_err(|error| format!("IMPLUVIUM_EMOJI_DIR: {error}"))?
-        }
+        Some(dir) => emoji::load(Path::new(dir))
+            .map_err(|error| PrepareError::Other(format!("IMPLUVIUM_EMOJI_DIR: {error}")))?,
         None => EmojiFiles::empty(),
     };
     let data_dir =
-        data_dir::open(&config.data_dir).map_err(|error| format!("IMPLUVIUM_DATA_DIR: {error}"))?;
+        data_dir::open(&config.data_dir).map_err(|source| PrepareError::DataDirectory {
+            path: config.data_dir.clone(),
+            source,
+        })?;
     Ok(Prepared {
         spa,
         emoji,
@@ -266,8 +297,8 @@ fn execute(source: &Source) -> Exit {
     let console = Console::new(config.log_format);
     let prepared = match prepare(&config) {
         Ok(prepared) => prepared,
-        Err(message) => {
-            console.error(&message);
+        Err(error) => {
+            console.preparation_error(&error);
             return Exit::Failed;
         }
     };
@@ -589,7 +620,8 @@ mod tests {
             ("IMPLUVIUM_SPA_DIR", missing_spa.as_str()),
         ]))
         .err()
-        .expect("a missing web application directory is refused");
+        .expect("a missing web application directory is refused")
+        .to_string();
         assert!(message.starts_with("IMPLUVIUM_SPA_DIR:"), "{message}");
         let missing_data = scratch
             .path()
@@ -601,7 +633,8 @@ mod tests {
             ("IMPLUVIUM_SPA_DIR", web_dir.as_str()),
         ]))
         .err()
-        .expect("a missing data directory is refused");
+        .expect("a missing data directory is refused")
+        .to_string();
         assert!(message.contains("does not exist"), "{message}");
         let both = [
             ("IMPLUVIUM_DATA_DIR", data.as_str()),
@@ -610,7 +643,8 @@ mod tests {
         let first = prepare(&config(&both)).unwrap();
         let message = prepare(&config(&both))
             .err()
-            .expect("a second server on the same data directory is refused");
+            .expect("a second server on the same data directory is refused")
+            .to_string();
         assert!(
             message.contains("another server uses this data directory"),
             "{message}"
@@ -636,7 +670,8 @@ mod tests {
             ("IMPLUVIUM_EMOJI_DIR", missing.as_str()),
         ]))
         .err()
-        .expect("a missing emoji directory is refused");
+        .expect("a missing emoji directory is refused")
+        .to_string();
         assert!(message.starts_with("IMPLUVIUM_EMOJI_DIR: "), "{message}");
         assert!(!data.path().join(".impluvium-lock").exists());
         let prepared = prepare(&config(&[
@@ -669,7 +704,8 @@ mod tests {
         let without = config(&[("IMPLUVIUM_DATA_DIR", data.as_str())]);
         let message = prepare(&without)
             .err()
-            .expect("no web application is refused");
+            .expect("no web application is refused")
+            .to_string();
         assert_eq!(message, "IMPLUVIUM_SPA_DIR is required to start");
         let invalid = config(&[
             ("IMPLUVIUM_DATA_DIR", data.as_str()),
@@ -677,7 +713,8 @@ mod tests {
         ]);
         let message = prepare(&invalid)
             .err()
-            .expect("an invalid web application is refused");
+            .expect("an invalid web application is refused")
+            .to_string();
         assert!(message.starts_with("IMPLUVIUM_SPA_DIR: "), "{message}");
         assert!(!data_path.join(".impluvium-lock").exists());
         // The whole start ends before it touches the database.

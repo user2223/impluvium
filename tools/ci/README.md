@@ -1129,11 +1129,11 @@ any other use of `process` as a value, in Rust the direct import or alias
 of a reader (`use std::env::var;`, `use std::env::{var, ...};`,
 `use std::{..., env::var, ...};`, `use std::env as ...;`, `var as ...`, also over
 several lines; `{self as ...}` counts as an alias of its parent), `env::vars()`, `env::vars_os()`, and `var` calls with a name that
-is not a string literal. The only exception is a register entry with a `pattern`
-(`prefix`, `file` and a `snippet` of at least two consecutive lines): the line that
-builds the name and the line that reads it. The rejected access must end on the
-last line of the snippet in that file, and the first line must contain the prefix.
-If either line changes, the exception no longer matches and the check fails.
+is not a string literal. A register entry can bind an unsupported access with
+a `pattern` containing a `prefix` and either one `file` and `snippet` pair or a
+`bindings` array of such pairs. Each snippet has at least two consecutive lines.
+Its first line must contain the prefix and the rejected access must appear on
+its last line in the specified file. The check fails if any binding is unused.
 `tools/`, `.gitea/`, the self-tests and shell scripts are not scanned for reads;
 the only product script reads no project variable.
 

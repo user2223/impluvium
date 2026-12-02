@@ -7,7 +7,8 @@
 //! a message, optionally a request id and selected fields. Request entries
 //! hold method, route template, status and duration; they never hold query
 //! strings or header values. String values pass through [`redact`] before
-//! they are written, and the panic hook records the code location only,
+//! they are written, except the configured path in DATA startup diagnostics.
+//! The panic hook records the code location only,
 //! never the payload.
 //!
 //! The module depends on `serde_json` and the request log trait of
@@ -80,6 +81,20 @@ impl JsonLogger {
     /// the failing operation and is redacted.
     pub(crate) fn error(&self, message: &str) {
         self.log(Level::Error, message, None, Map::new());
+    }
+
+    /// Startup must identify the DATA mount to fix. Only this explicitly configured path
+    /// is exempt from path redaction; the reason still passes through normal redaction.
+    pub(crate) fn data_directory_error(&self, directory: &std::path::Path, reason: &str) {
+        let mut fields = Map::new();
+        fields.insert(
+            "data_directory".into(),
+            directory.to_string_lossy().into_owned().into(),
+        );
+        let line = render_raw(now(), Level::Error, &redact(reason), None, fields);
+        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
     }
 
     /// Logs a panic by its code location only. The payload is not read.

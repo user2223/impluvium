@@ -47,3 +47,25 @@ fn a_panic_payload_never_reaches_the_log() {
     );
     assert!(line["line"].as_u64().unwrap() > 0);
 }
+
+#[test]
+fn data_directory_diagnostics_preserve_only_the_explicit_directory_path() {
+    let memory = Memory::default();
+    let logger = JsonLogger::new(Box::new(memory.clone()));
+    let directory = std::path::Path::new("/srv/impluvium/data\nline");
+    logger.data_directory_error(
+        directory,
+        "effective UID 10001, GID 10001; fix the DATA mount; /other/private",
+    );
+    let text = String::from_utf8(memory.0.lock().unwrap().clone()).unwrap();
+    assert_eq!(text.lines().count(), 1);
+    let line: serde_json::Value = serde_json::from_str(text.trim_end()).unwrap();
+    assert_eq!(line["data_directory"], directory.to_str().unwrap());
+    assert!(
+        line["message"]
+            .as_str()
+            .unwrap()
+            .contains("effective UID 10001, GID 10001")
+    );
+    assert!(!text.contains("/other/private"));
+}

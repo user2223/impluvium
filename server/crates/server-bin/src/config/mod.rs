@@ -120,6 +120,25 @@ pub fn load(source: &Source) -> Result<Config, ConfigError> {
     }
 }
 
+/// Resolves only the listener setting, using the same field and validation as `start`.
+/// Health probes need no database credentials and must not read secret files.
+pub(crate) fn listen_address(source: &Source) -> Result<std::net::SocketAddr, Issue> {
+    let field = FIELDS
+        .iter()
+        .find(|field| field.variable == "IMPLUVIUM_LISTEN")
+        .expect("the listener field exists");
+    if source
+        .not_unicode()
+        .iter()
+        .any(|name| name == field.variable)
+    {
+        return Err(Issue::new(field.variable, "is not valid UTF-8"));
+    }
+    let value = value_for(field, source)?.expect("the listener field has a default");
+    serde_json::from_value(value)
+        .map_err(|_| Issue::new(field.variable, "must be an IP address and a port"))
+}
+
 /// The parsed value of one field, `None` when it stays unset.
 fn value_for(field: &Field, source: &Source) -> Result<Option<Value>, Issue> {
     let (raw, origin) = match resolve(field, source)? {

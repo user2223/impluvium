@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { check } from '../check-env.mjs';
 import { copyOf, invoke, replace } from './helpers.mjs';
 
 const repo = t => copyOf(t, 'env-repository');
@@ -197,6 +198,37 @@ test('env: an exception whose file is gone is stale', t => {
   const root = repo(t);
   writeFileSync(path.join(root, 'server/server/services.ts'), 'export {};\n');
   assert.match(invoke('check-env', args(root), 1).stderr, /EXAMPLE_SERVICE_\*: pattern exception matches no dynamic access/);
+});
+
+test('env: each Cargo executable binding must match its own file and snippet', t => {
+  const root = repo(t);
+  const cargo = name => ['// CARGO_BIN_EXE_ is supplied by Cargo.', name];
+  const bindings = [
+    { file: 'engine/benchmark/tests/exec.rs', snippet: cargo('const BIN: &str = env!(concat!("CARGO_BIN_EXE_", "benchmark"));') },
+    { file: 'server/crates/bin/tests/cli.rs', snippet: cargo('const BIN: &str = env!("CARGO_BIN_EXE_example-server");') },
+  ];
+  register(root, data => {
+    data.entries.push({
+      ...data.entries.find(entry => entry.name === 'EXAMPLE_SERVICE_*'),
+      name: 'CARGO_BIN_EXE_*', kind: 'test', standard: true,
+      pattern: { prefix: 'CARGO_BIN_EXE_', bindings },
+    });
+  });
+  for (const { file, snippet } of bindings) write(root, file, snippet.join('\n') + '\n');
+  assert.deepEqual(check({ root }), []);
+
+  const copied = 'server/crates/bin/tests/copied.rs';
+  write(root, copied, bindings[1].snippet.join('\n') + '\n');
+  assert.match(check({ root }).join('\n'), /copied\.rs:2: .*register a pattern with this exact snippet/);
+  write(root, copied, '// The read has been removed.\n');
+
+  for (const { file, snippet } of bindings) {
+    write(root, file, '// Changed context.\n' + snippet[1] + '\n');
+    const issues = check({ root });
+    assert.equal(issues.length, 2, issues.join('\n'));
+    assert.ok(issues.some(issue => issue.includes('pattern exception matches no dynamic access in ' + file)));
+    write(root, file, snippet.join('\n') + '\n');
+  }
 });
 
 test('env: IMPLUVIUM_ names must be registered anywhere in the repository, wildcards cover their family', t => {

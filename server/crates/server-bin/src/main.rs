@@ -7,6 +7,7 @@ mod backup;
 mod config;
 mod data_dir;
 mod emoji;
+mod healthcheck;
 mod instance_keys;
 mod logging;
 mod readiness;
@@ -32,13 +33,14 @@ fn main() -> ExitCode {
     match words.as_slice() {
         ["start"] => start::run(),
         ["backup"] => backup::run(),
+        ["healthcheck"] => healthcheck::run(),
         ["config", "check"] => config::run_check(),
         ["config", "reference"] => config::run_reference(),
         ["routes", "--json"] => routes::run_json(),
         _ => {
             eprintln!("impluvium-server: unknown command");
             eprintln!(
-                "usage: impluvium-server start | backup | config check | config reference | routes --json"
+                "usage: impluvium-server start | backup | healthcheck | config check | config reference | routes --json"
             );
             ExitCode::FAILURE
         }

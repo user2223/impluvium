@@ -28,6 +28,7 @@
 # else from desktop/). torrential/proto is also an input of the server build.
 !Cargo.toml
 !Cargo.lock
+!.sqlx/
 !torrential/Cargo.toml
 !torrential/build.rs
 !torrential/benches/

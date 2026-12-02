@@ -27,6 +27,8 @@ const ENUMERATION = {
 };
 
 const string = value => typeof value === 'string' && value.trim() !== '';
+// Keep reading single-site patterns from earlier revisions for the register comparison.
+const patternBindings = pattern => pattern.bindings ?? [pattern];
 
 // Validate the register and return its entries. Structure problems are input errors, never silent passes.
 export function loadRegister(file) {
@@ -60,10 +62,22 @@ export function loadRegister(file) {
     if (!string(entry.description)) throw fail(index, `${entry.name}: missing description`);
     if (entry.pattern !== undefined) {
       const pattern = entry.pattern;
-      if (!plainObject(pattern) || !string(pattern.prefix) || !string(pattern.file) || !Array.isArray(pattern.snippet) ||
-          pattern.snippet.length < 2 || !pattern.snippet.every(string) || entry.name !== pattern.prefix + '*' ||
-          !pattern.snippet[0].includes(pattern.prefix)) {
-        throw fail(index, `${entry.name}: pattern needs prefix (the name without its trailing *), file and a snippet of at least two lines whose first line contains the prefix`);
+      if (!plainObject(pattern) || !string(pattern.prefix) || entry.name !== pattern.prefix + '*') {
+        throw fail(index, `${entry.name}: pattern prefix must be the name without its trailing *`);
+      }
+      const multiple = Object.hasOwn(pattern, 'bindings');
+      const fields = multiple ? ['prefix', 'bindings'] : ['prefix', 'file', 'snippet'];
+      if (Object.keys(pattern).some(key => !fields.includes(key)) ||
+          (multiple && (!Array.isArray(pattern.bindings) || !pattern.bindings.length))) {
+        throw fail(index, `${entry.name}: pattern needs one or more file and snippet bindings`);
+      }
+      for (const binding of patternBindings(pattern)) {
+        if (!plainObject(binding) || !string(binding.file) || !Array.isArray(binding.snippet) ||
+            binding.snippet.length < 2 || !binding.snippet.every(string) ||
+            !binding.snippet[0].includes(pattern.prefix) ||
+            (multiple && Object.keys(binding).some(key => !['file', 'snippet'].includes(key)))) {
+          throw fail(index, `${entry.name}: each binding needs a file and a snippet of at least two lines whose first line contains the prefix`);
+        }
       }
     }
   });
@@ -353,11 +367,10 @@ function enumerationBound(relative, lines, line, name) {
   return first >= 0 && ENUMERATION.context.every((item, offset) => (lines[first + offset] ?? '').trim() === item);
 }
 
-function boundBy(entries, relative, lines, line) {
-  return entries.find(entry => {
-    const pattern = entry.pattern;
-    if (!pattern || pattern.file !== relative) return false;
-    const wanted = pattern.snippet.map(item => item.trim());
+function boundBy(bindings, relative, lines, line) {
+  return bindings.find(binding => {
+    if (binding.file !== relative) return false;
+    const wanted = binding.snippet.map(item => item.trim());
     const first = line - wanted.length;
     if (first < 0) return false;
     return wanted.every((item, offset) => (lines[first + offset] ?? '').trim() === item);
@@ -372,6 +385,9 @@ export function check(options) {
   const where = name => keyLine(registerSource, name);
   const issues = [];
   const registered = new Set(entries.map(entry => entry.name));
+  const bindings = entries.flatMap(entry => entry.pattern
+    ? patternBindings(entry.pattern).map(({ file, snippet }) => ({ name: entry.name, file, snippet }))
+    : []);
   const reads = new Set();
   const found = [];
   const used = new Set();
@@ -402,10 +418,10 @@ export function check(options) {
           issues.push(problem(relative, site.line, 'a second enumeration of the environment; exactly one is allowed'));
         }
       } else if (site.rejected) {
-        const entry = boundBy(entries, relative, lines, site.line);
-        if (entry) {
-          used.add(entry.name);
-          reads.add(entry.name);
+        const binding = boundBy(bindings, relative, lines, site.line);
+        if (binding) {
+          used.add(binding);
+          reads.add(binding.name);
         } else issues.push(problem(relative, site.line, `${site.rejected}; register a pattern with this exact snippet or rewrite the access`));
       } else {
         found.push({ ...site, file: relative });
@@ -416,15 +432,13 @@ export function check(options) {
   for (const site of found) {
     if (!registered.has(site.name)) issues.push(problem(site.file, site.line, `${site.name}: environment name is not in the register`));
   }
+  for (const binding of bindings) {
+    if (!used.has(binding)) {
+      issues.push(problem(registerFile, where(binding.name), `${binding.name}: pattern exception matches no dynamic access in ${binding.file}; the file or its snippet changed`));
+    }
+  }
   for (const entry of entries) {
     if (INTERNAL.test(JSON.stringify(entry))) issues.push(problem(registerFile, where(entry.name), `${entry.name}: the register is public; remove planning identifiers`));
-    if (entry.pattern) {
-      const target = entry.pattern.file;
-      const exists = everything.includes(target);
-      if (!exists || !used.has(entry.name)) {
-        issues.push(problem(registerFile, where(entry.name), `${entry.name}: pattern exception matches no dynamic access in ${target}; the file or its snippet changed`));
-      }
-    }
     if (entry.status === 'active' && entry.evidence === 'read' && !reads.has(entry.name)) {
       issues.push(problem(registerFile, where(entry.name), `${entry.name}: active entry with evidence "read" has no read site; update or retire the entry`));
     }
