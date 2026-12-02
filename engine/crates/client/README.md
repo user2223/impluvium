@@ -32,14 +32,17 @@ and Cookie headers and the proof-bearing PollPairing and CompleteSession methods
 are rejected before body polling or any network I/O with
 `Error::CredentialsRequireVerifiedConnection`.
 `TrustState::Trusted` does not authorize transfer on a physical connection.
-Connection-bound authorization, including replacement connections, is reserved
-for a subsequent integration. `Http::get` is a credential-free, finite-body
-ingress; SSE reception needs its separate per-event receiver.
+`CredentialConnection` binds API credentials to the physical sender that
+verified discovery. `Http::get` provides credential-free, finite-body ingress.
+SSE reception needs a separate per-event receiver.
 
 Both codecs keep the request's schema and limits regardless of response headers.
 The response coding must be identity. The direct Hyper adapter installs no
 decompression, redirect, retry, referer or proxy service. Chunk GET redirects
 are decided by `transport::redirect`, including fresh preflight on each target.
+Finite GETs and ticketed depot downloads also use the bounded Hyper ingress
+and shared TLS verifier. See the conformance suite for the remaining reqwest
+coverage gap.
 Timeouts and interrupted transfers retain their transport error source. Use
 `rpc::diagnostic(&error)` on a generated call's error to recover a local diagnostic;
 it is not a server wire reason.
@@ -53,14 +56,17 @@ final response. `is_parse_too_large()` maps to `headers_too_large` with field `"
 the pinned Hyper version requires its `server` feature for this public predicate.
 No server is constructed. Parsed HTTP/1 fields are never used to reconstruct the
 raw size. HTTP/2 uses the same connector and TLS ALPN; its exclusive h2 limit is
-65537, with the local inclusive 65536 header-list check retained. Cleartext h2c
-can be explicitly selected with `Http::http2_prior_knowledge()`.
+65537, with the local inclusive 65536 header-list check retained. A bounded
+frame decoder reports confirmed response-head overflow as `headers_too_large`
+before the stream layer translates it into a protocol reset. Cleartext h2c can
+be explicitly selected with `Http::http2_prior_knowledge()`.
 
 Both paths use the same OS trust, finite deadline and response guard. The public
 `ReqwestTransport` type name is retained for compatibility; reqwest's parsed-head
 API cannot enforce the required HTTP/1 boundary. Unknown checked error codes are
-normalized to `unknown` before Connect can substitute a code from the HTTP status;
-message and details are retained.
+normalized to `unknown` before Connect can substitute a code from the HTTP status.
+The adapter retains message and details and updates any Content-Length for the
+body delivered to Connect.
 
 ## Verification
 
@@ -74,13 +80,5 @@ details must leave that count unchanged. Counterexamples exercise a disabled gua
 and a guard moved after the generated decode. Oneof profile tests use ServerEvent;
 this revision's RPC response schemas do not contain a oneof.
 
-Run `cargo test -p impluvium-client -p impluvium-protocol` and
-`cargo clippy -p impluvium-client -p impluvium-protocol --all-targets -- -D warnings`
-in the build container. These commands have not been run in this working copy.
-Network regressions cover credentials rejected before connecting, raw reason
-phrases, whitespace, 103 heads, exact HTTP/1 and HTTP/2 boundaries, and unknown
-error codes through a generated client. No test-count ratchet or lockfile is
-edited here. This revision adds direct edges to already locked `hyper`,
-`tower-service` and `serde_json` (with `raw_value`), and moves `tokio` from dev to
-normal dependencies. Let Cargo regenerate the lockfile's dependency edges in the
-container.
+The [HTTP conformance suite](../../protocol/conformance/http/README.md) covers
+both readers, trust and credential release, and includes the proxy run commands.

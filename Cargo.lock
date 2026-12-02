@@ -3359,6 +3359,8 @@ version = "0.1.0"
 dependencies = [
  "bytes",
  "connectrpc",
+ "futures-core",
+ "h2",
  "http",
  "http-body",
  "http-body-util",
@@ -3372,6 +3374,7 @@ dependencies = [
  "rustls-platform-verifier",
  "serde_json",
  "tokio",
+ "tokio-rustls",
  "tower-service",
 ]
 

@@ -16,6 +16,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 #[path = "../../../tests/support/corpus.rs"]
 mod corpus;
 
+#[cfg(target_os = "linux")]
+#[path = "../../../../../protocol/conformance/http/server_proxy.rs"]
+mod server_proxy;
+
 const DEVICE: &str = "33333333-3333-3333-3333-333333333333";
 
 fn run(future: impl std::future::Future<Output = ()>) {
@@ -740,6 +744,102 @@ fn oversized_chunked_body_is_rejected_while_the_request_remains_open() {
         response.error(Code::resource_exhausted, None);
         assert_eq!(server.counts(), before);
     });
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires the checksum-pinned proxy binaries installed by CI"]
+fn reverse_proxy_request_guard() {
+    run(async {
+        for name in ["caddy", "nginx"] {
+            let server = Running::new(TestPolicy::default()).await;
+            let proxy = server_proxy::Proxy::start(name, server.addr);
+            for (http2, chunked) in [(false, false), (false, true), (true, false), (true, true)] {
+                for (body, coding, code) in [
+                    (
+                        br#"{"future":0,"future":1}"#.to_vec(),
+                        "",
+                        Code::invalid_argument,
+                    ),
+                    (vec![b' '; 65_537], "", Code::resource_exhausted),
+                    (
+                        b"{}".to_vec(),
+                        "Content-Encoding: gzip\r\n",
+                        Code::unimplemented,
+                    ),
+                ] {
+                    let before = server.counts();
+                    proxy_exchange(proxy.addr, http2, coding, &body, chunked)
+                        .await
+                        .error(code, None);
+                    assert_eq!(
+                        server.counts(),
+                        before,
+                        "{name}: guard crossed before rejection"
+                    );
+                    let response = proxy_exchange(proxy.addr, http2, "", b"{}", chunked).await;
+                    assert_eq!(response.status, 200, "{name}: recovery failed");
+                    assert_eq!(server.counts(), (before.0 + 1, before.1 + 1));
+                }
+            }
+        }
+    });
+}
+
+#[cfg(target_os = "linux")]
+async fn proxy_exchange(
+    addr: SocketAddr,
+    http2: bool,
+    coding: &str,
+    body: &[u8],
+    streaming: bool,
+) -> ReplyBody {
+    if !http2 {
+        return exchange(
+            addr,
+            Method::RevokeSelf.limit().path,
+            "POST",
+            "application/json",
+            coding,
+            body,
+            streaming,
+        )
+        .await;
+    }
+    let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../protocol/conformance/http/request-h2.mjs");
+    let coding = if coding.is_empty() {
+        "identity"
+    } else {
+        "gzip"
+    };
+    let body = std::str::from_utf8(body).unwrap().to_owned();
+    // The server must keep running while the external built-in-only sender
+    // waits for its HTTP/2 response on the same current-thread runtime.
+    let output = tokio::task::spawn_blocking(move || {
+        std::process::Command::new("node")
+            .arg(script)
+            .arg(format!("http://{addr}"))
+            .arg(format!("/api/v2{}", Method::RevokeSelf.limit().path))
+            .arg(coding)
+            .arg(if streaming { "streaming" } else { "length" })
+            .arg(body)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let reply: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    ReplyBody {
+        status: reply["status"].as_u64().unwrap() as u16,
+        head: format!("content-type: {}", reply["contentType"].as_str().unwrap()),
+        body: reply["body"].as_str().unwrap().as_bytes().to_vec(),
+    }
 }
 
 #[test]

@@ -9,8 +9,8 @@ use std::{
     convert::Infallible,
     future::Future,
     io::{Read, Write},
-    net::TcpListener,
-    sync::Arc,
+    net::{Ipv4Addr, TcpListener},
+    sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -126,7 +126,20 @@ fn run<T>(future: impl Future<Output = T>) -> T {
 #[derive(Debug)]
 struct Record {
     head: String,
+    wire_head: String,
     body: Vec<u8>,
+}
+
+impl Record {
+    fn header_values(&self, name: &str) -> Vec<&str> {
+        self.wire_head
+            .lines()
+            .skip(1)
+            .filter_map(|line| line.split_once(':'))
+            .filter(|(field, _)| field.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.trim_matches([' ', '\t']))
+            .collect()
+    }
 }
 
 fn read_request(stream: &mut impl Read) -> Option<Record> {
@@ -152,7 +165,8 @@ fn read_request(stream: &mut impl Read) -> Option<Record> {
         }
         assert!(head.len() < 65_536);
     }
-    let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
+    let wire_head = String::from_utf8(head).unwrap();
+    let head = wire_head.to_ascii_lowercase();
     assert!(!head.contains("transfer-encoding:"));
     let length = head
         .lines()
@@ -160,43 +174,73 @@ fn read_request(stream: &mut impl Read) -> Option<Record> {
         .map_or(0, |v| v.trim().parse().unwrap());
     let mut body = vec![0; length];
     stream.read_exact(&mut body).unwrap();
-    Some(Record { head, body })
+    Some(Record {
+        head,
+        wire_head,
+        body,
+    })
 }
 
 struct Server {
     base: BaseUrl,
     tls: Tls,
     cert: rustls::pki_types::CertificateDer<'static>,
+    listener: TcpListener,
+    connections: Arc<Mutex<usize>>,
     thread: thread::JoinHandle<Vec<Vec<Record>>>,
 }
+
+enum Exchange {
+    Http1(Vec<Vec<u8>>),
+    Http2Chunk,
+}
+
 impl Server {
     /// Each script belongs to a distinct accepted TCP/TLS connection. Reading
     /// until EOF also detects any unexpected extra authenticated request.
     fn new(scripts: Vec<Vec<Vec<u8>>>) -> Self {
-        let certified = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+        Self::start(scripts.into_iter().map(Exchange::Http1).collect(), false)
+    }
+
+    fn h2_depot() -> Self {
+        Self::start(vec![Exchange::Http2Chunk], true)
+    }
+
+    fn start(scripts: Vec<Exchange>, http2: bool) -> Self {
+        let certified =
+            rcgen::generate_simple_self_signed(vec![Ipv4Addr::LOCALHOST.to_string()]).unwrap();
         let cert = certified.cert.der().clone();
         let tls = Tls::new(Platform::Linux, vec![cert.clone()]).unwrap();
         let key = PrivatePkcs8KeyDer::from(certified.key_pair.serialize_der());
-        let config = Arc::new(
-            ServerConfig::builder()
-                .with_no_client_auth()
-                .with_single_cert(vec![cert.clone()], key.into())
-                .unwrap(),
-        );
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut config = ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key.into())
+            .unwrap();
+        if http2 {
+            config.alpn_protocols = vec![b"h2".to_vec()];
+        }
+        let config = Arc::new(config);
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
         let base = BaseUrl::parse(&format!(
             "https://{}/prefix",
             listener.local_addr().unwrap()
         ))
         .unwrap();
+        let worker_listener = listener.try_clone().unwrap();
+        let connections = Arc::new(Mutex::new(0));
+        let accepted = connections.clone();
         let thread = thread::spawn(move || {
             let workers: Vec<_> = scripts
                 .into_iter()
                 .map(|script| {
                     let deadline = Instant::now() + DEADLINE;
                     let socket = loop {
-                        match listener.accept() {
+                        let connection = {
+                            let mut count = accepted.lock().unwrap();
+                            worker_listener.accept().inspect(|_| *count += 1)
+                        };
+                        match connection {
                             Ok((socket, _)) => break socket,
                             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                                 assert!(
@@ -212,6 +256,9 @@ impl Server {
                     socket.set_write_timeout(Some(DEADLINE)).unwrap();
                     let config = config.clone();
                     thread::spawn(move || {
+                        let Exchange::Http1(script) = script else {
+                            return h2_chunk_response(config, socket);
+                        };
                         let mut stream =
                             StreamOwned::new(ServerConnection::new(config).unwrap(), socket);
                         let mut records = Vec::new();
@@ -243,8 +290,24 @@ impl Server {
             base,
             tls,
             cert,
+            listener,
+            connections,
             thread,
         }
+    }
+    fn assert_connections(&self, expected: usize) {
+        // Count any dial still queued in the listener, including connections
+        // the client already dropped without completing TLS or sending headers.
+        let accepted = self.connections.lock().unwrap();
+        let mut queued = 0;
+        loop {
+            match self.listener.accept() {
+                Ok(_) => queued += 1,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => panic!("accept failed: {error}"),
+            }
+        }
+        assert_eq!(*accepted + queued, expected);
     }
     fn http(&self) -> Http {
         Http::new(&self.tls, "impluvium-test/0.1.0 (linux; x86_64)", DEADLINE).unwrap()
@@ -252,6 +315,54 @@ impl Server {
     fn finish(self) -> Vec<Vec<Record>> {
         self.thread.join().unwrap()
     }
+}
+
+fn h2_chunk_response(config: Arc<ServerConfig>, socket: std::net::TcpStream) -> Vec<Record> {
+    use http_body_util::Full;
+    use hyper::service::service_fn;
+    use hyper_util::rt::{TokioExecutor, TokioIo};
+    use std::fmt::Write as _;
+
+    socket.set_nonblocking(true).unwrap();
+    run(async move {
+        let socket = tokio::net::TcpStream::from_std(socket).unwrap();
+        let accept = tokio_rustls::TlsAcceptor::from(config).accept(socket);
+        let tls = tokio::time::timeout(DEADLINE, accept)
+            .await
+            .unwrap()
+            .unwrap();
+        let records = Arc::new(Mutex::new(Vec::new()));
+        let observed = records.clone();
+        let service = service_fn(move |request: http::Request<hyper::body::Incoming>| {
+            let observed = observed.clone();
+            async move {
+                assert_eq!(request.method(), http::Method::GET);
+                assert_eq!(request.version(), http::Version::HTTP_2);
+                let mut wire_head = format!("GET {} HTTP/2\r\n", request.uri().path());
+                for (name, value) in request.headers() {
+                    write!(wire_head, "{name}: {}\r\n", value.to_str().unwrap()).unwrap();
+                }
+                observed.lock().unwrap().push(Record {
+                    head: wire_head.to_ascii_lowercase(),
+                    wire_head,
+                    body: Vec::new(),
+                });
+                Ok::<_, Infallible>(
+                    http::Response::builder()
+                        .header("content-type", "application/octet-stream")
+                        .body(Full::new(Bytes::from_static(b"x")))
+                        .unwrap(),
+                )
+            }
+        });
+        let connection = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
+            .serve_connection(TokioIo::new(tls), service);
+        // The client may close the connection as soon as it reads the chunk.
+        let _ = tokio::time::timeout(DEADLINE * 2, connection)
+            .await
+            .unwrap();
+        std::mem::take(&mut *records.lock().unwrap())
+    })
 }
 
 fn assert_discovery(record: &Record) {
@@ -720,6 +831,223 @@ fn depot_get_uses_only_proven_ticket_and_rejects_api_purposes() {
 }
 
 #[test]
+fn depot_origin_requires_download_and_current_local_approval() {
+    for http2 in [false, true] {
+        depot_approval_sequence(http2);
+    }
+}
+
+fn depot_approval_sequence(http2: bool) {
+    use connectrpc::{AnyMessage, CodecFormat};
+    use impluvium_protocol::{
+        descriptor::ReleaseDescriptor,
+        envelope,
+        keys::{Content, SigningKey},
+        proto::impluvium::{
+            signed::v1::Envelope,
+            v2::{DepotEndpoint, OpenDownloadRequest, OpenDownloadResponse},
+        },
+    };
+
+    // Public synthetic signing material, used only for this test's descriptor.
+    let key = SigningKey::<Content>::from_seed(&[
+        0x9d, 0x61, 0xb1, 0x9d, 0xef, 0xfd, 0x5a, 0x60, 0xba, 0x84, 0x4a, 0xf4, 0x92, 0xec, 0x2c,
+        0xc4, 0x44, 0x49, 0xc5, 0x69, 0x7b, 0x32, 0x69, 0x19, 0x70, 0x3b, 0xac, 0x03, 0x1c, 0xae,
+        0x7f, 0x60,
+    ]);
+    assert_eq!(&key.public_key(), pin().content_public_key());
+    let descriptor = ReleaseDescriptor {
+        game_id: INSTANCE.into(),
+        version_id: INSTANCE.into(),
+        revision: 1,
+        manifest_id: vec![7; 32],
+        manifest_size: 1,
+        kind: 1.into(),
+        ..Default::default()
+    }
+    .encode(CodecFormat::Proto)
+    .unwrap();
+    let signature = envelope::sign_payload(envelope::RELEASE, &descriptor, &key).unwrap();
+    let descriptor = Envelope {
+        payload_type: envelope::RELEASE.as_str().into(),
+        payload: descriptor.to_vec(),
+        signatures: vec![signature],
+        ..Default::default()
+    }
+    .encode(CodecFormat::Proto)
+    .unwrap();
+    let depot = if http2 {
+        Server::h2_depot()
+    } else {
+        Server::new(vec![vec![response(200, "application/octet-stream", b"x")]])
+    };
+    let download = |advertise| {
+        let body = OpenDownloadResponse {
+            descriptor: descriptor.to_vec(),
+            ticket: b"depot-only-ticket".to_vec(),
+            manifest_ids: vec![vec![7; 32]],
+            depot_endpoints: vec![DepotEndpoint {
+                base_url: if advertise {
+                    depot.base.serialized()
+                } else {
+                    "https://unapproved.invalid".into()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+        .encode(CodecFormat::Json)
+        .unwrap();
+        response(200, "application/json", &body)
+    };
+    let server = Server::new(vec![vec![
+        discovery_response(&discovery()),
+        download(true),
+        download(false),
+        download(true),
+    ]]);
+    let tls = Tls::new(
+        Platform::Linux,
+        vec![server.cert.clone(), depot.cert.clone()],
+    )
+    .unwrap();
+    // Cleartext prior knowledge must not affect the TLS API peer or the TLS
+    // depot. The first advertises no ALPN and the latter selects h2 when set.
+    let http = Http::new(&tls, "impluvium-test/0.1.0 (linux; x86_64)", DEADLINE)
+        .unwrap()
+        .http2_prior_knowledge();
+    let mut context = Context::new(server.base.clone(), pin());
+    let mut source = Source::default();
+    let chunk = Algorithm::Sha256.digest(b"x");
+    let chunk_hex = chunk.iter().fold(String::new(), |mut hex, byte| {
+        use std::fmt::Write as _;
+        write!(hex, "{byte:02x}").unwrap();
+        hex
+    });
+    let url = format!(
+        "{}/depot/v2/{}/{chunk_hex}",
+        depot.base.serialized(),
+        "07".repeat(32)
+    );
+    let binding = Binding::chunk(Chunk {
+        size: 1,
+        id: chunk,
+        algorithm: Algorithm::Sha256,
+        range: None,
+    })
+    .unwrap();
+    let request = OpenDownloadRequest {
+        version_id: INSTANCE.into(),
+        ..Default::default()
+    }
+    .encode(CodecFormat::Json)
+    .unwrap();
+    run(async {
+        let mut connection = http
+            .credential_connection(Settings::new(server.base.clone()), &mut context)
+            .unwrap();
+        connection
+            .verify(ClientVersion::default(), &[])
+            .await
+            .unwrap();
+        for (advertised, locally_allowed) in [(true, false), (false, true), (true, true)] {
+            let reply = connection
+                .rpc(
+                    Method::OpenDownload,
+                    Codec::Json,
+                    &mut source,
+                    |credential| {
+                        Ok(Payload::AccessToken {
+                            token: credential.unwrap(),
+                            body: request.clone(),
+                        })
+                    },
+                )
+                .await
+                .unwrap();
+            let (download, ticket) = connection
+                .download_response(&reply, INSTANCE, Some(INSTANCE))
+                .unwrap();
+            let ticket = ticket.unwrap();
+            assert_eq!(
+                download.response().depot_endpoints[0].base_url == depot.base.serialized(),
+                advertised
+            );
+            let origins = if locally_allowed {
+                vec![depot.base.origin()]
+            } else {
+                vec![server.base.origin()]
+            };
+            let targets = DepotTargets::for_chunk(&download, &origins, &[7; 32], &chunk);
+            let result = connection
+                .depot_get(&targets, &url, binding.clone(), &ticket)
+                .await;
+            if advertised && locally_allowed {
+                assert!(
+                    matches!(result.unwrap(), Outcome::Success(body) if body.chunk_accepts(b"x"))
+                );
+                depot.assert_connections(1);
+                // Recompute from current configuration before the next request.
+                let removed =
+                    DepotTargets::for_chunk(&download, &[server.base.origin()], &[7; 32], &chunk);
+                assert!(
+                    matches!(connection.depot_get(&removed, &url, binding.clone(), &ticket).await,
+                    Err(Error::Rejected(d)) if d.reason == Reason::origin_not_allowed)
+                );
+                depot.assert_connections(1);
+            } else {
+                assert!(
+                    matches!(result, Err(Error::Rejected(d)) if d.reason == Reason::origin_not_allowed)
+                );
+                depot.assert_connections(0);
+            }
+        }
+    });
+    assert_eq!(source.reads, vec![CredentialPurpose::AccessToken; 3]);
+    assert_eq!(source.deletes, 0);
+    assert_eq!(context.pin(), &pin());
+    let logs = depot.finish();
+    assert_eq!(logs.len(), 1);
+    assert_eq!(logs[0].len(), 1);
+    let record = &logs[0][0];
+    let expected_protocol = if http2 { "HTTP/2" } else { "HTTP/1.1" };
+    assert_eq!(
+        record
+            .wire_head
+            .lines()
+            .next()
+            .unwrap()
+            .split_whitespace()
+            .last(),
+        Some(expected_protocol),
+    );
+    assert_eq!(
+        record.header_values("authorization"),
+        ["Bearer ZGVwb3Qtb25seS10aWNrZXQ"],
+    );
+    assert!(!record.wire_head.contains(TOKEN));
+    assert!(record.header_values("cookie").is_empty());
+    assert!(record.header_values("proxy-authorization").is_empty());
+    let logs = server.finish();
+    assert_eq!(logs[0].len(), 4);
+    assert_discovery(&logs[0][0]);
+    let access_token = format!("Bearer {TOKEN}");
+    for record in &logs[0][1..] {
+        assert!(
+            record
+                .head
+                .starts_with("post /prefix/api/v2/impluvium.v2.downloadservice/opendownload ")
+        );
+        assert_eq!(
+            record.header_values("authorization"),
+            [access_token.as_str()]
+        );
+        let body: Value = serde_json::from_slice(&record.body).unwrap();
+        assert_eq!(body["versionId"], INSTANCE);
+    }
+}
+
+#[test]
 fn cleanup_requires_a_verified_api_reply_and_the_specified_reason() {
     let replies = ["CAQ", "CAU", "CAY"].map(|value| {
         response(
@@ -758,6 +1086,64 @@ fn cleanup_requires_a_verified_api_reply_and_the_specified_reason() {
     });
     assert_eq!(context.pin(), &pin());
     assert_eq!(server.finish()[0].len(), 4);
+}
+
+#[test]
+fn hostile_errors_preserve_credentials_and_allow_fresh_verified_requests() {
+    for (status, content_type, body, reason) in [
+        (413, "text/html", b"unavailable".as_slice(), Reason::request_too_large),
+        (429, "text/html", b"unavailable".as_slice(), Reason::rate_limited),
+        (502, "text/html", b"unavailable".as_slice(), Reason::server_unavailable),
+        (
+            401,
+            "application/json",
+            br#"{"code":"unauthenticated","details":[{"type":"impluvium.v2.ErrorInfo","value":"CAUICA=="}]}"#.as_slice(),
+            Reason::broken_error_body,
+        ),
+    ] {
+        let server = Server::new(vec![
+            vec![
+                discovery_response(&discovery()),
+                response(status, content_type, body),
+            ],
+            vec![
+                discovery_response(&discovery()),
+                response(200, "application/json", b"{}"),
+            ],
+        ]);
+        let http = server.http();
+        let mut context = Context::new(server.base.clone(), pin());
+        let mut source = Source::default();
+        run(async {
+            let settings = Settings::new(server.base.clone());
+            {
+                let mut connection = http
+                    .credential_connection(settings.clone(), &mut context)
+                    .unwrap();
+                connection
+                    .verify(ClientVersion::default(), &[])
+                    .await
+                    .unwrap();
+                assert!(matches!(connection.rpc(Method::RevokeSelf, Codec::Json, &mut source, token).await,
+                    Err(Error::Rejected(d)) if d.reason == reason));
+            }
+            assert_eq!(source.deletes, 0);
+            assert_eq!(context.pin(), &pin());
+            let mut connection = http.credential_connection(settings, &mut context).unwrap();
+            connection
+                .verify(ClientVersion::default(), &[])
+                .await
+                .unwrap();
+            let reply = connection
+                .rpc(Method::RevokeSelf, Codec::Json, &mut source, token)
+                .await
+                .unwrap();
+            assert!(matches!(reply.outcome(), Outcome::Success(_)));
+        });
+        assert_eq!(source.reads, vec![CredentialPurpose::AccessToken; 2]);
+        assert_eq!(source.deletes, 0);
+        assert_eq!(server.finish().len(), 2);
+    }
 }
 
 #[test]
@@ -831,9 +1217,10 @@ fn http2_goaway_never_replaces_the_verified_sender() {
             })
             .await
             .unwrap();
-            assert!(
-                matches!(listener.into_std().unwrap().accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock)
-            );
+            // Keep the reachable listener alive until the failed authenticated
+            // calls finish. A reconnect must be observable, even if it sends
+            // no bytes or fails before another discovery exchange.
+            listener
         });
         let tls = Tls::new(Platform::Linux, vec![]).unwrap();
         let http = Http::new(&tls, "impluvium-test/0.1.0 (linux; x86_64)", DEADLINE)
@@ -848,7 +1235,7 @@ fn http2_goaway_never_replaces_the_verified_sender() {
             .verify(ClientVersion::default(), &[])
             .await
             .unwrap();
-        tokio::time::timeout(DEADLINE, server)
+        let listener = tokio::time::timeout(DEADLINE, server)
             .await
             .unwrap()
             .unwrap();
@@ -871,6 +1258,10 @@ fn http2_goaway_never_replaces_the_verified_sender() {
         ));
         assert_eq!(*records.lock().unwrap(), vec!["/api/info"]);
         assert_eq!(source.deletes, 0);
+        assert!(matches!(
+            listener.into_std().unwrap().accept(),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock
+        ));
     });
 }
 

@@ -286,6 +286,15 @@ where
                 }
             }
             let bytes = reader.finish_for_decoder().map_err(reject)?;
+            // The decoder receives a new, fixed-size body. In particular, an
+            // error-code projection can change its length.
+            parts.headers.remove(header::TRANSFER_ENCODING);
+            if parts.headers.contains_key(header::CONTENT_LENGTH) {
+                parts.headers.insert(
+                    header::CONTENT_LENGTH,
+                    bytes.len().to_string().parse().expect("decimal length"),
+                );
+            }
             if parts.status.as_u16() == 200
                 && let Some(identity) = identity
             {

@@ -815,6 +815,17 @@ jobs:
         run: node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/source.json
       - name: Protocol package-feature evidence, contracts and separate ratchets
         run: node tools/ci/protocol-matrix.mjs --root . --contract tools/ci/protocol-graph.json --source-sha "$GITHUB_SHA" --source-receipt /work/results/source.json --windows-tools /work/llvm-mingw --out /work/results/profiles --previous-baselines "$RUNNER_TEMP/base" --previous-comparison "$RUNNER_TEMP/base/comparison/source.json" --previous-source-receipt "$RUNNER_TEMP/base/source.json"
+      - name: HTTP contracts behind pinned reverse proxies
+        run: |
+          mkdir -p /work/results/http/client /work/results/http/server
+          bash engine/protocol/conformance/http/prepare-proxies.sh /work/http-proxies > /work/results/http/build.log 2>&1
+          export IMPLUVIUM_HTTP_PROXY_BIN_DIR=/work/http-proxies/bin
+          cargo test --locked --offline -p impluvium-client --lib -- --ignored --exact contract::reverse_proxy_contract_matrix > /work/results/http/client/tests.txt 2>&1
+          cat /work/results/http/client/tests.txt
+          grep -q 'test result: ok. 1 passed' /work/results/http/client/tests.txt
+          cargo test --locked --offline -p impluvium-protocol --features server --lib -- --ignored --exact connect::server::tests::reverse_proxy_request_guard > /work/results/http/server/tests.txt 2>&1
+          cat /work/results/http/server/tests.txt
+          grep -q 'test result: ok. 1 passed' /work/results/http/server/tests.txt
       - name: Full protocol feature counterexamples (offline, package-preserving locks)
         run: node tools/ci/protocol-negative.mjs --mode check --repository . --commit "$GITHUB_SHA" --contract tools/ci/protocol-graph.json --out /work/results/negative
       - name: Complete workspace legacy-path report

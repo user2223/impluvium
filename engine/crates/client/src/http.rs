@@ -8,9 +8,12 @@
 use std::{
     error::Error as StdError,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
     time::Duration,
 };
+
+mod h2_ingress;
 
 use ::http::{Request, Response, header};
 use bytes::Bytes;
@@ -35,12 +38,22 @@ use crate::{
     trust::Tls,
 };
 
+#[cfg(all(test, target_os = "linux"))]
+#[derive(Debug)]
+pub(crate) struct ObservedHead {
+    pub version: ::http::Version,
+    pub status: ::http::StatusCode,
+    pub headers: ::http::HeaderMap,
+}
+
 #[derive(Clone)]
 pub struct Http {
     connector: HttpsConnector<HttpConnector>,
     user_agent: ::http::HeaderValue,
     pub(crate) deadline: Duration,
     http2_prior_knowledge: bool,
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) observed_heads: Option<std::sync::Arc<std::sync::Mutex<Vec<ObservedHead>>>>,
 }
 impl Http {
     /// The same total deadline covers DNS, TCP, TLS, response heads and body.
@@ -67,6 +80,8 @@ impl Http {
             user_agent,
             deadline,
             http2_prior_knowledge: false,
+            #[cfg(all(test, target_os = "linux"))]
+            observed_heads: None,
         })
     }
 
@@ -104,12 +119,13 @@ impl Http {
             let mut builder = hyper::client::conn::http2::Builder::new(TokioExecutor::new());
             // h2 rejects >= its configured maximum; the local inclusive
             // 65536-byte check is independent of the advertised setting.
-            builder.max_header_list_size(response::HEAD_LIMIT as u32 + 1);
+            builder.max_header_list_size(h2_ingress::HEADER_LIST_MAX);
+            let (io, head) = h2_ingress::HeadGuard::new(io);
             let (sender, connection) = builder.handshake(io).await.map_err(network_error)?;
             let task = ConnectionTask(tokio::spawn(async move {
                 let _ = connection.await;
             }));
-            (Sender::Http2(sender), task)
+            (Sender::Http2 { sender, head }, task)
         } else {
             let mut builder = hyper::client::conn::http1::Builder::new();
             builder
@@ -262,7 +278,10 @@ pub(crate) fn credential_free(request: &Request<ClientBody>) -> Result<(), Error
 
 enum Sender {
     Http1(hyper::client::conn::http1::SendRequest<ClientBody>),
-    Http2(hyper::client::conn::http2::SendRequest<ClientBody>),
+    Http2 {
+        sender: hyper::client::conn::http2::SendRequest<ClientBody>,
+        head: Arc<h2_ingress::HeadState>,
+    },
 }
 
 /// This sender has no connector, pool, retry or replacement operation. Keeping
@@ -276,7 +295,7 @@ impl Physical {
     pub(crate) fn is_closed(&self) -> bool {
         match &self.sender {
             Sender::Http1(sender) => sender.is_closed(),
-            Sender::Http2(sender) => sender.is_closed(),
+            Sender::Http2 { sender, .. } => sender.is_closed(),
         }
     }
 
@@ -316,12 +335,27 @@ impl Physical {
                     .map_err(Error::transport)?;
                 sender.send_request(request).await.map_err(network_error)?
             }
-            Sender::Http2(sender) => {
+            Sender::Http2 { sender, head } => {
                 sender.ready().await.map_err(network_error)?;
+                head.begin();
                 *request.version_mut() = ::http::Version::HTTP_2;
-                sender.send_request(request).await.map_err(network_error)?
+                sender.send_request(request).await.map_err(|error| {
+                    if head.overflowed() {
+                        local(Reason::headers_too_large).into()
+                    } else {
+                        network_error(error)
+                    }
+                })?
             }
         };
+        #[cfg(all(test, target_os = "linux"))]
+        if let Some(heads) = &http.observed_heads {
+            heads.lock().unwrap().push(ObservedHead {
+                version: incoming.version(),
+                status: incoming.status(),
+                headers: incoming.headers().clone(),
+            });
+        }
         response::check_head_size(crate::rpc::parsed_head_size(
             incoming.version(),
             incoming.headers(),
@@ -406,7 +440,7 @@ mod tests {
     use impluvium_protocol::connect::impluvium::v2::AuthServiceClient;
 
     use super::*;
-    use crate::{rpc, transport::BaseUrl, trust::Platform};
+    use crate::{error::Diagnostic, rpc, transport::BaseUrl, trust::Platform};
 
     fn server(response: Vec<u8>) -> (BaseUrl, thread::JoinHandle<Vec<u8>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -870,7 +904,7 @@ mod tests {
         out.extend_from_slice(bytes);
     }
 
-    fn h2_frame(socket: &mut std::net::TcpStream, kind: u8, flags: u8, stream: u32, bytes: &[u8]) {
+    fn h2_frame(socket: &mut impl Write, kind: u8, flags: u8, stream: u32, bytes: &[u8]) {
         let size = bytes.len() as u32;
         let mut head = [0u8; 9];
         head[..3].copy_from_slice(&size.to_be_bytes()[1..]);
@@ -881,7 +915,63 @@ mod tests {
         socket.write_all(bytes).unwrap();
     }
 
-    fn h2_server(size: usize) -> (BaseUrl, thread::JoinHandle<()>) {
+    #[derive(Clone, Copy)]
+    enum H2Reply {
+        Final(usize),
+        Informational(usize),
+        ExpandedHead,
+        LateHead { earlier: usize, active: usize },
+        PeerReset,
+        InvalidHeader,
+    }
+
+    fn write_h2_head(socket: &mut std::net::TcpStream, stream: u32, size: usize, interim: bool) {
+        let mut block = if interim {
+            let mut block = vec![0x08]; // Literal value for indexed :status.
+            hpack_text(&mut block, b"103");
+            block
+        } else {
+            vec![0x88] // Indexed :status = 200.
+        };
+        block.push(0); // Literal without indexing, new name.
+        hpack_text(&mut block, b"content-type");
+        hpack_text(&mut block, b"application/json");
+        block.push(0);
+        hpack_text(&mut block, b"x");
+        // :status = 42, content-type = 60, x overhead = 33.
+        hpack_text(&mut block, &vec![b'a'; size - 135]);
+        write_h2_block(socket, stream, &block);
+    }
+
+    fn write_h2_block(socket: &mut std::net::TcpStream, stream: u32, block: &[u8]) {
+        let chunks = block.chunks(16_384);
+        let count = chunks.len();
+        for (index, chunk) in chunks.enumerate() {
+            h2_frame(
+                socket,
+                if index == 0 { 1 } else { 9 },
+                if index + 1 == count { 4 } else { 0 },
+                stream,
+                chunk,
+            );
+        }
+    }
+
+    fn read_h2_request(socket: &mut std::net::TcpStream) -> u32 {
+        loop {
+            let mut head = [0; 9];
+            socket.read_exact(&mut head).unwrap();
+            let length = u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize;
+            let mut payload = vec![0; length];
+            socket.read_exact(&mut payload).unwrap();
+            let stream = u32::from_be_bytes(head[5..].try_into().unwrap()) & 0x7fff_ffff;
+            if stream != 0 && matches!(head[3], 0 | 1) && head[4] & 1 != 0 {
+                return stream;
+            }
+        }
+    }
+
+    fn h2_server(reply: H2Reply) -> (BaseUrl, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base =
             BaseUrl::parse(&format!("http://{}/prefix", listener.local_addr().unwrap())).unwrap();
@@ -905,42 +995,44 @@ mod tests {
             socket.read_exact(&mut preface).unwrap();
             assert_eq!(&preface, b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n");
             h2_frame(&mut socket, 4, 0, 0, &[]);
-            // Read the actual generated POST through END_STREAM before replying.
-            let stream = loop {
-                let mut head = [0; 9];
-                socket.read_exact(&mut head).unwrap();
-                let length = u32::from_be_bytes([0, head[0], head[1], head[2]]) as usize;
-                let mut payload = vec![0; length];
-                socket.read_exact(&mut payload).unwrap();
-                let stream = u32::from_be_bytes(head[5..].try_into().unwrap()) & 0x7fff_ffff;
-                if stream != 0 && matches!(head[3], 0 | 1) && head[4] & 1 != 0 {
-                    break stream;
+            // Read the POST or GET through END_STREAM before replying.
+            let stream = read_h2_request(&mut socket);
+            match reply {
+                H2Reply::Final(size) => write_h2_head(&mut socket, stream, size, false),
+                H2Reply::Informational(size) => {
+                    write_h2_head(&mut socket, stream, size, true);
+                    // Send a final response only for the in-limit interim head.
+                    // The oversized case must reject without waiting for it.
+                    if size <= response::HEAD_LIMIT {
+                        write_h2_head(&mut socket, stream, 135, false);
+                    }
                 }
-            };
-            let mut block = vec![0x88]; // HPACK static :status = 200
-            block.push(0); // Literal without indexing, new name.
-            hpack_text(&mut block, b"content-type");
-            hpack_text(&mut block, b"application/json");
-            block.push(0);
-            hpack_text(&mut block, b"x");
-            // :status = 42, content-type = 60, x overhead = 33.
-            hpack_text(&mut block, &vec![b'a'; size - 135]);
-            let chunks = block.chunks(16_384);
-            let count = chunks.len();
-            for (index, chunk) in chunks.enumerate() {
-                h2_frame(
-                    &mut socket,
-                    if index == 0 { 1 } else { 9 },
-                    if index + 1 == count { 4 } else { 0 },
-                    stream,
-                    chunk,
-                );
+                H2Reply::ExpandedHead => {
+                    let mut block = vec![0x88];
+                    // Repeated static-table fields cross the decoder's abuse
+                    // limit within one frame.
+                    block.resize(6_000, 0x90);
+                    write_h2_block(&mut socket, stream, &block);
+                }
+                H2Reply::LateHead { earlier, active } => {
+                    write_late_h2_head(&mut socket, stream, earlier, active);
+                }
+                H2Reply::PeerReset => {
+                    h2_frame(&mut socket, 3, 0, stream, &1u32.to_be_bytes());
+                }
+                H2Reply::InvalidHeader => {
+                    let mut block = vec![0x88, 0];
+                    hpack_text(&mut block, b"connection");
+                    hpack_text(&mut block, b"close");
+                    h2_frame(&mut socket, 1, 5, stream, &block);
+                }
             }
-            // The over-limit peer may already have reset the stream.
-            let mut data = vec![0, 0, 2, 0, 1];
-            data.extend_from_slice(&stream.to_be_bytes());
-            data.extend_from_slice(b"{}");
-            let _ = socket.write_all(&data);
+            if matches!(
+                reply,
+                H2Reply::Final(size) | H2Reply::Informational(size) if size <= response::HEAD_LIMIT
+            ) {
+                h2_frame(&mut socket, 0, 1, stream, b"{}");
+            }
             let mut buffer = [0; 1024];
             while let Ok(n) = socket.read(&mut buffer) {
                 if n == 0 {
@@ -951,27 +1043,142 @@ mod tests {
         (base, server)
     }
 
+    fn write_late_h2_head(
+        socket: &mut std::net::TcpStream,
+        earlier_stream: u32,
+        earlier: usize,
+        active: usize,
+    ) {
+        h2_frame(socket, 1, 5, earlier_stream, &[0x88]);
+        let active_stream = read_h2_request(socket);
+        assert_ne!(earlier_stream, active_stream);
+
+        let mut frames = Vec::new();
+        for (stream, size) in [(earlier_stream, earlier), (active_stream, active)] {
+            let mut block = vec![0x88];
+            block.resize(size, 0x90);
+            h2_frame(&mut frames, 1, 5, stream, &block);
+        }
+        socket.write_all(&frames).unwrap();
+    }
+
     #[test]
     fn actual_http2_ingress_accepts_the_inclusive_header_list_boundary() {
-        for size in [65_536, 65_537] {
-            let (base, server) = h2_server(size);
-            let transport = http()
-                .http2_prior_knowledge()
-                .rpc(Settings::new(base), Codec::Json);
-            let config = transport.client_config().unwrap();
-            let client = AuthServiceClient::new(transport, config);
-            let result = run(client.revoke_self(Default::default()));
-            if size == 65_536 {
-                assert_eq!(
-                    result.unwrap().headers().get("x").unwrap().as_bytes().len(),
-                    65_401
-                );
+        let too_large = Some(Diagnostic {
+            reason: Reason::headers_too_large,
+            field: "",
+        });
+        for (reply, success, expected) in [
+            (H2Reply::Final(65_536), true, None),
+            (H2Reply::Final(65_537), false, too_large),
+            (H2Reply::Informational(65_536), true, None),
+            (H2Reply::Informational(65_537), false, too_large),
+            (H2Reply::ExpandedHead, false, too_large),
+            (H2Reply::PeerReset, false, None),
+            (H2Reply::InvalidHeader, false, None),
+        ] {
+            for get in [false, true] {
+                let (base, server) = h2_server(reply);
+                let http = http().http2_prior_knowledge();
+                let settings = Settings::new(base.clone());
+                if get {
+                    let result = run(http.get(
+                        &settings.policy(true),
+                        &format!("{}/api/v2/objects/object", base.serialized()),
+                        Binding::object(2, "application/json"),
+                    ));
+                    if success {
+                        assert!(
+                            matches!(result, Ok(Outcome::Success(body)) if body.bytes() == b"{}")
+                        );
+                    } else {
+                        let Err(error) = result else {
+                            panic!("expected HTTP/2 GET to fail");
+                        };
+                        assert_eq!(rpc::diagnostic(&error), expected, "{error:?}");
+                        if expected.is_none() {
+                            assert_h2_parser_failure(&error);
+                        }
+                    }
+                } else {
+                    let transport = http.rpc(settings, Codec::Json);
+                    let config = transport.client_config().unwrap();
+                    let client = AuthServiceClient::new(transport, config);
+                    let result = run(client.revoke_self(Default::default()));
+                    if success {
+                        let response = result.unwrap();
+                        if matches!(reply, H2Reply::Final(_)) {
+                            assert_eq!(response.headers()["x"].as_bytes().len(), 65_401);
+                        }
+                    } else {
+                        let error = result.unwrap_err();
+                        assert_eq!(rpc::diagnostic(&error), expected, "{error:?}");
+                        if expected.is_none() {
+                            assert_h2_parser_failure(&error);
+                        }
+                    }
+                }
+                server.join().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn http2_head_overflow_is_attributed_to_the_active_stream() {
+        let too_large = Some(Diagnostic {
+            reason: Reason::headers_too_large,
+            field: "",
+        });
+        // The compact HPACK blocks contain :status followed by 60-byte
+        // accept-encoding fields. They can exceed either decoder limit.
+        for (earlier_fields, active_fields, success, diagnostic) in [
+            (1_100, 1, true, None),
+            (1, 1_100, false, too_large),
+            (6_000, 1, false, None),
+        ] {
+            let (base, server) = h2_server(H2Reply::LateHead {
+                earlier: earlier_fields,
+                active: active_fields,
+            });
+            let result = run(async {
+                let http = http().http2_prior_knowledge();
+                let uri: ::http::Uri = base.serialized().parse().unwrap();
+                let mut physical = http.open_physical(uri.clone()).await.unwrap();
+                let request = || {
+                    Request::get(uri.clone())
+                        .body(full_body(Bytes::new()))
+                        .unwrap()
+                };
+                let earlier = physical.send(&http, request()).await.unwrap();
+                assert_eq!(earlier.status(), 200);
+                let body = earlier.into_body().collect().await.unwrap().to_bytes();
+                assert!(body.is_empty());
+                physical.send(&http, request()).await
+            });
+            if success {
+                assert_eq!(result.unwrap().status(), 200);
             } else {
-                // h2 rejects >=65537 before the local inclusive check. Its
-                // protocol failure must not turn into a successful RPC decode.
-                assert!(result.is_err());
+                let error = result.unwrap_err();
+                assert_eq!(rpc::diagnostic(&error), diagnostic, "{error:?}");
+                if diagnostic.is_none() {
+                    assert_h2_parser_failure(&error);
+                }
             }
             server.join().unwrap();
         }
+    }
+
+    fn assert_h2_parser_failure(error: &(dyn StdError + 'static)) {
+        // Unrelated HTTP/2 errors still come from Hyper, rather than a
+        // synthesized limit diagnostic or the application deadline.
+        let mut cause = Some(error);
+        while let Some(error) = cause {
+            if let Some(error) = error.downcast_ref::<hyper::Error>() {
+                assert!(!error.is_timeout(), "{error:?}");
+                return;
+            }
+            cause = error.source();
+        }
+        panic!("missing HTTP/2 parser cause: {error:?}");
     }
 }

@@ -20,6 +20,7 @@ use impluvium_protocol::{
 };
 
 use super::*;
+use crate::raw;
 
 #[derive(Clone)]
 struct Fixture {
@@ -256,12 +257,12 @@ fn binary_profiles_precede_the_actual_generated_decoder() {
         ),
         (
             Method::BeginSession,
-            vec![0x12, 0, 0x12, 0],
+            raw::SPLIT_TIMESTAMP.to_vec(),
             d(Reason::split_message, "BeginSessionResponse.expires_at"),
         ),
         (
             Method::BeginSession,
-            vec![0x12, 6, 0x10, 0x80, 0x94, 0xeb, 0xdc, 0x03],
+            raw::INVALID_TIMESTAMP.to_vec(),
             d(Reason::invalid_timestamp, "BeginSessionResponse.expires_at"),
         ),
     ];
@@ -296,15 +297,8 @@ fn element_floods_inside_the_body_budget_never_reach_connect() {
             "ListDevicesResponse.devices",
         ),
     );
-    let mut packed = vec![];
-    len_field(&mut packed, 1, b"00000000-0000-4000-8000-000000000001");
-    len_field(&mut packed, 2, b"Game");
-    len_field(&mut packed, 3, &[1; 5]);
-    packed.extend_from_slice(&[0x18, 1, 0x18, 1, 0x18, 1, 0x18, 1]);
-    let mut response = vec![];
-    len_field(&mut response, 1, &packed);
     rejected(
-        Fixture::success(Codec::Binary, response),
+        Fixture::success(Codec::Binary, raw::mixed_platform_flood()),
         Codec::Binary,
         Method::GetGame,
         d(Reason::element_limit_exceeded, "GameSummary.platforms"),
@@ -358,9 +352,8 @@ fn json_names_unknown_subtrees_and_aliases_are_checked_before_serde() {
             d(reason, field),
         );
     }
-    let nested = format!("{{\"ignored\":{}0{}}}", "[".repeat(64), "]".repeat(64));
     rejected(
-        Fixture::success(Codec::Json, nested.into_bytes()),
+        Fixture::success(Codec::Json, raw::nested_json()),
         Codec::Json,
         Method::ListDevices,
         d(Reason::nesting_too_deep, ""),
@@ -380,21 +373,7 @@ fn hostile_errors_and_binary_details_are_rejected_before_connect_error_decoding(
         format!(r#"{{"code":"unknown","details":[{{"type":"future.Detail","value":"{}"}}]}}"#, "AAAA".repeat(2731)).into_bytes(),
     ];
     for duplicate_key in [false, true] {
-        let mut info = vec![];
-        for index in 0..33 {
-            let mut entry = vec![];
-            let key = if duplicate_key {
-                "same".into()
-            } else {
-                format!("k{index}")
-            };
-            len_field(&mut entry, 1, key.as_bytes());
-            len_field(&mut entry, 2, b"value");
-            len_field(&mut info, 2, &entry);
-        }
-        let base64 = crate::credentials::ticket_header(&info).unwrap();
-        cases.push(format!(r#"{{"code":"unauthenticated","details":[{{"type":"impluvium.v2.ErrorInfo","value":"{}"}}]}}"#,
-            base64.strip_prefix("Bearer ").unwrap()).into_bytes());
+        cases.push(raw::error_metadata(duplicate_key));
     }
     for codec in [Codec::Binary, Codec::Json] {
         for bytes in &cases {
