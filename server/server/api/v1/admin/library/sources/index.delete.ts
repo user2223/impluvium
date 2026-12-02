@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { sendNoContent } from "h3";
 import { readDropValidatedBody, throwingArktype } from "~/server/arktype";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
@@ -27,5 +28,6 @@ export default defineEventHandler<{ body: typeof DeleteLibrarySource.infer }>(
       throw createError({ statusCode: 404, message: "Library not found." });
 
     libraryManager.removeLibrary(body.id);
+    return sendNoContent(h3, 204);
   },
 );

@@ -5,8 +5,11 @@ import { readDropValidatedBody, throwingArktype } from "~/server/arktype";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
 import libraryManager from "~/server/internal/library";
+import {
+  workingLibrarySource,
+  type WorkingLibrarySource,
+} from "~/server/internal/library/source";
 import { libraryConstructors } from "~/server/plugins/05.library-init";
-import type { WorkingLibrarySource } from "~/server/api/v1/admin/library/sources/index.get";
 
 const CreateLibrarySource = type({
   name: "string",
@@ -15,7 +18,7 @@ const CreateLibrarySource = type({
 }).configure(throwingArktype);
 
 export default defineEventHandler<{ body: typeof CreateLibrarySource.infer }>(
-  async (h3) => {
+  async (h3): Promise<WorkingLibrarySource> => {
     const allowed = await aclManager.allowSystemACL(h3, [
       "library:sources:new",
       "setup",
@@ -43,6 +46,7 @@ export default defineEventHandler<{ body: typeof CreateLibrarySource.infer }>(
         throw "Library failed to fetch games.";
       }
 
+      const stats = library.fsStats();
       const source = await prisma.library.create({
         data: {
           id,
@@ -54,13 +58,7 @@ export default defineEventHandler<{ body: typeof CreateLibrarySource.infer }>(
 
       libraryManager.addLibrary(library);
 
-      const workingSource: WorkingLibrarySource = {
-        ...source,
-        working: true,
-        fsStats: library.fsStats(),
-      };
-
-      return workingSource;
+      return workingLibrarySource(source, true, stats);
     } catch (e) {
       throw createError({
         statusCode: 400,

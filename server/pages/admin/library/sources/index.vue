@@ -227,10 +227,9 @@ import {
   ArrowTopRightOnSquareIcon,
 } from "@heroicons/vue/20/solid";
 import { BackwardIcon } from "@heroicons/vue/24/outline";
-import { FetchError } from "ofetch";
 import type { Component } from "vue";
-import type { LibraryBackend } from "~/shared/api/transition/generated/enums";
-import type { JsonObject } from "~/shared/api/transition/generated/dtos";
+import { failureStatus, failureText } from "~/shared/api/error";
+import type { LibraryBackend, LibrarySourceCreate } from "~/shared/api/shapes";
 
 definePageMeta({
   layout: "admin",
@@ -245,15 +244,18 @@ const { t } = useI18n();
 // Optional token for setup wizard
 const { token = undefined } = defineProps<{ token?: string }>();
 
-const headers = token ? { Authorization: token } : undefined;
+const requestOptions = token ? { headers: { Authorization: token } } : {};
+
+const { body: initialSources } = await $registryFetch(
+  "GET /api/v1/admin/library/sources",
+  requestOptions,
+).catch((cause: unknown) => {
+  throw createError({ statusCode: failureStatus(cause) ?? 500, cause });
+});
 
 // Keep recursive JSON options out of Vue's deep UnwrapRef mapping.
 // Replace the list after mutations so its consumers still update.
-const sources = shallowRef(
-  await $apiFetch("GET /api/v1/admin/library/sources", {
-    headers,
-  }),
-);
+const sources = shallowRef(initialSources);
 
 const editIndex = ref<undefined | number>(undefined);
 const createMode = computed(() => editIndex.value === undefined);
@@ -261,7 +263,7 @@ const createMode = computed(() => editIndex.value === undefined);
 const actionSourceOpen = ref(false);
 const currentSourceOption = ref<LibraryBackend>("Filesystem");
 const sourceName = ref("");
-const sourceConfig = ref<JsonObject>({});
+const sourceConfig = ref<LibrarySourceCreate["options"]>({});
 
 const modalError = ref<undefined | string>();
 const modalLoading = ref(false);
@@ -297,22 +299,22 @@ const optionsMetadataIter = Object.entries(optionsMetadata);
 async function performActionSource() {
   const createMode = editIndex.value === undefined;
 
-  const source = createMode
-    ? await $apiFetch("POST /api/v1/admin/library/sources", {
+  const { body: source } = createMode
+    ? await $registryFetch("POST /api/v1/admin/library/sources", {
+        ...requestOptions,
         body: {
           name: sourceName.value,
           backend: currentSourceOption.value,
           options: sourceConfig.value,
         },
-        headers,
       })
-    : await $apiFetch("PATCH /api/v1/admin/library/sources", {
+    : await $registryFetch("PATCH /api/v1/admin/library/sources", {
+        ...requestOptions,
         body: {
           id: sources.value[editIndex.value!].id,
           name: sourceName.value,
           options: sourceConfig.value,
         },
-        headers,
       });
   if (createMode) {
     sources.value = [...sources.value, source];
@@ -332,12 +334,8 @@ function performActionSource_wrapper() {
       sourceConfig.value = {};
       sourceName.value = "";
     })
-    .catch((e) => {
-      if (e instanceof FetchError) {
-        modalError.value = e.statusMessage ?? e.message;
-      } else {
-        modalError.value = e as string;
-      }
+    .catch((error: unknown) => {
+      modalError.value = failureText(error, t("errors.unknown"));
     })
     .finally(() => {
       modalLoading.value = false;
@@ -374,18 +372,17 @@ function deleteSource(index: number) {
       if (event !== "confirm") return close();
 
       try {
-        await $apiFetch("DELETE /api/v1/admin/library/sources", {
+        await $registryFetch("DELETE /api/v1/admin/library/sources", {
+          ...requestOptions,
           body: { id: source.id },
-          headers,
         });
-      } catch (e) {
+      } catch (error) {
         createModal(
           ModalType.Notification,
           {
             title: t("errors.library.source.delete.title"),
             description: t("errors.library.source.delete.desc", [
-              // @ts-expect-error attempt to display statusMessage on error
-              e?.statusMessage ?? t("errors.unknown"),
+              failureText(error, t("errors.unknown")),
             ]),
           },
           (_, c) => c(),

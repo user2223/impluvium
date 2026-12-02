@@ -22,7 +22,7 @@ function run(command, args, cwd) {
 
 // Work on a disposable copy: the real backend and its generated types remain
 // available for the ordinary server typecheck and the Nitro contract comparison.
-async function main() {
+export async function withIndependentUi(verify) {
   await checkConsumers(root);
   const temporary = await mkdtemp(join(tmpdir(), 'independent-ui-'));
   const excluded = new Set(['node_modules', '.nuxt', '.output', '.data', '.git', 'server', 'prisma']);
@@ -67,11 +67,17 @@ async function main() {
       extends: './.nuxt/tsconfig.app.json',
       compilerOptions: { allowImportingTsExtensions: true, exactOptionalPropertyTypes: false },
     }, null, 2));
-    await run('pnpm', ['exec', 'vue-tsc', '--noEmit', '-p', 'tsconfig.ui.json'], app);
-    console.log('All UI scripts and Vue templates checked with an empty server tree and no generated Nitro route types.');
+    await verify(app);
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
 }
 
-main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+async function main() {
+  await withIndependentUi((app) => run('pnpm', ['exec', 'vue-tsc', '--noEmit', '-p', 'tsconfig.ui.json'], app));
+  console.log('All UI scripts and Vue templates checked with an empty server tree and no generated Nitro route types.');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => { console.error(error.message); process.exitCode = 1; });
+}

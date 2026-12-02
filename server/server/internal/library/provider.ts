@@ -1,4 +1,5 @@
 import type { LibraryBackend } from "~/prisma/client/enums";
+import type { FilesystemStats } from "../utils/files";
 
 export abstract class LibraryProvider<CFG> {
   constructor(_config: CFG, _id: string) {
@@ -54,7 +55,7 @@ export abstract class LibraryProvider<CFG> {
     filename: string,
   ): Promise<{ size: number } | undefined>;
 
-  abstract fsStats(): { freeSpace: number; totalSpace: number } | undefined;
+  abstract fsStats(): FilesystemStats | undefined;
 }
 
 export class GameNotFoundError extends Error {}

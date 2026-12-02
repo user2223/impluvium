@@ -644,8 +644,8 @@ export type Dto108 = {
 };
 
 export type Dto109 = {
-  freeSpace: number;
-  totalSpace: number;
+  freeSpace: string;
+  totalSpace: string;
 };
 
 export type Dto110 = {

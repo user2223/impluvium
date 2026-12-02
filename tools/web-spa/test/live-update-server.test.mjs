@@ -41,6 +41,7 @@ test('version imports create separate notification IDs and reuse the ID for the 
     '../tasks': { create: async (task) => task.run({ progress() {}, logger: { info() {}, warn() {} } }) },
     '../notifications': { systemPush: (notification) => { pending.push(notifications.systemPush(notification)); } },
     './provider': { GameNotFoundError: class extends Error {} },
+    './source': await loadServerSource('server/server/internal/library/source.ts', {}),
     '../logging': { logger: {} },
     'node:crypto': crypto,
     '~/server/internal/gamesize': { getVersionSize: async () => 0 },

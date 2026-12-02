@@ -56,7 +56,10 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(source, sourceIdx) in sources" :key="source.id">
+          <tr
+            v-for="({ source, utilization }, sourceIdx) in rows"
+            :key="source.id"
+          >
             <td
               class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-zinc-100 sm:pl-3"
             >
@@ -79,31 +82,23 @@
               {{ source.options }}
             </td>
             <td class="whitespace-nowrap px-3 py-4 text-sm text-zinc-400">
-              {{ source.fsStats && formatBytes(source.fsStats.totalSpace) }}
+              {{
+                source.fsStats && formatSourceBytes(source.fsStats.totalSpace)
+              }}
             </td>
             <td class="whitespace-nowrap px-3 py-4 text-sm text-zinc-400">
-              {{ source.fsStats && formatBytes(source.fsStats.freeSpace) }}
+              {{
+                source.fsStats && formatSourceBytes(source.fsStats.freeSpace)
+              }}
             </td>
             <td
               class="align-middle flex flex-cols-5 whitespace-nowrap px-3 py-4 text-sm text-zinc-400"
             >
               <div class="flex-auto content-right">
                 <ProgressBar
-                  v-if="source.fsStats"
-                  :percentage="
-                    getPercentage(
-                      source.fsStats.totalSpace - source.fsStats.freeSpace,
-                      source.fsStats.totalSpace,
-                    )
-                  "
-                  :color="
-                    getBarColor(
-                      getPercentage(
-                        source.fsStats.totalSpace - source.fsStats.freeSpace,
-                        source.fsStats.totalSpace,
-                      ),
-                    )
-                  "
+                  v-if="utilization !== undefined"
+                  :percentage="utilization.percentage"
+                  :color="utilization.color"
                   background-color="slate"
                 />
               </div>
@@ -142,13 +137,13 @@
 </template>
 
 <script setup lang="ts">
-import type { WorkingLibrarySource } from "~/shared/api/transition/types";
-import type { LibraryBackend } from "~/shared/api/transition/generated/enums";
+import type { LibraryBackend, WorkingLibrarySource } from "~/shared/api/shapes";
 import { BackwardIcon, CheckIcon, XMarkIcon } from "@heroicons/vue/24/outline";
 import { DropLogo } from "#components";
-import { formatBytes } from "~/utils/format-bytes";
-import { getBarColor } from "~/utils/colors";
-import { getPercentage } from "~/utils/utils";
+import {
+  formatSourceBytes,
+  sourceUtilization,
+} from "~/utils/source-utilization";
 
 const {
   sources,
@@ -160,6 +155,13 @@ const {
   deleteSource?: (id: number) => void;
   editSource?: (id: number) => void;
 }>();
+
+const rows = computed(() =>
+  sources.map((source) => ({
+    source,
+    utilization: sourceUtilization(source.fsStats),
+  })),
+);
 
 const { t } = useI18n();
 

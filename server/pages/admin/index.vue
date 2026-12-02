@@ -182,6 +182,7 @@
 import { formatBytes } from "~/utils/format-bytes";
 import GamepadIcon from "~/components/Icons/GamepadIcon.vue";
 import { ServerStackIcon, UserGroupIcon } from "@heroicons/vue/24/outline";
+import { failureStatus } from "~/shared/api/error";
 import { getPercentage } from "~/utils/utils";
 import { getBarColor } from "~/utils/colors";
 
@@ -198,9 +199,11 @@ const { t } = useI18n();
 const systemData = useSystemData();
 const systemStatus = useSystemConnection();
 
-const { version, gameCount, sources, userStats } = await $apiFetch(
-  "GET /api/v1/admin/home",
-);
+const {
+  body: { version, gameCount, sources, userStats },
+} = await $registryFetch("GET /api/v1/admin/home").catch((cause: unknown) => {
+  throw createError({ statusCode: failureStatus(cause) ?? 500, cause });
+});
 
 const pieChartData = [
   {

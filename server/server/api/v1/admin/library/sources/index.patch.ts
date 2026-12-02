@@ -3,7 +3,10 @@ import { readDropValidatedBody, throwingArktype } from "~/server/arktype";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
 import libraryManager from "~/server/internal/library";
-import type { WorkingLibrarySource } from "~/server/api/v1/admin/library/sources/index.get";
+import {
+  workingLibrarySource,
+  type WorkingLibrarySource,
+} from "~/server/internal/library/source";
 import { libraryConstructors } from "~/server/plugins/05.library-init";
 
 const UpdateLibrarySource = type({
@@ -13,7 +16,7 @@ const UpdateLibrarySource = type({
 }).configure(throwingArktype);
 
 export default defineEventHandler<{ body: typeof UpdateLibrarySource.infer }>(
-  async (h3) => {
+  async (h3): Promise<WorkingLibrarySource> => {
     const allowed = await aclManager.allowSystemACL(h3, [
       "library:sources:update",
       "setup",
@@ -58,11 +61,6 @@ export default defineEventHandler<{ body: typeof UpdateLibrarySource.infer }>(
     libraryManager.removeLibrary(source.id);
     libraryManager.addLibrary(newLibrary);
 
-    const workingSource: WorkingLibrarySource = {
-      ...updatedSource,
-      working: true,
-    };
-
-    return workingSource;
+    return workingLibrarySource(updatedSource, true);
   },
 );

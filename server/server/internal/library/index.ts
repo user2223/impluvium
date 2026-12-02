@@ -12,10 +12,10 @@ import type { TaskRunContext } from "../tasks";
 import taskHandler from "../tasks";
 import notificationSystem from "../notifications";
 import { GameNotFoundError, type LibraryProvider } from "./provider";
+import { workingLibrarySource, type WorkingLibrarySource } from "./source";
 import { logger } from "../logging";
 import type { GameModel } from "~/prisma/client/models";
 import { createHash } from "node:crypto";
-import type { WorkingLibrarySource } from "~/server/api/v1/admin/library/sources/index.get";
 import gameSizeManager from "~/server/internal/gamesize";
 import type { ImportVersion } from "~/server/api/v1/admin/import/version/index.post";
 import { GameType, type Platform } from "~/prisma/client/enums";
@@ -80,16 +80,14 @@ class LibraryManager {
   async fetchLibraries(): Promise<WorkingLibrarySource[]> {
     const libraries = await prisma.library.findMany({});
 
-    const libraryWithMetadata = libraries.map(async (library) => {
-      const theLibrary = this.libraries.get(library.id);
-      const working = this.libraries.has(library.id);
-      return {
-        ...library,
-        working,
-        fsStats: working ? theLibrary?.fsStats() : undefined,
-      };
+    return libraries.map((library) => {
+      const provider = this.libraries.get(library.id);
+      return workingLibrarySource(
+        library,
+        provider !== undefined,
+        provider?.fsStats(),
+      );
     });
-    return await Promise.all(libraryWithMetadata);
   }
 
   async fetchGamesByLibrary() {

@@ -1,12 +1,13 @@
-import type { SystemData } from "~/shared/api/transition/types";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 
-const emptySystemData = (): SystemData => ({
+const emptySystemData = () => ({
   totalRam: 0,
   freeRam: 0,
   cpuLoad: 0,
   cpuCores: 0,
 });
+type SystemData = ReturnType<typeof emptySystemData>;
+
 export const useSystemData = () =>
   useState<SystemData>("system-data", emptySystemData);
 export const useSystemConnection = () =>

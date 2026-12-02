@@ -1,11 +1,22 @@
 import fs from "node:fs";
 import nodePath from "node:path";
+import { type DecU64, formatU64, U64_MAX } from "../../../shared/api/dec64.ts";
 
-export function fsStats(folderPath: string) {
-  const stats = fs.statfsSync(folderPath);
+export type FilesystemStats = { freeSpace: DecU64; totalSpace: DecU64 };
+
+export function fsStats(folderPath: string): FilesystemStats | undefined {
+  const stats = fs.statfsSync(folderPath, { bigint: true });
   const freeSpace = stats.bavail * stats.bsize;
   const totalSpace = stats.blocks * stats.bsize;
-  return { freeSpace, totalSpace };
+  if (
+    freeSpace < 0n ||
+    freeSpace > U64_MAX ||
+    totalSpace < 0n ||
+    totalSpace > U64_MAX
+  ) {
+    return undefined;
+  }
+  return { freeSpace: formatU64(freeSpace), totalSpace: formatU64(totalSpace) };
 }
 
 export function getFolderSize(folderPath: string): number {
