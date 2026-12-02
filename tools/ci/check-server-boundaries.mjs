@@ -72,7 +72,7 @@ export function resolvedIssues(file, root) {
 }
 
 // Engine packages that server crates may depend on; the server job's report tools may exclude them.
-const engineDependencies = ['impluvium-protocol'];
+const engineDependencies = ['impluvium-protocol', 'impluvium-client'];
 
 export function workflowIssues(file) {
   const workflow = yamlData(file), issues = [];

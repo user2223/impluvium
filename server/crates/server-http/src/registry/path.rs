@@ -88,6 +88,16 @@ impl PathTemplate {
                 })
     }
 
+    /// Whether any path matched by this template lies under a literal prefix.
+    pub(crate) fn can_match_prefix(&self, prefix: &str) -> bool {
+        let mut segments = self.segments.iter();
+        prefix.split('/').skip(1).all(|part| match segments.next() {
+            Some(Segment::Literal(text)) => text == part,
+            Some(Segment::Param(_)) => true,
+            None => false,
+        })
+    }
+
     /// Whether the two templates would share a parameter position under
     /// different names. The framework router keeps one name per position and
     /// refuses such a pair, so the registry has to reject it first. Templates

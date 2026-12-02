@@ -22,8 +22,15 @@ pub const fn broken_body(status: u16) -> Diagnostic {
 }
 
 pub fn retry_after(value: &str) -> Option<u32> {
-    if value.is_empty() || value.len() > 10 || !value.bytes().all(|b| b.is_ascii_digit()) {
+    retry_after_bytes(value.as_bytes())
+}
+
+pub(crate) fn retry_after_bytes(value: &[u8]) -> Option<u32> {
+    if value.is_empty() || value.len() > 10 || !value.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    value.parse::<u32>().ok().filter(|n| *n <= 86_400)
+    let seconds = value.iter().fold(0_u64, |seconds, &digit| {
+        seconds * 10 + u64::from(digit - b'0')
+    });
+    (seconds <= 86_400).then_some(seconds as u32)
 }

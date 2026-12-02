@@ -15,6 +15,11 @@
     "server-http": [
       { "package": "server-domain", "path": "server/crates/server-domain/Cargo.toml" },
       { "package": "server-api-types", "path": "server/crates/server-api-types/Cargo.toml" },
+      { "package": "impluvium-protocol", "path": "engine/crates/protocol/Cargo.toml" },
+      { "package": "impluvium-client", "path": "engine/crates/client/Cargo.toml" },
+      { "package": "connectrpc" },
+      { "package": "hyper" },
+      { "package": "hyper-util" },
       { "package": "axum" },
       { "package": "tower" },
       { "package": "tokio" },

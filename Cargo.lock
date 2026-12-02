@@ -6649,7 +6649,12 @@ name = "server-http"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "connectrpc",
  "http-body",
+ "hyper",
+ "hyper-util",
+ "impluvium-client",
+ "impluvium-protocol",
  "serde",
  "serde_json",
  "server-api-types",

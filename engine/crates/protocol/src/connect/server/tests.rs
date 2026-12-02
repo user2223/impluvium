@@ -943,8 +943,7 @@ fn missing_guard_and_a_decoder_placed_before_it_fail_the_early_rejection_asserti
                     service.with_interceptor(connectrpc::unary_interceptor(move |req, next| {
                         let counter = counter.clone();
                         Box::pin(async move {
-                            counter.fetch_add(1, Ordering::SeqCst);
-                            req.payload.message::<BeginSessionRequest>()?;
+                            request(Method::BeginSession, &req.payload, counter)?;
                             // Deliberately misplaced: the real raw parser now
                             // runs after a general-purpose binary decode.
                             api::project(
@@ -993,6 +992,54 @@ fn missing_guard_and_a_decoder_placed_before_it_fail_the_early_rejection_asserti
             .await
             .error(Code::invalid_argument, None);
         assert_eq!(server.counts(), (0, 0));
+    });
+}
+
+#[test]
+fn json_wire_budget_is_checked_after_encoding_known_fields() {
+    run(async {
+        let mut message = BeginSessionResponse {
+            challenge: vec![1; 32],
+            ..Default::default()
+        };
+        message.expires_at.modify(|time| time.seconds = 1);
+        let binary = message.encode_to_vec();
+        let json = AnyMessage::encode(&message, CodecFormat::Json).unwrap();
+        assert!(binary.len() < json.len());
+
+        // Use a tighter fixture budget so known fields exercise the final
+        // wire-size check independently of the binary byte and field limits.
+        let mut limit = *Method::BeginSession.limit();
+        limit.response_bytes = json.len();
+        let response = || HttpResponse::new(Body::from(binary.clone()));
+        let accepted = protect_response(&limit, Codec::Json, response())
+            .await
+            .unwrap();
+        assert_eq!(
+            read_body(accepted.into_body(), json.len()).await.unwrap(),
+            json
+        );
+
+        limit.response_bytes -= 1;
+        assert!(binary.len() <= limit.response_bytes);
+        let accepted = protect_response(&limit, Codec::Binary, response())
+            .await
+            .unwrap();
+        assert_eq!(
+            read_body(accepted.into_body(), binary.len())
+                .await
+                .unwrap()
+                .as_ref(),
+            binary.as_slice()
+        );
+        let error = protect_response(&limit, Codec::Json, response())
+            .await
+            .unwrap_err();
+        let rejected = error.into_response();
+        assert_eq!(
+            rejected.status(),
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR
+        );
     });
 }
 

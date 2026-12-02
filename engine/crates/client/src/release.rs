@@ -529,22 +529,20 @@ async fn roundtrip(
         request = request.header(header::RANGE, range);
     }
     let request: Request<ClientBody> = request.body(full_body(body)).map_err(Error::transport)?;
-    let mut incoming = physical.send(http, request).await?;
-    let fields = crate::rpc::headers(incoming.headers())?;
-    let measured = crate::rpc::parsed_head_size(incoming.version(), incoming.headers());
-    match response::head(
-        prepared.binding(),
-        measured,
-        incoming.status().as_u16(),
-        &fields,
-    )? {
+    let (parts, mut body) = physical.send(http, request).await?.into_parts();
+    let fields = crate::rpc::headers(&parts.headers)?;
+    let measured = crate::rpc::parsed_head_size(parts.version, &parts.headers);
+    let reject = |diagnostic| Error::reject_response(diagnostic, &parts.headers);
+    match response::head(prepared.binding(), measured, parts.status.as_u16(), &fields)
+        .map_err(reject)?
+    {
         HeadDecision::Body(mut reader) => {
-            while let Some(frame) = incoming.body_mut().frame().await {
+            while let Some(frame) = body.frame().await {
                 if let Ok(chunk) = frame.map_err(Error::transport)?.into_data() {
-                    reader.push(&chunk)?;
+                    reader.push(&chunk).map_err(reject)?;
                 }
             }
-            reader.finish().map_err(Into::into)
+            reader.finish().map_err(reject)
         }
         HeadDecision::Redirect(target) => Ok(Outcome::Redirect(target)),
         _ => Err(Error::UnsupportedRequest),

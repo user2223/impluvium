@@ -27,6 +27,7 @@ pub use socket::{SocketFrames, SocketInfo, SocketRoute};
 
 use crate::api_v1;
 use crate::auth_paths;
+use crate::connect::{self, ConnectRouteInfo, ConnectRoutes};
 use crate::emoji::{self, EmojiFiles};
 use crate::health::{self, NoDependencies, ReadinessPort};
 use crate::router::{FallbackInfo, fallbacks};
@@ -45,6 +46,10 @@ pub enum RegistryError {
     },
     /// The path of an upgrade is already registered.
     SocketPathConflict(String),
+    /// This path is reserved for the protected Connect transport.
+    ConnectPathConflict(String),
+    /// A second protected transport was registered.
+    DuplicateConnect,
     /// Two templates match the same requests but name their parameters differently.
     ConflictingPath {
         /// The template registered first.
@@ -78,6 +83,8 @@ impl fmt::Display for RegistryError {
                 write!(formatter, "duplicate route: {} {path}", method.as_str())
             }
             Self::SocketPathConflict(path) => write!(formatter, "duplicate upgrade path: {path}"),
+            Self::ConnectPathConflict(path) => write!(formatter, "reserved Connect path: {path}"),
+            Self::DuplicateConnect => formatter.write_str("duplicate protected Connect transport"),
             Self::ConflictingPath { existing, new } => {
                 write!(formatter, "path {new} conflicts with {existing}")
             }
@@ -124,6 +131,7 @@ pub struct RouteInfo {
 pub struct Registry {
     routes: Vec<Route>,
     sockets: Vec<SocketRoute>,
+    connect: Option<ConnectRoutes>,
 }
 
 impl Registry {
@@ -136,6 +144,7 @@ impl Registry {
     /// path, and paths that name a shared parameter position
     /// differently.
     pub fn register(&mut self, route: Route) -> Result<(), RegistryError> {
+        reserve_connect_path(&route.path)?;
         if self
             .sockets
             .iter()
@@ -169,6 +178,7 @@ impl Registry {
     /// Adds a WebSocket upgrade at a path reserved for that transport.
     pub fn register_socket(&mut self, socket: SocketRoute) -> Result<(), RegistryError> {
         let path = &socket.info.path;
+        reserve_connect_path(path)?;
         if self.routes.iter().any(|route| &route.path == path)
             || self
                 .sockets
@@ -183,12 +193,12 @@ impl Registry {
 
     /// Number of registered routes.
     pub fn len(&self) -> usize {
-        self.routes.len() + self.sockets.len()
+        self.routes.len() + self.sockets.len() + self.connect_inventory().len()
     }
 
     /// Whether no route is registered.
     pub fn is_empty(&self) -> bool {
-        self.routes.is_empty() && self.sockets.is_empty()
+        self.len() == 0
     }
 
     /// The inventory of registered HTTP routes, ordered by path and method.
@@ -219,14 +229,35 @@ impl Registry {
         entries
     }
 
+    /// Installs the single protected Connect entry.
+    pub fn register_connect(&mut self, routes: ConnectRoutes) -> Result<(), RegistryError> {
+        if self.connect.is_some() {
+            return Err(RegistryError::DuplicateConnect);
+        }
+        self.connect = Some(routes);
+        Ok(())
+    }
+
+    /// The mounted Connect methods and their wire limits, ordered by path.
+    pub fn connect_inventory(&self) -> &[ConnectRouteInfo] {
+        self.connect.as_ref().map_or(&[], ConnectRoutes::inventory)
+    }
+
     /// The built-in answers for unknown paths and unsupported methods.
     pub fn fallbacks(&self) -> Vec<FallbackInfo> {
         fallbacks()
     }
 
-    pub(crate) fn into_routes(self) -> (Vec<Route>, Vec<SocketRoute>) {
-        (self.routes, self.sockets)
+    pub(crate) fn into_routes(self) -> (Vec<Route>, Vec<SocketRoute>, Option<ConnectRoutes>) {
+        (self.routes, self.sockets, self.connect)
     }
+}
+
+fn reserve_connect_path(path: &PathTemplate) -> Result<(), RegistryError> {
+    if path.can_match_prefix(connect::PREFIX) {
+        return Err(RegistryError::ConnectPathConflict(path.as_str().to_owned()));
+    }
+    Ok(())
 }
 
 /// The registry of the running server. Area modules register their routes
@@ -241,6 +272,15 @@ pub fn application() -> Registry {
 /// The registry of the running server with the readiness port that the
 /// readiness probe consults and the emoji pictures the emoji route serves.
 pub fn application_with(readiness: Arc<dyn ReadinessPort>, emoji: Arc<EmojiFiles>) -> Registry {
+    application_with_connect(readiness, emoji, connect::pending_routes())
+}
+
+/// Builds the application with its protected Connect services and policy.
+pub fn application_with_connect(
+    readiness: Arc<dyn ReadinessPort>,
+    emoji: Arc<EmojiFiles>,
+    connect: ConnectRoutes,
+) -> Registry {
     let mut registry = Registry::new();
     let routes = health::routes(readiness)
         .into_iter()
@@ -257,5 +297,8 @@ pub fn application_with(readiness: Arc<dyn ReadinessPort>, emoji: Arc<EmojiFiles
             .register_socket(socket)
             .expect("the built-in upgrades do not conflict");
     }
+    registry
+        .register_connect(connect)
+        .expect("one protected Connect transport");
     registry
 }

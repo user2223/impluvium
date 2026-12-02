@@ -27,6 +27,7 @@ function fixture(t) {
     put(root, file, read(file));
   }
   put(root, 'engine/crates/protocol/Cargo.toml', '[package]\nname = "impluvium-protocol"\n');
+  put(root, 'engine/crates/client/Cargo.toml', '[package]\nname = "impluvium-client"\n');
   for (const file of ['tools/ci/clippy-baseline.json', 'tools/ci/server-tests.json', 'tools/ci/server-dependencies.json', '.gitea/workflows/ci.yml']) put(root, file, read(file));
   return root;
 }
@@ -41,7 +42,10 @@ function admit(root, owner, name, target) {
 
 test('the real workspace and synthetic composition pass the server boundary checker', t => {
   assert.deepEqual(check({ root: repository }), []);
-  assert.deepEqual(check({ root: fixture(t) }), []);
+  const root = fixture(t);
+  const file = '.gitea/workflows/ci.yml';
+  replace(root, file, '--exclude impluvium-protocol', '--exclude impluvium-protocol --exclude impluvium-client');
+  assert.deepEqual(check({ root }), []);
 });
 test('the server scaffold adds no inherited product names', () => {
   // Only the one line of the schema fixture is exempt, exactly as in tools/ci/names-allow.json.
@@ -141,7 +145,7 @@ for (const [before, after, message] of [
   ['--package server-api-types', '', /clippy-ratchet: expected exactly/],
   ['--package server-bin', '--package unknown', /clippy-ratchet: expected exactly/],
   ['--exclude impluvium-protocol', '--exclude server-domain', /clippy-ratchet: expected exactly/],
-  ['--exclude impluvium-protocol', '--exclude impluvium-client', /clippy-ratchet: expected exactly/],
+  ['--exclude impluvium-protocol', '--exclude impluvium-protocol-xtask', /clippy-ratchet: expected exactly/],
   ['-p server-bin \\\n            -- -D warnings', '-p server-bin --exclude impluvium-protocol \\\n            -- -D warnings', /cargo clippy: expected exactly/],
   ['tools/ci/server-tests.json "${previous[@]}"', 'tools/ci/test-baseline.json "${previous[@]}"', /count-tests: incorrect baseline/],
   ['-- -D warnings', '-- --cap-lints warn', /must deny warnings/],

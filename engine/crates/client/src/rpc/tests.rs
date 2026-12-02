@@ -471,6 +471,56 @@ fn http_rejections_have_precedence_and_do_not_enter_any_decoder() {
 }
 
 #[test]
+fn broken_rate_limit_responses_preserve_only_a_valid_single_retry_delay() {
+    for codec in [Codec::Binary, Codec::Json] {
+        for (headers, expected) in [
+            (&["7"][..], Some(7)),
+            (&["0"][..], Some(0)),
+            (&["86400"][..], Some(86_400)),
+            (&[][..], None),
+            (&["86401"][..], None),
+            (&["Wed, 21 Oct 2015 07:28:00 GMT"][..], None),
+            (&["7", "8"][..], None),
+        ] {
+            for (content_type, bytes) in [
+                ("text/html", vec![]),
+                ("application/json", b"{".to_vec()),
+                ("application/json", vec![b' '; 65_537]),
+            ] {
+                let mut fixture = Fixture::error(429, bytes);
+                fixture.content_type = content_type;
+                fixture
+                    .extra_headers
+                    .extend(headers.iter().map(|&value| ("retry-after", value)));
+                let decodes = Arc::new(AtomicUsize::new(0));
+                let transport = DecodeProbe {
+                    inner: ProtectedTransport::new(fixture, settings(), codec, true),
+                    decodes: decodes.clone(),
+                };
+                let result = run(invoke(transport, codec, Method::RevokeSelf));
+                assert!(early_rejection(
+                    &result,
+                    &decodes,
+                    d(Reason::rate_limited, "")
+                ));
+                assert_eq!(retry_after_seconds(&result.unwrap_err()), expected);
+            }
+        }
+        let mut coded = Fixture::error(429, vec![]);
+        coded
+            .extra_headers
+            .extend([("retry-after", "7"), ("content-encoding", "gzip")]);
+        let transport = ProtectedTransport::new(coded, settings(), codec, true);
+        let error = run(invoke(transport, codec, Method::RevokeSelf)).unwrap_err();
+        assert_eq!(
+            diagnostic(&error),
+            Some(d(Reason::unsupported_content_encoding, "")),
+        );
+        assert_eq!(retry_after_seconds(&error), None);
+    }
+}
+
+#[test]
 fn field_byte_limits_and_semantics_precede_the_external_decoder() {
     let mut binary = vec![];
     len_field(&mut binary, 2, &[b'a'; 1025]);

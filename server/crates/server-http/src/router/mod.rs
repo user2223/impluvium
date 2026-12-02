@@ -35,8 +35,9 @@ use crate::observe::{DiscardLogs, RequestLogSink, observe};
 use crate::registry::{Method, Registry, SocketInfo};
 use crate::spa::{self, SpaFiles};
 
+pub(crate) use gate::mark;
+use gate::require_marker;
 pub(crate) use gate::{GateState, enforce_policy};
-use gate::{mark, require_marker};
 
 const UNKNOWN_PATH_REASON: &str = "unknown paths answer with an API error";
 const METHOD_NOT_ALLOWED_REASON: &str = "unsupported methods answer with an API error";
@@ -123,7 +124,7 @@ pub fn build_with(
     options: &AppOptions,
 ) -> ApplicationRouter {
     let mut grouped: BTreeMap<String, (Vec<&str>, MethodRouter)> = BTreeMap::new();
-    let (routes, sockets) = registry.into_routes();
+    let (routes, sockets, connect) = registry.into_routes();
     let mut socket_overlaps = vec![(BTreeSet::new(), false); sockets.len()];
     for route in routes {
         let (method, path, endpoint, head) = route.into_parts();
@@ -177,6 +178,9 @@ pub fn build_with(
             path.as_str(),
             reject_unsupported_methods(endpoint, allowed, !http_head),
         );
+    }
+    if let Some(connect) = connect {
+        router = router.nest(crate::connect::PREFIX, connect.into_router());
     }
     let router = match &options.spa {
         Some(files) => {

@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
-use std::{sync::Arc, time::Duration};
-
 use axum::{
     body::{Body, Bytes},
     extract::{Request as HttpRequest, State},
@@ -10,12 +8,17 @@ use axum::{
     middleware::{self, Next as HttpNext},
     response::{IntoResponse, Response as HttpResponse},
 };
+#[cfg(feature = "server-test-support")]
+use connectrpc::Dispatcher;
 use connectrpc::{
     AnyMessage, CodecFormat, ConnectError, ConnectRpcService, ErrorCode, ErrorDetail, Interceptor,
     Next, RequestContext,
     interceptor::{UnaryRequest, UnaryResponse},
 };
 use http_body_util::BodyExt;
+#[cfg(any(test, feature = "server-test-support"))]
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{sync::Arc, time::Duration};
 
 use crate::{
     api::{
@@ -60,7 +63,13 @@ macro_rules! methods {
         /// before returning success; this enum is not authentication evidence.
         pub enum Request<'a> { $($name(&'a $req)),* }
 
-        fn request(method: Method, payload: &connectrpc::Payload) -> Result<Request<'_>, ConnectError> {
+        fn request(
+            method: Method,
+            payload: &connectrpc::Payload,
+            #[cfg(any(test, feature = "server-test-support"))] decoded: Arc<AtomicUsize>,
+        ) -> Result<Request<'_>, ConnectError> {
+            #[cfg(any(test, feature = "server-test-support"))]
+            decoded.fetch_add(1, Ordering::SeqCst);
             Ok(match method { $(Method::$name => Request::$name(payload.message::<$req>()?)),* })
         }
 
@@ -180,6 +189,88 @@ methods!(
     ),
 );
 
+/// Invoke the same typed decoder as the protected server in a test control.
+#[cfg(feature = "server-test-support")]
+#[doc(hidden)]
+pub fn decode_request_for_test(
+    method: Method,
+    payload: &connectrpc::Payload,
+    decoded: Arc<AtomicUsize>,
+) -> Result<(), ConnectError> {
+    request(method, payload, decoded).map(|_| ())
+}
+
+#[cfg(not(feature = "server-test-support"))]
+type ServerDispatcher = connectrpc::Router;
+
+/// Observe entry into the runtime dispatcher for generated unary routes.
+#[cfg(feature = "server-test-support")]
+#[doc(hidden)]
+pub fn observe_generated_dispatch(
+    router: connectrpc::Router,
+    entered: Arc<AtomicUsize>,
+) -> impl Dispatcher {
+    ServerDispatcher { router, entered }
+}
+
+#[cfg(feature = "server-test-support")]
+struct ServerDispatcher {
+    router: connectrpc::Router,
+    entered: Arc<AtomicUsize>,
+}
+
+#[cfg(feature = "server-test-support")]
+impl Dispatcher for ServerDispatcher {
+    fn lookup(&self, path: &str) -> Option<connectrpc::dispatcher::MethodDescriptor> {
+        Dispatcher::lookup(&self.router, path)
+    }
+
+    fn call_unary(
+        &self,
+        path: &str,
+        ctx: RequestContext,
+        request: connectrpc::Payload,
+        format: CodecFormat,
+    ) -> connectrpc::dispatcher::UnaryResult {
+        // The registered route's handler wrapper decodes the generated view
+        // before calling the service implementation.
+        self.entered.fetch_add(1, Ordering::SeqCst);
+        self.router.call_unary(path, ctx, request, format)
+    }
+
+    fn call_server_streaming(
+        &self,
+        path: &str,
+        ctx: RequestContext,
+        request: Bytes,
+        format: CodecFormat,
+    ) -> connectrpc::dispatcher::StreamingResult {
+        self.router
+            .call_server_streaming(path, ctx, request, format)
+    }
+
+    fn call_client_streaming(
+        &self,
+        path: &str,
+        ctx: RequestContext,
+        requests: connectrpc::dispatcher::RequestStream,
+        format: CodecFormat,
+    ) -> connectrpc::dispatcher::UnaryResult {
+        self.router
+            .call_client_streaming(path, ctx, requests, format)
+    }
+
+    fn call_bidi_streaming(
+        &self,
+        path: &str,
+        ctx: RequestContext,
+        requests: connectrpc::dispatcher::RequestStream,
+        format: CodecFormat,
+    ) -> connectrpc::dispatcher::StreamingResult {
+        self.router.call_bidi_streaming(path, ctx, requests, format)
+    }
+}
+
 impl Method {
     pub fn limit(self) -> &'static MethodLimit {
         METHOD_LIMITS
@@ -234,15 +325,43 @@ pub trait Policy: Send + Sync + 'static {
 /// unchanged; only known unary methods may be registered here.
 pub struct Server<P> {
     policy: Arc<P>,
-    service: ConnectRpcService,
+    service: ConnectRpcService<ServerDispatcher>,
     registered: Vec<&'static MethodLimit>,
     body_timeout: Duration,
     #[cfg(test)]
-    decoded: Arc<std::sync::atomic::AtomicUsize>,
+    decoded: Arc<AtomicUsize>,
 }
 
 impl<P: Policy> Server<P> {
     pub fn new(router: connectrpc::Router, policy: P) -> Self {
+        Self::build(
+            router,
+            policy,
+            #[cfg(any(test, feature = "server-test-support"))]
+            Arc::default(),
+            #[cfg(feature = "server-test-support")]
+            Arc::default(),
+        )
+    }
+
+    /// Observe the first typed decode and generated unary dispatch in a test server.
+    #[cfg(feature = "server-test-support")]
+    #[doc(hidden)]
+    pub fn with_decode_probe(
+        router: connectrpc::Router,
+        policy: P,
+        decoded: Arc<AtomicUsize>,
+        generated: Arc<AtomicUsize>,
+    ) -> Self {
+        Self::build(router, policy, decoded, generated)
+    }
+
+    fn build(
+        router: connectrpc::Router,
+        policy: P,
+        #[cfg(any(test, feature = "server-test-support"))] decoded: Arc<AtomicUsize>,
+        #[cfg(feature = "server-test-support")] generated: Arc<AtomicUsize>,
+    ) -> Self {
         assert!(
             router.methods().all(|path| METHOD_LIMITS
                 .iter()
@@ -255,11 +374,16 @@ impl<P: Policy> Server<P> {
             .collect();
         let policy = Arc::new(policy);
         #[cfg(test)]
-        let decoded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let test_counter = decoded.clone();
         let semantic = Semantic {
             policy: policy.clone(),
-            #[cfg(test)]
-            decoded: decoded.clone(),
+            #[cfg(any(test, feature = "server-test-support"))]
+            decoded,
+        };
+        #[cfg(feature = "server-test-support")]
+        let router = ServerDispatcher {
+            router,
+            entered: generated,
         };
         let service = ConnectRpcService::new(router)
             .with_limits(
@@ -274,7 +398,7 @@ impl<P: Policy> Server<P> {
             registered,
             body_timeout: Duration::from_secs(30),
             #[cfg(test)]
-            decoded,
+            decoded: test_counter,
         }
     }
 
@@ -290,6 +414,11 @@ impl<P: Policy> Server<P> {
     pub fn with_body_timeout(mut self, timeout: Duration) -> Self {
         self.body_timeout = timeout;
         self
+    }
+
+    /// Contracts for the methods registered on this protected server.
+    pub fn registered_methods(&self) -> &[&'static MethodLimit] {
+        &self.registered
     }
 
     pub fn into_axum_router(self) -> axum::Router {
@@ -321,8 +450,8 @@ struct Checked {
 
 struct Semantic<P> {
     policy: Arc<P>,
-    #[cfg(test)]
-    decoded: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(any(test, feature = "server-test-support"))]
+    decoded: Arc<AtomicUsize>,
 }
 
 #[connectrpc::async_trait]
@@ -350,10 +479,12 @@ impl<P: Policy> Interceptor for Semantic<P> {
             self.policy.required_client_capabilities(),
         )
         .map_err(|d| rpc_error(d, checked.method.context()))?;
-        #[cfg(test)]
-        self.decoded
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let request = request(checked.method, &req.payload)?;
+        let request = request(
+            checked.method,
+            &req.payload,
+            #[cfg(any(test, feature = "server-test-support"))]
+            self.decoded.clone(),
+        )?;
         self.policy.validate(&req.ctx, request).await?;
         next.run(req).await
     }
@@ -433,6 +564,14 @@ async fn protect_inner<P: Policy>(
     let response = next
         .run(HttpRequest::from_parts(parts, Body::from(canonical)))
         .await;
+    protect_response(method, codec, response).await
+}
+
+async fn protect_response(
+    method: &MethodLimit,
+    codec: Codec,
+    response: HttpResponse,
+) -> Result<HttpResponse, ConnectError> {
     if response.status() != axum::http::StatusCode::OK {
         return Ok(response);
     }

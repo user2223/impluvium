@@ -25,7 +25,25 @@ pub fn render(registry: &Registry) -> String {
         .map(socket_json)
         .collect();
     let fallbacks: Vec<Value> = registry.fallbacks().iter().map(fallback_json).collect();
-    let document = json!({ "routes": routes, "websockets": websockets, "fallbacks": fallbacks });
+    let connect: Vec<_> = registry
+        .connect_inventory()
+        .iter()
+        .map(|info| {
+            json!({
+                "method": "POST",
+                "path": info.path,
+                "transport": "connect",
+                "access_token": info.limit.access_token,
+                "limits": {
+                    "max_request_body_bytes": info.limit.request_bytes,
+                    "max_response_body_bytes": info.limit.response_bytes,
+                },
+            })
+        })
+        .collect();
+    let document = json!({
+        "routes": routes, "websockets": websockets, "connect": connect, "fallbacks": fallbacks
+    });
     serde_json::to_string_pretty(&document).unwrap_or_default()
 }
 

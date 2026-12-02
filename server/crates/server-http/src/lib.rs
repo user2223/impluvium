@@ -10,6 +10,7 @@
 pub mod api_v1;
 pub mod auth;
 pub mod auth_paths;
+pub mod connect;
 pub mod csrf;
 pub mod emoji;
 pub mod error;

@@ -17,7 +17,7 @@ use impluvium_protocol::{
 };
 
 use crate::{
-    error::{Diagnostic, Reason, local},
+    error::{Diagnostic, Reason, local, retry_after_bytes},
     response::{self, Binding, HeadDecision, Header},
     transport::{self, BaseUrl, DepotTargets, Method, Policy, TrustState},
 };
@@ -69,6 +69,10 @@ impl Settings {
 #[derive(Debug)]
 pub enum Error {
     Rejected(Diagnostic),
+    /// An HTTP 429 without a valid Connect error body, with a valid retry hint.
+    RateLimited {
+        retry_after_seconds: u32,
+    },
     Transport(Arc<dyn StdError + Send + Sync>),
     UnsupportedRequest,
     /// This request has not passed credential release on a physical connection.
@@ -82,6 +86,14 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Rejected(d) => write!(f, "response rejected: {:?} ({})", d.reason, d.field),
+            Self::RateLimited {
+                retry_after_seconds,
+            } => {
+                write!(
+                    f,
+                    "response rate limited: retry after {retry_after_seconds} seconds"
+                )
+            }
             Self::Transport(_) => f.write_str("HTTP transport failed"),
             Self::UnsupportedRequest => {
                 f.write_str("request shape is not supported by this adapter")
@@ -114,23 +126,49 @@ impl Error {
     pub(crate) fn transport(error: impl StdError + Send + Sync + 'static) -> Self {
         Self::Transport(Arc::new(error))
     }
+
+    pub(crate) fn reject_response(diagnostic: Diagnostic, headers: &::http::HeaderMap) -> Self {
+        if diagnostic.reason == Reason::rate_limited {
+            let mut values = headers.get_all(header::RETRY_AFTER).iter();
+            if let Some(value) = values.next()
+                && values.next().is_none()
+                && let Some(retry_after_seconds) = retry_after_bytes(value.as_bytes().trim_ascii())
+            {
+                return Self::RateLimited {
+                    retry_after_seconds,
+                };
+            }
+        }
+        Self::Rejected(diagnostic)
+    }
+}
+
+fn transport_errors<'a>(error: &'a (dyn StdError + 'static)) -> impl Iterator<Item = &'a Error> {
+    std::iter::successors(Some(error), |&error| error.source())
+        .filter_map(|error| error.downcast_ref::<Error>())
 }
 
 /// Carries the local reason through Connect's transport error source chain.
 /// Local diagnostics never become a server ErrorInfo or wire error reason.
 pub fn diagnostic(error: &(dyn StdError + 'static)) -> Option<Diagnostic> {
-    let mut current = Some(error);
-    while let Some(error) = current {
-        if let Some(
-            Error::Rejected(d)
-            | Error::Verification(impluvium_protocol::api::trust::VerificationError::Stopped(d)),
-        ) = error.downcast_ref::<Error>()
-        {
-            return Some(*d);
+    transport_errors(error).find_map(|error| match error {
+        Error::Rejected(d)
+        | Error::Verification(impluvium_protocol::api::trust::VerificationError::Stopped(d)) => {
+            Some(*d)
         }
-        current = error.source();
-    }
-    None
+        Error::RateLimited { .. } => Some(local(Reason::rate_limited)),
+        _ => None,
+    })
+}
+
+/// Returns the validated Retry-After delay from an RPC transport error.
+pub fn retry_after_seconds(error: &(dyn StdError + 'static)) -> Option<u32> {
+    transport_errors(error).find_map(|error| match error {
+        Error::RateLimited {
+            retry_after_seconds,
+        } => Some(*retry_after_seconds),
+        _ => None,
+    })
 }
 
 /// A protected transport for the actual generated service clients. `inner` is
@@ -233,8 +271,10 @@ where
                 || parsed_head_size(parts.version, &parts.headers),
                 |size| size.0,
             );
+            let reject = |d| Error::reject_response(d, &parts.headers);
             let HeadDecision::Body(mut reader) =
-                response::head(&binding, measured, parts.status.as_u16(), &headers)?
+                response::head(&binding, measured, parts.status.as_u16(), &headers)
+                    .map_err(reject)?
             else {
                 return Err(local(Reason::redirect_not_allowed).into());
             };
@@ -242,10 +282,10 @@ where
             while let Some(frame) = body.frame().await {
                 let frame = frame.map_err(Error::transport)?;
                 if let Ok(data) = frame.into_data() {
-                    reader.push(&data)?;
+                    reader.push(&data).map_err(reject)?;
                 }
             }
-            let bytes = reader.finish_for_decoder()?;
+            let bytes = reader.finish_for_decoder().map_err(reject)?;
             if parts.status.as_u16() == 200
                 && let Some(identity) = identity
             {
@@ -317,6 +357,9 @@ fn request_identity(
 
 pub(crate) fn headers(map: &::http::HeaderMap) -> Result<Vec<Header<'_>>, Error> {
     map.iter()
+        // Retry-After is optional and parsed from the original header values.
+        // An opaque value must not preempt HTTP status classification.
+        .filter(|(name, _)| name.as_str() != header::RETRY_AFTER.as_str())
         .map(|(name, value)| {
             Ok(Header {
                 name: name.as_str(),

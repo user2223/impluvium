@@ -536,6 +536,19 @@ mod tests {
     }
 
     #[test]
+    fn generated_rpc_ignores_an_opaque_retry_after_value() {
+        for codec in [Codec::Binary, Codec::Json] {
+            let (result, _) = call(
+                b"HTTP/1.1 429 Too Many Requests\r\nContent-Type: text/html\r\nContent-Length: 0\r\nRetry-After: \x80\r\nConnection: close\r\n\r\n".to_vec(),
+                codec,
+            );
+            let error = result.unwrap_err();
+            assert_eq!(rpc::diagnostic(&error), Some(local(Reason::rate_limited)));
+            assert_eq!(rpc::retry_after_seconds(&error), None);
+        }
+    }
+
+    #[test]
     fn reqwest_aborts_a_success_flood_at_the_route_byte_limit() {
         let mut raw = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n10001\r\n".to_vec();
         raw.resize(raw.len() + 65_537, b' ');

@@ -22,7 +22,7 @@ use impluvium_client::{
     http::Http,
     release::Payload,
     response::{Binding, Chunk, Outcome},
-    rpc::{Error, Settings},
+    rpc::{Error, Settings, diagnostic, retry_after_seconds},
     transport::{BaseUrl, DepotTargets, Method, TrustState},
     trust::{Platform, Tls},
 };
@@ -259,6 +259,63 @@ fn assert_discovery(record: &Record) {
     assert!(!record.head.contains("authorization:"));
     assert!(!record.head.contains("cookie:"));
     assert!(record.body.is_empty());
+}
+
+#[test]
+fn credential_rpc_preserves_valid_retry_hints_on_broken_429s() {
+    for (content_type, body) in [
+        ("text/html", vec![]),
+        ("application/json", b"{".to_vec()),
+        ("application/json", vec![b' '; 65_537]),
+    ] {
+        for (hint, delay) in [(b"7".as_slice(), Some(7)), (&[0x80], None)] {
+            let mut rate_limit = format!(
+                "HTTP/1.1 429 Too Many Requests\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nRetry-After: ",
+                body.len()
+            )
+            .into_bytes();
+            rate_limit.extend_from_slice(hint);
+            rate_limit.extend_from_slice(b"\r\nConnection: close\r\n\r\n");
+            rate_limit.extend_from_slice(&body);
+            let server = Server::new(vec![vec![discovery_response(&discovery()), rate_limit]]);
+            let http = server.http();
+            let mut context = Context::new(server.base.clone(), pin());
+            let mut source = Source::default();
+            run(async {
+                let mut connection = http
+                    .credential_connection(Settings::new(server.base.clone()), &mut context)
+                    .unwrap();
+                connection
+                    .verify(ClientVersion::default(), &[])
+                    .await
+                    .unwrap();
+                let error = connection
+                    .rpc(Method::ListDevices, Codec::Json, &mut source, token)
+                    .await
+                    .err()
+                    .unwrap();
+                assert_eq!(diagnostic(&error).unwrap().reason, Reason::rate_limited);
+                assert_eq!(retry_after_seconds(&error), delay);
+            });
+            assert_eq!(context.pin(), &pin());
+            assert_eq!(context.trust_state(), TrustState::Trusted);
+            assert_eq!(source.reads, [CredentialPurpose::AccessToken]);
+            assert_eq!(source.deletes, 0);
+            let requests = server.finish();
+            let [discovery, rpc] = requests[0].as_slice() else {
+                panic!("expected discovery and one RPC")
+            };
+            assert_discovery(discovery);
+            assert!(
+                rpc.head
+                    .starts_with("post /prefix/api/v2/impluvium.v2.deviceservice/listdevices ")
+            );
+            assert!(rpc.head.contains(&format!(
+                "authorization: bearer {}\r\n",
+                TOKEN.to_ascii_lowercase()
+            )));
+        }
+    }
 }
 
 #[test]
