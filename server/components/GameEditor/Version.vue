@@ -171,23 +171,23 @@
 </template>
 
 <script setup lang="ts">
-import type { H3Error } from "h3";
+import { failureText } from "~/shared/api/error";
 import { ExclamationCircleIcon, Bars3Icon } from "@heroicons/vue/24/outline";
-import type { AdminFetchGameType } from "~/shared/api/transition/types";
+import type { AdminGameDetail, UnimportedVersion } from "~/shared/api/shapes";
 
 // TODO implement UI for this page
 
-const props = defineProps<{ unimportedVersions: string[] }>();
+const props = defineProps<{ unimportedVersions?: UnimportedVersion[] }>();
 
 const { t } = useI18n();
 
 const hasDeleted = ref(false);
 
 const canImport = computed(
-  () => hasDeleted.value || props.unimportedVersions.length > 0,
+  () => hasDeleted.value || Boolean(props.unimportedVersions?.length),
 );
 
-const game = defineModel<AdminFetchGameType>({
+const game = defineModel<AdminGameDetail>({
   required: true,
 });
 if (!game.value)
@@ -198,13 +198,13 @@ if (!game.value)
 
 async function updateVersionOrder() {
   try {
-    const newVersionOrder = await $apiFetch(
-      "PATCH /api/v1/admin/game/:id/versions",
+    const { body: newVersionOrder } = await $registryFetch(
+      "PATCH /api/v1/admin/game/{id}/versions",
       {
         body: {
           versions: game.value.versions.map((e) => e.versionId),
         },
-        path: {
+        params: {
           id: game.value.id,
         },
       },
@@ -219,7 +219,7 @@ async function updateVersionOrder() {
       {
         title: t("errors.version.order.title"),
         description: t("errors.version.order.desc", {
-          error: (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          error: failureText(e, t("errors.unknown")),
         }),
         buttonText: t("common.close"),
       },
@@ -230,11 +230,11 @@ async function updateVersionOrder() {
 
 async function deleteVersion(versionId: string) {
   try {
-    await $apiFetch("DELETE /api/v1/admin/game/:id/versions", {
+    await $registryFetch("DELETE /api/v1/admin/game/{id}/versions", {
       body: {
         version: versionId,
       },
-      path: {
+      params: {
         id: game.value.id,
       },
     });
@@ -249,7 +249,7 @@ async function deleteVersion(versionId: string) {
       {
         title: t("errors.version.delete.title"),
         description: t("errors.version.delete.desc", {
-          error: (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          error: failureText(e, t("errors.unknown")),
         }),
         buttonText: t("common.close"),
       },

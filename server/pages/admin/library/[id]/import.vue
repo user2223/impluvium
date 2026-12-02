@@ -176,7 +176,7 @@
           </Switch>
         </SwitchGroup>
         <div
-          v-if="type === GameType.Dependency"
+          v-if="type === 'Dependency'"
           class="absolute inset-0 bg-zinc-900/50"
         />
       </div>
@@ -341,6 +341,7 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import {
   Listbox,
   ListboxButton,
@@ -363,13 +364,11 @@ import {
   MinusIcon,
   PlusIcon,
 } from "@heroicons/vue/20/solid";
-import { FetchError } from "ofetch";
 import { failureText } from "~/shared/api/error";
-import { GameType } from "~/shared/api/transition/generated/enums";
 import type {
-  ImportVersion,
-  VersionGuess,
-} from "~/shared/api/transition/types";
+  AdminImportVersion,
+  AdminVersionGuess,
+} from "~/shared/api/shapes";
 
 definePageMeta({
   layout: "admin",
@@ -379,19 +378,20 @@ const router = useRouter();
 const { t } = useI18n();
 const route = useRoute();
 const gameId = route.params.id.toString();
-const { versions, type } = await $apiFetch("GET /api/v1/admin/import/version", {
+const { body } = await $registryFetch("GET /api/v1/admin/import/version", {
   query: { id: gameId },
 });
+const { versions, type } = body;
 const currentlySelectedVersion = ref(-1);
-const versionSettings = ref<Omit<ImportVersion, "version" | "id">>({
+const versionSettings = ref<Omit<AdminImportVersion, "version" | "id">>({
   delta: false,
-  onlySetup: type === GameType.Dependency,
+  onlySetup: type === "Dependency",
   launches: [],
   setups: [],
   requiredContent: [],
 });
 
-const versionGuesses = ref<Array<VersionGuess>>();
+const versionGuesses = ref<Array<AdminVersionGuess>>();
 
 const importLoading = ref(false);
 const importError = ref<string | undefined>();
@@ -401,18 +401,17 @@ async function updateCurrentlySelectedVersion(value: number) {
   currentlySelectedVersion.value = value;
   const version = versions[currentlySelectedVersion.value];
   try {
-    const results = await $apiFetch(
+    const { body: results } = await $registryFetch(
       "GET /api/v1/admin/import/version/preload",
       {
-        failTitle: "Failed to fetch version information",
         query: {
           id: gameId,
           type: version.type,
           version: version.identifier,
         },
       },
-    );
-    versionGuesses.value = results as typeof versionGuesses.value;
+    ).catch(adminCatalogError("Failed to fetch version information"));
+    versionGuesses.value = results;
   } catch {
     currentlySelectedVersion.value = -1;
   }
@@ -423,20 +422,16 @@ async function startImport() {
 
   if (!versionSettings.value) return;
   try {
-    const taskId = await $apiFetch("POST /api/v1/admin/import/version", {
+    const result = await $registryFetch("POST /api/v1/admin/import/version", {
       body: {
         ...versionSettings.value,
         id: gameId,
         version: versions[currentlySelectedVersion.value],
       },
     });
-    router.push(`/admin/task/${taskId.taskId}`);
+    router.push(`/admin/task/${result.body.taskId}`);
   } catch (error) {
-    if (error instanceof FetchError) {
-      importError.value = failureText(error, t("errors.unknown"));
-    } else {
-      importError.value = (error as string)?.toString();
-    }
+    importError.value = failureText(error, t("errors.unknown"));
   } finally {
     importLoading.value = false;
   }

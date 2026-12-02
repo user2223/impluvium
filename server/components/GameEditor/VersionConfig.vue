@@ -39,17 +39,13 @@
 </template>
 
 <script setup lang="ts">
-import type { AdminFetchGameType } from "~/shared/api/transition/types";
+import type { AdminLaunchDetail, AdminSetup } from "~/shared/api/shapes";
 
 const props = defineProps<{
-  config:
-    | AdminFetchGameType["versions"][number]["setups"][number]
-    | AdminFetchGameType["versions"][number]["launches"][number];
+  config: AdminSetup | AdminLaunchDetail;
 }>();
 
-function isSetup(
-  v: typeof props.config,
-): v is AdminFetchGameType["versions"][number]["setups"][number] {
+function isSetup(v: typeof props.config): v is AdminSetup {
   return Object.prototype.hasOwnProperty.call(v, "setupId");
 }
 </script>

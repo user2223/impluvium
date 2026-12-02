@@ -237,9 +237,10 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
 import { ArrowUpTrayIcon, PencilIcon, PlusIcon } from "@heroicons/vue/24/solid";
-import type { GameModel } from "~/shared/api/transition/types";
+import type { CompanyAction } from "~/shared/api/shapes";
 
 definePageMeta({
   layout: "admin",
@@ -247,11 +248,11 @@ definePageMeta({
 
 const route = useRoute();
 const companyId = route.params.id!.toString();
-const result = await $apiFetch("GET /api/v1/admin/company/:id", {
-  path: { id: companyId },
+const { body } = await $registryFetch("GET /api/v1/admin/company/{id}", {
+  params: { id: companyId },
 });
-const company = ref(result.company);
-const games = ref(result.games);
+const company = ref(body.company);
+const games = ref(body.games);
 
 const addGameModelOpen = ref(false);
 const uploadLogoOpen = ref(false);
@@ -267,13 +268,13 @@ const searchQuery = ref("");
 
 const filteredGames = computed(() =>
   games.value.filter(
-    (e: GameModel) =>
+    (e) =>
       e.mName.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
       e.mShortDescription.includes(searchQuery.value.toLowerCase()),
   ),
 );
 
-function buildToggleProxy(param: "developed" | "published") {
+function buildToggleProxy(param: CompanyAction) {
   async function tick(id: string, enabled: boolean) {
     if (
       company.value.developed.length == 0 &&
@@ -281,8 +282,8 @@ function buildToggleProxy(param: "developed" | "published") {
     )
       return await removeGame(id);
 
-    await $apiFetch("PATCH /api/v1/admin/company/:id/game", {
-      path: {
+    await $registryFetch("PATCH /api/v1/admin/company/{id}/game", {
+      params: {
         id: company.value.id,
       },
       body: {
@@ -290,8 +291,7 @@ function buildToggleProxy(param: "developed" | "published") {
         enabled,
         id,
       },
-      failTitle: `Failed to update ${param} for game`,
-    });
+    }).catch(adminCatalogError(`Failed to update ${param} for game`));
   }
   return new Proxy({} as { [key: string]: boolean }, {
     get(_target, prop, _reciever) {
@@ -317,15 +317,14 @@ const published = buildToggleProxy("published");
 const developed = buildToggleProxy("developed");
 
 async function removeGame(gameId: string) {
-  await $apiFetch("DELETE /api/v1/admin/company/:id/game", {
-    path: {
+  await $registryFetch("DELETE /api/v1/admin/company/{id}/game", {
+    params: {
       id: company.value.id,
     },
     body: {
       id: gameId,
     },
-    failTitle: "Failed to remove game",
-  });
+  }).catch(adminCatalogError("Failed to remove game"));
   const gameIndex = games.value.findIndex((e) => e.id == gameId);
   if (gameIndex == -1) return;
   games.value.splice(gameIndex, 1);
@@ -375,12 +374,11 @@ function buildFieldEditModal(
             break;
           }
           case "submit": {
-            const result = await $apiFetch("PATCH /api/v1/admin/company/:id", {
-              path: { id: company.value.id },
-              body: { [field]: s! },
-              failTitle: "Failed to update company details",
-            });
-            company.value[field] = result[field];
+            const result = await $registryFetch(
+              "PATCH /api/v1/admin/company/{id}",
+              { params: { id: company.value.id }, body: { [field]: s! } },
+            ).catch(adminCatalogError("Failed to update company details"));
+            company.value[field] = result.body[field];
             c();
             break;
           }

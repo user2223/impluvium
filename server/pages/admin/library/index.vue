@@ -537,6 +537,7 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import {
   ExclamationTriangleIcon,
   ExclamationCircleIcon,
@@ -552,7 +553,7 @@ import {
   FunnelIcon,
 } from "@heroicons/vue/20/solid";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
-import type { ApiQuery, AdminLibraryGame } from "~/shared/api/transition/types";
+import type { AdminLibraryEntry, StoreSort } from "~/shared/api/shapes";
 import {
   Disclosure,
   DisclosureButton,
@@ -573,9 +574,8 @@ useHead({
   title: t("library.admin.title"),
 });
 
-const { unimportedGames, hasLibraries } = await $apiFetch(
-  "GET /api/v1/admin/library/libraries",
-);
+const libraries = await $registryFetch("GET /api/v1/admin/library/libraries");
+const { unimportedGames, hasLibraries } = libraries.body;
 
 const route = useRoute();
 const router = useRouter();
@@ -619,9 +619,7 @@ const pageItems = computed((): (number | "...")[] => {
   ];
 });
 
-// shallowRef: the library options are recursive JSON, which Vue's deep ref unwrapping cannot type.
-// The list is only ever replaced as a whole, so shallow reactivity is enough.
-const games = shallowRef<AdminLibraryGame[]>([]);
+const games = shallowRef<AdminLibraryEntry[]>([]);
 const gamesLoading = ref(false);
 
 const searchQuery = ref("");
@@ -669,10 +667,9 @@ const libraryGames = computed(() =>
 );
 
 async function deleteGame(id: string) {
-  await $apiFetch("DELETE /api/v1/admin/game/:id", {
-    path: { id },
-    failTitle: "Failed to delete game",
-  });
+  await $registryFetch("DELETE /api/v1/admin/game/{id}", {
+    params: { id },
+  }).catch(adminCatalogError("Failed to delete game"));
   const index = libraryGames.value.findIndex((e) => e.id === id);
   libraryGames.value.splice(index, 1);
   toImport.value = true;
@@ -684,13 +681,12 @@ async function featureGame(id: string) {
   const game = libraryGames.value[gameIndex];
   gameFeatureLoading.value[game.id] = true;
 
-  await $apiFetch("PATCH /api/v1/admin/game/:id", {
-    path: {
+  await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+    params: {
       id: game.id,
     },
     body: { featured: !game.featured },
-    failTitle: "Failed to feature/unfeature game",
-  });
+  }).catch(adminCatalogError("Failed to feature/unfeature game"));
 
   libraryGames.value[gameIndex].featured = !game.featured;
   gameFeatureLoading.value[game.id] = false;
@@ -761,7 +757,7 @@ const filterScaffold = computed(
 
 type SortOption = {
   name: string;
-  param: NonNullable<ApiQuery<"GET /api/v1/admin/library">["sort"]>;
+  param: StoreSort;
 };
 const sorts: SortOption[] = [
   {
@@ -797,7 +793,7 @@ function handleSortClick(option: SortOption, event: MouseEvent) {
 
 async function fetchPage() {
   gamesLoading.value = true;
-  const { results, count } = await $apiFetch("GET /api/v1/admin/library", {
+  const result = await $registryFetch("GET /api/v1/admin/library", {
     query: {
       skip: String(currentIndex.value * pageSize),
       limit: String(pageSize),
@@ -809,8 +805,8 @@ async function fetchPage() {
         .join(","),
       query: searchQuery.value ? searchQuery.value : undefined,
     },
-    failTitle: "Failed to fetch game library",
-  });
+  }).catch(adminCatalogError("Failed to fetch game library"));
+  const { results, count } = result.body;
   maxIndex.value = count;
   games.value = results;
   gamesLoading.value = false;

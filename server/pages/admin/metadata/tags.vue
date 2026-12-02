@@ -37,8 +37,9 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import { TrashIcon } from "@heroicons/vue/24/outline";
-import type { GameTagModel } from "~/shared/api/transition/types";
+import type { CatalogTag } from "~/shared/api/shapes";
 
 definePageMeta({
   layout: "admin",
@@ -46,7 +47,7 @@ definePageMeta({
 
 const createModalOpen = ref(false);
 
-const tags = ref(await $apiFetch("GET /api/v1/admin/tags"));
+const tags = ref((await $registryFetch("GET /api/v1/admin/tags")).body);
 
 function sort() {
   tags.value.sort((a, b) =>
@@ -56,17 +57,16 @@ function sort() {
 
 sort();
 
-async function onTagCreate(tag: GameTagModel) {
+async function onTagCreate(tag: CatalogTag) {
   tags.value.push(tag);
   sort();
 }
 
 async function deleteTag(tagIdx: number) {
   const tag = tags.value[tagIdx];
-  await $apiFetch("DELETE /api/v1/admin/tags/:id", {
-    path: { id: tag.id },
-    failTitle: "Failed to delete tag",
-  });
+  await $registryFetch("DELETE /api/v1/admin/tags/{id}", {
+    params: { id: tag.id },
+  }).catch(adminCatalogError("Failed to delete tag"));
   tags.value.splice(tagIdx, 1);
 }
 </script>

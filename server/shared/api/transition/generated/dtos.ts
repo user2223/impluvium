@@ -368,7 +368,7 @@ export type Dto56 = {
   clientSize: Dto57 | null;
   created: string;
   delta: false | true;
-  diskSize: null | number;
+  diskSize: null | string;
   displayName: null | string;
   fileList: Dto19;
   gameId: string;
@@ -382,8 +382,8 @@ export type Dto56 = {
 };
 
 export type Dto57 = {
-  downloadSize: number;
-  installSize: number;
+  downloadSize: string;
+  installSize: string;
   versionId: string;
 };
 
@@ -661,37 +661,43 @@ export type Dto112 = Array<Dto113>;
 
 export type Dto113 = {
   game: string;
-  library: Dto108;
+  library: Dto114;
 };
 
 export type Dto114 = {
-  library: string;
-  metadata?: Dto115;
-  path: string;
-  type: Dto117;
+  backend: "Filesystem" | "FlatFilesystem";
+  id: string;
+  name: string;
 };
 
-export type Dto115 = Dto116 | undefined;
+export type Dto115 = {
+  library: string;
+  metadata?: Dto116;
+  path: string;
+  type: Dto118;
+};
 
-export type Dto116 = {
+export type Dto116 = Dto117 | undefined;
+
+export type Dto117 = {
   id: string;
   name: string;
   sourceId: string;
 };
 
-export type Dto117 = "Dependency" | "Emulator" | "Game";
+export type Dto118 = "Dependency" | "Emulator" | "Game";
 
-export type Dto118 = {
+export type Dto119 = {
   taskId: string;
 };
 
-export type Dto119 = {
+export type Dto120 = {
   q: string;
 };
 
-export type Dto120 = Array<Dto121>;
+export type Dto121 = Array<Dto122>;
 
-export type Dto121 = {
+export type Dto122 = {
   description: string;
   fuzzy: number;
   icon: string;
@@ -702,114 +708,114 @@ export type Dto121 = {
   year: number;
 };
 
-export type Dto122 = Array<Dto123>;
+export type Dto123 = Array<Dto124>;
 
-export type Dto123 = {
+export type Dto124 = {
   icon: string;
   id: string;
   name: string;
-  versions?: Dto67;
+  versions: Dto67;
 };
 
-export type Dto124 = {
-  versions: Dto125;
+export type Dto125 = {
+  versions: Dto126;
 };
 
-export type Dto125 = Array<Dto126>;
+export type Dto126 = Array<Dto127>;
 
-export type Dto126 = {
+export type Dto127 = {
   displayName?: Dto8;
   id: string;
   setupMode?: Dto9;
-  version: Dto127;
+  version: Dto128;
 };
 
-export type Dto127 = {
+export type Dto128 = {
   identifier: string;
   name: string;
-  type: Dto128;
+  type: Dto129;
 };
 
-export type Dto128 = "depot" | "local";
+export type Dto129 = "depot" | "local";
 
-export type Dto129 = {
+export type Dto130 = {
   taskId: string;
 };
 
-export type Dto130 = {
+export type Dto131 = {
   id: string;
 };
 
-export type Dto131 = {
+export type Dto132 = {
   type: "Dependency" | "Emulator" | "Game";
   versions: Dto67;
 };
 
-export type Dto132 = {
+export type Dto133 = {
   delta?: Dto9;
   displayName?: Dto8;
   id: string;
-  launches: Dto133;
+  launches: Dto134;
   onlySetup?: Dto9;
-  requiredContent?: Dto138;
-  setups: Dto140;
-  version: Dto142;
+  requiredContent?: Dto139;
+  setups: Dto141;
+  version: Dto143;
 };
 
-export type Dto133 = Array<Dto134>;
+export type Dto134 = Array<Dto135>;
 
-export type Dto134 = {
+export type Dto135 = {
   emulatorId?: Dto8;
   launch: string;
   name: string;
-  platform: Dto135;
-  suggestions?: Dto136;
+  platform: Dto136;
+  suggestions?: Dto137;
   umuId?: Dto8;
 };
 
-export type Dto135 = "Linux" | "Windows" | "macOS";
+export type Dto136 = "Linux" | "Windows" | "macOS";
 
-export type Dto136 = Dto137 | undefined;
+export type Dto137 = Dto138 | undefined;
 
-export type Dto137 = Array<string>;
+export type Dto138 = Array<string>;
 
-export type Dto138 = Dto139 | undefined;
+export type Dto139 = Dto140 | undefined;
 
-export type Dto139 = Array<string>;
+export type Dto140 = Array<string>;
 
-export type Dto140 = Array<Dto141>;
-
-export type Dto141 = {
-  launch: string;
-  platform: Dto135;
-};
+export type Dto141 = Array<Dto142>;
 
 export type Dto142 = {
-  identifier: string;
-  name: string;
-  type: Dto128;
+  launch: string;
+  platform: Dto136;
 };
 
 export type Dto143 = {
-  taskId: string;
+  identifier: string;
+  name: string;
+  type: Dto129;
 };
 
 export type Dto144 = {
+  taskId: string;
+};
+
+export type Dto145 = {
   id: string;
-  type: Dto128;
+  type: Dto129;
   version: string;
 };
 
-export type Dto145 = Array<Dto146 | Dto147>;
+export type Dto146 = Array<Dto147 | Dto148>;
 
-export type Dto146 = {
+export type Dto147 = {
   filename: string;
   match: number;
   platform: "Linux" | "Windows" | "macOS";
   type: "platform";
 };
 
-export type Dto147 = {
+export type Dto148 = {
   emulatorId: string;
   filename: string;
   gameName: string;
@@ -821,36 +827,36 @@ export type Dto147 = {
   versionName: string;
 };
 
-export type Dto148 = {
+export type Dto149 = {
   filters?: Dto8;
   limit?: Dto8;
-  order?: Dto149;
+  order?: Dto150;
   query?: Dto8;
   skip?: Dto8;
-  sort?: Dto150;
+  sort?: Dto151;
 };
 
-export type Dto149 = "asc" | "desc" | undefined;
+export type Dto150 = "asc" | "desc" | undefined;
 
-export type Dto150 = "default" | "name" | "newest" | "recent" | undefined;
+export type Dto151 = "default" | "name" | "newest" | "recent" | undefined;
 
-export type Dto151 = {
+export type Dto152 = {
   count: number;
-  results: Dto152;
+  results: Dto153;
 };
 
-export type Dto152 = Array<Dto153>;
-
-export type Dto153 = {
-  game: Dto154;
-  status: "offline" | Dto160;
-};
+export type Dto153 = Array<Dto154>;
 
 export type Dto154 = {
+  game: Dto155;
+  status: "offline" | Dto161;
+};
+
+export type Dto155 = {
   created: string;
   featured: false | true;
   id: string;
-  library: Dto155;
+  library: Dto156;
   libraryId: string;
   libraryPath: string;
   mBannerObjectId: string;
@@ -872,142 +878,141 @@ export type Dto154 = {
   mReleased: string;
   mShortDescription: string;
   type: "Dependency" | "Emulator" | "Game";
-  unimportedGameVersions: Dto156;
-  versions: Dto158;
+  unimportedGameVersions: Dto157;
+  versions: Dto159;
 };
 
-export type Dto155 = {
+export type Dto156 = {
   backend: "Filesystem" | "FlatFilesystem";
   id: string;
   name: string;
-  options: JsonObject | JsonValue[] | false | null | number | string | true;
 };
 
-export type Dto156 = Array<Dto157>;
+export type Dto157 = Array<Dto158>;
 
-export type Dto157 = {
+export type Dto158 = {
   id: string;
   versionName: string;
 };
 
-export type Dto158 = Array<Dto159>;
+export type Dto159 = Array<Dto160>;
 
-export type Dto159 = {
+export type Dto160 = {
   versionPath: null | string;
 };
 
-export type Dto160 = {
+export type Dto161 = {
   noVersions: false | true;
   unimportedVersions: Dto67;
 };
 
-export type Dto161 = {
-  hasLibraries: false | true;
-  unimportedGames: Dto162;
-};
-
 export type Dto162 = {
-  [key: string]: Dto19;
+  hasLibraries: false | true;
+  unimportedGames: Dto163;
 };
 
 export type Dto163 = {
-  id: string;
+  [key: string]: Dto19;
 };
 
 export type Dto164 = {
   id: string;
-  name: string;
-  options: Record<string, JsonValue>;
 };
 
 export type Dto165 = {
-  backend: string;
+  id: string;
   name: string;
   options: Record<string, JsonValue>;
 };
 
 export type Dto166 = {
-  success: false | true;
+  backend: string;
+  name: string;
+  options: Record<string, JsonValue>;
 };
 
 export type Dto167 = {
-  author: Dto168 | null;
+  success: false | true;
+};
+
+export type Dto168 = {
+  author: Dto169 | null;
   authorId: null | string;
   content: string;
   description: string;
   id: string;
   imageObjectId: null | string;
   publishedAt: string;
-  tags: Dto169;
+  tags: Dto170;
   title: string;
 };
 
-export type Dto168 = {
+export type Dto169 = {
   displayName: string;
   id: string;
 };
 
-export type Dto169 = Array<Dto170>;
+export type Dto170 = Array<Dto171>;
 
-export type Dto170 = {
+export type Dto171 = {
   id: string;
   name: string;
 };
 
-export type Dto171 = {
+export type Dto172 = {
   limit?: Dto8;
-  order?: Dto149;
+  order?: Dto150;
   search?: Dto8;
   skip?: Dto8;
   tags?: Dto71;
 };
 
-export type Dto172 = Array<Dto173>;
+export type Dto173 = Array<Dto174>;
 
-export type Dto173 = {
-  author: Dto174 | null;
+export type Dto174 = {
+  author: Dto175 | null;
   authorId: null | string;
   content: string;
   description: string;
   id: string;
   imageObjectId: null | string;
   publishedAt: string;
-  tags: Dto169;
+  tags: Dto170;
   title: string;
-};
-
-export type Dto174 = {
-  displayName: string;
-  id: string;
 };
 
 export type Dto175 = {
-  author: Dto176 | null;
+  displayName: string;
+  id: string;
+};
+
+export type Dto176 = {
+  author: Dto177 | null;
   authorId: null | string;
   content: string;
   description: string;
   id: string;
   imageObjectId: null | string;
   publishedAt: string;
-  tags: Dto169;
+  tags: Dto170;
   title: string;
 };
 
-export type Dto176 = {
+export type Dto177 = {
   displayName: string;
   id: string;
 };
 
-export type Dto177 = {
+export type Dto178 = {
   q: string;
-  type?: Dto178;
+  type?: Dto179;
 };
 
-export type Dto178 = "Dependency" | "Emulator" | "Game" | undefined;
+export type Dto179 = "Dependency" | "Emulator" | "Game" | undefined;
 
-export type Dto179 = Array<Dto180>;
+export type Dto180 = Array<Dto181>;
 
-export type Dto180 = {
+export type Dto181 = {
   description: string;
   icon: string;
   id: string;
@@ -1015,68 +1020,68 @@ export type Dto180 = {
   year: number;
 };
 
-export type Dto181 = Array<Dto182>;
+export type Dto182 = Array<Dto183>;
 
-export type Dto182 = {
+export type Dto183 = {
   healthy: false | true;
   name: string;
 };
 
-export type Dto183 = {
+export type Dto184 = {
   game: Dto26 | null;
 };
 
-export type Dto184 = {
-  generalSettings?: Dto185;
-  store?: Dto188;
+export type Dto185 = {
+  generalSettings?: Dto186;
+  store?: Dto189;
 };
 
-export type Dto185 = Dto186 | undefined;
+export type Dto186 = Dto187 | undefined;
 
-export type Dto186 = {
-  mLogoObjectId: Dto187;
+export type Dto187 = {
+  mLogoObjectId: Dto188;
   serverName: string;
 };
 
-export type Dto187 = null | string;
+export type Dto188 = null | string;
 
-export type Dto188 = Dto189 | undefined;
+export type Dto189 = Dto190 | undefined;
 
-export type Dto189 = {
+export type Dto190 = {
   showGamePanelTextDecoration: boolean;
 };
 
-export type Dto190 = {
-  generalSettings: Dto191;
-  store: Dto192;
+export type Dto191 = {
+  generalSettings: Dto192;
+  store: Dto193;
 };
 
-export type Dto191 = {
+export type Dto192 = {
   mLogoObjectId: null | string;
   serverName: string;
 };
 
-export type Dto192 = {
+export type Dto193 = {
   showGamePanelTextDecoration: false | true;
 };
 
-export type Dto193 = {
+export type Dto194 = {
   id: string;
 };
 
-export type Dto194 = {
+export type Dto195 = {
   name: string;
 };
 
-export type Dto195 = {
-  dailyTasks: Dto196;
-  historicalTasks: Dto197;
-  other: Dto196;
+export type Dto196 = {
+  dailyTasks: Dto197;
+  historicalTasks: Dto198;
+  other: Dto197;
   runningTasks: Dto19;
-  weeklyTasks: Dto196;
+  weeklyTasks: Dto197;
 };
 
-export type Dto196 = Array<
+export type Dto197 = Array<
   | "import:game"
   | "cleanup:invitations"
   | "cleanup:objects"
@@ -1086,9 +1091,9 @@ export type Dto196 = Array<
   | "import:check-integrity"
 >;
 
-export type Dto197 = Array<Dto198>;
+export type Dto198 = Array<Dto199>;
 
-export type Dto198 = {
+export type Dto199 = {
   actions: Dto19;
   error: JsonObject | JsonValue[] | false | null | number | string | true;
   id: string;
@@ -1096,15 +1101,15 @@ export type Dto198 = {
   success: false | true;
 };
 
-export type Dto199 = {
+export type Dto200 = {
   taskGroup: string;
 };
 
-export type Dto200 = {
+export type Dto201 = {
   id: string;
 };
 
-export type Dto201 = {
+export type Dto202 = {
   "auth:read": string;
   "auth:simple:invitation:delete": string;
   "auth:simple:invitation:new": string;
@@ -1154,9 +1159,9 @@ export type Dto201 = {
   "user:read": string;
 };
 
-export type Dto202 = Array<Dto203>;
+export type Dto203 = Array<Dto204>;
 
-export type Dto203 = {
+export type Dto204 = {
   acls: Dto19;
   clientId: null | string;
   expiresAt: null | string;
@@ -1166,15 +1171,15 @@ export type Dto203 = {
   userId: null | string;
 };
 
-export type Dto204 = {
-  acls: Dto205;
+export type Dto205 = {
+  acls: Dto206;
   expiry?: Dto8;
   name: string;
 };
 
-export type Dto205 = Array<string>;
+export type Dto206 = Array<string>;
 
-export type Dto206 = {
+export type Dto207 = {
   acls: Dto19;
   clientId: null | string;
   expiresAt: null | string;
@@ -1185,11 +1190,11 @@ export type Dto206 = {
   userId: null | string;
 };
 
-export type Dto207 = {
+export type Dto208 = {
   success: false | true;
 };
 
-export type Dto208 = {
+export type Dto209 = {
   admin: false | true;
   displayName: string;
   email: string;
@@ -1199,11 +1204,11 @@ export type Dto208 = {
   username: string;
 };
 
-export type Dto209 = Array<Dto210>;
+export type Dto210 = Array<Dto211>;
 
-export type Dto210 = {
+export type Dto211 = {
   admin: false | true;
-  authMecs: Dto211;
+  authMecs: Dto212;
   displayName: string;
   email: string;
   enabled: false | true;
@@ -1212,115 +1217,115 @@ export type Dto210 = {
   username: string;
 };
 
-export type Dto211 = Array<Dto212>;
+export type Dto212 = Array<Dto213>;
 
-export type Dto212 = {
+export type Dto213 = {
   mec: "OpenID" | "Simple";
 };
 
-export type Dto213 = {
+export type Dto214 = {
   enabledAuthProviders: Dto19;
   oidcProviderName?: string;
 };
 
-export type Dto214 = Array<"WebAuthn" | "TOTP">;
+export type Dto215 = Array<"WebAuthn" | "TOTP">;
 
-export type Dto215 = {
+export type Dto216 = {
   code: string;
 };
 
-export type Dto216 = Record<string, never>;
+export type Dto217 = Record<string, never>;
 
-export type Dto217 = {
-  authenticatorAttachment?: Dto218;
-  clientExtensionResults: Dto219;
+export type Dto218 = {
+  authenticatorAttachment?: Dto219;
+  clientExtensionResults: Dto220;
   id: string;
   rawId: string;
-  response: Dto222;
+  response: Dto223;
   type: "public-key";
 };
 
-export type Dto218 = "cross-platform" | "platform" | undefined;
+export type Dto219 = "cross-platform" | "platform" | undefined;
 
-export type Dto219 = {
+export type Dto220 = {
   appid?: Dto9;
-  credProps?: Dto220;
+  credProps?: Dto221;
   hmacCreateSecret?: Dto9;
 };
 
-export type Dto220 = Dto221 | undefined;
+export type Dto221 = Dto222 | undefined;
 
-export type Dto221 = {
+export type Dto222 = {
   rk?: Dto9;
 };
 
-export type Dto222 = {
+export type Dto223 = {
   authenticatorData: string;
   clientDataJSON: string;
   signature: string;
   userHandle?: Dto8;
 };
 
-export type Dto223 = Record<string, never>;
+export type Dto224 = Record<string, never>;
 
-export type Dto224 = {
-  allowCredentials?: Dto225;
+export type Dto225 = {
+  allowCredentials?: Dto226;
   challenge: string;
-  extensions?: Dto228;
-  hints?: Dto229;
+  extensions?: Dto229;
+  hints?: Dto230;
   rpId?: string;
   timeout?: number;
   userVerification?: "discouraged" | "preferred" | "required";
 };
 
-export type Dto225 = Array<Dto226>;
+export type Dto226 = Array<Dto227>;
 
-export type Dto226 = {
+export type Dto227 = {
   id: string;
-  transports?: Dto227;
+  transports?: Dto228;
   type: "public-key";
 };
 
-export type Dto227 = Array<
+export type Dto228 = Array<
   "internal" | "ble" | "cable" | "hybrid" | "nfc" | "smart-card" | "usb"
 >;
 
-export type Dto228 = {
+export type Dto229 = {
   appid?: string;
   credProps?: false | true;
   hmacCreateSecret?: false | true;
   minPinLength?: false | true;
 };
 
-export type Dto229 = Array<"hybrid" | "security-key" | "client-device">;
+export type Dto230 = Array<"hybrid" | "security-key" | "client-device">;
 
-export type Dto230 = {
+export type Dto231 = {
   code: string;
   state: string;
 };
 
-export type Dto231 = {
+export type Dto232 = {
   success: false | true;
 };
 
-export type Dto232 = Record<string, never>;
+export type Dto233 = Record<string, never>;
 
-export type Dto233 = {
+export type Dto234 = {
   password: string;
   rememberMe?: Dto9;
   username: string;
 };
 
-export type Dto234 = {
+export type Dto235 = {
   result: "2fa" | "signin";
   userId: string;
 };
 
-export type Dto235 = {
+export type Dto236 = {
   id: string;
 };
 
-export type Dto236 = {
+export type Dto237 = {
   email: null | string;
   expires: string;
   id: string;
@@ -1328,7 +1333,7 @@ export type Dto236 = {
   username: null | string;
 };
 
-export type Dto237 = {
+export type Dto238 = {
   displayName?: Dto8;
   email: string;
   invitation: string;
@@ -1336,140 +1341,140 @@ export type Dto237 = {
   username: string;
 };
 
-export type Dto238 = {
+export type Dto239 = {
   id: string;
 };
 
-export type Dto239 = {
+export type Dto240 = {
   redirect: string;
   token: string;
 };
 
-export type Dto240 = {
+export type Dto241 = {
   code: string;
 };
 
-export type Dto241 = {
+export type Dto242 = {
   id: string;
 };
 
-export type Dto242 = {
+export type Dto243 = {
   clientId: string;
   token: string;
 };
 
-export type Dto243 = {
+export type Dto244 = {
   certificate: string;
   id: string;
   private: string;
 };
 
-export type Dto244 = {
+export type Dto245 = {
   id: string;
 };
 
-export type Dto245 = {
-  capabilities: Dto246;
+export type Dto246 = {
+  capabilities: Dto247;
   mode: "callback" | "code";
   name: string;
   platform: "Linux" | "Windows" | "macOS";
 };
 
-export type Dto246 = {
+export type Dto247 = {
   cloudSaves?: Record<string, JsonValue>;
   peerAPI?: Record<string, JsonValue>;
   userStatus?: Record<string, JsonValue>;
 };
 
-export type Dto247 = {
-  capabilities: Dto248;
-  mode?: Dto249;
+export type Dto248 = {
+  capabilities: Dto249;
+  mode?: Dto250;
   name: string;
   platform: string;
 };
 
-export type Dto248 = Record<string, JsonValue>;
+export type Dto249 = Record<string, JsonValue>;
 
-export type Dto249 = "callback" | "code" | undefined;
+export type Dto250 = "callback" | "code" | undefined;
 
-export type Dto250 = {
-  capability: Dto251;
-  configuration: Dto252;
+export type Dto251 = {
+  capability: Dto252;
+  configuration: Dto253;
 };
 
-export type Dto251 = "cloudSaves" | "peerAPI" | "trackPlaytime" | "userStatus";
+export type Dto252 = "cloudSaves" | "peerAPI" | "trackPlaytime" | "userStatus";
 
-export type Dto252 = {
+export type Dto253 = {
   [key: string]: JsonValue;
 };
 
-export type Dto253 = Record<string, never>;
+export type Dto254 = Record<string, never>;
 
-export type Dto254 = {
+export type Dto255 = {
   id: string;
 };
 
-export type Dto255 = Record<string, never>;
-
-export type Dto256 = {
-  id: string;
-};
+export type Dto256 = Record<string, never>;
 
 export type Dto257 = {
-  collectionId: string;
-  game: Dto26;
-  gameId: string;
+  id: string;
 };
 
 export type Dto258 = {
-  success: false | true;
-};
-
-export type Dto259 = {
-  entries: Dto260;
-  id: string;
-  isDefault: false | true;
-  name: string;
-  userId: string;
-};
-
-export type Dto260 = Array<Dto261>;
-
-export type Dto261 = {
   collectionId: string;
   game: Dto26;
   gameId: string;
 };
 
-export type Dto262 = {
-  id: string;
+export type Dto259 = {
+  success: false | true;
 };
 
-export type Dto263 = Record<string, never>;
-
-export type Dto264 = {
-  id: string;
-};
-
-export type Dto265 = Record<string, never>;
-
-export type Dto266 = {
-  entries: Dto267;
+export type Dto260 = {
+  entries: Dto261;
   id: string;
   isDefault: false | true;
   name: string;
   userId: string;
 };
 
-export type Dto267 = Array<Dto268>;
+export type Dto261 = Array<Dto262>;
 
-export type Dto268 = {
+export type Dto262 = {
   collectionId: string;
-  game: Dto269;
+  game: Dto26;
   gameId: string;
 };
 
+export type Dto263 = {
+  id: string;
+};
+
+export type Dto264 = Record<string, never>;
+
+export type Dto265 = {
+  id: string;
+};
+
+export type Dto266 = Record<string, never>;
+
+export type Dto267 = {
+  entries: Dto268;
+  id: string;
+  isDefault: false | true;
+  name: string;
+  userId: string;
+};
+
+export type Dto268 = Array<Dto269>;
+
 export type Dto269 = {
+  collectionId: string;
+  game: Dto270;
+  gameId: string;
+};
+
+export type Dto270 = {
   created: string;
   featured: false | true;
   id: string;
@@ -1493,13 +1498,13 @@ export type Dto269 = {
   mName: string;
   mReleased: string;
   mShortDescription: string;
-  playtime: Dto270;
+  playtime: Dto271;
   type: "Dependency" | "Emulator" | "Game";
 };
 
-export type Dto270 = Array<Dto271>;
+export type Dto271 = Array<Dto272>;
 
-export type Dto271 = {
+export type Dto272 = {
   createdAt: string;
   gameId: string;
   seconds: number;
@@ -1507,51 +1512,51 @@ export type Dto271 = {
   userId: string;
 };
 
-export type Dto272 = Array<Dto273>;
+export type Dto273 = Array<Dto274>;
 
-export type Dto273 = {
-  entries: Dto274;
+export type Dto274 = {
+  entries: Dto275;
   id: string;
   isDefault: false | true;
   name: string;
   userId: string;
 };
 
-export type Dto274 = Array<Dto275>;
+export type Dto275 = Array<Dto276>;
 
-export type Dto275 = {
+export type Dto276 = {
   collectionId: string;
   game: Dto26;
   gameId: string;
-};
-
-export type Dto276 = {
-  name: string;
 };
 
 export type Dto277 = {
-  entries: Dto278;
+  name: string;
+};
+
+export type Dto278 = {
+  entries: Dto279;
   id: string;
   isDefault: false | true;
   name: string;
   userId: string;
 };
 
-export type Dto278 = Array<Dto279>;
+export type Dto279 = Array<Dto280>;
 
-export type Dto279 = {
+export type Dto280 = {
   collectionId: string;
   game: Dto26;
   gameId: string;
 };
 
-export type Dto280 = Array<Dto281>;
+export type Dto281 = Array<Dto282>;
 
-export type Dto281 = {
+export type Dto282 = {
   endpoint: string;
 };
 
-export type Dto282 = {
+export type Dto283 = {
   created: string;
   delta: false | true;
   displayName: null | string;
@@ -1565,7 +1570,7 @@ export type Dto282 = {
     | true;
   fileList: Dto19;
   gameId: string;
-  launches: Dto283;
+  launches: Dto284;
   negativeFileList: Dto19;
   onlySetup: false | true;
   setups: Dto65;
@@ -1574,11 +1579,11 @@ export type Dto282 = {
   versionPath: null | string;
 };
 
-export type Dto283 = Array<Dto284>;
+export type Dto284 = Array<Dto285>;
 
-export type Dto284 = {
+export type Dto285 = {
   command: string;
-  emulator?: Dto285;
+  emulator?: Dto286;
   emulatorId: null | string;
   emulatorSuggestions: Dto19;
   launchId: string;
@@ -1589,7 +1594,7 @@ export type Dto284 = {
   versionId: string;
 };
 
-export type Dto285 = {
+export type Dto286 = {
   command: string;
   emulatorId: null | string;
   emulatorSuggestions: Dto19;
@@ -1603,59 +1608,54 @@ export type Dto285 = {
   versionId: string;
 };
 
-export type Dto286 = {
+export type Dto287 = {
   previous?: Dto8;
 };
 
-export type Dto287 = Array<Dto288>;
+export type Dto288 = Array<Dto289>;
 
-export type Dto288 = {
+export type Dto289 = {
   displayName?: string;
   gameId: string;
   platform: "Linux" | "Windows" | "macOS";
-  requiredContent: Dto289;
-  size: Dto57;
+  requiredContent: Dto290;
+  size: Dto292;
   versionId: string;
   versionPath?: string;
 };
 
-export type Dto289 = Array<Dto290>;
+export type Dto290 = Array<Dto291>;
 
-export type Dto290 = {
+export type Dto291 = {
   gameId: string;
   iconObjectId: string;
   name: string;
   shortDescription: string;
-  size: Dto57;
+  size: Dto292;
   versionId: string;
 };
 
-export type Dto291 = {
+export type Dto292 = {
+  downloadSize: number;
+  installSize: number;
+  versionId: string;
+};
+
+export type Dto293 = {
   previous?: Dto8;
   refresh?: Dto8;
   version: string;
 };
 
-export type Dto292 = {
-  downloadSize: number;
-  fileList: Dto293;
-  installSize: number;
-  manifests: Dto294;
-};
-
-export type Dto293 = {
-  [key: string]: string;
-};
-
 export type Dto294 = {
-  [key: string]: Dto295;
+  downloadSize: number;
+  fileList: Dto295;
+  installSize: number;
+  manifests: Dto296;
 };
 
 export type Dto295 = {
-  chunks: Dto296;
-  key: Dto300;
-  size: number;
-  version: "2";
+  [key: string]: string;
 };
 
 export type Dto296 = {
@@ -1663,35 +1663,46 @@ export type Dto296 = {
 };
 
 export type Dto297 = {
-  checksum: string;
-  files: Dto298;
-  iv: Dto300;
+  chunks: Dto298;
+  key: Dto302;
+  size: number;
+  version: "2";
 };
 
-export type Dto298 = Array<Dto299>;
+export type Dto298 = {
+  [key: string]: Dto299;
+};
 
 export type Dto299 = {
+  checksum: string;
+  files: Dto300;
+  iv: Dto302;
+};
+
+export type Dto300 = Array<Dto301>;
+
+export type Dto301 = {
   filename: string;
   length: number;
   permissions: number;
   start: number;
 };
 
-export type Dto300 = Array<number>;
+export type Dto302 = Array<number>;
 
-export type Dto301 = {
+export type Dto303 = {
   limit?: Dto8;
-  order?: Dto149;
+  order?: Dto150;
   search?: Dto8;
   skip?: Dto8;
   tags?: Dto71;
 };
 
-export type Dto302 = {
+export type Dto304 = {
   seconds: number;
 };
 
-export type Dto303 = {
+export type Dto305 = {
   createdAt: string;
   gameId: string;
   historyChecksums: Dto19;
@@ -1702,35 +1713,29 @@ export type Dto303 = {
   userId: string;
 };
 
-export type Dto304 = Array<Dto303>;
+export type Dto306 = Array<Dto305>;
 
-export type Dto305 = {
+export type Dto307 = {
   history: number;
   sizeLimit: number;
   slotLimit: number;
 };
 
-export type Dto306 = Array<Dto269>;
-
-export type Dto307 = {
-  id: string;
-};
-
-export type Dto308 = Record<string, never>;
+export type Dto308 = Array<Dto270>;
 
 export type Dto309 = {
   id: string;
 };
 
-export type Dto310 = {
-  success: false | true;
-};
+export type Dto310 = Record<string, never>;
 
 export type Dto311 = {
   id: string;
 };
 
-export type Dto312 = Record<string, never>;
+export type Dto312 = {
+  success: false | true;
+};
 
 export type Dto313 = {
   id: string;
@@ -1739,24 +1744,30 @@ export type Dto313 = {
 export type Dto314 = Record<string, never>;
 
 export type Dto315 = {
+  id: string;
+};
+
+export type Dto316 = Record<string, never>;
+
+export type Dto317 = {
   name: string;
 };
 
-export type Dto316 = {
+export type Dto318 = {
   company: Dto29;
 };
 
-export type Dto317 = {
-  game: Dto318;
-  platforms: Dto323;
-  rating: Dto324;
-  sizes: Dto327;
+export type Dto319 = {
+  game: Dto320;
+  platforms: Dto325;
+  rating: Dto326;
+  sizes: Dto329;
 };
 
-export type Dto318 = {
+export type Dto320 = {
   ageRatings: Dto48;
   created: string;
-  developers: Dto319;
+  developers: Dto321;
   featured: false | true;
   id: string;
   libraryId: string;
@@ -1779,19 +1790,10 @@ export type Dto318 = {
   mName: string;
   mReleased: string;
   mShortDescription: string;
-  playtime: Dto270;
-  publishers: Dto321;
+  playtime: Dto271;
+  publishers: Dto323;
   tags: Dto53;
   type: "Dependency" | "Emulator" | "Game";
-};
-
-export type Dto319 = Array<Dto320>;
-
-export type Dto320 = {
-  id: string;
-  mLogoObjectId: string;
-  mName: string;
-  mShortDescription: string;
 };
 
 export type Dto321 = Array<Dto322>;
@@ -1803,30 +1805,39 @@ export type Dto322 = {
   mShortDescription: string;
 };
 
-export type Dto323 = Array<"Windows" | "Linux" | "macOS">;
+export type Dto323 = Array<Dto324>;
 
 export type Dto324 = {
-  _avg: Dto325;
-  _sum: Dto326;
+  id: string;
+  mLogoObjectId: string;
+  mName: string;
+  mShortDescription: string;
 };
 
-export type Dto325 = {
+export type Dto325 = Array<"Windows" | "Linux" | "macOS">;
+
+export type Dto326 = {
+  _avg: Dto327;
+  _sum: Dto328;
+};
+
+export type Dto327 = {
   mReviewRating: null | number;
 };
 
-export type Dto326 = {
+export type Dto328 = {
   mReviewCount: null | string;
 };
 
-export type Dto327 = Array<null | Dto328>;
+export type Dto329 = Array<null | Dto330>;
 
-export type Dto328 = {
+export type Dto330 = {
   downloadSize: string;
   installSize: string;
   versionId: string;
 };
 
-export type Dto329 = {
+export type Dto331 = {
   appName: string;
   external: string;
   gitRef: string;
@@ -1835,17 +1846,17 @@ export type Dto329 = {
   version: string;
 };
 
-export type Dto330 = {
+export type Dto332 = {
   limit?: Dto8;
-  order?: Dto149;
+  order?: Dto150;
   search?: Dto8;
   skip?: Dto8;
   tags?: Dto71;
 };
 
-export type Dto331 = Record<string, never>;
+export type Dto333 = Record<string, never>;
 
-export type Dto332 = {
+export type Dto334 = {
   acls: Dto19;
   actions: Dto19;
   created: string;
@@ -1857,17 +1868,17 @@ export type Dto332 = {
   userId: string;
 };
 
-export type Dto333 = Array<Dto332>;
-
-export type Dto334 = {
-  success: false | true;
-};
-
-export type Dto335 = {
-  success: false | true;
-};
+export type Dto335 = Array<Dto334>;
 
 export type Dto336 = {
+  success: false | true;
+};
+
+export type Dto337 = {
+  success: false | true;
+};
+
+export type Dto338 = {
   createdAt: string;
   gameId: string;
   id: string;
@@ -1876,25 +1887,18 @@ export type Dto336 = {
   userId: string;
 };
 
-export type Dto337 = Array<Dto336>;
+export type Dto339 = Array<Dto338>;
 
-export type Dto338 = Array<Dto339>;
+export type Dto340 = Array<Dto341>;
 
-export type Dto339 = {
-  developers: Dto340;
+export type Dto341 = {
+  developers: Dto342;
   id: string;
   mBannerObjectId: string;
   mCoverObjectId: string;
   mName: string;
   mShortDescription: string;
-  publishers: Dto342;
-};
-
-export type Dto340 = Array<Dto341>;
-
-export type Dto341 = {
-  id: string;
-  mName: string;
+  publishers: Dto344;
 };
 
 export type Dto342 = Array<Dto343>;
@@ -1904,27 +1908,34 @@ export type Dto343 = {
   mName: string;
 };
 
-export type Dto344 = {
+export type Dto344 = Array<Dto345>;
+
+export type Dto345 = {
+  id: string;
+  mName: string;
+};
+
+export type Dto346 = {
   company?: Dto8;
   companyActions?: Dto8;
-  order?: Dto149;
+  order?: Dto150;
   platform?: Dto8;
   skip?: Dto8;
-  sort?: Dto150;
+  sort?: Dto151;
   tags?: Dto8;
   take?: Dto8;
 };
 
-export type Dto345 = {
+export type Dto347 = {
   count: number;
   results: Dto25;
 };
 
-export type Dto346 = {
+export type Dto348 = {
   tag: Dto54;
 };
 
-export type Dto347 = Array<
+export type Dto349 = Array<
   | "user:read"
   | "system:setup"
   | "system:depot:read"
@@ -1999,33 +2010,33 @@ export type Dto347 = Array<
   | "user:settings:read"
 >;
 
-export type Dto348 = {
+export type Dto350 = {
   displayName: string;
   id: string;
   profilePictureObjectId: string;
   username: string;
 };
 
-export type Dto349 = {
-  available: Dto19;
-  mecs: Dto350;
-};
-
-export type Dto350 = {
-  [key: string]: Dto351;
-};
-
 export type Dto351 = {
+  available: Dto19;
+  mecs: Dto352;
+};
+
+export type Dto352 = {
+  [key: string]: Dto353;
+};
+
+export type Dto353 = {
   enabled: false | true;
   mec: "OpenID" | "Simple";
   userId: string;
   version: number;
 };
 
-export type Dto352 = Array<Dto353>;
+export type Dto354 = Array<Dto355>;
 
-export type Dto353 = {
-  capabilities: Dto354;
+export type Dto355 = {
+  capabilities: Dto356;
   id: string;
   lastConnected: string;
   name: string;
@@ -2033,20 +2044,20 @@ export type Dto353 = {
   userId: string;
 };
 
-export type Dto354 = Array<
+export type Dto356 = Array<
   "PeerAPI" | "UserStatus" | "CloudSaves" | "TrackPlaytime"
 >;
 
-export type Dto355 = {
-  available: Dto19;
-  mecs: Dto356;
-};
-
-export type Dto356 = {
-  [key: string]: Dto357;
-};
-
 export type Dto357 = {
+  available: Dto19;
+  mecs: Dto358;
+};
+
+export type Dto358 = {
+  [key: string]: Dto359;
+};
+
+export type Dto359 = {
   credentials: JsonObject | JsonValue[] | false | null | number | string | true;
   enabled: false | true;
   mec: "TOTP" | "WebAuthn";
@@ -2054,40 +2065,40 @@ export type Dto357 = {
   version: number;
 };
 
-export type Dto358 = {
+export type Dto360 = {
   code: string;
 };
 
-export type Dto359 = {
+export type Dto361 = {
   secret: string;
   url: string;
 };
 
-export type Dto360 = {
-  authenticatorAttachment?: Dto218;
-  clientExtensionResults: Dto219;
+export type Dto362 = {
+  authenticatorAttachment?: Dto219;
+  clientExtensionResults: Dto220;
   id: string;
   rawId: string;
-  response: Dto361;
+  response: Dto363;
   type: "public-key";
 };
 
-export type Dto361 = {
+export type Dto363 = {
   attestationObject: string;
   authenticatorData?: Dto8;
   clientDataJSON: string;
   publicKey?: Dto8;
-  publicKeyAlgorithm?: Dto362;
-  transports?: Dto363;
+  publicKeyAlgorithm?: Dto364;
+  transports?: Dto365;
 };
 
-export type Dto362 = number | undefined;
+export type Dto364 = number | undefined;
 
-export type Dto363 = Dto364 | undefined;
+export type Dto365 = Dto366 | undefined;
 
-export type Dto364 = Array<Dto365>;
+export type Dto366 = Array<Dto367>;
 
-export type Dto365 =
+export type Dto367 =
   | "ble"
   | "cable"
   | "hybrid"
@@ -2096,29 +2107,29 @@ export type Dto365 =
   | "smart-card"
   | "usb";
 
-export type Dto366 = {
+export type Dto368 = {
   id: string;
 };
 
-export type Dto367 = {
+export type Dto369 = {
   name: string;
 };
 
-export type Dto368 = {
+export type Dto370 = {
   attestation?: "direct" | "enterprise" | "indirect" | "none";
-  attestationFormats?: Dto369;
-  authenticatorSelection?: Dto370;
+  attestationFormats?: Dto371;
+  authenticatorSelection?: Dto372;
   challenge: string;
-  excludeCredentials?: Dto225;
-  extensions?: Dto228;
-  hints?: Dto229;
-  pubKeyCredParams: Dto371;
-  rp: Dto373;
+  excludeCredentials?: Dto226;
+  extensions?: Dto229;
+  hints?: Dto230;
+  pubKeyCredParams: Dto373;
+  rp: Dto375;
   timeout?: number;
-  user: Dto374;
+  user: Dto376;
 };
 
-export type Dto369 = Array<
+export type Dto371 = Array<
   | "none"
   | "fido-u2f"
   | "packed"
@@ -2128,32 +2139,32 @@ export type Dto369 = Array<
   | "apple"
 >;
 
-export type Dto370 = {
+export type Dto372 = {
   authenticatorAttachment?: "cross-platform" | "platform";
   requireResidentKey?: false | true;
   residentKey?: "discouraged" | "preferred" | "required";
   userVerification?: "discouraged" | "preferred" | "required";
 };
 
-export type Dto371 = Array<Dto372>;
+export type Dto373 = Array<Dto374>;
 
-export type Dto372 = {
+export type Dto374 = {
   alg: number;
   type: "public-key";
 };
 
-export type Dto373 = {
+export type Dto375 = {
   id?: string;
   name: string;
 };
 
-export type Dto374 = {
+export type Dto376 = {
   displayName: string;
   id: string;
   name: string;
 };
 
-export type Dto375 = {
+export type Dto377 = {
   "clients:read": string;
   "clients:revoke": string;
   "collections:add": string;
@@ -2181,9 +2192,9 @@ export type Dto375 = {
   "system-data:listen": string;
 };
 
-export type Dto376 = Array<Dto377>;
+export type Dto378 = Array<Dto379>;
 
-export type Dto377 = {
+export type Dto379 = {
   acls: Dto19;
   clientId: null | string;
   expiresAt: null | string;
@@ -2193,14 +2204,14 @@ export type Dto377 = {
   userId: null | string;
 };
 
-export type Dto378 = {
-  acls: Dto379;
+export type Dto380 = {
+  acls: Dto381;
   expiry?: Dto8;
   name: string;
 };
 
-export type Dto379 = Array<string>;
+export type Dto381 = Array<string>;
 
-export type Dto380 = {
+export type Dto382 = {
   redirect?: Dto8;
 };

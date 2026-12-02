@@ -6,13 +6,17 @@ export default defineEventHandler(async (h3) => {
   if (!allowed) throw createError({ statusCode: 403 });
 
   const unimportedGames = await libraryManager.fetchUnimportedGames();
-  const libraries = Object.fromEntries(
-    (await libraryManager.fetchLibraries()).map((e) => [e.id, e]),
+  const libraries = new Map(
+    (await libraryManager.fetchLibraries()).map(
+      ({ id, name, backend }) => [id, { id, name, backend }] as const,
+    ),
   );
-  const iterableUnimportedGames = Object.entries(unimportedGames)
-    .map(([libraryId, gameArray]) =>
-      gameArray.map((e) => ({ game: e, library: libraries[libraryId] })),
-    )
-    .flat();
+  const iterableUnimportedGames = Object.entries(unimportedGames).flatMap(
+    ([libraryId, games]) => {
+      // A source can be removed between the provider scan and the database read.
+      const library = libraries.get(libraryId);
+      return library ? games.map((game) => ({ game, library })) : [];
+    },
+  );
   return { unimportedGames: iterableUnimportedGames };
 });

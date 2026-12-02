@@ -43,12 +43,13 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import { ref } from "vue";
 import { DialogTitle } from "@headlessui/vue";
-import type { GameTagModel } from "~/shared/api/transition/types";
+import type { CatalogTag } from "~/shared/api/shapes";
 
 const emit = defineEmits<{
-  created: [tag: GameTagModel];
+  created: [tag: CatalogTag];
 }>();
 
 const open = defineModel<boolean>({ required: true });
@@ -62,10 +63,9 @@ async function createTag() {
   createTagLoading.value = true;
 
   // Create the collection
-  const tag = await $apiFetch("POST /api/v1/admin/tags", {
+  const { body: tag } = await $registryFetch("POST /api/v1/admin/tags", {
     body: { name: tagName.value },
-    failTitle: "Failed to create tag",
-  });
+  }).catch(adminCatalogError("Failed to create tag"));
 
   // Reset and emit
   tagName.value = "";

@@ -1,4 +1,25 @@
 {
   "area": "admin-catalog",
-  "consumers": []
+  "consumers": [
+    "server/components/GameEditor/Metadata.vue",
+    "server/components/GameEditor/Version.vue",
+    "server/components/GameEditor/VersionConfig.vue",
+    "server/components/GameSearchResultWidget.vue",
+    "server/components/ImportVersionLaunchRow.vue",
+    "server/components/Modal/AddCompanyGame.vue",
+    "server/components/Modal/CreateCompany.vue",
+    "server/components/Modal/CreateTag.vue",
+    "server/components/Modal/SelectLaunch.vue",
+    "server/components/Selector/Game.vue",
+    "server/components/Selector/Platform.vue",
+    "server/pages/admin/library/[id]/import.vue",
+    "server/pages/admin/library/[id]/index.vue",
+    "server/pages/admin/library/import.vue",
+    "server/pages/admin/library/index.vue",
+    "server/pages/admin/library/mass-import.vue",
+    "server/pages/admin/metadata/companies/[id]/index.vue",
+    "server/pages/admin/metadata/companies/index.vue",
+    "server/pages/admin/metadata/tags.vue",
+    "server/utils/admin-catalog-error.ts"
+  ]
 }

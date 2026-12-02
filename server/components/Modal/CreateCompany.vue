@@ -110,12 +110,13 @@
 </template>
 
 <script setup lang="ts">
-import type { CompanyModel } from "~/shared/api/transition/types";
+import { adminCatalogError } from "~/utils/admin-catalog-error";
+import type { CatalogCompany } from "~/shared/api/shapes";
 
 const open = defineModel<boolean>({ required: true });
 
 const emit = defineEmits<{
-  created: [company: CompanyModel];
+  created: [company: CatalogCompany];
 }>();
 
 const companyName = ref("");
@@ -129,16 +130,15 @@ const companyValid = computed(
 async function createCompany() {
   loading.value = true;
   try {
-    const newCompany = await $apiFetch("POST /api/v1/admin/company", {
+    const result = await $registryFetch("POST /api/v1/admin/company", {
       body: {
         name: companyName.value,
         description: companyDescription.value,
         website: companyWebsite.value,
       },
-      failTitle: "Failed to create new company",
-    });
+    }).catch(adminCatalogError("Failed to create new company"));
     open.value = false;
-    emit("created", newCompany);
+    emit("created", result.body);
   } finally {
     /* empty */
   }

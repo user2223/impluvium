@@ -289,12 +289,12 @@ definePageMeta({
 
 const open = ref(true);
 
-const raw = await $apiFetch("GET /api/v1/admin/import/massversion");
+const { body } = await $registryFetch("GET /api/v1/admin/import/massversion");
 
 const massImport = ref(
-  raw.map((game) => ({
+  body.map((game) => ({
     ...game,
-    versions: game.versions!.map((version) => ({
+    versions: game.versions.map((version) => ({
       ...version,
       enabled: true,
       settings: {
@@ -317,7 +317,7 @@ const globalState = computed({
   get() {
     let lastSeen = undefined;
     for (const game of massImport.value) {
-      for (const version of game.versions!) {
+      for (const version of game.versions) {
         if (lastSeen === undefined) {
           lastSeen = version.enabled;
           continue;
@@ -330,7 +330,7 @@ const globalState = computed({
   set(v) {
     if (typeof v !== "boolean") return;
     for (const game of massImport.value) {
-      for (const version of game.versions!) {
+      for (const version of game.versions) {
         version.enabled = v;
       }
     }
@@ -339,7 +339,7 @@ const globalState = computed({
 
 const router = useRouter();
 async function triggerImport() {
-  const { taskId } = await $apiFetch("POST /api/v1/admin/import/massversion", {
+  const result = await $registryFetch("POST /api/v1/admin/import/massversion", {
     body: {
       versions: massImport.value
         .map((game) =>
@@ -358,6 +358,6 @@ async function triggerImport() {
         .flat(),
     },
   });
-  router.push(`/admin/task/${taskId}`);
+  router.push(`/admin/task/${result.body.taskId}`);
 }
 </script>

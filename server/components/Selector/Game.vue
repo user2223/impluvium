@@ -9,7 +9,7 @@
       <ComboboxInput
         class="block flex-1 border-0 py-1.5 pl-2 bg-transparent text-zinc-100 placeholder:text-zinc-400 focus:ring-0 sm:text-sm sm:leading-6"
         placeholder="Start typing..."
-        :display-value="(game) => (game as GameMetadataSearchResult)?.name"
+        :display-value="(game) => (game as AdminGameSearchHit)?.name"
         @change="gameSearchQuery = $event.target.value"
         @blur="gameSearchQuery = ''"
       />
@@ -99,17 +99,17 @@ import {
 } from "@headlessui/vue";
 import { ChevronUpDownIcon } from "@heroicons/vue/24/outline";
 
-import type { GameMetadataSearchResult } from "~/shared/api/transition/types";
+import type { AdminGameSearchHit } from "~/shared/api/shapes";
 
 const props = defineProps<{
-  search: (query: string) => Promise<Array<GameMetadataSearchResult>>;
+  search: (query: string) => Promise<Array<AdminGameSearchHit>>;
 }>();
 
-const currentResult = defineModel<GameMetadataSearchResult | undefined>();
+const currentResult = defineModel<AdminGameSearchHit | undefined>();
 const gameSearchQuery = ref("");
 
 const resultsLoading = ref(false);
-const results = ref<Array<GameMetadataSearchResult>>();
+const results = ref<Array<AdminGameSearchHit>>();
 
 let timeout: NodeJS.Timeout | undefined = undefined;
 

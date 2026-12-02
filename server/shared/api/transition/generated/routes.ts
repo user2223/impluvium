@@ -62,7 +62,7 @@ export interface ApiRouteMap {
   "DELETE /api/v1/admin/library/sources": {
     path: never;
     query: never;
-    body: Dtos.Dto163;
+    body: Dtos.Dto164;
     response: undefined;
     kind: "empty";
   };
@@ -70,7 +70,7 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto166;
+    response: Dtos.Dto167;
     kind: "json";
   };
   "DELETE /api/v1/admin/tags/:id": {
@@ -91,28 +91,28 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto207;
+    response: Dtos.Dto208;
     kind: "json";
   };
   "DELETE /api/v1/client/collection/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto258;
+    response: Dtos.Dto259;
     kind: "json";
   };
   "DELETE /api/v1/client/collection/:id/entry": {
     path: { id: string | number };
     query: never;
-    body: Dtos.Dto254;
-    response: Dtos.Dto255;
+    body: Dtos.Dto255;
+    response: Dtos.Dto256;
     kind: "json";
   };
   "DELETE /api/v1/client/collection/default/entry": {
     path: never;
     query: never;
-    body: Dtos.Dto262;
-    response: Dtos.Dto263;
+    body: Dtos.Dto263;
+    response: Dtos.Dto264;
     kind: "json";
   };
   "DELETE /api/v1/client/saves/:gameid/:slotindex": {
@@ -126,35 +126,35 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto310;
+    response: Dtos.Dto312;
     kind: "json";
   };
   "DELETE /api/v1/collection/:id/entry": {
     path: { id: string | number };
     query: never;
-    body: Dtos.Dto307;
-    response: Dtos.Dto308;
+    body: Dtos.Dto309;
+    response: Dtos.Dto310;
     kind: "json";
   };
   "DELETE /api/v1/collection/default/entry": {
     path: never;
     query: never;
-    body: Dtos.Dto311;
-    response: Dtos.Dto312;
+    body: Dtos.Dto313;
+    response: Dtos.Dto314;
     kind: "json";
   };
   "DELETE /api/v1/notifications/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto331;
+    response: Dtos.Dto333;
     kind: "json";
   };
   "DELETE /api/v1/object/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto334;
+    response: Dtos.Dto336;
     kind: "json";
   };
   "DELETE /api/v1/screenshots/:id": {
@@ -174,7 +174,7 @@ export interface ApiRouteMap {
   "DELETE /api/v1/user/mfa/webauthn": {
     path: never;
     query: never;
-    body: Dtos.Dto366;
+    body: Dtos.Dto368;
     response: undefined;
     kind: "empty";
   };
@@ -196,7 +196,7 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto329;
+    response: Dtos.Dto331;
     kind: "json";
   };
   "GET /api/v1/admin": {
@@ -285,44 +285,44 @@ export interface ApiRouteMap {
   };
   "GET /api/v1/admin/import/game/search": {
     path: never;
-    query: Dtos.Dto119;
+    query: Dtos.Dto120;
     body: never;
-    response: Dtos.Dto120;
+    response: Dtos.Dto121;
     kind: "json";
   };
   "GET /api/v1/admin/import/massversion": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto122;
+    response: Dtos.Dto123;
     kind: "json";
   };
   "GET /api/v1/admin/import/version": {
     path: never;
-    query: Dtos.Dto130;
+    query: Dtos.Dto131;
     body: never;
-    response: Dtos.Dto131;
+    response: Dtos.Dto132;
     kind: "json";
   };
   "GET /api/v1/admin/import/version/preload": {
     path: never;
-    query: Dtos.Dto144;
+    query: Dtos.Dto145;
     body: never;
-    response: Dtos.Dto145;
+    response: Dtos.Dto146;
     kind: "json";
   };
   "GET /api/v1/admin/library": {
     path: never;
-    query: Dtos.Dto148;
+    query: Dtos.Dto149;
     body: never;
-    response: Dtos.Dto151;
+    response: Dtos.Dto152;
     kind: "json";
   };
   "GET /api/v1/admin/library/libraries": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto161;
+    response: Dtos.Dto162;
     kind: "json";
   };
   "GET /api/v1/admin/library/sources": {
@@ -334,37 +334,37 @@ export interface ApiRouteMap {
   };
   "GET /api/v1/admin/news": {
     path: never;
-    query: Dtos.Dto171;
+    query: Dtos.Dto172;
     body: never;
-    response: Dtos.Dto172;
+    response: Dtos.Dto173;
     kind: "json";
   };
   "GET /api/v1/admin/news/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto167;
+    response: Dtos.Dto168;
     kind: "json";
   };
   "GET /api/v1/admin/search/game": {
     path: never;
-    query: Dtos.Dto177;
+    query: Dtos.Dto178;
     body: never;
-    response: Dtos.Dto179;
+    response: Dtos.Dto180;
     kind: "json";
   };
   "GET /api/v1/admin/services": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto181;
+    response: Dtos.Dto182;
     kind: "json";
   };
   "GET /api/v1/admin/settings/dummy-data": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto183;
+    response: Dtos.Dto184;
     kind: "json";
   };
   "GET /api/v1/admin/system-data/ws": {
@@ -385,75 +385,75 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto195;
+    response: Dtos.Dto196;
     kind: "json";
   };
   "GET /api/v1/admin/token": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto202;
+    response: Dtos.Dto203;
     kind: "json";
   };
   "GET /api/v1/admin/token/acls": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto201;
+    response: Dtos.Dto202;
     kind: "json";
   };
   "GET /api/v1/admin/users": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto209;
+    response: Dtos.Dto210;
     kind: "json";
   };
   "GET /api/v1/admin/users/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto208;
+    response: Dtos.Dto209;
     kind: "json";
   };
   "GET /api/v1/auth": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto213;
+    response: Dtos.Dto214;
     kind: "json";
   };
   "GET /api/v1/auth/mfa": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto214;
+    response: Dtos.Dto215;
     kind: "json";
   };
   "GET /api/v1/auth/oidc/callback": {
     path: never;
-    query: Dtos.Dto230;
+    query: Dtos.Dto231;
     body: never;
     response: never;
     kind: "redirect";
   };
   "GET /api/v1/auth/signup/simple": {
     path: never;
-    query: Dtos.Dto235;
+    query: Dtos.Dto236;
     body: never;
-    response: Dtos.Dto236;
+    response: Dtos.Dto237;
     kind: "json";
   };
   "GET /api/v1/client/auth": {
     path: never;
-    query: Dtos.Dto244;
+    query: Dtos.Dto245;
     body: never;
-    response: Dtos.Dto245;
+    response: Dtos.Dto246;
     kind: "json";
   };
   "GET /api/v1/client/auth/code": {
     path: never;
-    query: Dtos.Dto240;
+    query: Dtos.Dto241;
     body: never;
     response: string;
     kind: "text";
@@ -469,28 +469,28 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto272;
+    response: Dtos.Dto273;
     kind: "json";
   };
   "GET /api/v1/client/collection/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto259;
+    response: Dtos.Dto260;
     kind: "json";
   };
   "GET /api/v1/client/collection/default": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto266;
+    response: Dtos.Dto267;
     kind: "json";
   };
   "GET /api/v1/client/depots": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto280;
+    response: Dtos.Dto281;
     kind: "json";
   };
   "GET /api/v1/client/game/:id": {
@@ -504,35 +504,35 @@ export interface ApiRouteMap {
     path: { id: string | number; versionid: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto282;
+    response: Dtos.Dto283;
     kind: "json";
   };
   "GET /api/v1/client/game/:id/versions": {
     path: { id: string | number };
-    query: Dtos.Dto286;
+    query: Dtos.Dto287;
     body: never;
-    response: Dtos.Dto287;
+    response: Dtos.Dto288;
     kind: "json";
   };
   "GET /api/v1/client/game/manifest": {
     path: never;
-    query: Dtos.Dto291;
+    query: Dtos.Dto293;
     body: never;
-    response: Dtos.Dto292;
+    response: Dtos.Dto294;
     kind: "json";
   };
   "GET /api/v1/client/news": {
     path: never;
-    query: Dtos.Dto301;
+    query: Dtos.Dto303;
     body: never;
-    response: Dtos.Dto172;
+    response: Dtos.Dto173;
     kind: "json";
   };
   "GET /api/v1/client/news/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto167;
+    response: Dtos.Dto168;
     kind: "json";
   };
   "GET /api/v1/client/object/:id": {
@@ -546,84 +546,84 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto270;
+    response: Dtos.Dto271;
     kind: "json";
   };
   "GET /api/v1/client/playtime/:gameid": {
     path: { gameid: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto271;
+    response: Dtos.Dto272;
     kind: "json";
   };
   "GET /api/v1/client/saves": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto304;
+    response: Dtos.Dto306;
     kind: "json";
   };
   "GET /api/v1/client/saves/:gameid": {
     path: { gameid: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto304;
+    response: Dtos.Dto306;
     kind: "json";
   };
   "GET /api/v1/client/saves/:gameid/:slotindex": {
     path: { gameid: string | number; slotindex: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto303;
+    response: Dtos.Dto305;
     kind: "json";
   };
   "GET /api/v1/client/saves/settings": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto305;
+    response: Dtos.Dto307;
     kind: "json";
   };
   "GET /api/v1/client/user": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto208;
+    response: Dtos.Dto209;
     kind: "json";
   };
   "GET /api/v1/client/user/library": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto306;
+    response: Dtos.Dto308;
     kind: "json";
   };
   "GET /api/v1/collection": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto272;
+    response: Dtos.Dto273;
     kind: "json";
   };
   "GET /api/v1/collection/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto259;
+    response: Dtos.Dto260;
     kind: "json";
   };
   "GET /api/v1/collection/default": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto266;
+    response: Dtos.Dto267;
     kind: "json";
   };
   "GET /api/v1/companies/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto316;
+    response: Dtos.Dto318;
     kind: "json";
   };
   "GET /api/v1/emoji/:codepoint": {
@@ -637,35 +637,35 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto317;
+    response: Dtos.Dto319;
     kind: "json";
   };
   "GET /api/v1/news": {
     path: never;
-    query: Dtos.Dto330;
+    query: Dtos.Dto332;
     body: never;
-    response: Dtos.Dto172;
+    response: Dtos.Dto173;
     kind: "json";
   };
   "GET /api/v1/news/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto167;
+    response: Dtos.Dto168;
     kind: "json";
   };
   "GET /api/v1/notifications": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto333;
+    response: Dtos.Dto335;
     kind: "json";
   };
   "GET /api/v1/notifications/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto332;
+    response: Dtos.Dto334;
     kind: "json";
   };
   "GET /api/v1/notifications/ws": {
@@ -686,42 +686,42 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto337;
+    response: Dtos.Dto339;
     kind: "json";
   };
   "GET /api/v1/screenshots/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto336;
+    response: Dtos.Dto338;
     kind: "json";
   };
   "GET /api/v1/screenshots/game/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto337;
+    response: Dtos.Dto339;
     kind: "json";
   };
   "GET /api/v1/settings": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto190;
+    response: Dtos.Dto191;
     kind: "json";
   };
   "GET /api/v1/store": {
     path: never;
-    query: Dtos.Dto344;
+    query: Dtos.Dto346;
     body: never;
-    response: Dtos.Dto345;
+    response: Dtos.Dto347;
     kind: "json";
   };
   "GET /api/v1/store/featured": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto338;
+    response: Dtos.Dto340;
     kind: "json";
   };
   "GET /api/v1/store/tags": {
@@ -735,7 +735,7 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto346;
+    response: Dtos.Dto348;
     kind: "json";
   };
   "GET /api/v1/task": {
@@ -749,42 +749,42 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto347 | undefined;
+    response: Dtos.Dto349 | undefined;
     kind: "json-or-empty";
   };
   "GET /api/v1/user": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto208 | undefined;
+    response: Dtos.Dto209 | undefined;
     kind: "json-or-empty";
   };
   "GET /api/v1/user/:id": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto348;
+    response: Dtos.Dto350;
     kind: "json";
   };
   "GET /api/v1/user/auth": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto349;
+    response: Dtos.Dto351;
     kind: "json";
   };
   "GET /api/v1/user/client": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto352;
+    response: Dtos.Dto354;
     kind: "json";
   };
   "GET /api/v1/user/mfa": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto355;
+    response: Dtos.Dto357;
     kind: "json";
   };
   "GET /api/v1/user/superlevel": {
@@ -798,19 +798,19 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto376;
+    response: Dtos.Dto378;
     kind: "json";
   };
   "GET /api/v1/user/token/acls": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto375;
+    response: Dtos.Dto377;
     kind: "json";
   };
   "GET /auth/oidc": {
     path: never;
-    query: Dtos.Dto380;
+    query: Dtos.Dto382;
     body: never;
     response: never;
     kind: "redirect";
@@ -909,15 +909,15 @@ export interface ApiRouteMap {
   "PATCH /api/v1/admin/library/sources": {
     path: never;
     query: never;
-    body: Dtos.Dto164;
+    body: Dtos.Dto165;
     response: Dtos.Dto108;
     kind: "json";
   };
   "PATCH /api/v1/admin/settings": {
     path: never;
     query: never;
-    body: Dtos.Dto184;
-    response: Dtos.Dto190;
+    body: Dtos.Dto185;
+    response: Dtos.Dto191;
     kind: "json";
   };
   "PATCH /api/v1/user/superlevel": {
@@ -1000,28 +1000,28 @@ export interface ApiRouteMap {
   "POST /api/v1/admin/import/game": {
     path: never;
     query: never;
-    body: Dtos.Dto114;
-    response: Dtos.Dto118;
+    body: Dtos.Dto115;
+    response: Dtos.Dto119;
     kind: "json";
   };
   "POST /api/v1/admin/import/massversion": {
     path: never;
     query: never;
-    body: Dtos.Dto124;
-    response: Dtos.Dto129;
+    body: Dtos.Dto125;
+    response: Dtos.Dto130;
     kind: "json";
   };
   "POST /api/v1/admin/import/version": {
     path: never;
     query: never;
-    body: Dtos.Dto132;
-    response: Dtos.Dto143;
+    body: Dtos.Dto133;
+    response: Dtos.Dto144;
     kind: "json";
   };
   "POST /api/v1/admin/library/sources": {
     path: never;
     query: never;
-    body: Dtos.Dto165;
+    body: Dtos.Dto166;
     response: Dtos.Dto108;
     kind: "json";
   };
@@ -1029,118 +1029,118 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: FormData;
-    response: Dtos.Dto175;
+    response: Dtos.Dto176;
     kind: "json";
   };
   "POST /api/v1/admin/settings/logo": {
     path: never;
     query: never;
     body: FormData;
-    response: Dtos.Dto193;
+    response: Dtos.Dto194;
     kind: "json";
   };
   "POST /api/v1/admin/tags": {
     path: never;
     query: never;
-    body: Dtos.Dto194;
+    body: Dtos.Dto195;
     response: Dtos.Dto54;
     kind: "json";
   };
   "POST /api/v1/admin/task": {
     path: never;
     query: never;
-    body: Dtos.Dto199;
-    response: Dtos.Dto200;
+    body: Dtos.Dto200;
+    response: Dtos.Dto201;
     kind: "json";
   };
   "POST /api/v1/admin/token": {
     path: never;
     query: never;
-    body: Dtos.Dto204;
-    response: Dtos.Dto206;
+    body: Dtos.Dto205;
+    response: Dtos.Dto207;
     kind: "json";
   };
   "POST /api/v1/auth/mfa/totp": {
     path: never;
     query: never;
-    body: Dtos.Dto215;
-    response: Dtos.Dto216;
+    body: Dtos.Dto216;
+    response: Dtos.Dto217;
     kind: "json";
   };
   "POST /api/v1/auth/mfa/webauthn/finish": {
     path: never;
     query: never;
-    body: Dtos.Dto217;
-    response: Dtos.Dto223;
+    body: Dtos.Dto218;
+    response: Dtos.Dto224;
     kind: "json";
   };
   "POST /api/v1/auth/mfa/webauthn/start": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto224;
+    response: Dtos.Dto225;
     kind: "json";
   };
   "POST /api/v1/auth/oidc/logout": {
     path: never;
     query: never;
     body: FormData | URLSearchParams;
-    response: Dtos.Dto231;
+    response: Dtos.Dto232;
     kind: "json";
   };
   "POST /api/v1/auth/passkey/finish": {
     path: never;
     query: never;
-    body: Dtos.Dto217;
-    response: Dtos.Dto232;
+    body: Dtos.Dto218;
+    response: Dtos.Dto233;
     kind: "json";
   };
   "POST /api/v1/auth/passkey/start": {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto224;
+    response: Dtos.Dto225;
     kind: "json";
   };
   "POST /api/v1/auth/signin/simple": {
     path: never;
     query: never;
-    body: Dtos.Dto233;
-    response: Dtos.Dto234;
+    body: Dtos.Dto234;
+    response: Dtos.Dto235;
     kind: "json";
   };
   "POST /api/v1/auth/signup/simple": {
     path: never;
     query: never;
-    body: Dtos.Dto237;
-    response: Dtos.Dto208;
+    body: Dtos.Dto238;
+    response: Dtos.Dto209;
     kind: "json";
   };
   "POST /api/v1/client/auth/callback": {
     path: never;
     query: never;
-    body: Dtos.Dto238;
-    response: Dtos.Dto239;
+    body: Dtos.Dto239;
+    response: Dtos.Dto240;
     kind: "json";
   };
   "POST /api/v1/client/auth/code": {
     path: never;
     query: never;
-    body: Dtos.Dto241;
+    body: Dtos.Dto242;
     response: undefined;
     kind: "empty";
   };
   "POST /api/v1/client/auth/handshake": {
     path: never;
     query: never;
-    body: Dtos.Dto242;
-    response: Dtos.Dto243;
+    body: Dtos.Dto243;
+    response: Dtos.Dto244;
     kind: "json";
   };
   "POST /api/v1/client/auth/initiate": {
     path: never;
     query: never;
-    body: Dtos.Dto247;
+    body: Dtos.Dto248;
     response: string;
     kind: "text";
   };
@@ -1154,43 +1154,43 @@ export interface ApiRouteMap {
   "POST /api/v1/client/capability": {
     path: never;
     query: never;
-    body: Dtos.Dto250;
-    response: Dtos.Dto253;
+    body: Dtos.Dto251;
+    response: Dtos.Dto254;
     kind: "json";
   };
   "POST /api/v1/client/collection": {
     path: never;
     query: never;
-    body: Dtos.Dto276;
-    response: Dtos.Dto277;
+    body: Dtos.Dto277;
+    response: Dtos.Dto278;
     kind: "json";
   };
   "POST /api/v1/client/collection/:id/entry": {
     path: { id: string | number };
     query: never;
-    body: Dtos.Dto256;
-    response: Dtos.Dto257;
+    body: Dtos.Dto257;
+    response: Dtos.Dto258;
     kind: "json";
   };
   "POST /api/v1/client/collection/default/entry": {
     path: never;
     query: never;
-    body: Dtos.Dto264;
-    response: Dtos.Dto265;
+    body: Dtos.Dto265;
+    response: Dtos.Dto266;
     kind: "json";
   };
   "POST /api/v1/client/playtime/:gameid": {
     path: { gameid: string | number };
     query: never;
-    body: Dtos.Dto302;
-    response: Dtos.Dto271;
+    body: Dtos.Dto304;
+    response: Dtos.Dto272;
     kind: "json";
   };
   "POST /api/v1/client/saves/:gameid": {
     path: { gameid: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto303;
+    response: Dtos.Dto305;
     kind: "json";
   };
   "POST /api/v1/client/saves/:gameid/:slotindex/push": {
@@ -1210,29 +1210,29 @@ export interface ApiRouteMap {
   "POST /api/v1/collection": {
     path: never;
     query: never;
-    body: Dtos.Dto315;
-    response: Dtos.Dto277;
+    body: Dtos.Dto317;
+    response: Dtos.Dto278;
     kind: "json";
   };
   "POST /api/v1/collection/:id/entry": {
     path: { id: string | number };
     query: never;
-    body: Dtos.Dto309;
-    response: Dtos.Dto257;
+    body: Dtos.Dto311;
+    response: Dtos.Dto258;
     kind: "json";
   };
   "POST /api/v1/collection/default/entry": {
     path: never;
     query: never;
-    body: Dtos.Dto313;
-    response: Dtos.Dto314;
+    body: Dtos.Dto315;
+    response: Dtos.Dto316;
     kind: "json";
   };
   "POST /api/v1/notifications/:id/read": {
     path: { id: string | number };
     query: never;
     body: never;
-    response: Dtos.Dto332;
+    response: Dtos.Dto334;
     kind: "json";
   };
   "POST /api/v1/notifications/clear": {
@@ -1253,7 +1253,7 @@ export interface ApiRouteMap {
     path: { id: string | number };
     query: never;
     body: Blob | ArrayBuffer | Uint8Array<ArrayBuffer>;
-    response: Dtos.Dto335;
+    response: Dtos.Dto337;
     kind: "json";
   };
   "POST /api/v1/screenshots/game/:id": {
@@ -1273,7 +1273,7 @@ export interface ApiRouteMap {
   "POST /api/v1/user/mfa/totp/finish": {
     path: never;
     query: never;
-    body: Dtos.Dto358;
+    body: Dtos.Dto360;
     response: undefined;
     kind: "empty";
   };
@@ -1281,21 +1281,21 @@ export interface ApiRouteMap {
     path: never;
     query: never;
     body: never;
-    response: Dtos.Dto359;
+    response: Dtos.Dto361;
     kind: "json";
   };
   "POST /api/v1/user/mfa/webauthn/finish": {
     path: never;
     query: never;
-    body: Dtos.Dto360;
+    body: Dtos.Dto362;
     response: undefined;
     kind: "empty";
   };
   "POST /api/v1/user/mfa/webauthn/start": {
     path: never;
     query: never;
-    body: Dtos.Dto367;
-    response: Dtos.Dto368;
+    body: Dtos.Dto369;
+    response: Dtos.Dto370;
     kind: "json";
   };
   "POST /api/v1/user/superlevel": {
@@ -1308,8 +1308,8 @@ export interface ApiRouteMap {
   "POST /api/v1/user/token": {
     path: never;
     query: never;
-    body: Dtos.Dto378;
-    response: Dtos.Dto206;
+    body: Dtos.Dto380;
+    response: Dtos.Dto207;
     kind: "json";
   };
   "PUT /api/v1/user/superlevel": {

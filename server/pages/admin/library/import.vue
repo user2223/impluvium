@@ -344,10 +344,8 @@ import {
 import { XCircleIcon } from "@heroicons/vue/16/solid";
 import { CheckIcon, ChevronUpDownIcon } from "@heroicons/vue/20/solid";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
-import { FetchError } from "ofetch";
 import { failureText } from "~/shared/api/error";
-import type { GameType } from "~/shared/api/transition/generated/enums";
-import type { ApiResponse } from "~/shared/api/transition/types";
+import type { AdminImportSearchResults, GameType } from "~/shared/api/shapes";
 
 definePageMeta({
   layout: "admin",
@@ -355,8 +353,8 @@ definePageMeta({
 
 const { t } = useI18n();
 
-const rawGames = await $apiFetch("GET /api/v1/admin/import/game");
-const games = ref(rawGames);
+const { body } = await $registryFetch("GET /api/v1/admin/import/game");
+const games = ref(body);
 const currentlySelectedGame = ref(-1);
 const gameSearchResultsLoading = ref(false);
 const gameSearchResultsError = ref<string | undefined>();
@@ -401,18 +399,15 @@ async function searchGame() {
   gameSearchResultsError.value = undefined;
   gameSearchLoading.value = true;
   try {
-    const results = await $apiFetch("GET /api/v1/admin/import/game/search", {
-      query: { q: gameSearchTerm.value },
-    });
-    metadataResults.value = results;
+    const result = await $registryFetch(
+      "GET /api/v1/admin/import/game/search",
+      { query: { q: gameSearchTerm.value } },
+    );
+    metadataResults.value = result.body;
     gameSearchLoading.value = false;
   } catch (e) {
     gameSearchLoading.value = false;
-    if (e instanceof FetchError) {
-      gameSearchResultsError.value = failureText(e, t("errors.unknown"));
-    } else {
-      gameSearchResultsError.value = (e as string)?.toString();
-    }
+    gameSearchResultsError.value = failureText(e, t("errors.unknown"));
 
     throw e;
   }
@@ -422,15 +417,14 @@ function updateSelectedGame_wrapper(value: number) {
   gameSearchResultsLoading.value = true;
   updateSelectedGame(value)
     .catch((error) => {
-      gameSearchResultsError.value = error.statusMessage || t("errors.unknown");
+      gameSearchResultsError.value = failureText(error, t("errors.unknown"));
     })
     .finally(() => {
       gameSearchResultsLoading.value = false;
     });
 }
 
-const metadataResults =
-  ref<ApiResponse<"GET /api/v1/admin/import/game/search">>();
+const metadataResults = ref<AdminImportSearchResults>();
 const currentlySelectedMetadata = ref(-1);
 
 const router = useRouter();
@@ -447,17 +441,21 @@ async function importGame(useMetadata: boolean) {
       : undefined;
   const option = games.value.unimportedGames[currentlySelectedGame.value];
 
-  const { taskId } = await $apiFetch("POST /api/v1/admin/import/game", {
+  const result = await $registryFetch("POST /api/v1/admin/import/game", {
     body: {
       path: option.game,
       library: option.library.id,
-      metadata,
+      metadata: metadata && {
+        id: metadata.id,
+        sourceId: metadata.sourceId,
+        name: metadata.name,
+      },
       type: importMode.value,
     },
   });
 
   if (!bulkImportMode.value) {
-    router.push(`/admin/task/${taskId}`);
+    router.push(`/admin/task/${result.body.taskId}`);
   } else {
     games.value.unimportedGames.splice(currentlySelectedGame.value, 1);
     currentlySelectedGame.value = -1;
@@ -469,7 +467,7 @@ function importGame_wrapper(metadata = true) {
   importError.value = undefined;
   importGame(metadata)
     .catch((error) => {
-      importError.value = error?.statusMessage || t("errors.unknown");
+      importError.value = failureText(error, t("errors.unknown"));
     })
     .finally(() => {
       importLoading.value = false;

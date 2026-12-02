@@ -1,5 +1,4 @@
 import { ArkErrors, type } from "arktype";
-import type { SerializeObject } from "nitropack";
 import type { Prisma } from "~/prisma/client/client";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
@@ -18,10 +17,6 @@ const Query = type({
 });
 
 type FetchArg = Parameters<typeof libraryManager.fetchGamesWithStatus>[0];
-
-export type AdminLibraryGame = SerializeObject<
-  Awaited<ReturnType<typeof libraryManager.fetchGamesWithStatus>>[number]
->;
 
 export default defineEventHandler(async (h3) => {
   const allowed = await aclManager.allowSystemACL(h3, ["library:read"]);
@@ -124,5 +119,19 @@ export default defineEventHandler(async (h3) => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const count = await prisma.game.count({ ...(filters as any) });
 
-  return { results, count };
+  return {
+    results: results.map(({ game, status }) => {
+      const { id, name, backend } = game.library;
+      return {
+        status,
+        game: {
+          ...game,
+          created: game.created.toISOString(),
+          mReleased: game.mReleased.toISOString(),
+          library: { id, name, backend },
+        },
+      };
+    }),
+    count,
+  };
 });

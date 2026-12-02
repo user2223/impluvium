@@ -105,8 +105,9 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import { MagnifyingGlassIcon } from "@heroicons/vue/24/outline";
-import type { CompanyModel } from "~/shared/api/transition/types";
+import type { CatalogCompany } from "~/shared/api/shapes";
 
 const { t } = useI18n();
 
@@ -122,11 +123,11 @@ const createCompanyOpen = ref(false);
 
 const searchQuery = ref("");
 
-const rawCompanies = await $apiFetch("GET /api/v1/admin/company");
-const companies = ref(rawCompanies);
+const { body } = await $registryFetch("GET /api/v1/admin/company");
+const companies = ref(body);
 
 const filteredCompanies = computed(() =>
-  companies.value.filter((e: CompanyModel) => {
+  companies.value.filter((e: CatalogCompany) => {
     if (!searchQuery.value) return true;
     const searchQueryLower = searchQuery.value.toLowerCase();
     if (e.mName.toLowerCase().includes(searchQueryLower)) return true;
@@ -137,10 +138,9 @@ const filteredCompanies = computed(() =>
 );
 
 async function deleteCompany(id: string) {
-  await $apiFetch("DELETE /api/v1/admin/company/:id", {
-    path: { id },
-    failTitle: "Failed to delete company",
-  });
+  await $registryFetch("DELETE /api/v1/admin/company/{id}", {
+    params: { id },
+  }).catch(adminCatalogError("Failed to delete company"));
 
   const index = companies.value.findIndex((e) => e.id === id);
   companies.value.splice(index, 1);

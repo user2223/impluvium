@@ -130,10 +130,11 @@ import type { Component } from "vue";
 
 const route = useRoute();
 const gameId = route.params.id.toString();
-const { game: rawGame, unimportedVersions } = await $apiFetch(
-  "GET /api/v1/admin/game/:id",
-  { path: { id: gameId } },
-);
+const {
+  body: { game: rawGame, unimportedVersions },
+} = await $registryFetch("GET /api/v1/admin/game/{id}", {
+  params: { id: gameId },
+});
 const game = ref(rawGame);
 
 definePageMeta({

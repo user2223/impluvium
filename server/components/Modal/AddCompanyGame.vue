@@ -103,12 +103,9 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
-import type {
-  GameMetadataSearchResult,
-  GameModel,
-} from "~/shared/api/transition/types";
+import type { AdminGameSearchHit, AdminCompanyGame } from "~/shared/api/shapes";
 import { DialogTitle } from "@headlessui/vue";
-import { FetchError } from "ofetch";
+import { failureText } from "~/shared/api/error";
 import { XCircleIcon } from "@heroicons/vue/24/solid";
 
 const props = defineProps<{
@@ -117,14 +114,14 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  created: [game: GameModel, published: boolean, developed: boolean];
+  created: [game: AdminCompanyGame, published: boolean, developed: boolean];
 }>();
 
 const { t } = useI18n();
 
 const open = defineModel<boolean>({ required: true });
 
-const currentGame = ref<GameMetadataSearchResult>();
+const currentGame = ref<AdminGameSearchHit>();
 const developed = ref(false);
 const published = ref(false);
 const addGameLoading = ref(false);
@@ -135,21 +132,20 @@ async function addGame() {
   addGameLoading.value = true;
 
   try {
-    const game = await $apiFetch("POST /api/v1/admin/company/:id/game", {
-      path: { id: props.companyId },
-      body: {
-        id: currentGame.value.id,
-        developed: developed.value,
-        published: published.value,
+    const result = await $registryFetch(
+      "POST /api/v1/admin/company/{id}/game",
+      {
+        params: { id: props.companyId },
+        body: {
+          id: currentGame.value.id,
+          developed: developed.value,
+          published: published.value,
+        },
       },
-    });
-    emit("created", game, published.value, developed.value);
+    );
+    emit("created", result.body, published.value, developed.value);
   } catch (e) {
-    if (e instanceof FetchError) {
-      addError.value = e.statusMessage ?? e.message ?? t("errors.unknown");
-    } else {
-      throw e;
-    }
+    addError.value = failureText(e, t("errors.unknown"));
   } finally {
     currentGame.value = undefined;
     developed.value = false;
@@ -160,8 +156,9 @@ async function addGame() {
 }
 
 async function search(query: string) {
-  return await $apiFetch("GET /api/v1/admin/search/game", {
+  const { body } = await $registryFetch("GET /api/v1/admin/search/game", {
     query: { q: query, type: "Game" },
   });
+  return body;
 }
 </script>

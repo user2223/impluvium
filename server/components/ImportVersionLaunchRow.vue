@@ -236,19 +236,16 @@ import { CheckIcon, ChevronUpDownIcon } from "@heroicons/vue/20/solid";
 import { InformationCircleIcon, TrashIcon } from "@heroicons/vue/24/outline";
 import type { EmulatorLaunchObject } from "~/composables/frontend";
 import type {
+  AdminImportLaunch,
+  AdminVersionGuess,
   GameType,
   Platform,
-} from "~/shared/api/transition/generated/enums";
-
-import type {
-  ImportVersion,
-  VersionGuess,
-} from "~/shared/api/transition/types";
+} from "~/shared/api/shapes";
 
 const launchProcessQuery = ref("");
 
 const launchConfiguration = defineModel<
-  Omit<ImportVersion["launches"][number], "name"> & {
+  Omit<AdminImportLaunch, "name"> & {
     name?: string;
   }
 >({ required: true });
@@ -278,7 +275,7 @@ function updatePlatform(v: Platform | undefined) {
 }
 
 const props = defineProps<{
-  versionGuesses: Array<VersionGuess> | undefined;
+  versionGuesses: Array<AdminVersionGuess> | undefined;
   needsName: boolean;
   allowEmulator?: boolean;
   type?: GameType;

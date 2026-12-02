@@ -557,11 +557,15 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
+import { failureText } from "~/shared/api/error";
+import { registryMultipart } from "~/shared/api/multipart";
 import type {
-  AdminFetchGameType,
-  ApiBody,
-} from "~/shared/api/transition/types";
-import { AgeRatingOrganization } from "~/shared/api/transition/generated/enums";
+  AdminGameDetail,
+  AdminGamePatch,
+  AgeRatingOrganization,
+} from "~/shared/api/shapes";
+import { ageRatingOrganizationValues } from "~/shared/api/shapes/runtime";
 import { getAvailableRatings } from "~/utils/ageRatings";
 import { micromark } from "micromark";
 import {
@@ -570,7 +574,6 @@ import {
   PencilIcon,
   PhotoIcon,
 } from "@heroicons/vue/24/solid";
-import type { H3Error } from "h3";
 
 const showUploadModal = ref(false);
 const showAddCarouselModal = ref(false);
@@ -578,7 +581,7 @@ const showAddImageDescriptionModal = ref(false);
 const showEditCoreMetadata = ref(false);
 const mobileShowFinalDescription = ref(true);
 
-const game = defineModel<AdminFetchGameType>({
+const game = defineModel<AdminGameDetail>({
   required: true,
 });
 if (!game.value)
@@ -590,7 +593,7 @@ if (!game.value)
 const currentTags = ref<{ [key: string]: boolean }>(
   Object.fromEntries(game.value.tags.map((e) => [e.id, true])),
 );
-const rawTags = await $apiFetch("GET /api/v1/admin/tags");
+const { body: rawTags } = await $registryFetch("GET /api/v1/admin/tags");
 const tags = ref(
   rawTags.map((e) => ({ name: e.name, param: e.id }) satisfies StoreSortOption),
 );
@@ -598,8 +601,8 @@ const tags = ref(
 watch(
   currentTags,
   async (v) => {
-    await $apiFetch("PATCH /api/v1/admin/game/:id/tags", {
-      path: {
+    await $registryFetch("PATCH /api/v1/admin/game/{id}/tags", {
+      params: {
         id: game.value.id,
       },
       body: {
@@ -607,13 +610,11 @@ watch(
           .filter((v) => v[1])
           .map((v) => v[0]),
       },
-      failTitle: "Failed to update game tags",
-    });
+    }).catch(adminCatalogError("Failed to update game tags"));
   },
   { deep: true },
 );
 
-const allOrganizations = Object.values(AgeRatingOrganization);
 const ageRatings = ref(
   (game.value.ageRatings ?? []).map((ar) => ({
     organization: ar.organization,
@@ -621,19 +622,17 @@ const ageRatings = ref(
   })),
 );
 const showAddAgeRating = ref(false);
-const newAgeRatingOrg = ref("");
+const newAgeRatingOrg = ref<AgeRatingOrganization | "">("");
 const newAgeRatingValue = ref("");
 
 const availableOrganizations = computed(() =>
-  allOrganizations.filter(
+  ageRatingOrganizationValues.filter(
     (org) => !ageRatings.value.some((ar) => ar.organization === org),
   ),
 );
 
 const newAgeRatingOrgValues = computed(() =>
-  newAgeRatingOrg.value
-    ? getAvailableRatings(newAgeRatingOrg.value as AgeRatingOrganization)
-    : [],
+  newAgeRatingOrg.value ? getAvailableRatings(newAgeRatingOrg.value) : [],
 );
 
 watch(newAgeRatingOrg, () => {
@@ -641,17 +640,16 @@ watch(newAgeRatingOrg, () => {
 });
 
 async function saveAgeRatings() {
-  await $apiFetch("PATCH /api/v1/admin/game/:id/age-ratings", {
-    path: { id: game.value.id },
+  await $registryFetch("PATCH /api/v1/admin/game/{id}/age-ratings", {
+    params: { id: game.value.id },
     body: { ageRatings: ageRatings.value },
-    failTitle: "Failed to update age ratings",
-  });
+  }).catch(adminCatalogError("Failed to update age ratings"));
 }
 
 async function addAgeRating() {
   if (!newAgeRatingOrg.value || !newAgeRatingValue.value) return;
   ageRatings.value.push({
-    organization: newAgeRatingOrg.value as AgeRatingOrganization,
+    organization: newAgeRatingOrg.value,
     rating: newAgeRatingValue.value,
   });
   newAgeRatingOrg.value = "";
@@ -672,7 +670,7 @@ const releaseDate = ref(
 );
 
 watch(releaseDate, async (newDate) => {
-  const body: PatchGameBody = {};
+  const body: AdminGamePatch = {};
 
   if (newDate) {
     const parsed = new Date(newDate);
@@ -681,13 +679,12 @@ watch(releaseDate, async (newDate) => {
     }
   }
 
-  await $apiFetch("PATCH /api/v1/admin/game/:id", {
-    path: {
+  await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+    params: {
       id: game.value.id,
     },
     body,
-    failTitle: "Failed to update release date",
-  });
+  }).catch(adminCatalogError("Failed to update release date"));
 });
 
 const { t } = useI18n();
@@ -724,21 +721,20 @@ function coreMetadataUploadFiles(e: InputEvent) {
   coreMetadataIconUrl.value = objectUrl;
 }
 async function coreMetadataUpdate() {
-  const formData = new FormData();
-
   const newIcon = coreMetadataIconFileUpload.value?.item(0);
-  if (newIcon) {
-    formData.append("icon", newIcon);
-  }
-
-  formData.append("name", coreMetadataName.value);
-  formData.append("description", coreMetadataDescription.value);
-
-  const result = await $apiFetch("POST /api/v1/admin/game/:id/metadata", {
-    path: { id: game.value.id },
-    body: formData,
+  const key = "POST /api/v1/admin/game/{id}/metadata";
+  const body = registryMultipart(key, {
+    files: newIcon
+      ? [{ name: "icon", filename: newIcon.name, content: newIcon }]
+      : [],
+    name: coreMetadataName.value,
+    description: coreMetadataDescription.value,
   });
-  return result;
+  const result = await $registryFetch(key, {
+    params: { id: game.value.id },
+    body,
+  });
+  return result.body;
 }
 
 function coreMetadataUpdate_wrapper() {
@@ -750,7 +746,7 @@ function coreMetadataUpdate_wrapper() {
         {
           title: t("errors.game.metadata.title"),
           description: t("errors.game.metadata.description", [
-            (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+            failureText(e, t("errors.unknown")),
           ]),
           buttonText: t("common.close"),
         },
@@ -786,21 +782,19 @@ const descriptionSaving = ref<DescriptionSavingState>(
 
 let savingTimeout: undefined | NodeJS.Timeout;
 
-type PatchGameBody = ApiBody<"PATCH /api/v1/admin/game/:id">;
-
 watch(descriptionHTML, (_v) => {
   descriptionSaving.value = DescriptionSavingState.Waiting;
   if (savingTimeout) clearTimeout(savingTimeout);
   savingTimeout = setTimeout(async () => {
     try {
       descriptionSaving.value = DescriptionSavingState.Loading;
-      await $apiFetch("PATCH /api/v1/admin/game/:id", {
-        path: {
+      await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+        params: {
           id: game.value.id,
         },
         body: {
           mDescription: game.value.mDescription,
-        } satisfies PatchGameBody,
+        },
       });
       descriptionSaving.value = DescriptionSavingState.NotLoading;
     } catch (e) {
@@ -809,7 +803,7 @@ watch(descriptionHTML, (_v) => {
         {
           title: t("errors.game.description.title"),
           description: t("errors.game.description.description", [
-            (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+            failureText(e, t("errors.unknown")),
           ]),
           buttonText: t("common.close"),
         },
@@ -839,25 +833,22 @@ function insertImageAtCursor(id: string) {
 async function updateBannerImage(id: string) {
   try {
     if (game.value.mBannerObjectId == id) return;
-    const { mBannerObjectId } = await $apiFetch(
-      "PATCH /api/v1/admin/game/:id",
-      {
-        path: {
-          id: game.value.id,
-        },
-        body: {
-          mBannerObjectId: id,
-        } satisfies PatchGameBody,
+    const result = await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+      params: {
+        id: game.value.id,
       },
-    );
-    game.value.mBannerObjectId = mBannerObjectId;
+      body: {
+        mBannerObjectId: id,
+      },
+    });
+    game.value.mBannerObjectId = result.body.mBannerObjectId;
   } catch (e) {
     createModal(
       ModalType.Notification,
       {
         title: t("errors.game.banner.title"),
         description: t("errors.game.banner.description", [
-          (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
         buttonText: t("common.close"),
       },
@@ -869,22 +860,22 @@ async function updateBannerImage(id: string) {
 async function updateCoverImage(id: string) {
   try {
     if (game.value.mCoverObjectId == id) return;
-    const { mCoverObjectId } = await $apiFetch("PATCH /api/v1/admin/game/:id", {
-      path: {
+    const result = await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+      params: {
         id: game.value.id,
       },
       body: {
         mCoverObjectId: id,
-      } satisfies PatchGameBody,
+      },
     });
-    game.value.mCoverObjectId = mCoverObjectId;
+    game.value.mCoverObjectId = result.body.mCoverObjectId;
   } catch (e) {
     createModal(
       ModalType.Notification,
       {
         title: t("errors.game.cover.title"),
         description: t("errors.game.cover.description", [
-          (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
         buttonText: t("common.close"),
       },
@@ -895,16 +886,16 @@ async function updateCoverImage(id: string) {
 
 async function deleteImage(id: string) {
   try {
-    const result = await $apiFetch("DELETE /api/v1/admin/game/image", {
+    const result = await $registryFetch("DELETE /api/v1/admin/game/image", {
       body: {
         gameId: game.value.id,
         imageId: id,
       },
     });
-    if (!result) {
+    if (result.status === 204) {
       throw new Error("The server returned no game after deleting the image");
     }
-    const { mBannerObjectId, mImageLibraryObjectIds } = result;
+    const { mBannerObjectId, mImageLibraryObjectIds } = result.body;
     game.value.mImageLibraryObjectIds = mImageLibraryObjectIds;
     game.value.mBannerObjectId = mBannerObjectId;
   } catch (e) {
@@ -913,7 +904,7 @@ async function deleteImage(id: string) {
       {
         title: t("errors.game.deleteImage.title"),
         description: t("errors.game.deleteImage.description", [
-          (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
         buttonText: t("common.close"),
       },
@@ -923,7 +914,7 @@ async function deleteImage(id: string) {
 }
 
 async function uploadAfterImageUpload(
-  result: Pick<AdminFetchGameType, "mImageLibraryObjectIds">,
+  result: Pick<AdminGameDetail, "mImageLibraryObjectIds">,
 ) {
   if (!game.value) return;
   game.value.mImageLibraryObjectIds = result.mImageLibraryObjectIds;
@@ -944,13 +935,13 @@ function removeImageFromCarousel(id: string) {
 
 async function updateImageCarousel() {
   try {
-    await $apiFetch("PATCH /api/v1/admin/game/:id", {
-      path: {
+    await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+      params: {
         id: game.value.id,
       },
       body: {
         mImageCarouselObjectIds: game.value.mImageCarouselObjectIds,
-      } satisfies PatchGameBody,
+      },
     });
   } catch (e) {
     createModal(
@@ -958,7 +949,7 @@ async function updateImageCarousel() {
       {
         title: t("errors.game.carousel.title"),
         description: t("errors.game.carousel.description", [
-          (e as H3Error)?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
         buttonText: t("common.close"),
       },
@@ -968,7 +959,7 @@ async function updateImageCarousel() {
 }
 
 async function createTag(value: string): Promise<string> {
-  const tag = await $apiFetch("POST /api/v1/admin/tags", {
+  const { body: tag } = await $registryFetch("POST /api/v1/admin/tags", {
     body: {
       name: value,
     },

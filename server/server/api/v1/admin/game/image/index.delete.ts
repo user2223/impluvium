@@ -66,5 +66,9 @@ export default defineEventHandler<{
     })
   ).at(0);
 
+  if (!result) {
+    setResponseStatus(h3, 204);
+    return;
+  }
   return result;
 });

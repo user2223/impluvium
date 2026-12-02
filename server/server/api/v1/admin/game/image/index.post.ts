@@ -55,6 +55,12 @@ export default defineEventHandler(async (h3) => {
     })
   ).at(0);
 
+  if (!result) {
+    dump();
+    setResponseStatus(h3, 204);
+    return;
+  }
+
   await pull();
   return result;
 });

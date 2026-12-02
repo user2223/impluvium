@@ -46,9 +46,9 @@ export default defineEventHandler(async (h3) => {
     })),
   );
 
-  const onlyUnimported = unimportedVersions.filter(
-    (v) => v.versions && v.versions.length > 0,
+  type Candidate = (typeof unimportedVersions)[number];
+  type Available = Candidate & { versions: NonNullable<Candidate["versions"]> };
+  return unimportedVersions.filter(
+    (v): v is Available => v.versions !== undefined && v.versions.length > 0,
   );
-
-  return onlyUnimported;
 });

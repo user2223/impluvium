@@ -140,50 +140,40 @@
 </template>
 
 <script setup lang="ts">
+import { adminCatalogError } from "~/utils/admin-catalog-error";
 import { XCircleIcon } from "@heroicons/vue/24/outline";
 import type { EmulatorLaunchObject } from "~/composables/frontend";
-import type { Platform } from "~/shared/api/transition/generated/enums";
-import type { GameMetadataSearchResult } from "~/shared/api/transition/types";
+import type {
+  AdminGameSearchHit,
+  AdminVersionSummary,
+  Platform,
+} from "~/shared/api/shapes";
 
 const props = defineProps<{ filterPlatform?: Platform }>();
 
 const open = defineModel<boolean>({ required: true });
 
 const error = ref<string | undefined>();
-const game = ref<GameMetadataSearchResult | undefined>(undefined);
+const game = ref<AdminGameSearchHit | undefined>(undefined);
 const version = ref<{ id: string; name: string } | undefined>(undefined);
 const launchId = ref<
   { id: string; name: string; command: string; platform: Platform } | undefined
 >(undefined);
 
-const versions = ref<
-  | {
-      [key: string]: {
-        displayName: string | null;
-        launches: {
-          launchId: string;
-          command: string;
-          name: string;
-          platform: Platform;
-        }[];
-        versionId: string;
-        versionPath: string | null;
-      };
-    }
-  | undefined
->(undefined);
+const versions = ref<Record<string, AdminVersionSummary>>();
 
 const emit = defineEmits<{
   select: [data: EmulatorLaunchObject];
 }>();
 
 async function search(query: string) {
-  return await $apiFetch("GET /api/v1/admin/search/game", {
+  const { body } = await $registryFetch("GET /api/v1/admin/search/game", {
     query: { q: query, type: "Emulator" },
   });
+  return body;
 }
 
-function updateGame(value: GameMetadataSearchResult | undefined) {
+function updateGame(value: AdminGameSearchHit | undefined) {
   if (game.value !== value || value == undefined) {
     version.value = undefined;
     versions.value = undefined;
@@ -196,10 +186,10 @@ function updateGame(value: GameMetadataSearchResult | undefined) {
 }
 
 async function fetchVersions() {
-  const newVersions = await $apiFetch("GET /api/v1/admin/game/:id/versions", {
-    path: { id: game.value!.id },
-    failTitle: "Failed to fetch versions for launch picker",
-  });
+  const { body: newVersions } = await $registryFetch(
+    "GET /api/v1/admin/game/{id}/versions",
+    { params: { id: game.value!.id } },
+  ).catch(adminCatalogError("Failed to fetch versions for launch picker"));
   versions.value = Object.fromEntries(newVersions.map((v) => [v.versionId, v]));
 }
 
