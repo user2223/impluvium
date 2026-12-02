@@ -169,13 +169,12 @@ impl Http {
                 .body(full_body(Bytes::new()))
                 .map_err(Error::transport)?;
             let mut incoming = self.send(request).await?;
-            let fields = crate::rpc::headers(incoming.headers())?;
             let measured = crate::rpc::parsed_head_size(incoming.version(), incoming.headers());
-            match response::head(
+            match response::head_from_http(
                 prepared.binding(),
                 measured,
                 incoming.status().as_u16(),
-                &fields,
+                incoming.headers(),
             )? {
                 HeadDecision::Redirect(location) => {
                     prepared = transport::redirect(

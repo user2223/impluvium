@@ -172,6 +172,27 @@ fn epoch_restart_discards_candidate_and_foreign_pages_cannot_replace_live_data()
 }
 
 #[test]
+fn epoch_restart_preserves_the_library_failure_marker_until_replacement() {
+    let building = baseline().begin_rebuild().0;
+    let retry = building.fail_rebuild().0.begin_rebuild().0;
+    for (building, stale) in [(building, false), (retry, true)] {
+        let building = building.page(&page(EPOCH, 8)).0;
+        let (foreign_page, decision) = building.page(&page([2; 16], 20));
+        assert_eq!(decision, Decision::PageEpochRebuild);
+        assert_eq!(foreign_page.stale(), stale);
+
+        let (restarted, decision) = building.connected([2; 16]);
+        assert_eq!(decision, Decision::NewEpochRebuild);
+        assert_eq!(restarted.stale(), stale);
+        let ready = restarted.begin_rebuild().0.page(&page([2; 16], 0)).0;
+        assert_eq!(ready.stale(), stale);
+        let (replacement, decision) = ready.complete_rebuild();
+        assert_eq!(decision, Decision::RebuildReplaced);
+        assert!(!replacement.stale());
+    }
+}
+
+#[test]
 fn tombstone_survives_delayed_pages_and_recreation_requires_a_newer_version() {
     let deletion = LibraryChanged {
         game_id: GAME.into(),

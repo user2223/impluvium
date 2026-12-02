@@ -18,7 +18,7 @@ use impluvium_protocol::{
 
 use crate::{
     error::{Diagnostic, Reason, local, retry_after_bytes},
-    response::{self, Binding, HeadDecision, Header},
+    response::{self, Binding, HeadDecision},
     transport::{self, BaseUrl, DepotTargets, Method, Policy, TrustState},
 };
 
@@ -264,7 +264,6 @@ where
             let request = Request::from_parts(request_parts, full_body(request_bytes));
             let response = this.inner.send(request).await.map_err(Error::transport)?;
             let (mut parts, body) = response.into_parts();
-            let headers = headers(&parts.headers)?;
             // HTTP/1 size enforcement belongs to the network parser, including
             // each informational head. Never reconstruct its raw octet count.
             let measured = parts.extensions.get::<MeasuredHead>().map_or_else(
@@ -273,7 +272,7 @@ where
             );
             let reject = |d| Error::reject_response(d, &parts.headers);
             let HeadDecision::Body(mut reader) =
-                response::head(&binding, measured, parts.status.as_u16(), &headers)
+                response::head_from_http(&binding, measured, parts.status.as_u16(), &parts.headers)
                     .map_err(reject)?
             else {
                 return Err(local(Reason::redirect_not_allowed).into());
@@ -362,20 +361,6 @@ fn request_identity(
             })
             .unwrap_or_default(),
     ))
-}
-
-pub(crate) fn headers(map: &::http::HeaderMap) -> Result<Vec<Header<'_>>, Error> {
-    map.iter()
-        // Retry-After is optional and parsed from the original header values.
-        // An opaque value must not preempt HTTP status classification.
-        .filter(|(name, _)| name.as_str() != header::RETRY_AFTER.as_str())
-        .map(|(name, value)| {
-            Ok(Header {
-                name: name.as_str(),
-                value: value.to_str().map_err(Error::transport)?,
-            })
-        })
-        .collect()
 }
 
 pub(crate) fn parsed_head_size(version: ::http::Version, headers: &::http::HeaderMap) -> u64 {

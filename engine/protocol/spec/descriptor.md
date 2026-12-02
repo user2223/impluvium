@@ -247,14 +247,20 @@ For `V` and then for every affected version (in ascending order of `version_id` 
 |---:|---|---|
 | 1 | Every version in the closure exists and has a published descriptor | `dependency_not_found` |
 | 2 | The closure contains no cycle | `dependency_cycle` |
-| 3 | The closure contains at most 8 distinct `manifest_id`s, the version's own included | `ticket_set_too_large` |
+| 3 | The closure is within the distinct-version and longest-path limits | `dependency_graph_too_large` |
+| 4 | The closure contains at most 8 distinct `manifest_id`s, the version's own included | `ticket_set_too_large` |
+
+The limits in step 3 are **provisional placeholders pending product measurements**. Count at most 64 distinct versions,
+including the root, even when multiple paths reach the same version or multiple versions share a manifest. The longest
+directed path from the root may have at most 16 `requires` edges. A root with no dependencies has path length zero.
+Both limits are inclusive.
 
 These graph checks identify diagnostic field `""`: they concern a closure of documents, not one schema field.
 
 If any check fails for any affected version, the revision is not published, and the reason names the version that
 failed. The evaluation and the publication happen atomically with respect to other publications, so two concurrent
 publications cannot together produce a graph that neither checked. Thus a new revision of a required version can
-never make an already published version exceed 8 manifests or form a cycle.
+never make an already published version exceed a closure limit or form a cycle.
 
 The limit of 8 direct `requires` does not replace the limit of 8 manifests for the whole closure. A version whose
 closure exceeds 8 manifests cannot be published, so the server never has to shorten a ticket's manifest set.

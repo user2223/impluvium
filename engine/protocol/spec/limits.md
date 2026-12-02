@@ -64,10 +64,14 @@ Names used for enclosing limits:
 | `Envelope` | whole envelope | – | – | per payload type: [envelope.md §2](envelope.md#2-payload-types) |
 | `Envelope` | `payload_type` | – | 128 | enclosing |
 | `Envelope` | `payload` | – | per payload type | enclosing |
-| `Envelope` | `signatures` | 8 | (none) | envelope metadata (16 384) |
-| `Envelope` | all fields except `payload` (metadata) | – | – | 16 384 |
+| `Envelope` | `signatures` | 8 | (none) | 16 384 |
+| `Envelope` | metadata (all encoded bytes except the value of `payload`) | – | – | 16 384 |
 | `Signature` | `key_id` | – | fixed 8 | enclosing |
 | `Signature` | `sig` | – | fixed 64 | enclosing |
+
+The scanner counts each field towards the combined metadata budget, including unknown fields and the tag and length
+prefix of `payload`. At each field, the field limits precede the combined budget, and the combined budget precedes
+content checks and later fields. See [encoding.md §2.8](encoding.md#28-scan-order-and-precedence).
 
 ## 3. Signed documents
 
@@ -120,6 +124,10 @@ exceeding it identifies diagnostic field `""`, not `Entry.chunk_indexes`. The co
 identifies `""` ([envelope.md §7](envelope.md#7-verification-procedure)), as does the command-byte sum across all
 launch options and setup steps ([descriptor.md §5](descriptor.md#5-structural-validation-order)). Named enclosing
 budgets bound the whole document or body and identify `""`; ordinary per-field limits retain their field name.
+
+Descriptor publication also bounds each affected version's dependency closure
+([descriptor.md §7](descriptor.md#7-publication-checks)). The provisional values are 64 distinct versions, including the
+root, and 16 edges on the longest path from that root. These values are placeholders pending product measurements.
 
 ## 4. RPC bodies
 

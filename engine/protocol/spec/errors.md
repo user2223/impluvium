@@ -132,11 +132,12 @@ table names one.
 | structure (malformed input, paths, signatures, bindings of documents) | `invalid_argument` | – |
 | size (byte, element, nesting and body limits) | `resource_exhausted` | – |
 | unsupported (unknown format, payload type, hash algorithm, release kind, required feature) | `failed_precondition` | – |
-| state (revision, known manifest, dependencies) | `failed_precondition` | – |
+| state (revision, known manifest, dependencies and dependency graph limits) | `failed_precondition` | – |
 | proof (any rejection of a device proof after its size check) | `unauthenticated` | `CHALLENGE_INVALID` |
 | ticket time (`ticket_expired`) | `unauthenticated` | `TICKET_EXPIRED` |
 | ticket other (all other ticket rejections except scope) | `unauthenticated` | – |
 | ticket scope (`ticket_scope`) | `permission_denied` | `TICKET_SCOPE` |
+| page token time (`page_token_expired`) | `failed_precondition` | `PAGE_TOKEN_EXPIRED` |
 | trust, transport, configuration, client | not sent | – |
 
 ## 5. Local reason catalog
@@ -233,7 +234,7 @@ input, an HTTP field name, a JSON pointer or the name of a `oneof` group.
 | `unsupported_release_kind` | unsupported | [descriptor.md §5](descriptor.md#5-structural-validation-order) |
 | `invalid_revision`, `invalid_manifest_id`, `invalid_manifest_size`, `duplicate_requirement`, `self_requirement`, `invalid_key`, `invalid_hint_key`, `invalid_argument_text`, `invalid_env_name`, `invalid_env_value`, `duplicate_env_name`, `duplicate_launch_key`, `duplicate_setup_id`, `setup_only_with_launch_options` | structure | [descriptor.md §5](descriptor.md#5-structural-validation-order) |
 | `descriptor_version_mismatch`, `descriptor_game_mismatch`, `manifest_id_mismatch`, `manifest_size_mismatch`, `manifest_binding_mismatch`, `install_size_mismatch`, `executable_not_found`, `executable_not_regular`, `working_dir_not_found` | structure | [descriptor.md §6](descriptor.md#6-context-checks) |
-| `manifest_changed_for_version`, `stale_revision`, `revision_conflict`, `dependency_not_found`, `dependency_cycle`, `ticket_set_too_large` | state | [descriptor.md §6–7](descriptor.md#6-context-checks) |
+| `manifest_changed_for_version`, `stale_revision`, `revision_conflict`, `dependency_not_found`, `dependency_cycle`, `dependency_graph_too_large`, `ticket_set_too_large` | state | [descriptor.md §6–7](descriptor.md#6-context-checks) |
 
 ### 5.5 Tickets
 
@@ -268,6 +269,7 @@ the underlying reason.
 | `not_an_impluvium_server`, `protocol_unsupported`, `server_too_old`, `client_too_old` | client | [api.md §2–3](api.md#2-discovery) |
 | `instance_mismatch`, `content_key_changed` | trust | [trust.md §3](trust.md#3-states) |
 | `invalid_page_token` | structure (server) | [api.md §7](api.md#7-pagination) |
+| `page_token_expired` | page token time (server) | [api.md §7](api.md#7-pagination) |
 | `insecure_scheme_not_allowed`, `platform_trust_unavailable`, `origin_not_allowed`, `headers_too_large`, `redirect_not_allowed`, `redirect_cross_origin`, `redirect_limit`, `unsupported_content_encoding`, `response_too_large`, `redirect_target_not_allowed` | transport | [transport.md](transport.md) |
 | `request_too_large`, `rate_limited`, `server_unavailable`, `broken_error_body` | transport | §6 |
 | `invalid_client_id`, `client_table_full`, `invalid_topic`, `invalid_parameter` | events (server, HTTP 400 or 429) | [events.md §1](events.md#1-opening-the-stream) |

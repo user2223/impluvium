@@ -27,7 +27,7 @@ export function rpcExchange(input: any, schema: Schema & { services: any[] }, un
   genericFields(method.request, decodedRequest, schema);
   if (decodedRequest.page_token) {
     if (!context.pageTokenValid || !context.pageTokenBound) return { serverCode: 'invalid_argument', localReason: 'invalid_page_token' };
-    if (BigInt(context.nowU64) >= BigInt(context.pageTokenIssuedU64) + 3600n) return { serverCode: 'failed_precondition', wireReason: 18 };
+    if (BigInt(context.nowU64) >= BigInt(context.pageTokenIssuedU64) + 3600n) return { serverCode: 'failed_precondition', localReason: 'page_token_expired', wireReason: 18 };
   }
   if (!context.existsOrAccessible) return { serverCode: 'not_found', wireReason: ['GetGame', 'ListVersions'].includes(methodName) ? 16 : ['GetVersion', 'OpenDownload', 'RefreshTicket'].includes(methodName) ? 15 : 0 };
   const service = method.source.split('/').at(-1), limit = service === 'library.proto' ? 4194304 : service === 'download.proto' ? 2097152 : service === 'device.proto' ? 1048576 : 65536;

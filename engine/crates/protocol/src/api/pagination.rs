@@ -46,27 +46,28 @@ pub struct Token<'a> {
     pub binding: Binding<'a>,
     pub issued: SwitchTime,
 }
-/// Expiry has a wire reason but no catalogued local reason in errors.md §5.
-/// Keep it typed rather than inventing an extra local diagnostic spelling.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Failure {
     Invalid(Diagnostic),
     Expired { field: &'static str },
 }
 impl Failure {
+    pub fn diagnostic(self) -> Diagnostic {
+        match self {
+            Self::Invalid(diagnostic) => diagnostic,
+            Self::Expired { field } => error(Reason::page_token_expired, field),
+        }
+    }
+
     pub fn wire(self) -> super::errors::WireError {
-        use super::errors::{Code, WireError};
-        WireError {
-            code: match self {
-                Self::Invalid(_) => Code::invalid_argument,
-                Self::Expired { .. } => Code::failed_precondition,
+        use super::errors::{Code, Context, WireError, to_wire};
+        match self {
+            Self::Invalid(_) => WireError {
+                code: Code::invalid_argument,
+                reason: None,
             },
-            reason: match self {
-                Self::Invalid(_) => None,
-                Self::Expired { .. } => {
-                    Some(crate::proto::impluvium::v2::ErrorReason::PageTokenExpired)
-                }
-            },
+            Self::Expired { .. } => to_wire(self.diagnostic().reason, Context::General)
+                .expect("page token expiration has a wire mapping"),
         }
     }
 }

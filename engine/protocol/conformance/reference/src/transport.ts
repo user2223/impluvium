@@ -14,6 +14,7 @@ export function rangeSpan(text: string, size: bigint): { first: bigint; last: bi
   if (first >= size || requestedLast < first) return undefined;
   return { first, last: requestedLast >= size ? size - 1n : requestedLast };
 }
+const trimOws = (value: string): string => value.replace(/^[ \t]+|[ \t]+$/g, '');
 export function rawHttp(bytes: Uint8Array): { start: string; headers: Map<string, string[]>; headerBytes: number; headBytes: number[]; body: Buffer } {
   const buffer = Buffer.from(bytes), response = buffer.subarray(0,5).toString('ascii') === 'HTTP/';
   const headBytes: number[] = []; let offset = 0;
@@ -26,7 +27,7 @@ export function rawHttp(bytes: Uint8Array): { start: string; headers: Map<string
     const headers = new Map<string, string[]>();
     for (const line of lines) {
       const colon = line.indexOf(':'); if (colon < 1) throw Error('Invalid synthetic HTTP field');
-      const name = line.slice(0, colon).toLowerCase(), value = line.slice(colon + 1).trim();
+      const name = line.slice(0, colon).toLowerCase(), value = trimOws(line.slice(colon + 1));
       headers.set(name, [...headers.get(name) ?? [], value]);
     }
     offset = end + 4;
@@ -78,7 +79,6 @@ export function responseProtection(input: any, schema: Schema): ProtectedRespons
   try { response = rawHttp(fromHex(input.responseHex)); }
   catch(error) { if(!(error instanceof Rejection))throw error;return {outcome:{reason:error.reason,field:error.field,keepCredentials:true}}; }
   const status = Number(response.start.split(' ')[1]);
-  const one = (name: string) => response.headers.get(name)?.[0];
   const context = { ...input.context }, success = status === context.successStatus;
   if (input.requestHex !== undefined) {
     const request = rawHttp(fromHex(input.requestHex)), target = request.start.split(' ')[1], last = target.split('?')[0].split('/').at(-1);
@@ -87,10 +87,12 @@ export function responseProtection(input: any, schema: Schema): ProtectedRespons
     if (context.purpose === 'chunk') { context.chunkIdHex = last; context.range = request.headers.get('range')?.[0]; }
   }
   if (status >= 300 && status < 400 && context.purpose !== 'chunk') return {outcome:{ reason: 'redirect_not_allowed', keepCredentials: true }};
-  if (one('content-encoding') !== undefined && one('content-encoding')!.toLowerCase() !== 'identity') return {outcome:{ reason: 'unsupported_content_encoding', keepCredentials: true }};
-  const type = one('content-type')?.split(';')[0].trim().toLowerCase();
+  if (response.headers.get('content-encoding')?.some(value =>
+    value.split(',').some(coding => trimOws(coding).toLowerCase() !== 'identity')
+  )) return {outcome:{ reason: 'unsupported_content_encoding', keepCredentials: true }};
+  const types = response.headers.get('content-type');
   const expectedType = success ? context.contentType : 'application/json';
-  if (expectedType !== undefined && type !== expectedType) return {outcome:{ reason: fallback(status), keepCredentials: true }};
+  if (expectedType !== undefined && (!types || types.some(value => trimOws(value.split(';')[0]).toLowerCase() !== expectedType))) return {outcome:{ reason: fallback(status), keepCredentials: true }};
   if (context.deadlineExceeded || context.incompleteTransfer) return {outcome:{ decision: 'transport-failure', keepCredentials: true }};
   const limit = success ? context.successLimit : 65536;
   if (response.body.length > limit) return {outcome:{ reason: success ? 'response_too_large' : fallback(status), keepCredentials: true }};

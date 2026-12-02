@@ -4,8 +4,9 @@
 use crate::{
     decode::{Diagnostic, Reason, error},
     ids::ManifestId,
+    limits::{DEPENDENCY_PATH_EDGES, DEPENDENCY_VERSIONS},
 };
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// Dependency projection of a structurally checked descriptor. The caller supplies
 /// one current descriptor per version, from one consistent publication snapshot.
@@ -23,10 +24,9 @@ pub struct PublicationFailure<'a> {
 /// Check the hypothetical replacement and all reverse-reachable published roots.
 /// Storage and atomic publication are the caller's responsibility.
 ///
-/// Work is O(V + E) after ordering the snapshot. Queues contain each version at
-/// most once, there is no recursion, and retained manifest sets saturate at nine.
-/// The supplied snapshot bounds all queues and graph storage. Versions may share
-/// a manifest ID, so eight IDs need not mean eight versions.
+/// After ordering the snapshot, graph-wide passes are O(V + E). Each affected
+/// closure is also visited up to the version cap plus one, with a bounded
+/// number of outgoing edges per structurally checked descriptor.
 pub fn validate_publication<'a>(
     version_id: &'a str,
     next: PublishedRelease<'a>,
@@ -51,7 +51,7 @@ pub fn validate_publication<'a>(
             }
         }
     }
-    // Missing descendants take precedence over cycles and ticket-set size.
+    // Missing descendants take precedence over the remaining closure checks.
     let mut queue: VecDeque<_> = (0..n).filter(|&i| missing[i]).collect();
     while let Some(i) = queue.pop_front() {
         for &parent in &reverse[i] {
@@ -77,9 +77,12 @@ pub fn validate_publication<'a>(
     // each acyclic closure is summarized once; nine IDs suffice to prove > eight.
     let mut manifests: Vec<Vec<ManifestId>> =
         releases.iter().map(|r| vec![r.manifest_id]).collect();
+    let mut longest_paths = vec![0usize; n];
     queue.extend((0..n).filter(|&i| degree[i] == 0));
     while let Some(i) = queue.pop_front() {
+        let path_through_leaf = longest_paths[i] + 1;
         for &parent in &reverse[i] {
+            longest_paths[parent] = longest_paths[parent].max(path_through_leaf);
             // Distinct indexes: an edge to itself cannot be a removed leaf.
             for k in 0..manifests[i].len() {
                 let id = manifests[i][k];
@@ -93,6 +96,22 @@ pub fn validate_publication<'a>(
             }
         }
     }
+    let closure_too_large = |root: usize| {
+        let mut seen = HashSet::from([root]);
+        let mut pending = vec![root];
+        while let Some(i) = pending.pop() {
+            for required in releases[i].requires {
+                let child = indexes[required.as_str()];
+                if seen.insert(child) {
+                    if seen.len() > DEPENDENCY_VERSIONS {
+                        return true;
+                    }
+                    pending.push(child);
+                }
+            }
+        }
+        false
+    };
     let mut checked = Vec::new();
     for i in std::iter::once(root).chain((0..n).filter(|&i| i != root && affected[i])) {
         checked.push(names[i]);
@@ -100,6 +119,8 @@ pub fn validate_publication<'a>(
             Some(Reason::dependency_not_found)
         } else if degree[i] != 0 {
             Some(Reason::dependency_cycle)
+        } else if closure_too_large(i) || longest_paths[i] > DEPENDENCY_PATH_EDGES {
+            Some(Reason::dependency_graph_too_large)
         } else if manifests[i].len() > 8 {
             Some(Reason::ticket_set_too_large)
         } else {

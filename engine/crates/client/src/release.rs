@@ -530,11 +530,15 @@ async fn roundtrip(
     }
     let request: Request<ClientBody> = request.body(full_body(body)).map_err(Error::transport)?;
     let (parts, mut body) = physical.send(http, request).await?.into_parts();
-    let fields = crate::rpc::headers(&parts.headers)?;
     let measured = crate::rpc::parsed_head_size(parts.version, &parts.headers);
     let reject = |diagnostic| Error::reject_response(diagnostic, &parts.headers);
-    match response::head(prepared.binding(), measured, parts.status.as_u16(), &fields)
-        .map_err(reject)?
+    match response::head_from_http(
+        prepared.binding(),
+        measured,
+        parts.status.as_u16(),
+        &parts.headers,
+    )
+    .map_err(reject)?
     {
         HeadDecision::Body(mut reader) => {
             while let Some(frame) = body.frame().await {

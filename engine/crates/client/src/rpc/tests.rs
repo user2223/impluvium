@@ -25,23 +25,27 @@ use crate::raw;
 #[derive(Clone)]
 struct Fixture {
     status: u16,
-    content_type: &'static str,
+    headers: ::http::HeaderMap,
     bytes: Vec<u8>,
     calls: Arc<AtomicUsize>,
-    extra_headers: Vec<(&'static str, &'static str)>,
     measured_head: Option<u64>,
 }
 impl Fixture {
     fn success(codec: Codec, bytes: Vec<u8>) -> Self {
+        let content_type = match codec {
+            Codec::Binary => "application/proto",
+            Codec::Json => "application/json",
+        };
+        let mut headers = ::http::HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            ::http::HeaderValue::from_static(content_type),
+        );
         Self {
             status: 200,
-            content_type: match codec {
-                Codec::Binary => "application/proto",
-                Codec::Json => "application/json",
-            },
+            headers,
             bytes,
             calls: Arc::new(AtomicUsize::new(0)),
-            extra_headers: vec![],
             measured_head: None,
         }
     }
@@ -64,15 +68,9 @@ impl ClientTransport for Fixture {
             this.calls.fetch_add(1, Ordering::SeqCst);
             let mut response = Response::builder()
                 .status(this.status)
-                .header(header::CONTENT_TYPE, this.content_type)
                 .body(full_body(this.bytes.into()))
                 .unwrap();
-            for (name, value) in this.extra_headers {
-                response.headers_mut().append(
-                    ::http::header::HeaderName::from_static(name),
-                    ::http::HeaderValue::from_static(value),
-                );
-            }
+            *response.headers_mut() = this.headers;
             if let Some(size) = this.measured_head {
                 response.extensions_mut().insert(MeasuredHead(size));
             }
@@ -403,7 +401,10 @@ fn hostile_errors_and_binary_details_are_rejected_before_connect_error_decoding(
 fn http_rejections_have_precedence_and_do_not_enter_any_decoder() {
     for codec in [Codec::Binary, Codec::Json] {
         let mut redirect = Fixture::error(302, vec![]);
-        redirect.extra_headers.push(("content-encoding", "gzip"));
+        redirect.headers.append(
+            header::CONTENT_ENCODING,
+            ::http::HeaderValue::from_static("gzip"),
+        );
         rejected(
             redirect,
             codec,
@@ -411,7 +412,10 @@ fn http_rejections_have_precedence_and_do_not_enter_any_decoder() {
             d(Reason::redirect_not_allowed, ""),
         );
         let mut coded = Fixture::error(503, vec![]);
-        coded.extra_headers.push(("content-encoding", "gzip"));
+        coded.headers.append(
+            header::CONTENT_ENCODING,
+            ::http::HeaderValue::from_static("gzip"),
+        );
         rejected(
             coded,
             codec,
@@ -419,7 +423,10 @@ fn http_rejections_have_precedence_and_do_not_enter_any_decoder() {
             d(Reason::unsupported_content_encoding, ""),
         );
         let mut wrong_type = Fixture::error(413, vec![]);
-        wrong_type.content_type = "text/html";
+        wrong_type.headers.insert(
+            header::CONTENT_TYPE,
+            ::http::HeaderValue::from_static("text/html"),
+        );
         rejected(
             wrong_type,
             codec,
@@ -453,13 +460,14 @@ fn http_rejections_have_precedence_and_do_not_enter_any_decoder() {
 fn broken_rate_limit_responses_preserve_only_a_valid_single_retry_delay() {
     for codec in [Codec::Binary, Codec::Json] {
         for (headers, expected) in [
-            (&["7"][..], Some(7)),
-            (&["0"][..], Some(0)),
-            (&["86400"][..], Some(86_400)),
+            (&[b"7".as_slice()][..], Some(7)),
+            (&[b"0".as_slice()][..], Some(0)),
+            (&[b"86400".as_slice()][..], Some(86_400)),
             (&[][..], None),
-            (&["86401"][..], None),
-            (&["Wed, 21 Oct 2015 07:28:00 GMT"][..], None),
-            (&["7", "8"][..], None),
+            (&[b"86401".as_slice()][..], None),
+            (&[b"Wed, 21 Oct 2015 07:28:00 GMT".as_slice()][..], None),
+            (&[b"\x80".as_slice()][..], None),
+            (&[b"7".as_slice(), b"8".as_slice()][..], None),
         ] {
             for (content_type, bytes) in [
                 ("text/html", vec![]),
@@ -467,10 +475,16 @@ fn broken_rate_limit_responses_preserve_only_a_valid_single_retry_delay() {
                 ("application/json", vec![b' '; 65_537]),
             ] {
                 let mut fixture = Fixture::error(429, bytes);
-                fixture.content_type = content_type;
-                fixture
-                    .extra_headers
-                    .extend(headers.iter().map(|&value| ("retry-after", value)));
+                fixture.headers.insert(
+                    header::CONTENT_TYPE,
+                    ::http::HeaderValue::from_static(content_type),
+                );
+                for &value in headers {
+                    fixture.headers.append(
+                        header::RETRY_AFTER,
+                        ::http::HeaderValue::from_bytes(value).unwrap(),
+                    );
+                }
                 let decodes = Arc::new(AtomicUsize::new(0));
                 let transport = DecodeProbe {
                     inner: ProtectedTransport::new(fixture, settings(), codec, true),
@@ -487,8 +501,12 @@ fn broken_rate_limit_responses_preserve_only_a_valid_single_retry_delay() {
         }
         let mut coded = Fixture::error(429, vec![]);
         coded
-            .extra_headers
-            .extend([("retry-after", "7"), ("content-encoding", "gzip")]);
+            .headers
+            .append(header::RETRY_AFTER, ::http::HeaderValue::from_static("7"));
+        coded.headers.append(
+            header::CONTENT_ENCODING,
+            ::http::HeaderValue::from_static("gzip"),
+        );
         let transport = ProtectedTransport::new(coded, settings(), codec, true);
         let error = run(invoke(transport, codec, Method::RevokeSelf)).unwrap_err();
         assert_eq!(
@@ -497,6 +515,53 @@ fn broken_rate_limit_responses_preserve_only_a_valid_single_retry_delay() {
         );
         assert_eq!(retry_after_seconds(&error), None);
     }
+}
+
+#[test]
+fn shared_header_fixtures_reject_before_the_connect_decoder() {
+    let shard: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../protocol/testdata/behavior-response-regressions.json"
+    ))
+    .unwrap();
+    let cases = shard["cases"].as_array().unwrap();
+    let mut checked = 0;
+    for case in cases
+        .iter()
+        .filter(|case| case["operation"] == "http-response")
+    {
+        let hex = case["input"]["responseHex"].as_str().unwrap();
+        assert!(hex.len().is_multiple_of(2));
+        let raw: Vec<_> = (0..hex.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+            .collect();
+        let head_end = raw.windows(4).position(|b| b == b"\r\n\r\n").unwrap();
+        let mut lines = raw[..head_end].split(|&byte| byte == b'\n');
+        assert_eq!(lines.next(), Some(b"HTTP/1.1 200 OK\r".as_slice()));
+        let mut fixture = Fixture::success(Codec::Json, raw[head_end + 4..].to_vec());
+        fixture.headers.clear();
+        for line in lines {
+            let line = line.strip_suffix(b"\r").unwrap_or(line);
+            let colon = line.iter().position(|&byte| byte == b':').unwrap();
+            let name = header::HeaderName::from_bytes(&line[..colon]).unwrap();
+            let raw_value = &line[colon + 1..];
+            let value = ::http::HeaderValue::from_bytes(raw_value).unwrap();
+            assert_eq!(value.as_bytes(), raw_value);
+            if raw_value.contains(&0xa0) {
+                assert!(value.to_str().is_err());
+            }
+            fixture.headers.append(name, value);
+        }
+        let expected_id = case["expected"]["$value"].as_str().unwrap();
+        let expected = match shard["values"][expected_id]["reason"].as_str().unwrap() {
+            "unsupported_content_encoding" => Reason::unsupported_content_encoding,
+            "broken_error_body" => Reason::broken_error_body,
+            other => panic!("unexpected shared head rejection: {other}"),
+        };
+        rejected(fixture, Codec::Json, Method::RevokeSelf, d(expected, ""));
+        checked += 1;
+    }
+    assert_eq!(checked, 5);
 }
 
 #[test]

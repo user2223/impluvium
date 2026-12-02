@@ -36,6 +36,7 @@ export function utf8(bytes: Uint8Array, reason: string, field = ''): string {
   try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes); }
   catch { return reject(reason, field); }
 }
+const envelopeMetadataLimit = 16384;
 export function scanBinary(bytes: Uint8Array, message: string, schema: Schema,
   options: { limit?: number; totalReason?: string; envelopePayloadLimit?: number; collect?: boolean } = {}): Record<string, any> {
   if (bytes.length > (options.limit ?? 65536)) reject(options.totalReason ?? 'body_too_large');
@@ -45,8 +46,9 @@ export function scanBinary(bytes: Uint8Array, message: string, schema: Schema,
     const definition = schema.messages[name];
     if (!definition) throw Error('Unknown schema: ' + name);
     const model = defaults(name, schema), seen = new Set<string>(), groups = new Set<string>();
-    const counts = new Map<string, number>(), budgets = new Map<string, number>();
-    let position = 0;
+    const counts = new Map<string, number>();
+    let position = 0, metadataBytes = 0, signatureBytes = 0;
+    const envelope = name === 'Envelope';
     const varint = (end = data.length, field = ''): bigint => {
       let value = 0n;
       for (let count = 0; count < 10; count++) {
@@ -99,7 +101,10 @@ export function scanBinary(bytes: Uint8Array, message: string, schema: Schema,
         if (size > BigInt(data.length - position)) reject('malformed_wire', fieldPath);
         bodyStart = position; end = position + Number(size); position = end;
       }
-      if (!field) continue;
+      if (!field) {
+        if (envelope && (metadataBytes += position - start) > envelopeMetadataLimit) reject('byte_limit_exceeded');
+        continue;
+      }
       if (field.oneof) {
         if (groups.has(field.oneof)) reject('oneof_conflict');
         groups.add(field.oneof);
@@ -107,17 +112,20 @@ export function scanBinary(bytes: Uint8Array, message: string, schema: Schema,
         reject(schema.messages[field.type] ? 'split_message' : 'duplicate_field', fieldPath);
       }
       seen.add(field.name);
-      const encoded = (budgets.get(field.name) ?? 0) + position - start;
-      budgets.set(field.name, encoded);
-      if (name === 'Envelope' && field.name === 'signatures' && encoded > 16384) reject('byte_limit_exceeded');
+      if (!packed) count(field, fieldPath);
+      const maximum = envelope && field.name === 'payload' ? options.envelopePayloadLimit : field.maxBytes;
+      if (wire === 2 && maximum !== undefined && end - bodyStart > maximum) reject('byte_limit_exceeded', fieldPath);
+      if (envelope) {
+        const encoded = position - start;
+        if (field.name === 'signatures' && (signatureBytes += encoded) > envelopeMetadataLimit) reject('byte_limit_exceeded', fieldPath);
+        metadataBytes += encoded - (field.name === 'payload' ? end - bodyStart : 0);
+        if (metadataBytes > envelopeMetadataLimit) reject('byte_limit_exceeded');
+      }
       if (packed) {
         position = bodyStart;
         while (position < end) { count(field, fieldPath); append(field, scalar(varint(end, fieldPath), field)); }
         continue;
       }
-      count(field, fieldPath);
-      const maximum = name === 'Envelope' && field.name === 'payload' ? options.envelopePayloadLimit : field.maxBytes;
-      if (wire === 2 && maximum !== undefined && end - bodyStart > maximum) reject('byte_limit_exceeded', fieldPath);
       if (wire === 0) { append(field, scalar(value!, field)); continue; }
       const body = data.subarray(bodyStart, end);
       if (field.type === 'string') append(field, utf8(body, 'invalid_utf8', fieldPath));

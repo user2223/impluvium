@@ -650,9 +650,19 @@ fn publication_priorities_affected_order_deduplication_and_deep_shared_manifests
         })
         .collect();
     let next = snapshot[names[0].as_str()];
+    let no_dependencies = PublishedRelease {
+        requires: &[],
+        ..next
+    };
     assert_eq!(
-        descriptor::validate_publication(&names[0], next, &snapshot).unwrap(),
+        descriptor::validate_publication(&names[0], no_dependencies, &snapshot).unwrap(),
         vec![names[0].as_str()]
+    );
+    assert_eq!(
+        descriptor::validate_publication(&names[0], next, &snapshot)
+            .unwrap_err()
+            .diagnostic,
+        diagnostic(Reason::dependency_graph_too_large, "")
     );
     let cycle = vec![names[0].clone()];
     let mut snapshot = snapshot.clone();

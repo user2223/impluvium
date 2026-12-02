@@ -208,7 +208,6 @@ export function verifyEnvelope(bytes: Uint8Array, purpose: Purpose, keys: any[],
   if (bytes.length > expected.whole) reject('envelope_too_large');
   const envelope = scanBinary(bytes, 'Envelope', schema, { limit: expected.whole, envelopePayloadLimit: expected.payload });
   const payload = fromHex(envelope.payload);
-  if (bytes.length - payload.length > 16384) reject('byte_limit_exceeded');
   if (!envelope.signatures.length) reject('no_signatures', 'Envelope.signatures');
   for (const signature of envelope.signatures) if (signature.key_id.length !== 16 || signature.sig.length !== 128) reject('malformed_signature_entry', 'Envelope.signatures');
   if (!/^[\x21-\x7e]{1,128}$/.test(envelope.payload_type)) reject('invalid_payload_type', 'Envelope.payload_type');

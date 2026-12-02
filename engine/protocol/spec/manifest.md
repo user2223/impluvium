@@ -132,9 +132,10 @@ An unknown value is rejected (`invalid_entry_type`): a consumer cannot install a
 | `symlink_target` | empty | empty | 1–4096 bytes, [paths.md §3](paths.md#3-symbolic-link-targets) | empty |
 | `chunk_indexes` | empty | at least 1 element | empty | empty |
 
-A field that the table requires to be empty or 0 but that is set is rejected (`invalid_entry_fields`). A `mode` above
-`0o777` is rejected (`invalid_mode`); for a symbolic link a non-zero `mode` is rejected (`invalid_mode`). A `hash` of
-another length than 32 bytes on a regular file is rejected (`invalid_hash_length`).
+A field that the table requires to be empty or 0 but that is set is rejected (`invalid_entry_fields`). A non-empty
+regular file with no chunk indices is also rejected (`invalid_entry_fields`, diagnostic field `Entry.chunk_indexes`).
+A `mode` above `0o777` is rejected (`invalid_mode`); for a symbolic link a non-zero `mode` is rejected
+(`invalid_mode`). A `hash` of another length than 32 bytes on a regular file is rejected (`invalid_hash_length`).
 
 ### 5.1 Regular files with content
 
@@ -419,7 +420,7 @@ The following chapter-rule assignments also apply to §5 and §10.1:
 | `unsorted_entries` | `Manifest.entries` |
 | `path_parent_conflict` and entry-path profile failures | `Entry.path` |
 | `invalid_entry_type`, `invalid_mode` | `Entry.type`, `Entry.mode`, respectively |
-| `invalid_entry_fields` | The prohibited `Entry.size`, `Entry.hash`, `Entry.symlink_target` or `Entry.chunk_indexes` found by the existing order of §10.1 step 5 |
+| `invalid_entry_fields` | The offending `Entry.size`, `Entry.hash`, `Entry.symlink_target` or `Entry.chunk_indexes` found in the order of §10.1 step 5 |
 | `invalid_hash_length`, `empty_file_hash_mismatch`, `single_chunk_hash_mismatch` | `Entry.hash` |
 | `chunk_index_out_of_range` | `Entry.chunk_indexes` |
 | `chunk_size_mismatch` | `Entry.size` |
@@ -439,7 +440,8 @@ For entry `i`, in this order:
    their descendants, so this check only looks at earlier entries.
 4. `type` is a listed value (`invalid_entry_type`).
 5. Fields allowed for the type (§5): `size`, `hash`, `symlink_target`, `chunk_indexes` in this order
-   (`invalid_entry_fields`); for regular files a `hash` of 32 bytes (`invalid_hash_length`).
+   (`invalid_entry_fields`); for regular files a `hash` of 32 bytes (`invalid_hash_length`). For a non-empty regular file,
+   `chunk_indexes` must have at least one element (`invalid_entry_fields`, `Entry.chunk_indexes`).
 6. `mode` (`invalid_mode`).
 7. Regular files with `size = 0`: `hash` equals the hash of the empty byte string under the manifest's algorithm
    (`empty_file_hash_mismatch`). Regular files with `size > 0`: each index in order (`chunk_index_out_of_range`); the

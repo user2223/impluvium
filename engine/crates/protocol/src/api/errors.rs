@@ -89,6 +89,7 @@ pub enum Class {
     TicketOther,
     TicketTime,
     TicketScope,
+    PageTokenTime,
     Trust,
     Transport,
     Configuration,
@@ -120,6 +121,7 @@ pub const fn class(reason: Reason) -> Class {
         | revision_conflict
         | dependency_not_found
         | dependency_cycle
+        | dependency_graph_too_large
         | ticket_set_too_large => Class::State,
         proof_instance_mismatch
         | proof_device_mismatch
@@ -136,6 +138,7 @@ pub const fn class(reason: Reason) -> Class {
         | wrong_subject => Class::TicketOther,
         ticket_expired => Class::TicketTime,
         ticket_scope => Class::TicketScope,
+        page_token_expired => Class::PageTokenTime,
         instance_mismatch | content_key_changed => Class::Trust,
         trusted_set_size
         | invalid_trusted_key
@@ -342,6 +345,7 @@ pub fn to_wire(reason: Reason, context: Context) -> Option<WireError> {
         Class::TicketOther => WireError::plain(unauthenticated),
         Class::TicketTime => WireError::with(unauthenticated, W::TicketExpired),
         Class::TicketScope => WireError::with(permission_denied, W::TicketScope),
+        Class::PageTokenTime => WireError::with(failed_precondition, W::PageTokenExpired),
         _ => return None,
     })
 }

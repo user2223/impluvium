@@ -31,6 +31,7 @@ const SHARDS: &[&str] = &[
     "behavior-000.json",
     "behavior-001.json",
     "behavior-conformance-000.json",
+    "behavior-publication.json",
 ];
 const SKIPPED: &[&str] = &[
     "generic-api",

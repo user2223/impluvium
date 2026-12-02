@@ -124,9 +124,14 @@ reason.
 | 6 | Value content: UTF-8 of strings (§2.3); for a packed body, each element in order with step 5 and this step for that element | `invalid_utf8`, `malformed_wire` |
 | 7 | A message-typed value: depth (§2.6), then the embedded message is scanned completely at this point with the same procedure; a map entry is checked for a duplicate key when it is complete; a `Timestamp` is range-checked (§5) when it is complete | `nesting_too_deep`, reasons of the embedded scan, `duplicate_map_key`, `invalid_timestamp` |
 
-Unknown fields pass steps 1 and 3 and count against the limits of the enclosing message. Rules about required fields,
-lengths of fixed-size values, text syntax and cross-field relations are not part of the scan; they run afterwards in
-the order of §7 or of the chapter that defines the message.
+Unknown fields pass steps 1 and 3 and count against the limits of the enclosing message. For `Envelope`, each field
+contributes to the running metadata budget at step 5, after that field's own limits. Unknown fields contribute
+immediately after step 3. Count the full encoded field, including tags and length prefixes, and exclude only the
+value bytes of `Envelope.payload`. On exceeding the budget, reject with `byte_limit_exceeded` and diagnostic field
+`""` before checking the field's content, descending into a signature or scanning a later field.
+
+Rules about required fields, lengths of fixed-size values, text syntax and cross-field relations are not part of the
+scan; they run afterwards in the order of §7 or of the chapter that defines the message.
 
 Diagnostic fields follow [errors.md §5](errors.md#5-local-reason-catalog). A complete tag with a known field number
 identifies that field, including a forbidden-wire-type failure at step 1; an undecodable tag or an unknown, invalid

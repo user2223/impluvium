@@ -27,7 +27,7 @@ const SHARDS: &[(&str, usize)] = &[
     ("behavior-001.json", 19),
     ("behavior-witnesses.json", 5),
     ("behavior-priority.json", 23),
-    ("behavior-conformance-000.json", 6),
+    ("behavior-conformance-000.json", 7),
     ("behavior-response-regressions.json", 3),
 ];
 const SKIPPED: &[&str] = &[

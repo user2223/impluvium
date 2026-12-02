@@ -11,6 +11,9 @@ pub const METADATA_BYTES: usize = 16_384;
 pub const SMALL_ENVELOPE_BYTES: usize = 4_096;
 pub const REQUEST_BYTES: usize = 65_536;
 pub const CHUNK_INDEXES: usize = 16_000_000;
+// Provisional publication limits pending product measurements.
+pub const DEPENDENCY_VERSIONS: usize = 64;
+pub const DEPENDENCY_PATH_EDGES: usize = 16;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MessageKind {

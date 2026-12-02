@@ -444,10 +444,10 @@ fn timestamp_bounds_are_checked_in_binary_and_json_before_semantics() {
 
 #[test]
 fn token_binding_precedes_expiry_with_exact_nanosecond_boundary() {
-    for method in [
-        Method::ListDevices,
-        Method::ListLibrary,
-        Method::ListVersions,
+    for (method, field) in [
+        (Method::ListDevices, "ListDevicesRequest.page_token"),
+        (Method::ListLibrary, "ListLibraryRequest.page_token"),
+        (Method::ListVersions, "ListVersionsRequest.page_token"),
     ] {
         let binding = Binding {
             method,
@@ -470,10 +470,15 @@ fn token_binding_precedes_expiry_with_exact_nanosecond_boundary() {
             seconds: 3601,
             nanos: 3,
         };
-        assert!(matches!(
-            pagination::validate("opaque", Some(&token), &binding, expired),
-            Err(Failure::Expired { .. })
-        ));
+        let failure = pagination::validate("opaque", Some(&token), &binding, expired).unwrap_err();
+        assert_eq!(failure, Failure::Expired { field });
+        assert_eq!(
+            failure.diagnostic(),
+            Diagnostic {
+                reason: Reason::page_token_expired,
+                field,
+            }
+        );
         let changed = Binding {
             page_size: 50,
             ..binding.clone()
@@ -490,9 +495,7 @@ fn token_binding_precedes_expiry_with_exact_nanosecond_boundary() {
             pagination::validate("bad", None, &binding, now),
             Err(Failure::Invalid(_))
         ));
-        let error = pagination::validate("opaque", Some(&token), &binding, expired)
-            .unwrap_err()
-            .wire();
+        let error = failure.wire();
         assert_eq!(error.code, Code::failed_precondition);
         assert_eq!(error.reason, Some(ErrorReason::PageTokenExpired));
     }
@@ -591,6 +594,11 @@ fn error_info_metadata_and_contextual_catalog_are_independent_of_text() {
             .unwrap()
             .code,
         Code::failed_precondition
+    );
+    let graph = errors::to_wire(Reason::dependency_graph_too_large, Context::General).unwrap();
+    assert_eq!(
+        (graph.code, graph.reason),
+        (Code::failed_precondition, None)
     );
     assert_eq!(errors::Code::parse("future_code"), Code::unknown);
     for n in 1..=21 {

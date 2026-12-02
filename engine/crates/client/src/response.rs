@@ -183,11 +183,15 @@ pub struct Header<'a> {
     pub name: &'a str,
     pub value: &'a str,
 }
-fn header<'a>(headers: &[Header<'a>], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|h| h.name.eq_ignore_ascii_case(name))
-        .map(|h| h.value.trim_matches([' ', '\t']))
+
+fn trim_ows(mut value: &[u8]) -> &[u8] {
+    while let [b' ' | b'\t', rest @ ..] = value {
+        value = rest;
+    }
+    while let [rest @ .., b' ' | b'\t'] = value {
+        value = rest;
+    }
+    value
 }
 
 pub enum HeadDecision {
@@ -205,6 +209,36 @@ pub fn head(
     status: u16,
     headers: &[Header<'_>],
 ) -> Result<HeadDecision, Diagnostic> {
+    head_fields(binding, measured, status, || {
+        headers
+            .iter()
+            .map(|header| (header.name.as_bytes(), header.value.as_bytes()))
+    })
+}
+
+/// The network parser supplies header octets, including opaque field values.
+pub(crate) fn head_from_http(
+    binding: &Binding,
+    measured: u64,
+    status: u16,
+    headers: &::http::HeaderMap,
+) -> Result<HeadDecision, Diagnostic> {
+    head_fields(binding, measured, status, || {
+        headers
+            .iter()
+            .map(|(name, value)| (name.as_str().as_bytes(), value.as_bytes()))
+    })
+}
+
+fn head_fields<'a, I>(
+    binding: &Binding,
+    measured: u64,
+    status: u16,
+    headers: impl Fn() -> I,
+) -> Result<HeadDecision, Diagnostic>
+where
+    I: Iterator<Item = (&'a [u8], &'a [u8])>,
+{
     check_head_size(measured)?;
     if (100..200).contains(&status) {
         return Ok(HeadDecision::Informational);
@@ -213,24 +247,23 @@ pub fn head(
     if redirect && binding.purpose != Purpose::Chunk {
         return Err(local(Reason::redirect_not_allowed));
     }
-    for line in headers
-        .iter()
-        .filter(|h| h.name.eq_ignore_ascii_case("content-encoding"))
-    {
-        if !line.value.split(',').all(|coding| {
-            coding
-                .trim_matches([' ', '\t'])
-                .eq_ignore_ascii_case("identity")
-        }) {
+    for (_, value) in headers().filter(|(name, _)| name.eq_ignore_ascii_case(b"content-encoding")) {
+        if !value
+            .split(|&byte| byte == b',')
+            .all(|coding| trim_ows(coding).eq_ignore_ascii_case(b"identity"))
+        {
             return Err(local(Reason::unsupported_content_encoding));
         }
     }
     if redirect {
         // Section 6.3 has no exception for chunk redirects. This is only a
         // candidate; section 7 still checks the count, target and preflight.
-        return Ok(HeadDecision::Redirect(
-            header(headers, "location").unwrap_or("").into(),
-        ));
+        let location = headers()
+            .find(|(name, _)| name.eq_ignore_ascii_case(b"location"))
+            .map(|(_, value)| trim_ows(value))
+            .unwrap_or_default();
+        let location = std::str::from_utf8(location).map_err(|_| local(Reason::invalid_url))?;
+        return Ok(HeadDecision::Redirect(location.into()));
     }
     let success = status == binding.status;
     let expected = if success {
@@ -238,13 +271,14 @@ pub fn head(
     } else {
         "application/json"
     };
-    let content_type = header(headers, "content-type")
-        .unwrap_or("")
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim_matches([' ', '\t']);
-    if !content_type.eq_ignore_ascii_case(expected) {
+    let mut content_types = headers()
+        .filter(|(name, _)| name.eq_ignore_ascii_case(b"content-type"))
+        .map(|(_, value)| value);
+    let matches_type = |value: &[u8]| {
+        let media_type = value.split(|&byte| byte == b';').next().unwrap_or_default();
+        trim_ows(media_type).eq_ignore_ascii_case(expected.as_bytes())
+    };
+    if !content_types.next().is_some_and(matches_type) || !content_types.all(matches_type) {
         return Err(broken_body(status));
     }
     if success && binding.purpose == Purpose::Events {
@@ -485,11 +519,21 @@ pub fn http1(binding: &Binding, mut raw: &[u8]) -> Result<Outcome, Diagnostic> {
             });
         };
         check_head_size(end as u64)?;
-        let text = String::from_utf8_lossy(&raw[..end]);
-        let mut lines = text.split("\r\n");
+        let mut remaining = &raw[..end];
+        let mut lines = std::iter::from_fn(|| {
+            let end = remaining.windows(2).position(|bytes| bytes == b"\r\n")?;
+            let line = &remaining[..end];
+            remaining = &remaining[end + 2..];
+            Some(line)
+        });
         let status = lines
             .next()
-            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|line| {
+                line.split(u8::is_ascii_whitespace)
+                    .filter(|part| !part.is_empty())
+                    .nth(1)
+            })
+            .and_then(|status| std::str::from_utf8(status).ok())
             .and_then(|s| s.parse::<u16>().ok())
             .ok_or(local(Reason::broken_error_body))?;
         raw = &raw[end..];
@@ -499,16 +543,14 @@ pub fn http1(binding: &Binding, mut raw: &[u8]) -> Result<Outcome, Diagnostic> {
         let headers: Vec<_> = lines
             .filter(|s| !s.is_empty())
             .map(|line| {
-                let (name, value) = line
-                    .split_once(':')
+                let colon = line
+                    .iter()
+                    .position(|&byte| byte == b':')
                     .ok_or(local(Reason::broken_error_body))?;
-                Ok(Header {
-                    name,
-                    value: value.trim_matches([' ', '\t']),
-                })
+                Ok((&line[..colon], &line[colon + 1..]))
             })
             .collect::<Result<_, Diagnostic>>()?;
-        return match head(binding, end as u64, status, &headers)? {
+        return match head_fields(binding, end as u64, status, || headers.iter().copied())? {
             HeadDecision::Informational => unreachable!("informational heads handled above"),
             HeadDecision::Redirect(target) => Ok(Outcome::Redirect(target)),
             HeadDecision::Events => Ok(Outcome::Events),

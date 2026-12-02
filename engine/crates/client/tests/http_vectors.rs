@@ -31,7 +31,7 @@
 //! behavior-conformance-000.json
 //!
 //! - Execute: http-response=8, transport=8, redirect=7, blake3-http-response=2.
-//! - Skip: generic-api-codec=12, page-size=6, normalize-user-code=6, user-code-input=36, page-size-codec=18, acceptance-set-model=3, event-open-model=2, domain-separation=1, command-budget=2, size-precheck=4, library-model=4, server-get=3.
+//! - Skip: generic-api-codec=12, page-size=6, normalize-user-code=6, user-code-input=36, page-size-codec=18, acceptance-set-model=3, event-open-model=2, domain-separation=1, command-budget=2, size-precheck=4, library-model=5, server-get=3.
 //!
 //! behavior-heads.json
 //!
@@ -45,8 +45,8 @@
 //!
 //! behavior-response-regressions.json
 //!
-//! - Execute: none.
-//! - Skip: rpc-exchange=6, auth-rpc-flow=2, library-model=3.
+//! - Execute: http-response=5.
+//! - Skip: rpc-exchange=7, auth-rpc-flow=2, library-model=3.
 //!
 //! behavior-witnesses.json
 //!
@@ -90,7 +90,7 @@ const SHARDS: &[(&str, usize)] = &[
     ("behavior-conformance-000.json", 25),
     ("behavior-heads.json", 6),
     ("behavior-priority.json", 55),
-    ("behavior-response-regressions.json", 0),
+    ("behavior-response-regressions.json", 5),
     ("behavior-witnesses.json", 0),
 ];
 const SKIPPED: &[&str] = &[
@@ -574,6 +574,7 @@ fn http_case(corpus: &Corpus, input: &Value) -> Value {
                     ("keepCredentials", b(true)),
                 ]);
             }
+            assert_eq!(d.field, "");
             o([
                 ("reason", s(format!("{:?}", d.reason))),
                 ("keepCredentials", b(true)),

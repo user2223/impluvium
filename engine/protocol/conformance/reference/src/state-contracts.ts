@@ -1,29 +1,76 @@
 // SPDX-License-Identifier: 0BSD
 import { ticketSemantics } from './documents.ts';
 import { Rejection } from './profile.ts';
-export function publication(input: any): any {
-  const versions = new Map<string, any>(input.published.map((row: any) => [row.versionId, row]));
-  versions.set(input.next.versionId, input.next);
-  function closure(root: string): { ids: Set<string>; missing: boolean; cycle: boolean } {
-    const ids = new Set<string>(), active = new Set<string>(); let missing = false, cycle = false;
-    function visit(id: string): void {
-      if (active.has(id)) { cycle = true; return; }
-      if (ids.has(id)) return;
-      ids.add(id); const row = versions.get(id);
-      if (!row) { missing = true; return; }
-      active.add(id); for (const dependency of row.requires) visit(dependency); active.delete(id);
+// Provisional publication limits pending product measurements.
+const dependencyVersions = 64, dependencyPathEdges = 16;
+type Release = { versionId: string; manifestIdHex: string; requires: string[] };
+type PublicationNode = {
+  release: Release;
+  parents: PublicationNode[];
+  missing: boolean;
+  remaining: number;
+  longestPath: number;
+  manifests: Set<string>;
+};
+
+export function publication(input: { published: Release[]; next: Release }) {
+  const versions = new Map<string, PublicationNode>();
+  for (const release of [...input.published, input.next]) {
+    versions.set(release.versionId, {
+      release, parents: [], missing: false, remaining: 0, longestPath: 0,
+      manifests: new Set([release.manifestIdHex]),
+    });
+  }
+  for (const node of versions.values()) {
+    for (const id of node.release.requires) {
+      const child = versions.get(id);
+      if (child) {
+        child.parents.push(node);
+        node.remaining++;
+      } else node.missing = true;
     }
-    visit(root); return { ids, missing, cycle };
   }
-  const affected = [...versions.keys()].filter(id => id !== input.next.versionId && closure(id).ids.has(input.next.versionId)).sort();
-  for (const root of [input.next.versionId, ...affected]) {
-    const result = closure(root);
-    if (result.missing) return { reason: 'dependency_not_found', versionId: root };
-    if (result.cycle) return { reason: 'dependency_cycle', versionId: root };
-    const manifests = new Set([...result.ids].map(id => versions.get(id).manifestIdHex));
-    if (manifests.size > 8) return { reason: 'ticket_set_too_large', versionId: root };
+
+  const missing = [...versions.values()].filter(node => node.missing);
+  for (const child of missing) for (const parent of child.parents) {
+    if (!parent.missing) {
+      parent.missing = true;
+      missing.push(parent);
+    }
   }
-  return { accepted: true, checkedVersions: [input.next.versionId, ...affected] };
+  const affected = new Set([versions.get(input.next.versionId)!]);
+  for (const child of affected) for (const parent of child.parents) affected.add(parent);
+  const checkedVersions = [
+    input.next.versionId,
+    ...[...affected].map(node => node.release.versionId).filter(id => id !== input.next.versionId).sort(),
+  ];
+
+  // Removing leaves leaves every cycle and the versions that depend on it.
+  const leaves = [...versions.values()].filter(node => node.remaining === 0);
+  for (const child of leaves) for (const parent of child.parents) {
+    parent.longestPath = Math.max(parent.longestPath, child.longestPath + 1);
+    for (const manifest of child.manifests) {
+      if (parent.manifests.size > 8) break;
+      parent.manifests.add(manifest);
+    }
+    if (--parent.remaining === 0) leaves.push(parent);
+  }
+  function closureTooLarge(root: PublicationNode): boolean {
+    const seen = new Set([root]);
+    for (const node of seen) for (const id of node.release.requires) {
+      seen.add(versions.get(id)!);
+      if (seen.size > dependencyVersions) return true;
+    }
+    return false;
+  }
+  for (const versionId of checkedVersions) {
+    const root = versions.get(versionId)!;
+    if (root.missing) return { reason: 'dependency_not_found', versionId };
+    if (root.remaining !== 0) return { reason: 'dependency_cycle', versionId };
+    if (closureTooLarge(root) || root.longestPath > dependencyPathEdges) return { reason: 'dependency_graph_too_large', versionId };
+    if (root.manifests.size > 8) return { reason: 'ticket_set_too_large', versionId };
+  }
+  return { accepted: true, checkedVersions };
 }
 export function ticketCacheModel(input: any): any {
   let stored: any; const results = [];

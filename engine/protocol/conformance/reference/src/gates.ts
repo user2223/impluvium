@@ -65,7 +65,7 @@ export async function behaviorGates(): Promise<GateResult[]> {
       else if (entry.operation === 'download-response') { downloadResponse(scanJson(fromHex(input.rawJsonHex), 'OpenDownloadResponse', schema), input.context, schema, unicode); actual = { accepted: true }; }
       else if (entry.operation === 'reconstruct') actual = reconstruct(input, schema, unicode);
       else if (entry.operation === 'trust-model') actual = trustModel(input);
-      else if (entry.operation === 'publication') actual = publication(input);
+      else if (entry.operation === 'publication') actual = publication({ published: input.published, next: input.next });
       else if (entry.operation === 'ticket-cache-model') actual = ticketCacheModel(input);
       else if (entry.operation === 'size-precheck') actual = sizePrecheck(input, book.chunks(input.streamRecipe));
       else if (entry.operation === 'rpc-exchange') actual = rpcExchange(input, schema, unicode);

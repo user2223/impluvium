@@ -145,7 +145,7 @@ The checks run in this order; the first failing check determines the reason.
 |---:|---|---|---|
 | 1 | `len(envelope)` is at most the maximum whole-envelope size of the expected payload type (§2) | `envelope_too_large` | size |
 | 2 | The envelope bytes follow the binary profile ([encoding.md §2](encoding.md#2-binary-profile)) for `Envelope` and `Signature`, in the scan order of [encoding.md §2.8](encoding.md#28-scan-order-and-precedence), with the limits `payload_type` ≤ 128 bytes, `payload` ≤ max payload of the expected type, at most 8 signatures | reason of the profile, `byte_limit_exceeded`, `element_limit_exceeded` | structure or size |
-| 3 | Envelope metadata ≤ 16 384 bytes | `byte_limit_exceeded` | size |
+| 3 (within step 2) | The running envelope metadata budget is at most 16 384 bytes, checked at each field in binary scan order | `byte_limit_exceeded` | size |
 | 4 | At least one signature | `no_signatures` | structure |
 | 5 | In signature order: `key_id` has 8 bytes and `sig` has 64 bytes | `malformed_signature_entry` | structure |
 | 6 | `payload_type` is 1 to 128 bytes in `0x21`–`0x7E` | `invalid_payload_type` | structure |
@@ -161,8 +161,8 @@ Diagnostic fields under [errors.md §5](errors.md#5-local-reason-catalog) are:
 
 | Check or reason | Diagnostic field |
 |---|---|
-| Whole-envelope size (step 1) or combined metadata budget (step 3) | `""` |
-| Signature count, `no_signatures`, `malformed_signature_entry`, `duplicate_signature_key_id` | `Envelope.signatures` |
+| Whole-envelope size (step 1) or combined metadata budget (step 3 within step 2) | `""` |
+| Signature count, signature field encoded budget, `no_signatures`, `malformed_signature_entry`, `duplicate_signature_key_id` | `Envelope.signatures` |
 | `invalid_payload_type`, `unknown_payload_type`, `unexpected_payload_type` | `Envelope.payload_type` |
 | `invalid_signature` | `Signature.sig` |
 | `no_trusted_signature` | `""` |

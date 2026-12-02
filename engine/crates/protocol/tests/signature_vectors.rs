@@ -447,7 +447,7 @@ fn envelope_expectation(corpus: &Corpus, input: &Value, expected: &Value) -> Res
                 // either layer (errors.md §5). Do not guess from the reason.
                 return Err(format!("shared reason {reason} with no layer evidence"));
             }
-            // envelope.md §7 step 3 and descriptor.md §5 step 14 both use
+            // The envelope metadata budget and descriptor.md §5 step 14 both use
             // byte_limit_exceeded with field "". The former measures raw
             // envelope metadata; the latter sums decoded command values.
             // Decode the outer container solely to measure payload length.
