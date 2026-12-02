@@ -12,6 +12,8 @@
 #     test -f engine/protocol/ts/package.json
 #     test -f engine/protocol/conformance/reference/package.json
 #     pnpm install --frozen-lockfile --ignore-scripts --filter "{./engine/protocol/ts}..." --filter "{./engine/protocol/conformance/reference}..." --fail-if-no-match
+#   protocol binary and ProtoJSON interoperability:
+#     pnpm install --frozen-lockfile --ignore-scripts --filter "{./engine/protocol/ts}..." --filter "{./engine/protocol/conformance/interop}..." --fail-if-no-match
 # Directory filters resolve against the current directory; --fail-if-no-match makes a run from elsewhere fail instead
 # of silently installing nothing. An unfiltered install of the whole workspace is not supported.
 packages:
@@ -22,6 +24,7 @@ packages:
   - "desktop/main/"
   - "engine/protocol/ts/"
   - "engine/protocol/conformance/reference/"
+  - "engine/protocol/conformance/interop/"
 
 onlyBuiltDependencies:
   - "@bufbuild/buf"

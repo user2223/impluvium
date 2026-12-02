@@ -81,6 +81,21 @@ importers:
         specifier: ^2.2.10
         version: 2.2.12(typescript@5.9.3)
 
+  engine/protocol/conformance/interop:
+    devDependencies:
+      '@bufbuild/protobuf':
+        specifier: 2.16.0
+        version: 2.16.0
+      '@types/node':
+        specifier: 22.20.5
+        version: 22.20.5
+      impluvium-protocol:
+        specifier: workspace:*
+        version: link:../../ts
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   engine/protocol/conformance/reference:
     devDependencies:
       '@noble/hashes':

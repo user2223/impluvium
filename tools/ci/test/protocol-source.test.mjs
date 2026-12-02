@@ -43,6 +43,10 @@ test('unattested inputs and missing independent receipts fail closed', t => {
 test('only exact output directories are exempt; tracked files inside them stay mandatory', t => {
   const { root, receipt } = source(t);
   mkdirSync(path.join(root, 'target')); writeFileSync(path.join(root, 'target/output'), 'build output');
+  for (const output of ['node_modules', 'dist']) {
+    const directory = path.join(root, 'engine/protocol/conformance/interop', output);
+    mkdirSync(directory, { recursive: true }); writeFileSync(path.join(directory, 'output'), 'build output');
+  }
   verifySource(root, receipt, receipt.commit);
   mkdirSync(path.join(root, 'src/target')); writeFileSync(path.join(root, 'src/target/input.rs'), 'unattested');
   assert.throws(() => verifySource(root, receipt, receipt.commit), /unattested source input/);

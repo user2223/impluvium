@@ -14,6 +14,8 @@ test("package exports preserve message and service identities", () => {
   assert.equal(protocol.ManifestSchema, ManifestSchema);
   assert.equal(protocol.EnvelopeSchema, EnvelopeSchema);
   assert.equal(protocol.AuthService, AuthService);
+  assert.equal(protocol.uint64ToDecimal(18446744073709551615n), "18446744073709551615");
+  assert.equal(protocol.bytesToHex(protocol.bytesFromHex("00ff")), "00ff");
   assert.equal(AuthService.typeName, "impluvium.v2.AuthService");
   assert.equal(AuthService.method.startPairing.input, StartPairingRequestSchema);
   const request = create(StartPairingRequestSchema, { deviceName: "synthetic device" });

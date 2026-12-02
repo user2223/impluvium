@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
+export * from "./representation.js";
+
 export * from "./generated/impluvium/manifest/v3/descriptor_pb.js";
 export * from "./generated/impluvium/manifest/v3/manifest_pb.js";
 export * from "./generated/impluvium/signed/v1/envelope_pb.js";

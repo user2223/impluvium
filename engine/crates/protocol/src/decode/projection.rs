@@ -39,7 +39,10 @@ pub(super) fn preserve_enum(rule: &FieldRule) -> bool {
 }
 
 impl Projection {
-    pub(crate) fn to_binary(&self) -> Vec<u8> {
+    /// Encode the checked decode view for another protobuf runtime. This drops
+    /// unknown fields and applies the profile's enum rules. It is not the
+    /// original signed input and must never replace signature or identity bytes.
+    pub fn to_binary(&self) -> Vec<u8> {
         let mut out = Vec::new();
         self.write(&mut out);
         out

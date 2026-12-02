@@ -131,9 +131,17 @@ pub fn decode_json<M: ProtectedMessage>(bytes: &[u8], limit: InputLimit) -> Resu
     decode_projection(&projection)
 }
 
+#[cfg(test)]
+std::thread_local! {
+    static MODEL_DECODE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn decode_projection<M: ProtectedMessage>(projection: &Projection) -> Result<M> {
     let bytes = projection.to_binary();
-    decoder_profile()
+    let decoder = decoder_profile();
+    #[cfg(test)]
+    MODEL_DECODE_CALLS.with(|calls| calls.set(calls.get() + 1));
+    decoder
         .decode_from_slice(&bytes)
         .map_err(|_| error(Reason::malformed_wire, ""))
 }

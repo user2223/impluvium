@@ -192,9 +192,11 @@ jobs:
           pnpm --version
           test -f engine/protocol/ts/package.json
           test -f engine/protocol/conformance/reference/package.json
+          test -f engine/protocol/conformance/interop/package.json
           pnpm install --frozen-lockfile --ignore-scripts \
             --filter "{./engine/protocol/ts}..." \
-            --filter "{./engine/protocol/conformance/reference}..." --fail-if-no-match
+            --filter "{./engine/protocol/conformance/reference}..." \
+            --filter "{./engine/protocol/conformance/interop}..." --fail-if-no-match
       - name: Verified local protocol generators
         run: |
           node tools/ci/protocol-tools.mjs --root . --work /work --kind codegen
@@ -242,6 +244,11 @@ jobs:
           pnpm -C engine/protocol/ts run typecheck
           pnpm -C engine/protocol/ts run build
           pnpm -C engine/protocol/ts run test
+      - name: Protocol binary and ProtoJSON interop
+        run: |
+          pnpm -C engine/protocol/conformance/interop run typecheck
+          pnpm -C engine/protocol/conformance/interop run build
+          pnpm -C engine/protocol/conformance/interop run test
       - name: Reference types and imports
         run: |
           mkdir -p /work/results/reference /work/scratch/reference
@@ -264,8 +271,10 @@ jobs:
           cargo metadata --locked --all-features --format-version=1 > "$RUNNER_TEMP/metadata.json"
           test -f engine/protocol/ts/package.json
           test -f engine/protocol/conformance/reference/package.json
+          test -f engine/protocol/conformance/interop/package.json
           pnpm --filter "{./engine/protocol/ts}..." \
             --filter "{./engine/protocol/conformance/reference}..." \
+            --filter "{./engine/protocol/conformance/interop}..." \
             list --depth Infinity --json --fail-if-no-match > /work/results/pnpm-graph.json
           node tools/ci/check-licence-boundary.mjs --root . --metadata "$RUNNER_TEMP/metadata.json" \
             --pnpm-graph /work/results/pnpm-graph.json --pnpm-lock pnpm-lock.yaml

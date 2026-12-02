@@ -6,7 +6,7 @@ import { protocolSteps, protocolWorkflowIssues } from '../protocol-workflow.mjs'
 
 const source = () => yamlData(fileURLToPath(new URL('../../../.gitea/workflows/ci.yml', import.meta.url)));
 test('the real workflow satisfies all exact required execution blocks', () => {
-  assert.equal(protocolSteps.length, 27);
+  assert.equal(protocolSteps.length, 28);
   assert.deepEqual(protocolWorkflowIssues(source()), []);
 });
 const mutations = {
@@ -116,7 +116,9 @@ for (const mutation of [
 });
 for (const name of ['Protocol TypeScript dependencies (root lock and directory filter)', 'Licence boundary (Rust and installed TypeScript graph)']) {
   for (const value of ['test -f engine/protocol/ts/package.json', 'test -f engine/protocol/conformance/reference/package.json',
-    '--filter "{./engine/protocol/ts}..."', '--filter "{./engine/protocol/conformance/reference}..."', '--fail-if-no-match']) {
+    'test -f engine/protocol/conformance/interop/package.json',
+    '--filter "{./engine/protocol/ts}..."', '--filter "{./engine/protocol/conformance/reference}..."',
+    '--filter "{./engine/protocol/conformance/interop}..."', '--fail-if-no-match']) {
     test(`${name} requires ${value}`, () => {
       const workflow = source(), step = workflow.jobs.checks.steps.find(step => step.name === name);
       assert.ok(step.run.includes(value));

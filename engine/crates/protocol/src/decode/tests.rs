@@ -5,9 +5,51 @@ use super::*;
 use crate::proto::impluvium::{
     manifest::v3::{Entry, Manifest},
     signed::v1::Envelope,
-    v2::{BeginSessionResponse, CompleteSessionRequest, Discovery, ErrorInfo},
+    v2::{BeginSessionResponse, CompleteSessionRequest, Discovery, ErrorInfo, ListLibraryRequest},
 };
-use buffa::{ExtensionSet, Message};
+use buffa::{
+    DecodeContext, DecodeError, EncodeSink, ExtensionSet, Message, SizeCache, bytes::Buf,
+    encoding::Tag,
+};
+use std::cell::Cell;
+
+std::thread_local! {
+    static MODEL_FIELD_DECODES: Cell<usize> = const { Cell::new(0) };
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct CountedListLibraryRequest(ListLibraryRequest);
+
+buffa::impl_default_instance!(CountedListLibraryRequest);
+
+impl private::Sealed for CountedListLibraryRequest {}
+impl ProtectedMessage for CountedListLibraryRequest {
+    const KIND: MessageKind = MessageKind::ListLibraryRequest;
+}
+
+impl Message for CountedListLibraryRequest {
+    fn compute_size(&self, cache: &mut SizeCache) -> u32 {
+        self.0.compute_size(cache)
+    }
+
+    fn write_to(&self, cache: &mut SizeCache, buf: &mut impl EncodeSink) {
+        self.0.write_to(cache, buf);
+    }
+
+    fn merge_field(
+        &mut self,
+        tag: Tag,
+        buf: &mut impl Buf,
+        ctx: DecodeContext<'_>,
+    ) -> core::result::Result<(), DecodeError> {
+        MODEL_FIELD_DECODES.with(|count| count.set(count.get() + 1));
+        self.0.merge_field(tag, buf, ctx)
+    }
+
+    fn clear(&mut self) {
+        self.0.clear();
+    }
+}
 
 fn varint(out: &mut Vec<u8>, mut n: u64) {
     while n >= 128 {
@@ -109,6 +151,47 @@ fn raw_ambiguities_and_malformed_framing_are_rejected_before_projection() {
 }
 
 #[test]
+fn duplicate_fields_never_reach_the_buffa_model_decoder() {
+    fn take_decode_counts() -> (usize, usize) {
+        (
+            MODEL_DECODE_CALLS.with(|count| count.replace(0)),
+            MODEL_FIELD_DECODES.with(|count| count.replace(0)),
+        )
+    }
+
+    let limit = InputLimit::body(65_536);
+    let duplicate_binary = [8, 1, 8, 1];
+    let duplicate_json = br#"{"pageSize":1,"page_size":1}"#;
+    let duplicate = error(Reason::duplicate_field, "ListLibraryRequest.page_size");
+
+    assert_eq!(take_decode_counts(), (0, 0));
+    assert_eq!(
+        decode_binary::<CountedListLibraryRequest>(&duplicate_binary, limit).unwrap_err(),
+        duplicate
+    );
+    assert_eq!(take_decode_counts(), (0, 0));
+    assert_eq!(
+        decode_json::<CountedListLibraryRequest>(duplicate_json, limit).unwrap_err(),
+        duplicate
+    );
+    assert_eq!(take_decode_counts(), (0, 0));
+
+    let binary = decode_binary::<CountedListLibraryRequest>(&[8, 1], limit).unwrap();
+    assert_eq!(binary.0.page_size, 1);
+    assert_eq!(take_decode_counts(), (1, 1));
+    let json = decode_json::<CountedListLibraryRequest>(br#"{"pageSize":1}"#, limit).unwrap();
+    assert_eq!(json.0.page_size, 1);
+    assert_eq!(take_decode_counts(), (1, 1));
+
+    // The same decoder records field merges when called without the guard.
+    let bypassed: CountedListLibraryRequest = decoder_profile()
+        .decode_from_slice(&duplicate_binary)
+        .unwrap();
+    assert_eq!(bypassed.0.page_size, 1);
+    assert_eq!(take_decode_counts(), (0, 2));
+}
+
+#[test]
 fn unknown_json_subtrees_are_checked_and_depth_is_exact() {
     let limit = InputLimit::body(65_536);
     for depth in [64usize, 65] {
@@ -186,6 +269,37 @@ fn packed_element_limit_precedes_the_next_elements_content() {
         scan_binary(MessageKind::Discovery, &wire, InputLimit::body(65_536)).unwrap_err(),
         error(Reason::element_limit_exceeded, "Discovery.manifest_formats")
     );
+}
+
+#[test]
+fn connect_checks_the_complete_wrapper_before_decoding_a_typed_detail() {
+    use crate::api::ERROR_INFO_DECODE_CALLS;
+
+    ERROR_INFO_DECODE_CALLS.with(|calls| calls.set(0));
+    // The first detail in every case contains a valid ErrorInfo with reason 19.
+    let valid = r#"{"code":"resource_exhausted","details":[{"type":"impluvium.v2.ErrorInfo","value":"CBM="}]"#;
+    for (suffix, reason) in [
+        (r#","message":false}"#, Reason::invalid_json),
+        (r#","co\u0064e":"internal"}"#, Reason::duplicate_json_key),
+    ] {
+        let body = format!("{valid}{suffix}");
+        assert_eq!(
+            decode_error_body(body.as_bytes()).unwrap_err(),
+            error(reason, "")
+        );
+        assert_eq!(ERROR_INFO_DECODE_CALLS.with(std::cell::Cell::get), 0);
+    }
+    let later_detail = r#"{"code":"resource_exhausted","details":[{"type":"impluvium.v2.ErrorInfo","value":"CBM="},{"type":"example.future.Detail","value":"%"}]}"#;
+    assert_eq!(
+        decode_error_body(later_detail.as_bytes()).unwrap_err(),
+        error(Reason::invalid_base64, "")
+    );
+    assert_eq!(ERROR_INFO_DECODE_CALLS.with(std::cell::Cell::get), 0);
+
+    let body = format!("{valid}}}");
+    let checked = decode_error_body(body.as_bytes()).unwrap();
+    assert_eq!(checked.info().unwrap().reason.to_i32(), 19);
+    assert_eq!(ERROR_INFO_DECODE_CALLS.with(std::cell::Cell::get), 1);
 }
 
 #[test]

@@ -209,9 +209,16 @@ pub fn decode_download(
     })
 }
 
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static ERROR_INFO_DECODE_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Decode the ErrorInfo detail itself; Connect JSON wrapper protection belongs
 /// to the transport adapter. Map rules retain the scan's entry order.
 pub fn decode_error_info(bytes: &[u8]) -> Result<ErrorInfo, Diagnostic> {
+    #[cfg(test)]
+    ERROR_INFO_DECODE_CALLS.with(|calls| calls.set(calls.get() + 1));
     let p = project(
         MessageKind::ErrorInfo,
         Codec::Binary,
