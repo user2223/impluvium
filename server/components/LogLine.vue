@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import type { TaskLog } from "~/shared/api/transition/types";
+import type { TaskLog } from "~/shared/api/shapes";
 
 defineProps<{ log: TaskLog; short?: boolean }>();
 

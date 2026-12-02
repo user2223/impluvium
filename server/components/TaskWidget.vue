@@ -7,7 +7,10 @@
       <div class="flex items-center space-x-1">
         <div>
           <CheckCircleIcon v-if="task.success" class="size-5 text-green-600" />
-          <XMarkIcon v-else-if="task.error" class="size-5 text-red-600" />
+          <XMarkIcon
+            v-else-if="task.error !== null && task.error !== undefined"
+            class="size-5 text-red-600"
+          />
           <div
             v-else
             class="size-2 bg-blue-600 rounded-full animate-pulse m-1"
@@ -29,9 +32,9 @@
       <div class="mt-2 bg-zinc-950 px-2 pb-1 rounded-sm">
         <LogLine :short="true" :log="parseTaskLog(task.log.at(-1))" />
       </div>
-      <ul v-if="task.actions" class="mt-1 flex flex-row gap-x-2">
+      <ul v-if="actions.length" class="mt-1 flex flex-row gap-x-2">
         <NuxtLink
-          v-for="[name, link] in task.actions.map((v) => v.split(':'))"
+          v-for="{ name, link } in actions"
           :key="link"
           :href="link"
           class="text-xs text-zinc-100 bg-blue-900 p-1 rounded"
@@ -58,7 +61,11 @@
 
 <script setup lang="ts">
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/24/solid";
-import type { TaskMessage } from "~/shared/api/transition/types";
+import type { TaskMessage } from "~/shared/api/shapes";
 
-defineProps<{ task: TaskMessage | undefined; active?: boolean }>();
+const props = defineProps<{
+  task: TaskMessage | undefined;
+  active?: boolean;
+}>();
+const actions = computed(() => parseTaskActions(props.task?.actions ?? []));
 </script>

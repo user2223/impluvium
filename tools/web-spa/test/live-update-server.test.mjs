@@ -298,7 +298,10 @@ test('task sockets retain API token access and distinguish absent or expired tok
     const socket = peer(new Headers({ Authorization: 'Bearer sample-token' }));
     await route.open(socket);
     await route.message(socket, { text: () => 'connect/sample-task' });
-    assert.equal(JSON.parse(socket.frames.at(-1)).id, 'sample-task');
+    const [snapshot, terminal] = socket.frames.slice(1);
+    assert.equal(JSON.parse(snapshot).id, 'sample-task');
+    assert.equal(terminal, 'disconnect/sample-task');
+    assert.equal(socket.frames.length, 3);
     state.tokens.get('sample-token').acls = [];
     await route.message(socket, { text: () => 'connect/sample-task' });
     assert.match(socket.frames.at(-1), /^error\/sample-task\/Unknown task\//);

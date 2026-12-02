@@ -54,7 +54,7 @@
                       class="size-5 text-green-600"
                     />
                     <XMarkIcon
-                      v-else-if="task.error"
+                      v-else-if="task.error !== null"
                       class="size-5 text-red-600"
                     />
                     <div
@@ -66,11 +66,12 @@
                     {{ task.name }}
                   </h3>
                 </div>
-                <ul v-if="task.actions" class="mt-1 flex flex-row gap-x-2">
+                <ul
+                  v-if="task.actions.length"
+                  class="mt-1 flex flex-row gap-x-2"
+                >
                   <NuxtLink
-                    v-for="[name, link] in task.actions.map((v) =>
-                      v.split(':'),
-                    )"
+                    v-for="{ name, link } in task.actions"
                     :key="link"
                     :href="link"
                     class="text-xs text-zinc-100 bg-blue-900 p-1 rounded"
@@ -219,7 +220,14 @@
 <script lang="ts" setup>
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/24/solid";
 import { PlayIcon } from "@heroicons/vue/24/outline";
-import type { TaskGroup } from "~/shared/api/transition/types";
+import { sessionContext } from "~/composables/session-context";
+import {
+  failureMessage,
+  failureStatus,
+  failureText,
+  readFailure,
+} from "~/shared/api/error";
+import type { TaskGroup } from "~/shared/api/shapes";
 
 useHead({
   title: "Tasks",
@@ -231,17 +239,45 @@ definePageMeta({
 
 const { t } = useI18n();
 const taskStatus = useTaskConnection();
+const scope = getCurrentScope();
+const nuxtApp = useNuxtApp();
 
-const { runningTasks, historicalTasks, dailyTasks, weeklyTasks, other } =
-  await $apiFetch("GET /api/v1/admin/task");
+// Preserve the overview's single retry for transient HTTP and network errors.
+const retryStatuses = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
+
+async function loadTasks() {
+  const { signal } = sessionContext();
+  const request = () => $registryFetch("GET /api/v1/admin/task", { signal });
+  try {
+    return await request();
+  } catch (error) {
+    const status = failureStatus(error);
+    const retryable =
+      status === undefined
+        ? error instanceof TypeError
+        : retryStatuses.has(status);
+    if (signal.aborted || !retryable) throw error;
+  }
+  return request();
+}
+
+const { body } = await loadTasks().catch((error: unknown) => {
+  throw createError({
+    statusCode: failureStatus(error) ?? 500,
+    message: failureText(error, t("errors.unknown")),
+  });
+});
+const { runningTasks, dailyTasks, weeklyTasks, other } = body;
+const historicalTasks = body.historicalTasks.map((task) => ({
+  ...task,
+  actions: parseTaskActions(task.actions),
+}));
 
 const liveRunningTasks = ref(
-  await Promise.all(runningTasks.map((e) => useTask(e))),
+  scope?.active ? (scope.run(() => runningTasks.map(useTask)) ?? []) : [],
 );
 
-const scheduledTasks: {
-  [key in TaskGroup]: { name: string; description: string };
-} = {
+const scheduledTasks = {
   "cleanup:invitations": {
     name: t("tasks.admin.scheduled.cleanupInvitationsName"),
     description: t("tasks.admin.scheduled.cleanupInvitationsDescription"),
@@ -270,14 +306,35 @@ const scheduledTasks: {
     name: "Check Integrity",
     description: "Re-imports all versions and updates their manifests.",
   },
-};
+} satisfies Record<TaskGroup, { name: string; description: string }>;
 
-async function startTask(taskGroup: string) {
-  const task = await $apiFetch("POST /api/v1/admin/task", {
-    body: { taskGroup },
-    failTitle: "Failed to start task",
-  });
-  const taskRef = await useTask(task.id);
-  liveRunningTasks.value.push(taskRef);
+async function startTask(taskGroup: TaskGroup) {
+  const { signal } = sessionContext();
+  try {
+    const { body: task } = await $registryFetch("POST /api/v1/admin/task", {
+      body: { taskGroup },
+    });
+    if (signal.aborted || !scope?.active) return;
+    scope.run(() => {
+      liveRunningTasks.value.push(useTask(task.id));
+    });
+  } catch (error) {
+    if (
+      signal.aborted ||
+      (error instanceof DOMException && error.name === "AbortError")
+    ) {
+      return;
+    }
+    nuxtApp.runWithContext(() =>
+      createModal(
+        ModalType.Notification,
+        {
+          title: "Failed to start task",
+          description: failureMessage(readFailure(error)),
+        },
+        (_, close) => close(),
+      ),
+    );
+  }
 }
 </script>

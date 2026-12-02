@@ -1,79 +1,159 @@
-import type { TaskMessage } from "~/shared/api/transition/types";
+import {
+  registrySockets,
+  type RegistrySocketMap,
+} from "../shared/api/generated/sockets.ts";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 
-const taskStates = new Map<string, Ref<TaskMessage | undefined>>();
-const observers = new Map<string, number>();
-const subscriptions = new Set<string>();
+const taskSocket = registrySockets["/api/v1/task"];
+type TaskSocket = RegistrySocketMap[typeof taskSocket.path];
+type TaskMessage = TaskSocket["serverToClient"]["json"];
+type TaskServerText = TaskSocket["serverToClient"]["text"];
+type TaskClientText = TaskSocket["clientToServer"]["text"];
+
+const connect = "connect" satisfies TaskServerText;
+const disconnectPrefix = "disconnect/" satisfies TaskServerText;
+type ControlPrefix<Frame> = Frame extends `${infer Command}/${string}`
+  ? `${Command}/`
+  : never;
+const errorPrefix = "error/" satisfies ControlPrefix<TaskServerText>;
+
+function subscription(id: string): TaskClientText {
+  return `connect/${id}`;
+}
+
+// JSON.parse already guarantees that an optional error is JSON. Only check
+// the fields the client needs to apply an update.
+function isTaskMessage(value: unknown): value is TaskMessage {
+  if (value === null || typeof value !== "object") return false;
+  const { id, name, progress, success, log, actions, reset } = value as Record<
+    string,
+    unknown
+  >;
+  return (
+    typeof id === "string" &&
+    typeof name === "string" &&
+    typeof progress === "number" &&
+    Number.isFinite(progress) &&
+    typeof success === "boolean" &&
+    Array.isArray(log) &&
+    log.every((line) => typeof line === "string") &&
+    Array.isArray(actions) &&
+    actions.every((action) => typeof action === "string") &&
+    (reset === undefined || typeof reset === "boolean")
+  );
+}
+
+interface ObservedTask {
+  snapshot: Ref<TaskMessage | undefined>;
+  observers: number;
+  phase: "pending" | "streaming" | "finished" | "rejected";
+}
+
+const taskStates = new Map<string, ObservedTask>();
 let channel: WebSocketHandler | undefined;
 export const useTaskReady = () => useState("taskready", () => false);
 export const useTaskConnection = () =>
   useState<ConnectionStatus>("task-connection", () => "closed");
 
+function clearTasks() {
+  const tasks = [...taskStates.values()];
+  taskStates.clear();
+  for (const task of tasks) task.snapshot.value = undefined;
+}
+
+function removeTask(id: string, task: ObservedTask) {
+  taskStates.delete(id);
+  task.snapshot.value = undefined;
+}
+
+function requestTask(id: string, task: ObservedTask, ws = channel) {
+  task.phase = "pending";
+  task.snapshot.value = undefined;
+  ws?.send(subscription(id));
+}
+
+function receivingTask(id: string) {
+  const task = taskStates.get(id);
+  if (task?.phase === "pending" || task?.phase === "streaming") return task;
+}
+
 export function startTaskConnection() {
   const ready = useTaskReady();
   const status = useTaskConnection();
-  const awaitingSnapshot = new Set<string>();
   const ws = new WebSocketHandler(
-    "/api/v1/task",
+    taskSocket.path,
     (session) => session.admin,
     (value) => {
-      status.value = value;
+      if (value === "unauthenticated") clearTasks();
       if (value !== "connected") ready.value = false;
+      status.value = value;
     },
-    () => {
-      for (const state of taskStates.values()) state.value = undefined;
-      taskStates.clear();
-      observers.clear();
-      subscriptions.clear();
-      awaitingSnapshot.clear();
-      ready.value = false;
-    },
+    clearTasks,
   );
   channel = ws;
   ws.onOpen(() => {
-    for (const id of subscriptions) {
-      awaitingSnapshot.add(id);
-      taskStates.get(id)!.value = undefined;
-      ws.send(`connect/${id}`);
+    for (const [id, task] of taskStates) {
+      // A replacement socket only needs streams that still have a viewer.
+      if (!task.observers) removeTask(id, task);
+      else if (task.phase !== "finished") requestTask(id, task, ws);
     }
   });
   ws.listen((message) => {
-    if (message === "connect") {
+    if (message === connect) {
       ready.value = true;
       status.value = "connected";
       return;
     }
-    try {
-      const msg = JSON.parse(message) as TaskMessage;
-      if (!msg || typeof msg.id !== "string" || !Array.isArray(msg.log)) return;
-      const state = taskStates.get(msg.id);
-      if (!state || !subscriptions.has(msg.id)) return;
-      if (awaitingSnapshot.delete(msg.id) || !state.value || msg.reset) {
-        state.value = msg;
-      } else {
-        const log = [...state.value.log, ...msg.log];
-        state.value = { ...msg, log };
+    if (message.startsWith(disconnectPrefix)) {
+      const id = message.slice(disconnectPrefix.length);
+      const task = receivingTask(id);
+      if (task) {
+        task.phase = "finished";
+        if (!task.observers) removeTask(id, task);
       }
-    } catch {
-      const [action, id, title, description] = message.split("/");
-      const state = taskStates.get(id);
-      if (action === "disconnect") {
-        // The server sends this after the final snapshot. Keep that result
-        // visible and owned by the session, but stop resubscribing this task.
-        subscriptions.delete(id);
-        awaitingSnapshot.delete(id);
-      } else if (action === "error" && state) {
-        state.value = {
+      return;
+    }
+    if (message.startsWith(errorPrefix)) {
+      const [id, title, ...description] = message
+        .slice(errorPrefix.length)
+        .split("/");
+      if (!id || title === undefined || description.length === 0) return;
+      const task = receivingTask(id);
+      if (task) {
+        task.phase = "rejected";
+        if (!task.observers) {
+          removeTask(id, task);
+          return;
+        }
+        task.snapshot.value = {
           id,
           name: "Unknown task",
           success: false,
           progress: 0,
-          error: { title, description },
+          error: { title, description: description.join("/") },
           log: [],
           actions: [],
         };
       }
+      return;
     }
+
+    let msg: unknown;
+    try {
+      msg = JSON.parse(message);
+    } catch {
+      return;
+    }
+    if (!isTaskMessage(msg)) return;
+    const task = receivingTask(msg.id);
+    if (!task) return;
+    const previous =
+      task.phase === "streaming" ? task.snapshot.value : undefined;
+    task.phase = "streaming";
+    task.snapshot.value =
+      previous && !msg.reset
+        ? { ...msg, log: [...previous.log, ...msg.log] }
+        : msg;
   });
   return () => {
     ws.dispose();
@@ -82,26 +162,27 @@ export function startTaskConnection() {
 }
 
 export const useTask = (taskId: string): Ref<TaskMessage | undefined> => {
-  let state = taskStates.get(taskId);
-  if (!state) {
-    state = ref(undefined);
-    taskStates.set(taskId, state);
-    subscriptions.add(taskId);
-    channel?.send(`connect/${taskId}`);
-  }
-  observers.set(taskId, (observers.get(taskId) ?? 0) + 1);
-  const observedState = state;
+  const existing = taskStates.get(taskId);
+  const task: ObservedTask = existing ?? {
+    snapshot: ref(undefined),
+    observers: 0,
+    phase: "pending",
+  };
+  if (!existing) taskStates.set(taskId, task);
+  task.observers++;
   if (getCurrentScope()) {
     onScopeDispose(() => {
-      if (taskStates.get(taskId) !== observedState) return;
-      const remaining = (observers.get(taskId) ?? 1) - 1;
-      if (remaining > 0) observers.set(taskId, remaining);
-      else {
-        observers.delete(taskId);
-        taskStates.delete(taskId);
-        subscriptions.delete(taskId);
+      if (taskStates.get(taskId) !== task) return;
+      task.observers--;
+      if (
+        !task.observers &&
+        (task.phase === "finished" || task.phase === "rejected")
+      ) {
+        removeTask(taskId, task);
       }
     });
   }
-  return state;
+  // Leave an active or pending stream on this socket to avoid a second catch-up.
+  if (!existing || task.phase === "rejected") requestTask(taskId, task);
+  return task.snapshot;
 };

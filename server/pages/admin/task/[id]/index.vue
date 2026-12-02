@@ -24,13 +24,13 @@
       >
         <div>
           <CheckCircleIcon v-if="task.success" class="size-8 text-green-600" />
-          <XMarkIcon v-else-if="task.error" class="size-8 text-red-600" />
+          <XMarkIcon v-else-if="hasError" class="size-8 text-red-600" />
           <div v-else class="size-4 bg-blue-600 rounded-full animate-pulse" />
         </div>
         {{ task.name }}
       </h1>
       <div
-        v-if="task.error"
+        v-if="hasError"
         class="rounded-md bg-red-500/15 p-4 outline outline-red-500/25"
       >
         <div class="flex">
@@ -39,25 +39,25 @@
           </div>
           <div class="ml-3">
             <h3 class="text-sm font-medium text-red-200">
-              {{ task.error.title }}
+              {{ taskError?.title ?? $t("errors.unknown") }}
             </h3>
-            <div class="mt-2 text-sm text-red-200/80">
-              {{ task.error.description }}
+            <div
+              v-if="taskError?.description"
+              class="mt-2 text-sm text-red-200/80"
+            >
+              {{ taskError.description }}
             </div>
           </div>
         </div>
       </div>
       <ul class="flex flex-row flex-wrap items-center h-12 gap-x-3">
-        <li
-          v-for="[name, link] in task.actions.map((v) => v.split(':'))"
-          :key="link"
-        >
+        <li v-for="{ name, link } in actions" :key="link">
           <NuxtLink :href="link">
             <LoadingButton :loading="false"> {{ name }} </LoadingButton>
           </NuxtLink>
         </li>
         <li
-          v-if="task.actions.length == 0"
+          v-if="actions.length === 0"
           class="text-md uppercase font-display font-bold text-zinc-700"
         >
           {{ $t("tasks.admin.noActions") }}
@@ -102,10 +102,16 @@ import { CheckCircleIcon } from "@heroicons/vue/24/solid";
 import { XMarkIcon, XCircleIcon } from "@heroicons/vue/24/outline";
 
 const route = useRoute();
-const taskId = route.params.id.toString();
+const taskId = String(route.params.id);
 
 const task = useTask(taskId);
 const taskStatus = useTaskConnection();
+const hasError = computed(() => {
+  const error = task.value?.error;
+  return error !== null && error !== undefined;
+});
+const taskError = computed(() => readTaskError(task.value?.error));
+const actions = computed(() => parseTaskActions(task.value?.actions ?? []));
 
 definePageMeta({
   layout: "admin",

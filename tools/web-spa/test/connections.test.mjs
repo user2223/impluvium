@@ -10,6 +10,10 @@ import { startTaskConnection, useTask, useTaskReady, useTaskConnection } from '.
 import { startSystemConnection, useSystemData, useSystemConnection } from '../../../server/composables/admin-home.ts';
 import { taskSocketFixture } from './server-fixture.mjs';
 
+function taskFrame(id, log, progress) {
+  return JSON.stringify({ id, name: 'Task', success: false, progress, log, actions: [] });
+}
+
 async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/5.0') {
   const originals = new Map();
   const install = (name, value) => {
@@ -149,8 +153,8 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     assert.deepEqual(task.sent, ['connect/synthetic-task']);
     task.message('connect');
     assert.equal(useTaskReady().value, true);
-    task.message(JSON.stringify({ id: 'synthetic-task', log: ['first'], progress: 1 }));
-    task.message(JSON.stringify({ id: 'synthetic-task', log: ['second'], progress: 2 }));
+    task.message(taskFrame('synthetic-task', ['first'], 1));
+    task.message(taskFrame('synthetic-task', ['second'], 2));
     assert.deepEqual(watched.value.log, ['first', 'second']);
     notification.message(JSON.stringify({ id: 'live', title: 'Live' }));
     pendingLists.at(-1).resolve([{ id: 'live', title: 'Snapshot' }, { id: 'missed', title: 'Missed' }]);
@@ -168,7 +172,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     recovered.open();
     assert.equal(watched.value, undefined);
     assert.deepEqual(recovered.sent, ['connect/synthetic-task']);
-    recovered.message(JSON.stringify({ id: 'synthetic-task', log: ['first', 'second', 'third'], progress: 3 }));
+    recovered.message(taskFrame('synthetic-task', ['first', 'second', 'third'], 3));
     assert.deepEqual(watched.value.log, ['first', 'second', 'third']);
     recovered.message('disconnect/synthetic-task');
     assert.equal(watched.value.progress, 3);
@@ -252,7 +256,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     newTask.open();
     assert.deepEqual(newTask.sent, []);
     const next = useTask('new-task');
-    newTask.message(JSON.stringify({ id: 'new-task', log: ['new'], progress: 10 }));
+    newTask.message(taskFrame('new-task', ['new'], 10));
     assert.deepEqual(next.value.log, ['new']);
   });
 });

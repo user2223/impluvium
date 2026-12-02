@@ -1,6 +1,6 @@
-import type { TaskLog } from "~/shared/api/transition/types";
+import type { TaskLog } from "../shared/api/shapes/TaskLog";
 
-const labelNumberMap = {
+const labelNumberMap: Partial<Record<number, string>> = {
   100: "silent",
   60: "fatal",
   50: "error",
@@ -11,15 +11,33 @@ const labelNumberMap = {
   0: "off",
 };
 
-export function parseTaskLog(logStr?: string | undefined): TaskLog {
-  if (!logStr) return { msg: "", time: "", level: "" };
-  const log = JSON.parse(logStr);
-
-  if (typeof log.level === "number") {
-    log.level = labelNumberMap[
-      log.level as keyof typeof labelNumberMap
-    ] as string;
+export function parseTaskLog(logStr?: string): TaskLog {
+  const empty: TaskLog = { msg: "", time: "", level: "" };
+  if (!logStr) return empty;
+  let log: unknown;
+  try {
+    log = JSON.parse(logStr);
+  } catch {
+    return empty;
   }
-
-  return log;
+  if (log === null || typeof log !== "object") return empty;
+  // Older stored logs used message and timestamp and could omit the level.
+  const {
+    message,
+    timestamp,
+    msg = message,
+    time = timestamp,
+    level,
+    prefix,
+  } = log as Record<string, unknown>;
+  const label =
+    typeof level === "number"
+      ? (labelNumberMap[level] ?? String(level))
+      : level;
+  return {
+    msg: typeof msg === "string" ? msg : "",
+    time: typeof time === "string" ? time : "",
+    level: typeof label === "string" ? label : "",
+    ...(typeof prefix === "string" ? { prefix } : {}),
+  };
 }

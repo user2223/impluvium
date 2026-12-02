@@ -73,14 +73,15 @@ test('a task socket keeps cookie authentication from a cold session cache throug
   server.state.admin = true;
   const socket = server.peer(new Headers({ Cookie: `drop-token=${token}` }));
   const snapshot = JSON.stringify({ id: 'sample-task', name: 'Sample task', success: false, log: [], progress: 0, actions: [] });
+  const archived = [snapshot, 'disconnect/sample-task'];
   await server.route.open(socket);
   assert.deepEqual(socket.frames, ['connect']);
   await server.route.message(socket, { text: () => 'connect/sample-task' });
   await server.route.message(socket, { text: () => 'connect/sample-task' });
-  assert.deepEqual(socket.frames, ['connect', snapshot, snapshot]);
+  assert.deepEqual(socket.frames, ['connect', ...archived, ...archived]);
   assert.equal(state.reads, 1, 'Open reads the database; message authentication and task ACL checks use the cache');
   await handler.signoutByToken(token);
   await server.route.message(socket, { text: () => 'connect/sample-task' });
-  assert.deepEqual(socket.frames, ['connect', snapshot, snapshot, 'unauthenticated']);
+  assert.deepEqual(socket.frames, ['connect', ...archived, ...archived, 'unauthenticated']);
   await server.route.close(socket);
 });

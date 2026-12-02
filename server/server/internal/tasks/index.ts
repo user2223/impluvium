@@ -36,7 +36,7 @@ type FinishedTask = {
 
 // a currently running task in the pool
 type TaskPoolEntry = FinishedTask & {
-  clients: Map<string, boolean>;
+  clients: Map<string, number>;
 };
 
 /**
@@ -86,7 +86,6 @@ class TaskHandler {
 
     let updateCollectTimeout: NodeJS.Timeout | undefined;
     let updateCollectResolves: Array<(value: unknown) => void> = [];
-    let logOffset: number = 0;
 
     // if taskgroup disallows concurrency
     if (!taskGroups[task.taskGroup].concurrency) {
@@ -115,22 +114,22 @@ class TaskHandler {
           const taskEntry = this.taskPool.get(task.id);
           if (!taskEntry) return;
 
-          const taskMessage: TaskMessage = {
+          const taskMessage: Omit<TaskMessage, "log"> = {
             id: task.id,
             name: task.name,
             success: taskEntry.success,
             progress: taskEntry.progress,
             error: taskEntry.error,
-            log: taskEntry.log.slice(logOffset),
             reset,
             actions: taskEntry.actions,
           };
-          logOffset = taskEntry.log.length;
 
-          for (const clientId of taskEntry.clients.keys()) {
+          for (const [clientId, offset] of taskEntry.clients) {
             const client = this.clientRegistry.get(clientId);
             if (!client) continue;
-            client.send(JSON.stringify(taskMessage));
+            const log = taskEntry.log.slice(reset ? 0 : offset);
+            client.send(JSON.stringify({ ...taskMessage, log }));
+            taskEntry.clients.set(clientId, taskEntry.log.length);
           }
           updateCollectTimeout = undefined;
 
@@ -239,12 +238,12 @@ class TaskHandler {
       taskEntry.endTime = new Date().toISOString();
       await updateAllClients();
 
-      if (!parentTask) {
-        for (const clientId of taskEntry.clients.keys()) {
-          if (!this.clientRegistry.get(clientId)) continue;
-          this.disconnect(clientId, task.id);
-        }
+      for (const clientId of taskEntry.clients.keys()) {
+        if (!this.clientRegistry.get(clientId)) continue;
+        this.disconnect(clientId, task.id);
+      }
 
+      if (!parentTask) {
         await prisma.task.create({
           data: {
             id: task.id,
@@ -307,11 +306,6 @@ class TaskHandler {
     }
 
     if (!isCurrent()) return;
-    this.clientRegistry.set(clientId, peer);
-    if ("clients" in task) {
-      task.clients.set(clientId, true); // Uniquely insert client to avoid sending duplicate traffic
-    }
-
     const catchupMessage: TaskMessage = {
       id: taskId,
       name: task.name,
@@ -324,13 +318,28 @@ class TaskHandler {
       actions: task.actions as TaskActionLink[],
     };
     if (!isCurrent()) return;
+    const runningTask = this.taskPool.get(taskId);
+    // ACL checks can outlast the task. A finished task only has a snapshot.
+    const liveTask =
+      runningTask && runningTask === task && runningTask.endTime === undefined
+        ? runningTask
+        : undefined;
+    if (liveTask) {
+      this.clientRegistry.set(clientId, peer);
+      liveTask.clients.set(clientId, task.log.length);
+    }
     peer.send(JSON.stringify(catchupMessage));
+    if (!liveTask) this.sendDisconnectFrame(peer, taskId);
+  }
+
+  private sendDisconnectFrame(peer: PeerImpl, taskId: string) {
+    peer.send(`disconnect/${taskId}`);
   }
 
   sendDisconnectEvent(id: string, taskId: string) {
     const client = this.clientRegistry.get(id);
     if (!client) return;
-    client.send(`disconnect/${taskId}`);
+    this.sendDisconnectFrame(client, taskId);
   }
 
   disconnectAll(id: string, notify = true) {
