@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
-import { loadWrapper } from '../../web-api/test/wrapper.mjs';
+import { loadRegistryWrapper, loadWrapper } from '../../web-api/test/wrapper.mjs';
 import { WebSocketHandler } from '../../../server/composables/ws.ts';
 import { advanceSessionContext, confirmSessionContext } from '../../../server/composables/session-context.ts';
 import { startNotificationConnection, useNotifications, useNotificationConnection } from '../../../server/composables/notifications.ts';
 import { startTaskConnection, useTask, useTaskReady, useTaskConnection } from '../../../server/composables/task.ts';
 import { startSystemConnection, useSystemData, useSystemConnection } from '../../../server/composables/admin-home.ts';
+import { formatRamBytes, getRamBarColor } from '../../../server/utils/ram.ts';
+import { notification as notificationRow, systemSample } from '../../web-api/test/fixtures/socket-consumer-types.mts';
 import { taskSocketFixture } from './server-fixture.mjs';
 
 function taskFrame(id, log, progress) {
@@ -59,9 +61,11 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
     assert.equal(key, 'GET /api/v1/notifications');
     assert.ok(deadlines.length, 'Every snapshot attempt must have a deadline');
     assert.equal(options.signal.aborted, false);
-    assert.equal(Object.hasOwn(options, 'retry'), false);
+    assert.deepEqual(Object.keys(options), ['signal']);
     return new Promise((resolve, reject) => pendingLists.push({
-      resolve: (body) => resolve({ status: 200, kind: 'json', body }), reject, options,
+      resolve: (body) => resolve({ status: 200, kind: 'json', body }),
+      reject,
+      options,
     }));
   });
   const disposers = [];
@@ -95,6 +99,10 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
       else delete globalThis[name];
     }
   }
+}
+
+function responseError(status) {
+  return Object.assign(new Error(`Snapshot failed with HTTP ${status}`), { response: { status } });
 }
 
 test('channels follow sessions, reconnect with capped backoff and stop on auth failure', async () => {
@@ -156,14 +164,24 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     task.message(taskFrame('synthetic-task', ['first'], 1));
     task.message(taskFrame('synthetic-task', ['second'], 2));
     assert.deepEqual(watched.value.log, ['first', 'second']);
-    notification.message(JSON.stringify({ id: 'live', title: 'Live' }));
-    pendingLists.at(-1).resolve([{ id: 'live', title: 'Snapshot' }, { id: 'missed', title: 'Missed' }]);
+    const live = notificationRow('live', 'Live');
+    const tied = notificationRow('tied');
+    const lastTied = notificationRow('last-tied');
+    const older = { ...notificationRow('older'), created: '2026-01-02T03:04:02.000Z' };
+    const missed = { ...notificationRow('missed'), created: '2026-01-02T03:04:04.000Z' };
+    notification.message(JSON.stringify(older));
+    notification.message(JSON.stringify({ ...live, title: 'Initial live' }));
+    notification.message(JSON.stringify(tied));
+    notification.message(JSON.stringify(lastTied));
+    assert.deepEqual(useNotifications().value.map((item) => item.id), ['last-tied', 'tied', 'live', 'older']);
+    notification.message(JSON.stringify(live));
+    assert.deepEqual(useNotifications().value, [live, lastTied, tied, older]);
+    pendingLists.at(-1).resolve([{ ...live, title: 'Snapshot' }, lastTied, tied, missed, older]);
     await flush();
-    assert.deepEqual(useNotifications().value.map((value) => value.id).sort(), ['live', 'missed']);
-    assert.equal(useNotifications().value.find((value) => value.id === 'live').title, 'Live');
+    assert.deepEqual(useNotifications().value, [live, lastTied, tied, missed, older]);
     assert.equal(useNotificationConnection().value, 'connected');
     system.message(JSON.stringify({ totalRam: 100, freeRam: 20, cpuLoad: 5, cpuCores: 4 }));
-    assert.equal(useSystemData().value.freeRam, 20);
+    assert.equal(useSystemData().value.freeRam, 20n);
     assert.equal(useSystemConnection().value, 'connected');
 
     task.close();
@@ -189,15 +207,14 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     // An HTTP failure must recover even while the reopened socket stays open.
     const socketCount = sockets.length;
     const rejectSnapshot = async () => {
-      const error = Object.assign(new Error('Temporary failure'), {
-        status: 401, response: { status: 503 },
-      });
+      const error = Object.assign(responseError(503), { status: 401 });
       const first = pendingLists.at(-1);
       const count = pendingLists.length;
       first.reject(error);
       await flush();
       assert.equal(pendingLists.length, count + 1, 'A transient failure retries immediately once');
       assert.strictEqual(pendingLists.at(-1).options.signal, first.options.signal);
+      assert.equal(timers.size, 0);
       pendingLists.at(-1).reject(error);
       await flush();
       assert.equal(pendingLists.length, count + 1);
@@ -210,11 +227,13 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
       assert.equal(interrupted.value, true);
       assert.equal(sockets.length, socketCount);
     }
-    recoveredNotification.message(JSON.stringify({ id: 'live', title: 'Recovered live' }));
-    pendingLists.at(-1).resolve([{ id: 'live' }, { id: 'missed-during-outage' }]);
+    const recoveredLive = { ...live, title: 'Recovered live' };
+    const outage = { ...missed, id: 'missed-during-outage' };
+    recoveredNotification.message(JSON.stringify(recoveredLive));
+    pendingLists.at(-1).resolve([live, outage]);
     await flush();
     assert.equal(useNotificationConnection().value, 'connected');
-    assert.deepEqual(useNotifications().value.map((item) => item.id).sort(), ['live', 'missed-during-outage']);
+    assert.deepEqual(useNotifications().value, [recoveredLive, outage]);
     assert.equal(timers.size, 0);
     recoveredNotification.close();
     retry();
@@ -228,11 +247,12 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
       confirmSessionContext({ id: 'synthetic-admin', admin: true });
       const denied = sockets.findLast((socket) => socket.url.endsWith('/notifications/ws'));
       denied.open();
-      pendingLists.at(-1).reject(Object.assign(new Error('Unauthorized'), { response: { status } }));
+      const deniedCount = pendingLists.length;
+      pendingLists.at(-1).reject(responseError(status));
       await flush();
+      assert.equal(pendingLists.length, deniedCount, 'Authentication failures must stop immediate retries');
       assert.equal(useNotificationConnection().value, 'unauthenticated');
       assert.equal(timers.size, 0, 'Authentication failures must stop list retries');
-      const deniedCount = pendingLists.length;
       denied.close();
       retry();
       sockets.at(-1).open();
@@ -247,8 +267,8 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     assert.deepEqual(useNotifications().value, []);
     assert.equal(watched.value, undefined);
     assert.equal(useTaskReady().value, false);
-    oldList.resolve([{ id: 'old-session', title: 'Old' }]);
-    notification.message(JSON.stringify({ id: 'old-frame' }));
+    oldList.resolve([notificationRow('old-session', 'Old')]);
+    notification.message(JSON.stringify(notificationRow('old-frame')));
     await flush();
     assert.deepEqual(useNotifications().value, []);
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
@@ -267,7 +287,7 @@ test('live notification retries share the original deadline and recover without 
     confirmSessionContext({ id: 'synthetic-user', admin: false });
     sockets.at(-1).open();
     const first = pendingLists.at(-1);
-    const unavailable = Object.assign(new Error('Temporary failure'), { response: { status: 503 } });
+    const unavailable = responseError(503);
     first.reject(unavailable);
     await flush();
     assert.equal(pendingLists.length, 2);
@@ -275,10 +295,11 @@ test('live notification retries share the original deadline and recover without 
     assert.strictEqual(pendingLists.at(-1).options.signal, first.options.signal);
     assert.equal(timers.size, 0);
     assert.equal(interrupted.value, false, 'A first transient failure must not raise the warning');
-    pendingLists.at(-1).resolve([{ id: 'after-retry' }]);
+    const snapshot = [notificationRow('after-retry')];
+    pendingLists.at(-1).resolve(snapshot);
     await flush();
     assert.equal(useNotificationConnection().value, 'connected');
-    assert.deepEqual(useNotifications().value, [{ id: 'after-retry' }]);
+    assert.deepEqual(useNotifications().value, snapshot);
 
     sockets.at(-1).close();
     assert.equal(retry(), 1000);
@@ -299,6 +320,193 @@ test('live notification retries share the original deadline and recover without 
     assert.equal(useNotificationConnection().value, 'interrupted');
     assert.equal(timers.size, 1);
   });
+});
+
+test('a live snapshot retries HTTP 503 immediately through the registry within one deadline', async () => {
+  await connectionFixture(async ({ sockets, timers, deadlines, disposers, interrupted, install, retry }) => {
+    const { $registryFetch } = await loadRegistryWrapper();
+    install('$registryFetch', $registryFetch);
+    const calls = [];
+    install('fetch', (url, options) => {
+      assert.equal(url, '/api/v1/notifications');
+      assert.equal(options.method, 'GET');
+      return new Promise((resolve) => calls.push({ resolve, signal: options.signal }));
+    });
+    disposers.push(startNotificationConnection());
+    const session = { id: 'sample-user', admin: false };
+    confirmSessionContext(session);
+    sockets.at(-1).open();
+    assert.equal(calls.length, 1);
+    calls[0].resolve(new Response(null, { status: 503 }));
+    await flush();
+    assert.equal(calls.length, 2);
+    assert.equal(deadlines.length, 1);
+    assert.equal(timers.size, 0);
+    assert.equal(interrupted.value, false);
+    const snapshot = [notificationRow('snapshot')];
+    calls[1].resolve(Response.json(snapshot));
+    await flush();
+    assert.deepEqual(useNotifications().value, snapshot);
+    assert.equal(useNotificationConnection().value, 'connected');
+    assert.equal(interrupted.value, false);
+    assert.equal(timers.size, 0);
+
+    advanceSessionContext();
+    confirmSessionContext(session);
+    sockets.at(-1).open();
+    const timeout = new DOMException('The request timed out', 'TimeoutError');
+    deadlines.at(-1).abort(timeout);
+    await flush();
+    assert.equal(calls.length, 3, 'An expired deadline leaves no time for an immediate retry');
+    assert.equal(calls[2].signal.aborted, true);
+    assert.equal(interrupted.value, true);
+    assert.equal(retry(), 1000);
+
+    const first = calls.at(-1);
+    first.resolve(new Response(null, { status: 503 }));
+    await flush();
+    const second = calls.at(-1);
+    assert.notEqual(second, first);
+    const callCount = calls.length;
+    assert.equal(deadlines.length, 3, 'The immediate retry keeps the original deadline');
+    deadlines.at(-1).abort(timeout);
+    await flush();
+    assert.equal(second.signal.aborted, true);
+    assert.equal(calls.length, callCount, 'An expired retry must not start a third attempt');
+    assert.equal(interrupted.value, true);
+    assert.equal(retry(), 2000);
+  });
+});
+
+test('notification recovery validates snapshots and incremental frames and stops on HTTP 401', async () => {
+  await connectionFixture(async ({ sockets, timers, pendingLists, disposers, retry }) => {
+    disposers.push(startNotificationConnection());
+    confirmSessionContext({ id: 'sample-user', admin: false });
+    const socket = sockets.at(-1);
+    socket.open();
+    const increment = { ...notificationRow('live'), nonce: 'sample-nonce' };
+    socket.message(JSON.stringify(increment));
+    const invalidTimestamps = [
+      'bad-date',
+      '2026-02-29T03:04:05.000Z',
+      '2026-01-02T03:04:05.000+00:00',
+      '2026-01-02T03:04:05Z',
+    ];
+    for (const frame of ['{', 'null', JSON.stringify({ ...increment, actions: [1] }),
+      ...invalidTimestamps.map((created) => JSON.stringify({ ...increment, created }))]) {
+      socket.message(frame);
+      assert.deepEqual(useNotifications().value, [increment]);
+    }
+
+    for (const [patch, delay] of [[{ read: 'false' }, 1000], [{ created: 'bad-date' }, 2000]]) {
+      pendingLists.at(-1).resolve([notificationRow('snapshot'), { ...notificationRow('invalid'), ...patch }]);
+      await flush();
+      assert.deepEqual(useNotifications().value, [increment]);
+      assert.equal(useNotificationConnection().value, 'interrupted');
+      assert.equal(retry(), delay);
+    }
+
+    pendingLists.at(-1).reject(Object.assign(new Error('Local failure'), { status: 401 }));
+    await flush();
+    assert.equal(useNotificationConnection().value, 'interrupted');
+    assert.equal(retry(), 4000);
+
+    pendingLists.at(-1).reject(responseError(401));
+    await flush();
+    assert.equal(useNotificationConnection().value, 'unauthenticated');
+    assert.equal(timers.size, 0);
+  });
+});
+
+test('system recovery retains the last sample until a valid frame and converts exact RAM bytes', async () => {
+  await connectionFixture(async ({ sockets, timers, disposers, retry }) => {
+    disposers.push(startSystemConnection());
+    confirmSessionContext({ id: 'sample-admin', admin: true });
+    const socket = sockets.at(-1);
+    socket.open();
+    socket.message(JSON.stringify(systemSample));
+    const snapshot = { ...systemSample, totalRam: 9_007_199_254_740_991n, freeRam: 0n };
+    assert.deepEqual(useSystemData().value, snapshot);
+    assert.equal(useSystemConnection().value, 'connected');
+
+    socket.close();
+    assert.equal(retry(), 1000);
+    const reopened = sockets.at(-1);
+    reopened.open();
+    for (const key of ['totalRam', 'freeRam']) {
+      for (const invalid of [-1, 1.5, '0', 9_007_199_254_740_992]) {
+        reopened.message(JSON.stringify({ ...systemSample, [key]: invalid }));
+        assert.deepEqual(useSystemData().value, snapshot);
+        assert.equal(useSystemConnection().value, 'interrupted');
+      }
+      for (const token of ['9007199254740990.5', '9007199254740993', '1.0', '1e1']) {
+        const frame = JSON.stringify({ ...systemSample, [key]: 'token' }).replace('"token"', token);
+        reopened.message(frame);
+        assert.deepEqual(useSystemData().value, snapshot);
+        assert.equal(useSystemConnection().value, 'interrupted');
+      }
+    }
+    const wire = JSON.stringify(systemSample);
+    const invalidIntegers = [
+      '{"totalRam":9007199254740990.5,' + wire.slice(1),
+      '{"\\u0066reeRam":1,' + wire.slice(1),
+      '{"cpuCores":4,' + wire.slice(1),
+      wire.replace('"cpuCores":8', '"cpuCores":3.9999999999999999'),
+      wire.replace('"cpuCores":8', '"cpuCores":4.0000000000000001'),
+    ];
+    for (const frame of invalidIntegers) {
+      reopened.message(frame);
+      assert.deepEqual(useSystemData().value, snapshot, frame);
+      assert.equal(useSystemConnection().value, 'interrupted', frame);
+    }
+    reopened.message(JSON.stringify({
+      ...systemSample,
+      totalRam: 0,
+      note: ['"totalRam":1.5', { totalRam: 1.5, cpuCores: 1.5 }],
+    })
+      .replace('"totalRam"', '"\\u0074otalRam"'));
+    assert.deepEqual(useSystemData().value, { ...snapshot, totalRam: 0n });
+    assert.equal(useSystemConnection().value, 'connected');
+    reopened.message('unauthenticated');
+    assert.equal(useSystemConnection().value, 'unauthenticated');
+    assert.equal(timers.size, 0);
+  });
+});
+
+test('malformed system JSON is rejected before scanning its tokens', async (t) => {
+  await connectionFixture(async ({ sockets, disposers }) => {
+    disposers.push(startSystemConnection());
+    confirmSessionContext({ id: 'sample-admin', admin: true });
+    const socket = sockets.at(-1);
+    socket.open();
+    const malformed = '{"totalRam":7,"note":"' + '\\"'.repeat(16_384);
+    const replace = t.mock.method(String.prototype, 'replace');
+    const matchAll = t.mock.method(String.prototype, 'matchAll');
+    try {
+      socket.message(malformed);
+      assert.equal(replace.mock.calls.some((call) => call.this === malformed), false);
+      assert.equal(matchAll.mock.calls.some((call) => call.this === malformed), false);
+    } finally {
+      replace.mock.restore();
+      matchAll.mock.restore();
+    }
+    assert.equal(useSystemConnection().value, 'connecting');
+  });
+});
+
+test('admin RAM uses exact color thresholds and keeps TiB as the largest label unit', () => {
+  for (const [used, color] of [
+    [69999n, 'blue'], [70000n, 'blue'], [70001n, 'orange'],
+    [90000n, 'orange'], [90004n, 'red'],
+  ]) {
+    assert.equal(getRamBarColor(used, 100000n), color);
+  }
+  assert.equal(getRamBarColor(0n, 0n), 'blue');
+  assert.equal(formatRamBytes(0n), '0 B');
+  assert.equal(formatRamBytes(1536n), '1.50 KiB');
+  assert.equal(formatRamBytes(2n ** 50n - 1n), '1024.00 TiB');
+  assert.equal(formatRamBytes(2n ** 50n), '1024.00 TiB');
+  assert.equal(formatRamBytes(9_007_199_254_740_991n), '8192.00 TiB');
 });
 
 test('the task server authentication frame stops the task consumer until a new signin', async () => {
@@ -364,14 +572,14 @@ for (const [protocol, userAgent] of [
         assert.equal(useTaskConnection().value, 'unavailable');
         assert.equal(useSystemConnection().value, 'unavailable');
         assert.equal(useTaskReady().value, false);
-        assert.deepEqual(useSystemData().value, { totalRam: 0, freeRam: 0, cpuLoad: 0, cpuCores: 0 });
+        assert.deepEqual(useSystemData().value, { totalRam: 0n, freeRam: 0n, cpuLoad: 0, cpuCores: 0 });
         assert.equal(interrupted.value, false);
       };
       confirmSessionContext(session);
       assert.equal(useTask('unavailable-task').value, undefined);
       assertUnavailable();
       assert.equal(pendingLists.length, 1, 'Notifications still load one HTTP snapshot');
-      pendingLists.at(-1).resolve([{ id: 'snapshot', title: 'Snapshot' }]);
+      pendingLists.at(-1).resolve([notificationRow('snapshot', 'Snapshot')]);
       await flush();
       assert.deepEqual(useNotifications().value.map((item) => item.id), ['snapshot']);
       assertUnavailable();
@@ -382,7 +590,7 @@ for (const [protocol, userAgent] of [
         advanceSessionContext();
         confirmSessionContext(session);
         const count = pendingLists.length;
-        pendingLists.at(-1).reject(Object.assign(new Error('Snapshot failed'), { response: { status } }));
+        pendingLists.at(-1).reject(responseError(status));
         await flush();
         confirmSessionContext(session);
         assertUnavailable();
@@ -395,10 +603,10 @@ for (const [protocol, userAgent] of [
       advanceSessionContext();
       confirmSessionContext(session);
       assert.equal(obsolete.options.signal.aborted, true);
-      obsolete.resolve([{ id: 'obsolete' }]);
+      obsolete.resolve([notificationRow('obsolete')]);
       await flush();
       assert.deepEqual(useNotifications().value, []);
-      pendingLists.at(-1).resolve([{ id: 'current' }]);
+      pendingLists.at(-1).resolve([notificationRow('current')]);
       await flush();
       assert.deepEqual(useNotifications().value.map((item) => item.id), ['current']);
 

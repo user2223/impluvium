@@ -118,30 +118,16 @@
                   <div class="flex-1 text-sm grow text-right self-center">
                     {{
                       $t("home.admin.availableRam", {
-                        usedRam: formatBytes(
-                          systemData.totalRam - systemData.freeRam,
-                        ),
-                        totalRam: formatBytes(systemData.totalRam),
+                        usedRam: formatRamBytes(usedRam),
+                        totalRam: formatRamBytes(systemData.totalRam),
                       })
                     }}
                   </div>
                 </h3>
                 <div class="col-span-1">
                   <ProgressBar
-                    :color="
-                      getBarColor(
-                        getPercentage(
-                          systemData.totalRam - systemData.freeRam,
-                          systemData.totalRam,
-                        ),
-                      )
-                    "
-                    :percentage="
-                      getPercentage(
-                        systemData.totalRam - systemData.freeRam,
-                        systemData.totalRam,
-                      )
-                    "
+                    :color="ramBarColor"
+                    :percentage="ramPercentage"
                   />
                 </div>
               </div>
@@ -179,11 +165,11 @@
 </template>
 
 <script setup lang="ts">
-import { formatBytes } from "~/utils/format-bytes";
+import { formatRamBytes, getRamBarColor } from "~/utils/ram";
 import GamepadIcon from "~/components/Icons/GamepadIcon.vue";
 import { ServerStackIcon, UserGroupIcon } from "@heroicons/vue/24/outline";
 import { failureStatus } from "~/shared/api/error";
-import { getPercentage } from "~/utils/utils";
+import { percentage } from "~/shared/api/numbers";
 import { getBarColor } from "~/utils/colors";
 
 definePageMeta({
@@ -198,6 +184,15 @@ const { t } = useI18n();
 
 const systemData = useSystemData();
 const systemStatus = useSystemConnection();
+const usedRam = computed(
+  () => systemData.value.totalRam - systemData.value.freeRam,
+);
+const ramPercentage = computed(() =>
+  percentage(usedRam.value, systemData.value.totalRam),
+);
+const ramBarColor = computed(() =>
+  getRamBarColor(usedRam.value, systemData.value.totalRam),
+);
 
 const {
   body: { version, gameCount, sources, userStats },

@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
 import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
+import { formatRamBytes } from '../../../server/utils/ram.ts';
 
 const require = createRequire(join(root, 'server/package.json'));
 const { compile, createSSRApp, h } = require('vue');
@@ -27,9 +28,10 @@ async function pageRenderer(file) {
         task: undefined, liveRunningTasks: [],
         historicalTasks: [{ id: 'completed', name: 'Completed HTTP task', success: true, actions: [] }],
         dailyTasks: [], weeklyTasks: [], other: [], scheduledTasks: {},
-        systemData: { totalRam: 0, freeRam: 0, cpuLoad: 0, cpuCores: 0 },
+        systemData: { totalRam: 0n, freeRam: 0n, cpuLoad: 0, cpuCores: 0 },
+        usedRam: 0n, ramPercentage: 0, ramBarColor: 'blue',
         version: '0.0.0', gameCount: 0, sources: [], userStats: {}, pieChartData: [],
-        t: translate, formatBytes: String, getBarColor: () => '', getPercentage: () => 0,
+        t: translate, formatRamBytes, getBarColor: () => '',
       }),
     });
     app.config.globalProperties.$t = translate;

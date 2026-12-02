@@ -1,0 +1,7 @@
+{
+  "area": "sockets",
+  "consumers": [
+    "server/composables/admin-home.ts",
+    "server/composables/notifications.ts"
+  ]
+}

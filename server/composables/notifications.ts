@@ -1,8 +1,45 @@
 import { failureStatus } from "../shared/api/error.ts";
-import type { Notification } from "~/shared/api/shapes/Notification";
+import {
+  registrySockets,
+  type RegistrySocketMap,
+} from "../shared/api/generated/sockets.ts";
 import { retryRegistryRead } from "../utils/retry-registry-read.ts";
 import { sessionContext } from "./session-context.ts";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
+
+const notificationSocket = registrySockets["/api/v1/notifications/ws"];
+type Notification =
+  RegistrySocketMap[typeof notificationSocket.path]["serverToClient"]["json"];
+
+const snapshotTimeout = 15000;
+
+function isStringList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
+  );
+}
+
+function isTimestamp(value: unknown): value is string {
+  if (typeof value !== "string" || value.length !== 24) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString() === value;
+}
+
+function isNotification(value: unknown): value is Notification {
+  if (typeof value !== "object" || value === null) return false;
+  const item = value as Record<keyof Notification, unknown>;
+  return (
+    typeof item.id === "string" &&
+    (item.nonce === null || typeof item.nonce === "string") &&
+    typeof item.userId === "string" &&
+    isStringList(item.acls) &&
+    isTimestamp(item.created) &&
+    typeof item.title === "string" &&
+    typeof item.description === "string" &&
+    isStringList(item.actions) &&
+    typeof item.read === "boolean"
+  );
+}
 
 export const useNotifications = () =>
   useState<Notification[]>("notifications", () => []);
@@ -22,7 +59,10 @@ export function startNotificationConnection() {
   const merge = (list: Notification[]) => {
     notifications.value = [
       ...new Map(list.map((item) => [item.id, item])).values(),
-    ];
+    ].sort((left, right) => {
+      if (left.created === right.created) return 0;
+      return left.created < right.created ? 1 : -1;
+    });
   };
   const stopRestore = () => {
     revision++;
@@ -49,22 +89,29 @@ export function startNotificationConnection() {
     try {
       const signal = AbortSignal.any([
         controller.signal,
-        AbortSignal.timeout(15000),
+        AbortSignal.timeout(snapshotTimeout),
         sessionContext().signal,
       ]);
       const read = () =>
         $registryFetch("GET /api/v1/notifications", { signal });
-      const { body: list } = liveUpdates
+      const answer = liveUpdates
         ? await retryRegistryRead(read, signal)
         : await read();
       if (!current(generation, epoch)) return;
-      if (
-        !Array.isArray(list) ||
-        list.some((item) => !item || typeof item.id !== "string")
-      ) {
+      if (answer.status !== 200) {
+        throw new Error(
+          "The server returned an unexpected notification status",
+        );
+      }
+      const list: Notification[] = answer.body;
+      if (!Array.isArray(list) || !list.every(isNotification)) {
         throw new Error("The server returned an invalid notification list");
       }
-      merge([...live.values(), ...list.filter((item) => !live.has(item.id))]);
+      merge([
+        // Tied live rows are displayed in arrival order, most recent first.
+        ...[...live.values()].reverse(),
+        ...list.filter((item) => !live.has(item.id)),
+      ]);
       attempt = 0;
       if (liveUpdates) status.value = "connected";
     } catch (error) {
@@ -91,7 +138,7 @@ export function startNotificationConnection() {
   }
 
   const ws = new WebSocketHandler(
-    "/api/v1/notifications/ws",
+    notificationSocket.path,
     () => true,
     (value) => {
       status.value = value;
@@ -110,14 +157,16 @@ export function startNotificationConnection() {
     },
   );
   ws.listen((message) => {
+    let item: unknown;
     try {
-      const item = JSON.parse(message) as Notification;
-      if (!item || typeof item.id !== "string") return;
-      live.set(item.id, item);
-      merge([item, ...notifications.value.filter((old) => old.id !== item.id)]);
+      item = JSON.parse(message);
     } catch {
-      // Ignore malformed frames without changing the current list.
+      return;
     }
+    if (!isNotification(item)) return;
+    live.delete(item.id);
+    live.set(item.id, item);
+    merge([item, ...notifications.value.filter((old) => old.id !== item.id)]);
   });
   ws.onOpen(() => {
     stopRestore();
