@@ -36,9 +36,10 @@
 
 <script setup lang="ts">
 import { DialogTitle } from "@headlessui/vue";
-import type { UserModel } from "~/shared/api/transition/types";
+import { failureText } from "~/shared/api/error";
+import type { AdminUser } from "~/shared/api/shapes/AdminUser";
 
-const user = defineModel<UserModel | undefined>();
+const user = defineModel<AdminUser | undefined>();
 const deleteLoading = ref(false);
 const router = useRouter();
 const { t } = useI18n();
@@ -48,8 +49,8 @@ async function deleteUser() {
     if (!user.value) return;
 
     deleteLoading.value = true;
-    await $apiFetch("DELETE /api/v1/admin/users/:id", {
-      path: { id: user.value.id },
+    await $registryFetch("DELETE /api/v1/admin/users/{id}", {
+      params: { id: user.value.id },
     });
 
     user.value = undefined;
@@ -62,8 +63,7 @@ async function deleteUser() {
       {
         title: t("errors.admin.user.delete.title"),
         description: t("errors.admin.user.delete.desc", [
-          // @ts-expect-error attempt to display statusMessage on error
-          e?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
       },
       (_, c) => c(),

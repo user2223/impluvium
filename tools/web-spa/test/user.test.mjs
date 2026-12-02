@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
-import { compiler } from '../../web-api/transition/compiler.mjs';
-import { rootDirectory as root } from '../../web-api/transition/generate.mjs';
-import { advanceSessionContext, confirmSessionContext, sessionContext } from '../../../server/composables/session-context.ts';
+
+const server = new URL('../../../server/', import.meta.url);
+const sessionModule = new URL('composables/session-context.ts', server);
+const { advanceSessionContext, confirmSessionContext, sessionContext } = await import(sessionModule);
+
+async function load(file) {
+  const source = await readFile(new URL(file, server), 'utf8');
+  const code = stripTypeScriptTypes(source)
+    .replaceAll('"./session-context"', JSON.stringify(sessionModule.href));
+  return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+}
+
+function userAnswer(body) {
+  return { status: 200, kind: 'json', headers: {}, body };
+}
 
 test('signin checks its generation after fetch resolution before confirming or navigating', async () => {
   const originals = new Map();
@@ -19,17 +30,12 @@ test('signin checks its generation after fetch resolution before confirming or n
   install('useState', () => user);
   install('useRoute', () => ({ query: { redirect: '/admin/users' } }));
   install('useRouter', () => ({ push: async (path) => { navigations.push(path); } }));
-  install('$apiFetch', (key) => {
+  install('$registryFetch', (key) => {
     assert.equal(key, 'GET /api/v1/user');
-    return new Promise((resolve) => requests.push(resolve));
+    return new Promise((resolve) => requests.push((body) => resolve(userAnswer(body))));
   });
   try {
-    const ts = compiler(root);
-    const source = await readFile(join(root, 'server/composables/user.ts'), 'utf8');
-    const code = ts.transpileModule(source, {
-      compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-    }).outputText.replaceAll('"./session-context"', JSON.stringify(pathToFileURL(join(root, 'server/composables/session-context.ts')).href));
-    const { completeSignin } = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+    const { completeSignin } = await load('composables/user.ts');
     for (const replacement of [null, { id: 'current-user', admin: true }]) {
       const old = completeSignin();
       // The transport has already fulfilled its promise. Change context before
@@ -75,25 +81,20 @@ async function startupFixture(run) {
   install('useError', () => ({ value: undefined }));
   install('defineNuxtRouteMiddleware', (middleware) => middleware);
   install('navigateTo', (target) => { navigations.push(target); });
-  install('$apiFetch', (key, options) => {
+  install('$registryFetch', (key, options) => {
     assert.equal(key, 'GET /api/v1/user');
     assert.deepEqual(options, { timeout: 15000 });
-    return new Promise((resolve, reject) => requests.push({ resolve, reject }));
+    return new Promise((resolve, reject) => requests.push({
+      resolve: (body) => resolve(userAnswer(body)),
+      reject,
+    }));
   });
   try {
     advanceSessionContext();
-    const ts = compiler(root);
-    const load = async (file) => {
-      const source = await readFile(join(root, file), 'utf8');
-      const code = ts.transpileModule(source, {
-        compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-      }).outputText.replaceAll('"./session-context"', JSON.stringify(pathToFileURL(join(root, 'server/composables/session-context.ts')).href));
-      return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-    };
-    const helpers = await load('server/composables/user.ts');
+    const helpers = await load('composables/user.ts');
     install('useUser', helpers.useUser);
     install('initializeUser', helpers.initializeUser);
-    const { default: requireUser } = await load('server/middleware/require-user.global.ts');
+    const { default: requireUser } = await load('middleware/require-user.global.ts');
     await run({ ...helpers, requireUser, user, requests, navigations });
   } finally {
     advanceSessionContext();
@@ -144,6 +145,7 @@ test('anonymous startup shares its null decision and preserves the explicit refr
     const generation = sessionContext().generation;
     const startup = initializeUser();
     assert.strictEqual(initializeUser(), startup);
+    assert.equal(user.value, undefined);
     requests[0].resolve(null);
     await startup;
     assert.strictEqual(initializeUser(), startup);

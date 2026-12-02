@@ -1,4 +1,5 @@
 import { type } from "arktype";
+import { setResponseStatus } from "h3";
 import { readDropValidatedBody, throwingArktype } from "~/server/arktype";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
@@ -40,5 +41,6 @@ export default defineEventHandler(async (h3) => {
     },
   });
 
+  if (!updated) setResponseStatus(h3, 204);
   return updated;
 });

@@ -63,7 +63,7 @@ async function signin(code: string) {
   loading.value = true;
   error.value = undefined;
   try {
-    await $apiFetch("POST /api/v1/auth/mfa/totp", { body: { code } });
+    await $registryFetch("POST /api/v1/auth/mfa/totp", { body: { code } });
   } catch (e) {
     error.value = failureText(e, e instanceof Error ? e.message : String(e));
     loading.value = false;

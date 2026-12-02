@@ -1,21 +1,20 @@
-import type { UserModel } from "~/shared/api/transition/types";
+import type { CurrentUser } from "~/shared/api/shapes/CurrentUser";
 import {
   advanceSessionContext,
   confirmSessionContext,
   sessionContext,
 } from "./session-context";
 
-// undefined = haven't check
-// null = check, no user
-// {} = check, user
-
-export const useUser = () => useState<UserModel | undefined | null>(undefined);
+// Undefined means the account is still unloaded. A null response is anonymous.
+export const useUser = () => useState<CurrentUser | undefined>(undefined);
 async function loadUser(onConfirmed?: (generation: number) => void) {
   const user = useUser();
   if (user.value === null) return;
 
   const generation = sessionContext().generation;
-  const value = await $apiFetch("GET /api/v1/user", { timeout: 15000 });
+  const { body: value } = await $registryFetch("GET /api/v1/user", {
+    timeout: 15000,
+  });
   if (generation !== sessionContext().generation) return;
   confirmSessionContext(value);
   onConfirmed?.(sessionContext().generation);
@@ -48,7 +47,9 @@ export async function completeSignin() {
   advanceSessionContext();
   user.value = undefined;
   const generation = sessionContext().generation;
-  const value = await $apiFetch("GET /api/v1/user", { timeout: 15000 });
+  const { body: value } = await $registryFetch("GET /api/v1/user", {
+    timeout: 15000,
+  });
   if (generation !== sessionContext().generation) return;
   confirmSessionContext(value);
   user.value = value;

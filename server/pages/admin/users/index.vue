@@ -336,7 +336,9 @@
 
 <script setup lang="ts">
 import { useUsers } from "~/composables/users";
-import type { ApiResponse, UserModel } from "~/shared/api/transition/types";
+import type { AdminGroups } from "~/shared/api/shapes/AdminGroups";
+import type { AdminUser } from "~/shared/api/shapes/AdminUser";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 useHead({
   title: "Users",
@@ -350,29 +352,27 @@ const users = useUsers();
 const currentUser = useUser();
 
 if (!users.value) {
-  await fetchUsers();
+  await fetchUsers().catch(throwAccountLoadError);
 }
 
-const userToDelete = ref();
-const setUserToDelete = (user: UserModel) => (userToDelete.value = user);
+const userToDelete = ref<AdminUser>();
+const setUserToDelete = (user: AdminUser) => (userToDelete.value = user);
 
 // Groups
-type GroupListItem = ApiResponse<"GET /api/v1/admin/groups">[number];
-
-const groups = ref<GroupListItem[]>([]);
+const groups = ref<AdminGroups>([]);
 const showCreateGroup = ref(false);
 const newGroupName = ref("");
 const newGroupDescription = ref("");
-const groupToDelete = ref<GroupListItem | undefined>();
+const groupToDelete = ref<AdminGroups[number]>();
 
 const fetchGroups = async () => {
-  groups.value = await $apiFetch("GET /api/v1/admin/groups");
+  groups.value = (await $registryFetch("GET /api/v1/admin/groups")).body;
 };
 
-await fetchGroups();
+await fetchGroups().catch(throwAccountLoadError);
 
 const createGroup = async () => {
-  await $apiFetch("POST /api/v1/admin/groups", {
+  await $registryFetch("POST /api/v1/admin/groups", {
     body: { name: newGroupName.value, description: newGroupDescription.value },
   });
   showCreateGroup.value = false;
@@ -383,8 +383,8 @@ const createGroup = async () => {
 
 const deleteGroup = async () => {
   if (!groupToDelete.value) return;
-  await $apiFetch("DELETE /api/v1/admin/groups/:id", {
-    path: { id: groupToDelete.value.id },
+  await $registryFetch("DELETE /api/v1/admin/groups/{id}", {
+    params: { id: groupToDelete.value.id },
   });
   groupToDelete.value = undefined;
   await fetchGroups();

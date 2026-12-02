@@ -96,8 +96,10 @@
 </template>
 
 <script setup lang="ts">
-import { FetchError } from "ofetch";
-import type { Settings } from "~/shared/api/transition/types";
+import { failureMessage, readFailure } from "~/shared/api/error";
+import type { AdminSettingsLogo } from "~/shared/api/shapes/AdminSettingsLogo";
+import type { ServerSettings } from "~/shared/api/shapes/ServerSettings";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const { t } = useI18n();
 
@@ -109,7 +111,10 @@ useHead({
   title: t("settings.admin.title"),
 });
 
-const settings = ref<Settings>(await $apiFetch("GET /api/v1/settings"));
+const { body: initialSettings } = await $registryFetch(
+  "GET /api/v1/settings",
+).catch(throwAccountLoadError);
+const settings = ref<ServerSettings>(initialSettings);
 
 const allowSave = ref<boolean>(false);
 const uploadLogoOpen = ref<boolean>(false);
@@ -133,7 +138,7 @@ const saving = ref<boolean>(false);
 async function saveSettings() {
   saving.value = true;
   try {
-    settings.value = await $apiFetch("PATCH /api/v1/admin/settings", {
+    const { body } = await $registryFetch("PATCH /api/v1/admin/settings", {
       body: {
         generalSettings: {
           serverName: settings.value.generalSettings.serverName,
@@ -141,16 +146,14 @@ async function saveSettings() {
         },
       },
     });
+    settings.value = body;
     window.location.reload();
   } catch (e) {
     createModal(
       ModalType.Notification,
       {
         title: `Failed to save settings.`,
-        description:
-          e instanceof FetchError
-            ? (e.statusMessage ?? e.message)
-            : (e as string).toString(),
+        description: failureMessage(readFailure(e)),
       },
       (_, c) => c(),
     );
@@ -159,7 +162,7 @@ async function saveSettings() {
   allowSave.value = false;
 }
 
-function updateLogo(response: { id: string }) {
+function updateLogo(response: AdminSettingsLogo) {
   mCustomLogoObjectId.value = response.id;
   settings.value.generalSettings.mLogoObjectId = response.id;
   allowSave.value = true;

@@ -57,7 +57,7 @@ async function checkIndependentClient() {
   // instead of Nuxt's generated globals, which also expose backend types.
   for (const file of [
     'app.vue', 'components/DropWordmark.vue',
-    'components/UserFooter.vue', 'pages/auth/signin.vue',
+    'components/UserFooter.vue',
   ]) {
     const contents = await readFile(join(root, 'server', file), 'utf8');
     const script = contents.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)?.[1];

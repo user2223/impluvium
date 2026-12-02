@@ -54,9 +54,12 @@
 </template>
 
 <script setup lang="ts">
+import { throwAccountLoadError } from "~/utils/account-load-error";
+
 const { t } = useI18n();
-const { enabledAuthProviders, oidcProviderName } =
-  await $apiFetch("GET /api/v1/auth");
+const {
+  body: { enabledAuthProviders, oidcProviderName },
+} = await $registryFetch("GET /api/v1/auth").catch(throwAccountLoadError);
 
 const route = useRoute();
 const superlevel = route.query.superlevel;

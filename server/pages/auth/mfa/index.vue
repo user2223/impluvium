@@ -3,7 +3,7 @@
     role="list"
     class="-mt-6 divide-y divide-white/10 border-b border-white/10"
   >
-    <li v-if="mfa.includes(MFAMec.TOTP)" class="relative flex gap-x-6 py-6">
+    <li v-if="mfa.includes('TOTP')" class="relative flex gap-x-6 py-6">
       <div
         class="flex size-10 flex-none items-center justify-center rounded-lg bg-zinc-800/50 shadow-xs outline-1 -outline-offset-1 outline-white/10"
       >
@@ -24,7 +24,7 @@
         <ChevronRightIcon class="size-5 text-zinc-500" aria-hidden="true" />
       </div>
     </li>
-    <li v-if="mfa.includes(MFAMec.WebAuthn)" class="relative flex gap-x-6 py-6">
+    <li v-if="mfa.includes('WebAuthn')" class="relative flex gap-x-6 py-6">
       <div
         class="flex size-10 flex-none items-center justify-center rounded-lg bg-zinc-800/50 shadow-xs outline-1 -outline-offset-1 outline-white/10"
       >
@@ -54,9 +54,11 @@ import {
   ClockIcon,
   KeyIcon,
 } from "@heroicons/vue/24/outline";
-import { MFAMec } from "~/shared/api/transition/generated/enums";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
-const mfa = await $apiFetch("GET /api/v1/auth/mfa");
+const { body: mfa } = await $registryFetch("GET /api/v1/auth/mfa").catch(
+  throwAccountLoadError,
+);
 const route = useRoute();
 const router = useRouter();
 

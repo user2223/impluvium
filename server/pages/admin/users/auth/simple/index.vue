@@ -397,6 +397,8 @@ import { TrashIcon, XCircleIcon } from "@heroicons/vue/24/solid";
 
 import type { DurationLike } from "luxon";
 import { DateTime } from "luxon";
+import { failureText } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const { t } = useI18n();
 
@@ -408,7 +410,9 @@ useHead({
   title: "Simple authentication",
 });
 
-const data = await $apiFetch("GET /api/v1/admin/auth/invitation");
+const { body: data } = await $registryFetch(
+  "GET /api/v1/admin/auth/invitation",
+).catch(throwAccountLoadError);
 const invitations = ref(data ?? []);
 
 // Makes username undefined if it's empty
@@ -474,14 +478,17 @@ async function invite() {
   const expiryDate = DateTime.now().plus(expiry[expiryKey.value]).toJSON();
   if (!expiryDate) throw new Error("Invalid invitation expiry");
 
-  const newInvitation = await $apiFetch("POST /api/v1/admin/auth/invitation", {
-    body: {
-      username: username.value,
-      email: email.value,
-      isAdmin: isAdmin.value,
-      expires: expiryDate,
+  const { body: newInvitation } = await $registryFetch(
+    "POST /api/v1/admin/auth/invitation",
+    {
+      body: {
+        username: username.value,
+        email: email.value,
+        isAdmin: isAdmin.value,
+        expires: expiryDate,
+      },
     },
-  });
+  );
 
   createModalOpen.value = false;
   email.value = "";
@@ -498,9 +505,8 @@ function invite_wrapper() {
     .then((invitation) => {
       invitations.value.push(invitation);
     })
-    .catch((response) => {
-      const message = response.statusMessage || t("errors.unknown");
-      error.value = message;
+    .catch((e) => {
+      error.value = failureText(e, t("errors.unknown"));
     })
     .finally(() => {
       loading.value = false;
@@ -508,7 +514,7 @@ function invite_wrapper() {
 }
 
 async function deleteInvitation(id: string) {
-  await $apiFetch("DELETE /api/v1/admin/auth/invitation", {
+  await $registryFetch("DELETE /api/v1/admin/auth/invitation", {
     body: {
       id: id,
     },

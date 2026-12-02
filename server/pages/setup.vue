@@ -143,6 +143,7 @@ import {
 } from "@heroicons/vue/24/outline";
 import type { Component } from "vue";
 import { breakpointsTailwind, useBreakpoints } from "@vueuse/core";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const breakpoints = useBreakpoints(breakpointsTailwind);
 const useModal = computed(() => !breakpoints.lg.value);
@@ -164,9 +165,9 @@ if (!token)
   });
 const bearerToken = `Bearer ${token}`;
 
-const allowed = await $apiFetch("GET /api/v1/admin", {
+const { body: allowed } = await $registryFetch("GET /api/v1/admin", {
   headers: { Authorization: bearerToken },
-});
+}).catch(throwAccountLoadError);
 if (!allowed)
   throw createError({
     statusCode: 400,
@@ -212,7 +213,7 @@ const finishLoading = ref(false);
 async function finish() {
   currentAction.value = -1;
   finishLoading.value = true;
-  await $apiFetch("POST /api/v1/setup", {
+  await $registryFetch("POST /api/v1/setup", {
     headers: { Authorization: bearerToken },
   });
   router.push("/auth/signin");

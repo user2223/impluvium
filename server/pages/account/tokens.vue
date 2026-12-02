@@ -150,10 +150,17 @@
 <script setup lang="ts">
 import { DateTime, type DurationLike } from "luxon";
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/20/solid";
+import { failureMessage, readFailure } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 import { parseTokenCreatePayload } from "~/utils/browser-validation";
 
-const tokens = ref(await $apiFetch("GET /api/v1/user/token"));
-const acls = await $apiFetch("GET /api/v1/user/token/acls");
+const { body: initialTokens } = await $registryFetch(
+  "GET /api/v1/user/token",
+).catch(throwAccountLoadError);
+const tokens = ref(initialTokens);
+const { body: acls } = await $registryFetch(
+  "GET /api/v1/user/token/acls",
+).catch(throwAccountLoadError);
 
 const createOpen = ref(false);
 const createLoading = ref(false);
@@ -179,28 +186,35 @@ if (route.query.payload) {
   }
 }
 
+function showTokenFailure(title: string, error: unknown) {
+  if (error instanceof DOMException && error.name === "AbortError") return;
+  createModal(
+    ModalType.Notification,
+    { title, description: failureMessage(readFailure(error)) },
+    (_, close) => close(),
+  );
+}
+
 async function createToken(
   name: string,
   acls: string[],
   expiry: DurationLike | undefined,
 ) {
   createLoading.value = true;
-  try {
-    const result = await $apiFetch("POST /api/v1/user/token", {
-      body: {
-        name,
-        acls,
-        expiry: expiry
-          ? (DateTime.now().plus(expiry).toISO() ?? undefined)
-          : undefined,
-      },
-      failTitle: "Failed to create API token.",
-    });
-    newToken.value = result.token;
-    tokens.value.push(result);
-  } finally {
-    /* empty */
-  }
+  const { body: result } = await $registryFetch("POST /api/v1/user/token", {
+    body: {
+      name,
+      acls,
+      expiry: expiry
+        ? (DateTime.now().plus(expiry).toISO() ?? undefined)
+        : undefined,
+    },
+  }).catch((e: unknown) => {
+    showTokenFailure("Failed to create API token.", e);
+    throw e;
+  });
+  newToken.value = result.token;
+  tokens.value.push(result);
   createOpen.value = false;
   createLoading.value = false;
 }
@@ -209,13 +223,13 @@ async function revokeToken(index: number) {
   const token = tokens.value[index];
   if (!token) return;
 
-  await $apiFetch("DELETE /api/v1/user/token/:id", {
-    path: {
-      id: token.id,
-    },
-    failTitle: "Failed to revoke token.",
-  });
-
-  tokens.value.splice(index, 1);
+  try {
+    await $registryFetch("DELETE /api/v1/user/token/{id}", {
+      params: { id: token.id },
+    });
+    tokens.value.splice(index, 1);
+  } catch (e) {
+    showTokenFailure("Failed to revoke token.", e);
+  }
 }
 </script>

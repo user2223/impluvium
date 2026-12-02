@@ -53,7 +53,8 @@
 </template>
 
 <script setup lang="ts">
-import { FetchError } from "ofetch";
+import { failureMessage, readFailure } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const { t } = useI18n();
 
@@ -65,8 +66,14 @@ useHead({
   title: t("settings.admin.title"),
 });
 
-const settings = await $apiFetch("GET /api/v1/settings");
-const { game } = await $apiFetch("GET /api/v1/admin/settings/dummy-data");
+const { body: settings } = await $registryFetch("GET /api/v1/settings").catch(
+  throwAccountLoadError,
+);
+const {
+  body: { game },
+} = await $registryFetch("GET /api/v1/admin/settings/dummy-data").catch(
+  throwAccountLoadError,
+);
 
 const allowSave = ref(false);
 
@@ -83,7 +90,7 @@ const saving = ref<boolean>(false);
 async function saveSettings() {
   saving.value = true;
   try {
-    await $apiFetch("PATCH /api/v1/admin/settings", {
+    await $registryFetch("PATCH /api/v1/admin/settings", {
       body: {
         store: {
           showGamePanelTextDecoration: showGamePanelTextDecoration.value,
@@ -95,10 +102,7 @@ async function saveSettings() {
       ModalType.Notification,
       {
         title: `Failed to save settings.`,
-        description:
-          e instanceof FetchError
-            ? (e.statusMessage ?? e.message)
-            : (e as string).toString(),
+        description: failureMessage(readFailure(e)),
       },
       (_, c) => c(),
     );

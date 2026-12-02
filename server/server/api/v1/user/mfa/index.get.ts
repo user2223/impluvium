@@ -25,7 +25,7 @@ export default defineEventHandler(async (h3) => {
           ).passkeys.map((v) => ({
             name: v.name,
             id: v.id,
-            created: v.created,
+            created: new Date(v.created).toISOString(),
           }));
           v.credentials = newCredentials;
           break;

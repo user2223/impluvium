@@ -110,14 +110,17 @@
 
 <script setup lang="ts">
 import { CheckIcon } from "@heroicons/vue/24/outline";
+import { failureText } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore pending https://github.com/nitrojs/nitro/issues/2758
-const clients = ref(await $apiFetch("GET /api/v1/user/client"));
+const { body } = await $registryFetch("GET /api/v1/user/client").catch(
+  throwAccountLoadError,
+);
+const clients = ref(body);
 const { t } = useI18n();
 
 async function revokeClient(id: string) {
-  await $apiFetch("DELETE /api/v1/user/client/:id", { path: { id } });
+  await $registryFetch("DELETE /api/v1/user/client/{id}", { params: { id } });
 }
 
 // clients.value.push({
@@ -140,7 +143,9 @@ function revokeClientWrapper(id: string) {
         ModalType.Notification,
         {
           title: t("errors.revokeClient"),
-          description: t("errors.revokeClientFull", String(e)),
+          description: t("errors.revokeClientFull", [
+            failureText(e, t("errors.unknown")),
+          ]),
         },
         (_, c) => c(),
       );

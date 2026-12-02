@@ -190,6 +190,7 @@ import {
 } from "@headlessui/vue";
 import { CheckIcon, ChevronUpDownIcon } from "@heroicons/vue/24/outline";
 import type { DurationLike } from "luxon";
+import type { AclDescriptions } from "~/shared/api/shapes/AclDescriptions";
 
 // Reuse for both admin and user tokens
 
@@ -198,7 +199,7 @@ const model = defineModel<boolean>({ required: true });
 const { t } = useI18n();
 
 const props = defineProps<{
-  acls: { [key: string]: string };
+  acls: AclDescriptions;
   loading?: boolean;
   suggestedAcls?: string[];
   suggestedName?: string;

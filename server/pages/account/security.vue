@@ -185,14 +185,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-white/10">
-                  <tr
-                    v-for="mec in (mfa.mecs.WebAuthn?.credentials as Array<{
-                      id: string;
-                      name: string;
-                      created: number;
-                    }>) ?? []"
-                    :key="mec.id"
-                  >
+                  <tr v-for="mec in passkeys" :key="mec.id">
                     <td
                       class="py-4 pr-3 pl-4 text-sm font-medium whitespace-nowrap text-white sm:pl-0"
                     >
@@ -201,7 +194,7 @@
                     <td
                       class="py-4 pr-3 pl-4 text-sm font-medium whitespace-nowrap text-white sm:pl-0"
                     >
-                      <RelativeTime :date="new Date(mec.created)" />
+                      <RelativeTime :date="mec.created" />
                     </td>
 
                     <td
@@ -241,15 +234,36 @@ import {
   CheckCircleIcon,
 } from "@heroicons/vue/20/solid";
 import { CheckIcon, ClockIcon, KeyIcon } from "@heroicons/vue/24/outline";
-const superlevel = await $apiFetch("GET /api/v1/user/superlevel");
-const mfa = await $apiFetch("GET /api/v1/user/mfa");
+import { failureMessage, readFailure } from "~/shared/api/error";
+import type { PasskeySummary } from "~/shared/api/shapes/PasskeySummary";
+import { throwAccountLoadError } from "~/utils/account-load-error";
+
+const { body: superlevel } = await $registryFetch(
+  "GET /api/v1/user/superlevel",
+).catch(throwAccountLoadError);
+const { body: mfa } = await $registryFetch("GET /api/v1/user/mfa").catch(
+  throwAccountLoadError,
+);
+const credentials = mfa.mecs.WebAuthn?.credentials;
+const passkeys: PasskeySummary[] = Array.isArray(credentials)
+  ? credentials
+  : [];
 
 const webAuthnOpen = ref(false);
 
 async function deletePasskey(id: string) {
-  await $apiFetch("DELETE /api/v1/user/mfa/webauthn", {
-    body: { id },
-    failTitle: "Failed to delete passkey",
-  });
+  try {
+    await $registryFetch("DELETE /api/v1/user/mfa/webauthn", { body: { id } });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") return;
+    createModal(
+      ModalType.Notification,
+      {
+        title: "Failed to delete passkey",
+        description: failureMessage(readFailure(e)),
+      },
+      (_, close) => close(),
+    );
+  }
 }
 </script>

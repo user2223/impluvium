@@ -130,6 +130,8 @@ import {
   XMarkIcon,
 } from "@heroicons/vue/24/outline";
 import { DateTime } from "luxon";
+import { failureMessage, readFailure } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const complete = defineModel<boolean>({ required: true });
 
@@ -137,21 +139,33 @@ const { token } = defineProps<{ token: string }>();
 
 const invitationLoading = ref(false);
 
-const enabledAuth = await $apiFetch("GET /api/v1/admin/auth", {
+const { body: enabledAuth } = await $registryFetch("GET /api/v1/admin/auth", {
   headers: { Authorization: token },
-});
+}).catch(throwAccountLoadError);
 
 async function registerAsAdmin() {
   invitationLoading.value = true;
   const expiryDate = DateTime.now().plus({ year: 5000 }).toJSON();
   if (!expiryDate) throw new Error("Invalid invitation expiry");
 
-  const invitation = await $apiFetch("POST /api/v1/admin/auth/invitation", {
-    body: { isAdmin: true, expires: expiryDate },
-    headers: { Authorization: token },
-    failTitle: "Failed to create admin invitation",
+  const { body: invitation } = await $registryFetch(
+    "POST /api/v1/admin/auth/invitation",
+    {
+      body: { isAdmin: true, expires: expiryDate },
+      headers: { Authorization: token },
+    },
+  ).catch((e: unknown) => {
+    if (e instanceof DOMException && e.name === "AbortError") throw e;
+    createModal(
+      ModalType.Notification,
+      {
+        title: "Failed to create admin invitation",
+        description: failureMessage(readFailure(e)),
+      },
+      (_, close) => close(),
+    );
+    throw e;
   });
-
   window.open(`${invitation.inviteUrl}&after=close`, "_blank")?.focus();
   invitationLoading.value = false;
   complete.value = true;

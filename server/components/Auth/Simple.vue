@@ -90,7 +90,6 @@ import {
   startAuthentication,
   browserSupportsWebAuthn,
 } from "@simplewebauthn/browser";
-import { FetchError } from "ofetch";
 import { failureText } from "~/shared/api/error";
 
 const username = ref("");
@@ -101,7 +100,8 @@ const loading = ref(false);
 async function passkeyAutofill() {
   let silentWebauthnOptions;
   try {
-    silentWebauthnOptions = await $apiFetch("POST /api/v1/auth/passkey/start");
+    const { body } = await $registryFetch("POST /api/v1/auth/passkey/start");
+    silentWebauthnOptions = body;
   } catch {
     return;
   }
@@ -113,7 +113,7 @@ async function passkeyAutofill() {
 
   loading.value = true;
 
-  await $apiFetch("POST /api/v1/auth/passkey/finish", { body: result });
+  await $registryFetch("POST /api/v1/auth/passkey/finish", { body: result });
 
   await completeSignin();
 }
@@ -122,9 +122,11 @@ onMounted(async () => {
   if (browserSupportsWebAuthn()) {
     try {
       await passkeyAutofill();
-    } catch (response) {
-      const message = (response as FetchError).message || t("errors.unknown");
-      error.value = message;
+    } catch (e) {
+      error.value = failureText(
+        e,
+        e instanceof Error ? e.message : t("errors.unknown"),
+      );
     } finally {
       loading.value = false;
     }
@@ -142,18 +144,16 @@ async function signin_wrapper() {
   try {
     await signin();
   } catch (e) {
-    if (e instanceof FetchError) {
-      error.value = failureText(e, t("errors.unknown"));
-    } else {
-      error.value = e as string;
-    }
+    error.value = failureText(e, t("errors.unknown"));
   } finally {
     loading.value = false;
   }
 }
 
 async function signin() {
-  const { result } = await $apiFetch("POST /api/v1/auth/signin/simple", {
+  const {
+    body: { result },
+  } = await $registryFetch("POST /api/v1/auth/signin/simple", {
     body: {
       username: username.value,
       password: password.value,

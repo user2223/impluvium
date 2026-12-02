@@ -57,12 +57,15 @@
 
 <script setup lang="ts">
 import { failureText } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 useHead({
   title: "Set up TOTP",
 });
 
-const totpSecrets = await $apiFetch("POST /api/v1/user/mfa/totp/start");
+const { body: totpSecrets } = await $registryFetch(
+  "POST /api/v1/user/mfa/totp/start",
+).catch(throwAccountLoadError);
 
 const error = ref<string | undefined>();
 const router = useRouter();
@@ -75,7 +78,9 @@ onMounted(async () => {
 
 async function complete(code: string) {
   try {
-    await $apiFetch("POST /api/v1/user/mfa/totp/finish", { body: { code } });
+    await $registryFetch("POST /api/v1/user/mfa/totp/finish", {
+      body: { code },
+    });
     router.push("/mfa/setup/successful");
   } catch (e) {
     error.value = failureText(e, e instanceof Error ? e.message : String(e));

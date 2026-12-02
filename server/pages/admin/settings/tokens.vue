@@ -150,14 +150,21 @@
 <script setup lang="ts">
 import { DateTime, type DurationLike } from "luxon";
 import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/20/solid";
+import { failureMessage, readFailure } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 import { parseTokenCreatePayload } from "~/utils/browser-validation";
 
 definePageMeta({
   layout: "admin",
 });
 
-const tokens = ref(await $apiFetch("GET /api/v1/admin/token"));
-const acls = await $apiFetch("GET /api/v1/admin/token/acls");
+const { body: initialTokens } = await $registryFetch(
+  "GET /api/v1/admin/token",
+).catch(throwAccountLoadError);
+const tokens = ref(initialTokens);
+const { body: acls } = await $registryFetch(
+  "GET /api/v1/admin/token/acls",
+).catch(throwAccountLoadError);
 
 const createOpen = ref(false);
 const createLoading = ref(false);
@@ -183,6 +190,15 @@ if (route.query.payload) {
   }
 }
 
+function showTokenFailure(title: string, error: unknown) {
+  if (error instanceof DOMException && error.name === "AbortError") return;
+  createModal(
+    ModalType.Notification,
+    { title, description: failureMessage(readFailure(error)) },
+    (_, close) => close(),
+  );
+}
+
 async function createToken(
   name: string,
   acls: string[],
@@ -190,7 +206,7 @@ async function createToken(
 ) {
   createLoading.value = true;
   try {
-    const result = await $apiFetch("POST /api/v1/admin/token", {
+    const { body: result } = await $registryFetch("POST /api/v1/admin/token", {
       body: {
         name,
         acls,
@@ -198,28 +214,28 @@ async function createToken(
           ? (DateTime.now().plus(expiry).toISO() ?? undefined)
           : undefined,
       },
-      failTitle: "Failed to create API token.",
     });
     newToken.value = result.token;
     tokens.value.push(result);
-  } catch {
-    /* empty */
+  } catch (e) {
+    showTokenFailure("Failed to create API token.", e);
+  } finally {
+    createLoading.value = false;
   }
   createOpen.value = false;
-  createLoading.value = false;
 }
 
 async function revokeToken(index: number) {
   const token = tokens.value[index];
   if (!token) return;
 
-  await $apiFetch("DELETE /api/v1/admin/token/:id", {
-    path: {
-      id: token.id,
-    },
-    failTitle: "Failed to revoke token.",
-  });
-
-  tokens.value.splice(index, 1);
+  try {
+    await $registryFetch("DELETE /api/v1/admin/token/{id}", {
+      params: { id: token.id },
+    });
+    tokens.value.splice(index, 1);
+  } catch (e) {
+    showTokenFailure("Failed to revoke token.", e);
+  }
 }
 </script>

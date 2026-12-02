@@ -48,7 +48,7 @@
 <script setup lang="ts">
 import { useObject } from "~/composables/objects";
 import { useUser } from "~/composables/user";
-import type { UserProfile } from "~/shared/api/transition/types";
+import type { UserProfile } from "~/shared/api/shapes/UserProfile";
 
 const route = useRoute();
 const id = (route.params.id ?? "") as string;
@@ -57,7 +57,10 @@ const loading = ref(true);
 let profile: UserProfile | null = null;
 
 try {
-  profile = await $apiFetch("GET /api/v1/user/:id", { path: { id } });
+  const { body } = await $registryFetch("GET /api/v1/user/{id}", {
+    params: { id },
+  });
+  profile = body;
 } catch {
   profile = null;
 } finally {

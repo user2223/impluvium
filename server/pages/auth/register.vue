@@ -193,6 +193,8 @@
 
 <script setup lang="ts">
 import { XCircleIcon } from "@heroicons/vue/24/solid";
+import { failureText } from "~/shared/api/error";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 import {
   isRegistrationEmail,
   isRegistrationUsername,
@@ -210,9 +212,10 @@ if (!invitationId)
     statusMessage: t("errors.inviteRequired"),
   });
 
-const invitation = await $apiFetch("GET /api/v1/auth/signup/simple", {
-  query: { id: invitationId },
-});
+const { body: invitation } = await $registryFetch(
+  "GET /api/v1/auth/signup/simple",
+  { query: { id: invitationId } },
+).catch(throwAccountLoadError);
 
 const email = ref(invitation?.email ?? "");
 const displayName = ref("");
@@ -231,7 +234,7 @@ const loading = ref(false);
 const error = ref<string | undefined>(undefined);
 
 async function register() {
-  await $apiFetch("POST /api/v1/auth/signup/simple", {
+  await $registryFetch("POST /api/v1/auth/signup/simple", {
     body: {
       invitation: invitationId,
       username: username.value,
@@ -260,9 +263,8 @@ function register_wrapper() {
       }
       router.push("/auth/signin");
     })
-    .catch((response) => {
-      const message = response.statusMessage || t("errors.unknown");
-      error.value = message;
+    .catch((e) => {
+      error.value = failureText(e, t("errors.unknown"));
     })
     .finally(() => {
       loading.value = false;

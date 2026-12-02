@@ -1,14 +1,11 @@
-import type { ApiResponse } from "~/shared/api/transition/types";
+import type { AdminUserList } from "~/shared/api/shapes/AdminUserList";
 
 export const useUsers = () =>
-  useState<ApiResponse<"GET /api/v1/admin/users"> | undefined>(
-    "users",
-    () => undefined,
-  );
+  useState<AdminUserList | undefined>("users", () => undefined);
 
 export const fetchUsers = async () => {
   const users = useUsers();
-  const newValue = await $apiFetch("GET /api/v1/admin/users");
+  const newValue = (await $registryFetch("GET /api/v1/admin/users")).body;
   users.value = newValue;
   return newValue;
 };

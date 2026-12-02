@@ -1,4 +1,33 @@
 {
   "area": "account-admin-settings",
-  "consumers": []
+  "consumers": [
+    "server/components/Auth/Simple.vue",
+    "server/components/Modal/CreateToken.vue",
+    "server/components/Modal/DeleteUser.vue",
+    "server/components/Setup/Account.vue",
+    "server/composables/user.ts",
+    "server/composables/users.ts",
+    "server/layouts/admin.vue",
+    "server/pages/account/devices.vue",
+    "server/pages/account/security.vue",
+    "server/pages/account/tokens.vue",
+    "server/pages/admin/settings/index.vue",
+    "server/pages/admin/settings/services.vue",
+    "server/pages/admin/settings/store/index.vue",
+    "server/pages/admin/settings/tokens.vue",
+    "server/pages/admin/users/auth/index.vue",
+    "server/pages/admin/users/auth/simple/index.vue",
+    "server/pages/admin/users/groups/[id].vue",
+    "server/pages/admin/users/index.vue",
+    "server/pages/auth/mfa/index.vue",
+    "server/pages/auth/mfa/totp.vue",
+    "server/pages/auth/mfa/webauthn.vue",
+    "server/pages/auth/register.vue",
+    "server/pages/auth/signin.vue",
+    "server/pages/mfa/setup/totp.vue",
+    "server/pages/mfa/setup/webauthn.vue",
+    "server/pages/setup.vue",
+    "server/pages/user/[id]/index.vue",
+    "server/utils/account-load-error.ts"
+  ]
 }

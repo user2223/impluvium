@@ -57,6 +57,7 @@ test('consecutive user HTTP requests keep cookie authentication after a cold dat
   const server = await taskSocketFixture({ sessionHandler: handler });
   server.state.admin = true;
   const { default: route } = await loadServerSource('server/server/api/v1/user/index.get.ts', {
+    h3: { send: () => assert.fail('Authenticated user reads must return the account') },
     '~/server/internal/acls': server.aclManager,
   }, { defineEventHandler: (callback) => callback });
   const request = { headers: new Headers({ Cookie: `drop-token=${token}` }) };

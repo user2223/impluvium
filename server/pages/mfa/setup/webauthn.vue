@@ -99,11 +99,12 @@ async function attemptPasskey() {
       fatal: true,
     });
 
-  const optionsJSON = await $apiFetch("POST /api/v1/user/mfa/webauthn/start", {
-    body: {
-      name: name.value,
+  const { body: optionsJSON } = await $registryFetch(
+    "POST /api/v1/user/mfa/webauthn/start",
+    {
+      body: { name: name.value },
     },
-  });
+  );
 
   let attResp;
   try {
@@ -121,7 +122,9 @@ async function attemptPasskey() {
       message: "WebAuthn request cancelled.",
     });
 
-  await $apiFetch("POST /api/v1/user/mfa/webauthn/finish", { body: attResp });
+  await $registryFetch("POST /api/v1/user/mfa/webauthn/finish", {
+    body: attResp,
+  });
 
   router.push("/mfa/setup/successful");
 }

@@ -116,7 +116,8 @@ import { IconsSimpleAuthenticationLogo, IconsSSOLogo } from "#components";
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/vue";
 import { EllipsisHorizontalIcon } from "@heroicons/vue/20/solid";
 import { CheckIcon, XMarkIcon } from "@heroicons/vue/24/solid";
-import type { AuthMec } from "~/shared/api/transition/generated/enums";
+import type { AuthProvider } from "~/shared/api/shapes/AuthProvider";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 import type { Component } from "vue";
 
 useHead({
@@ -129,31 +130,34 @@ definePageMeta({
 
 const { t } = useI18n();
 
-const enabledMechanisms = await $apiFetch("GET /api/v1/admin/auth");
+const { body: enabledMechanisms } = await $registryFetch(
+  "GET /api/v1/admin/auth",
+).catch(throwAccountLoadError);
 
-const authenticationMechanisms: Array<{
+const mechanisms: Array<{
   name: string;
-  mec: AuthMec;
+  mec: AuthProvider;
   icon: Component;
   route?: string;
-  enabled: boolean;
-  settings?: { [key: string]: string | undefined } | undefined | boolean;
 }> = [
   {
     name: t("users.admin.authentication.simple"),
-    mec: "Simple" as AuthMec,
+    mec: "Simple",
     icon: IconsSimpleAuthenticationLogo,
     route: "/admin/users/auth/simple",
   },
   {
     name: t("users.admin.authentication.oidc"),
-    mec: "OpenID" as AuthMec,
+    mec: "OpenID",
     icon: IconsSSOLogo,
   },
-].map((e) => ({
-  ...e,
-  enabled: !!enabledMechanisms[e.mec],
-  settings:
-    typeof enabledMechanisms[e.mec] === "object" && enabledMechanisms[e.mec],
-}));
+];
+const authenticationMechanisms = mechanisms.map((mechanism) => {
+  const state = enabledMechanisms[mechanism.mec];
+  return {
+    ...mechanism,
+    enabled: !!state,
+    settings: typeof state === "object" ? state : undefined,
+  };
+});
 </script>

@@ -279,23 +279,25 @@
 </template>
 
 <script setup lang="ts">
-import type { ApiResponse } from "~/shared/api/transition/types";
+import type { AdminGroupDetail } from "~/shared/api/shapes/AdminGroupDetail";
+import type { AdminUserList } from "~/shared/api/shapes/AdminUserList";
+import type { AgeRatingOrganization } from "~/shared/api/shapes/AgeRatingOrganization";
+import { ageRatingOrganizationValues } from "~/shared/api/shapes/runtime";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 import {
   getAvailableRatings,
   getBannedRatingsForMaxAge,
   inferMaxAgeFromBannedRatings,
 } from "~/utils/ageRatings";
-import { AgeRatingOrganization } from "~/shared/api/transition/generated/enums";
 
 useHead({ title: "Edit Group" });
 definePageMeta({ layout: "admin" });
 
 const route = useRoute();
+const router = useRouter();
 const groupId = route.params.id as string;
 
-type GroupDetail = ApiResponse<"GET /api/v1/admin/groups/:id">;
-
-const group = ref<GroupDetail | null>(null);
+const group = ref<AdminGroupDetail | null>(null);
 const editName = ref("");
 const editDescription = ref("");
 const selectedUserId = ref("");
@@ -306,7 +308,7 @@ const showAddRating = ref(false);
 const newRatingOrg = ref<AgeRatingOrganization | "">("");
 const newRatingValue = ref("");
 
-const organizations = Object.values(AgeRatingOrganization);
+const organizations = ageRatingOrganizationValues;
 
 // Slider state
 const sliderAge = ref(18);
@@ -322,7 +324,7 @@ const hasManualOverrides = computed(() => {
 
 const availableRatingsForOrg = computed(() => {
   if (!newRatingOrg.value) return [];
-  return getAvailableRatings(newRatingOrg.value as AgeRatingOrganization);
+  return getAvailableRatings(newRatingOrg.value);
 });
 
 watch(newRatingOrg, () => {
@@ -331,35 +333,37 @@ watch(newRatingOrg, () => {
 
 // Fetch group
 const fetchGroup = async () => {
-  group.value = await $apiFetch("GET /api/v1/admin/groups/:id", {
-    path: { id: groupId },
+  const { body } = await $registryFetch("GET /api/v1/admin/groups/{id}", {
+    params: { id: groupId },
   });
-  editName.value = group.value.name;
-  editDescription.value = group.value.description;
+  group.value = body;
+  editName.value = body.name;
+  editDescription.value = body.description;
 
   // Initialize slider from existing banned ratings
-  const inferred = inferMaxAgeFromBannedRatings(group.value.bannedAgeRatings);
+  const inferred = inferMaxAgeFromBannedRatings(body.bannedAgeRatings);
   sliderAge.value = inferred ?? 18;
 };
 
 // Fetch all users for member add dropdown
-type UserListItem = ApiResponse<"GET /api/v1/admin/users">[number];
-const allUsers = ref<UserListItem[]>([]);
+const allUsers = ref<AdminUserList>([]);
 const fetchAllUsers = async () => {
-  allUsers.value = await $apiFetch("GET /api/v1/admin/users");
+  allUsers.value = (await $registryFetch("GET /api/v1/admin/users")).body;
 };
 
 // Check OIDC
 const checkOidc = async () => {
   try {
-    const auth = await $apiFetch("GET /api/v1/admin/auth");
+    const auth = (await $registryFetch("GET /api/v1/admin/auth")).body;
     oidcEnabled.value = !!auth.OpenID;
   } catch {
     oidcEnabled.value = false;
   }
 };
 
-await Promise.all([fetchGroup(), fetchAllUsers(), checkOidc()]);
+await Promise.all([fetchGroup(), fetchAllUsers(), checkOidc()]).catch(
+  throwAccountLoadError,
+);
 
 const availableUsers = computed(() => {
   if (!group.value) return [];
@@ -370,10 +374,27 @@ const availableUsers = computed(() => {
 });
 
 const saveDetails = async () => {
-  await $apiFetch("PATCH /api/v1/admin/groups/:id", {
-    path: { id: groupId },
+  await $registryFetch("PATCH /api/v1/admin/groups/{id}", {
+    params: { id: groupId },
     body: { name: editName.value, description: editDescription.value },
   });
+  await fetchGroup();
+};
+
+const updateMembers = async (userIds: string[], clearSelection = false) => {
+  const { status } = await $registryFetch(
+    "PATCH /api/v1/admin/groups/{id}/members",
+    {
+      params: { id: groupId },
+      body: { userIds },
+    },
+  );
+  if (clearSelection) selectedUserId.value = "";
+  if (status === 204) {
+    group.value = null;
+    await router.push("/admin/users");
+    return;
+  }
   await fetchGroup();
 };
 
@@ -383,12 +404,7 @@ const addMember = async () => {
     ...group.value.users.map((u) => u.id),
     selectedUserId.value,
   ];
-  await $apiFetch("PATCH /api/v1/admin/groups/:id/members", {
-    path: { id: groupId },
-    body: { userIds: newUserIds },
-  });
-  selectedUserId.value = "";
-  await fetchGroup();
+  await updateMembers(newUserIds, true);
 };
 
 const removeMember = async (userId: string) => {
@@ -396,18 +412,14 @@ const removeMember = async (userId: string) => {
   const newUserIds = group.value.users
     .filter((u) => u.id !== userId)
     .map((u) => u.id);
-  await $apiFetch("PATCH /api/v1/admin/groups/:id/members", {
-    path: { id: groupId },
-    body: { userIds: newUserIds },
-  });
-  await fetchGroup();
+  await updateMembers(newUserIds);
 };
 
 const applySlider = async () => {
   if (!group.value) return;
   const bannedRatings = getBannedRatingsForMaxAge(sliderAge.value);
-  await $apiFetch("PATCH /api/v1/admin/groups/:id/ratings", {
-    path: { id: groupId },
+  await $registryFetch("PATCH /api/v1/admin/groups/{id}/ratings", {
+    params: { id: groupId },
     body: { bannedRatings },
   });
   await fetchGroup();
@@ -422,8 +434,8 @@ const addRating = async () => {
     })),
     { organization: newRatingOrg.value, rating: newRatingValue.value },
   ];
-  await $apiFetch("PATCH /api/v1/admin/groups/:id/ratings", {
-    path: { id: groupId },
+  await $registryFetch("PATCH /api/v1/admin/groups/{id}/ratings", {
+    params: { id: groupId },
     body: { bannedRatings: newRatings },
   });
   showAddRating.value = false;
@@ -437,8 +449,8 @@ const removeRating = async (idx: number) => {
   const newRatings = group.value.bannedAgeRatings
     .filter((_, i) => i !== idx)
     .map((br) => ({ organization: br.organization, rating: br.rating }));
-  await $apiFetch("PATCH /api/v1/admin/groups/:id/ratings", {
-    path: { id: groupId },
+  await $registryFetch("PATCH /api/v1/admin/groups/{id}/ratings", {
+    params: { id: groupId },
     body: { bannedRatings: newRatings },
   });
   await fetchGroup();
