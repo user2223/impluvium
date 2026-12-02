@@ -17,6 +17,7 @@ members = [
   "engine/crates/client",
   "engine/protocol/xtask",
   "engine/protocol/benchmarks/hashchunk",
+  "engine/protocol/fuzz",
   "server/crates/server-api-types",
   "server/crates/server-domain",
   "server/crates/server-db",
@@ -26,6 +27,8 @@ members = [
 ]
 # Plain `cargo` commands from the repository root use the stable toolchain of
 # rust-toolchain.toml and cover the server side, libraries and engine packages.
+# The protocol fuzz package is a member (one lock, one workspace) but not a default
+# member: it builds only when selected with -p.
 #
 # The desktop crates need the nightly toolchain pinned in
 # desktop/src-tauri/rust-toolchain.toml, so build, check and lint them from

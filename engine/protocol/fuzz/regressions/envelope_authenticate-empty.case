@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+target: envelope_authenticate
+input: envelope
+kind: Envelope
+variant: 0
+hex:
+expect: reject no_signatures Envelope.signatures

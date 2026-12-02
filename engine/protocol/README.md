@@ -130,6 +130,15 @@ before it in CI or any bootstrap. Codegen tests generate and mutate only
 their own scratch copies. Return only the three generated source trees
 after an intentional update, never scratch files, tool sources or binaries.
 
+## Fuzzing
+
+`fuzz/` holds bounded fuzz targets for the outer envelope, the pre-check, the
+binary and JSON decoders and the semantic validators, a differential check of
+the protected Rust input against the reference reader, and the saved
+regression cases. A short start run and the regression replay are part of the
+blocking checks (`cargo test --locked --offline -p impluvium-protocol-fuzz`); a
+longer run is the separate, optional `fuzz.yml` workflow. See `fuzz/README.md`.
+
 ## Breaking checks and package checks
 
 `tools/ci/check-protocol-breaking.mjs` has two independent modes. `report`

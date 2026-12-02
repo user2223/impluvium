@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+target: precheck_binary
+input: binary
+kind: Envelope
+variant: 0
+hex: 0a01610a0162
+expect: reject duplicate_field Envelope.payload_type

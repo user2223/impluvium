@@ -6,7 +6,7 @@ import { protocolSteps, protocolWorkflowIssues } from '../protocol-workflow.mjs'
 
 const source = () => yamlData(fileURLToPath(new URL('../../../.gitea/workflows/ci.yml', import.meta.url)));
 test('the real workflow satisfies all exact required execution blocks', () => {
-  assert.equal(protocolSteps.length, 29);
+  assert.equal(protocolSteps.length, 30);
   assert.deepEqual(protocolWorkflowIssues(source()), []);
 });
 const mutations = {
@@ -89,12 +89,27 @@ for (const [label, before, after] of [
   ['dynamic profile check applied to tool baselines',
     '[[ "$name" == protocol-tests-core || "$name" == protocol-tests-server || "$name" == protocol-tests-client || "$name" == protocol-tests-combined ]]',
     '[[ "$name" == protocol-tests-* ]]'],
-  ['hashchunk baseline omitted from base retrieval', 'protocol-tests-xtask-unit protocol-tests-hashchunk; do', 'protocol-tests-xtask-unit; do'],
+  ['hashchunk baseline omitted from base retrieval', 'protocol-tests-xtask-unit protocol-tests-hashchunk protocol-tests-fuzz; do', 'protocol-tests-xtask-unit protocol-tests-fuzz; do'],
+  ['fuzz baseline omitted from base retrieval', 'protocol-tests-xtask-unit protocol-tests-hashchunk protocol-tests-fuzz; do', 'protocol-tests-xtask-unit protocol-tests-hashchunk; do'],
 ]) test(`base retrieval rejects ${label}`, () => {
   const workflow = source(), step = workflow.jobs.rust.steps.find(step => step.name === 'Baselines of the base revision');
   assert.ok(step.run.includes(before));
   step.run = step.run.replace(before, after);
   assert.ok(protocolWorkflowIssues(workflow).length);
+});
+test('fuzz Clippy cannot omit the protocol dependency from its ratchet selection', () => {
+  const workflow = source(), step = workflow.jobs.rust.steps.find(step => step.name === 'Fuzz targets (tests, Clippy, start run and reader self-tests)');
+  assert.ok(step.run.includes('--package impluvium-protocol-fuzz --package impluvium-protocol'));
+  step.run = step.run.replace(' --package impluvium-protocol\n', '\n');
+  assert.ok(protocolWorkflowIssues(workflow).length);
+});
+test('the fuzz start run cannot lose its tests or the reader self-tests', () => {
+  for (const removed of ['cargo test --locked --offline -p impluvium-protocol-fuzz --no-fail-fast', 'node --test engine/protocol/fuzz/differential/test/*.test.mjs']) {
+    const workflow = source(), step = workflow.jobs.rust.steps.find(step => step.name === 'Fuzz targets (tests, Clippy, start run and reader self-tests)');
+    assert.ok(step.run.includes(removed));
+    step.run = step.run.replace(removed, ':');
+    assert.ok(protocolWorkflowIssues(workflow).length);
+  }
 });
 test('hashchunk Clippy cannot omit the protocol dependency from its ratchet selection', () => {
   const workflow = source(), step = workflow.jobs.rust.steps.find(step => step.name === 'Hash and chunk benchmark tool (tests and Clippy)');

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+target: precheck_binary
+input: binary
+kind: Envelope
+variant: 0
+hex: 0801
+expect: reject wrong_wire_type Envelope.payload_type

@@ -79,6 +79,10 @@
     "impluvium-protocol-xtask": {
       "manifest": "engine/protocol/xtask/Cargo.toml",
       "kind": "tool"
+    },
+    "impluvium-protocol-fuzz": {
+      "manifest": "engine/protocol/fuzz/Cargo.toml",
+      "kind": "tool"
     }
   },
   "permissions": [

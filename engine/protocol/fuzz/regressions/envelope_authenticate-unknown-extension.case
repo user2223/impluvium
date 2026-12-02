@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: 0BSD
+target: envelope_authenticate
+input: envelope
+kind: Envelope
+variant: 1
+hex: a01f01

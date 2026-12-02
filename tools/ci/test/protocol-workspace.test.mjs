@@ -83,6 +83,7 @@ for (const directory of ['engine/target/extra', 'engine/dist/extra']) test(`atte
 for (const [name, manifest] of [
   ['impluvium-protocol-xtask', 'engine/protocol/xtask/Cargo.toml'],
   ['impluvium-hashchunk-bench', 'engine/protocol/benchmarks/hashchunk/Cargo.toml'],
+  ['impluvium-protocol-fuzz', 'engine/protocol/fuzz/Cargo.toml'],
 ]) test(`tool classification requires the exact pair for ${name}`, () => {
   const { root, metadata, source } = fixture(true), pkg = metadata.packages.find(pkg => pkg.id === 'engine');
   pkg.name = name; pkg.manifest_path = `${root}/${manifest}`;

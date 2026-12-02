@@ -800,6 +800,25 @@ order and blocking conditions are frozen in `protocol-workflow.mjs`; its existin
 mutation tests also cover this block. No test or Clippy baseline, lock, generated
 output, workspace member or measured graph data changes for the materials.
 
+### Fuzz tool
+
+`impluvium-protocol-fuzz` at `engine/protocol/fuzz/Cargo.toml` is a separate tool
+classification in `enginePackages` and in `toolManifests`, like the two tools
+above. It is a workspace member but not a default member, depends only on locked
+packages and adds no graph edge to a product profile. The rust job step "Fuzz
+targets (tests, Clippy, start run and reader self-tests)" runs its tests (which
+include the blocking start run and the regression replay), its Clippy ratchet
+(`--package impluvium-protocol-fuzz --package impluvium-protocol`, both budgets
+zero) and the Node self-tests of `engine/protocol/fuzz/differential/`. Its test
+baseline `protocol-tests-fuzz.json` is retrieved from the base revision with the
+other tool baselines. The step text is frozen in `protocol-workflow.mjs` and the
+mutation tests cover it.
+
+The longer run is the separate workflow `.gitea/workflows/fuzz.yml`. It is not a
+required job, runs on a schedule and by hand only, and reuses the digest-pinned
+Rust image of the Dockerfile and the Fedora image of `ci.yml`, so it defines no
+second tool pin.
+
 ### Rebuilding the compact contract
 
 The contract starts in a deliberately incomplete state after an evidence

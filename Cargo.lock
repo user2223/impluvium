@@ -3418,6 +3418,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "impluvium-protocol-fuzz"
+version = "0.1.0"
+dependencies = [
+ "buffa",
+ "hex",
+ "impluvium-protocol",
+ "serde_json",
+]
+
+[[package]]
 name = "impluvium-protocol-xtask"
 version = "0.1.0"
 

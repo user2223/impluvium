@@ -7,6 +7,7 @@ import { engineManifests } from './engine-manifests.mjs';
 const toolManifests = {
   'impluvium-protocol-xtask': 'engine/protocol/xtask/Cargo.toml',
   'impluvium-hashchunk-bench': 'engine/protocol/benchmarks/hashchunk/Cargo.toml',
+  'impluvium-protocol-fuzz': 'engine/protocol/fuzz/Cargo.toml',
 };
 
 const badPackages = new Set(['ring', 'native-tls', 'openssl', 'openssl-sys', 'prost', 'pbjson', 'tonic', 'flate2', 'zstd']);

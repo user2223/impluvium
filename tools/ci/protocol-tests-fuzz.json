@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "packages": {
+    "impluvium-protocol-fuzz": {
+      "tests": {
+        "exact": 53
+      },
+      "docTests": {
+        "min": 0
+      }
+    }
+  }
+}

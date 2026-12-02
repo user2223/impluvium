@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+target: precheck_json
+input: json
+kind: StartPairingRequest
+variant: 0
+hex: 7b226465766963654e616d65223a2261222c226465766963655f6e616d65223a2262227d
+expect: reject duplicate_field StartPairingRequest.device_name

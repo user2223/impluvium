@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: 0BSD
+target: payload_validators
+input: payload
+kind: Manifest
+variant: 0
+hex:

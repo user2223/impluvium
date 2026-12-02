@@ -720,7 +720,7 @@ jobs:
           git cat-file commit "$base" > "$RUNNER_TEMP/base/commit.raw"
           node tools/ci/export-protocol-source.mjs --repository "$RUNNER_TEMP/base/comparison/base" --commit "$base" --commit-object "$RUNNER_TEMP/base/commit.raw" --receipt "$RUNNER_TEMP/base/source.json"
           git show "$base:.gitea/workflows/ci.yml" > "$RUNNER_TEMP/base/ci.yml"
-          for name in clippy-baseline test-baseline protocol-tests-core protocol-tests-server protocol-tests-client protocol-tests-combined protocol-tests-xtask-unit protocol-tests-hashchunk; do
+          for name in clippy-baseline test-baseline protocol-tests-core protocol-tests-server protocol-tests-client protocol-tests-combined protocol-tests-xtask-unit protocol-tests-hashchunk protocol-tests-fuzz; do
             if git cat-file -e "$base:tools/ci/$name.json" 2>/dev/null; then
               git show "$base:tools/ci/$name.json" > "$RUNNER_TEMP/base/$name.json"
               echo "tools/ci/$name.json: compared with $base"
@@ -811,6 +811,24 @@ jobs:
           cargo build --locked --offline -p impluvium-hashchunk-bench
           python3 -B engine/protocol/benchmarks/hashchunk/corpus/compare_tree_digest.py \
             --tool target/debug/chunkbench > /work/results/hashchunk-digest-comparison.txt 2>&1
+      - name: Fuzz targets (tests, Clippy, start run and reader self-tests)
+        run: |
+          mkdir -p /work/results
+          cargo test --locked --offline -p impluvium-protocol-fuzz --no-fail-fast > /work/results/fuzz-tests.txt 2>&1
+          cargo clippy --locked --offline -p impluvium-protocol-fuzz --all-targets --message-format=json \
+            -- --cap-lints warn > /work/results/fuzz-clippy.jsonl
+          previous=()
+          if [ -f "$RUNNER_TEMP/base/protocol-tests-fuzz.json" ]; then
+            previous=(--previous-baseline "$RUNNER_TEMP/base/protocol-tests-fuzz.json")
+          fi
+          node tools/ci/count-tests.mjs --baseline tools/ci/protocol-tests-fuzz.json "${previous[@]}" \
+            --metadata "$RUNNER_TEMP/metadata.json" --input /work/results/fuzz-tests.txt
+          previous=()
+          if [ -f "$RUNNER_TEMP/base/clippy-baseline.json" ]; then previous=(--previous-baseline "$RUNNER_TEMP/base/clippy-baseline.json"); fi
+          node tools/ci/clippy-ratchet.mjs --baseline tools/ci/clippy-baseline.json "${previous[@]}" \
+            --metadata "$RUNNER_TEMP/metadata.json" --input /work/results/fuzz-clippy.jsonl \
+            --package impluvium-protocol-fuzz --package impluvium-protocol
+          node --test engine/protocol/fuzz/differential/test/*.test.mjs
       - name: Attest product source independently from Git objects
         run: node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/source.json
       - name: Protocol package-feature evidence, contracts and separate ratchets
@@ -894,6 +912,8 @@ jobs:
             /work/results/hashchunk-clippy.jsonl
             /work/results/hashchunk-loader-tests.txt
             /work/results/hashchunk-digest-comparison.txt
+            /work/results/fuzz-tests.txt
+            /work/results/fuzz-clippy.jsonl
             !/work/results/**/target/**
             !/work/results/negative/**/source/**
           retention-days: 7

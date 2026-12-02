@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+target: text_validators
+input: text
+kind: Envelope
+variant: 0
+hex: 2e2e2f78
+expect: reject path_dot_component Entry.path

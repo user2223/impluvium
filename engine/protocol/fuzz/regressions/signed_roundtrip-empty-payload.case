@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: 0BSD
+target: signed_roundtrip
+input: payload
+kind: Manifest
+variant: 0
+hex:

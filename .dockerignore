@@ -51,6 +51,8 @@
 !engine/protocol/xtask/src/
 !engine/protocol/benchmarks/hashchunk/Cargo.toml
 !engine/protocol/benchmarks/hashchunk/src/
+!engine/protocol/fuzz/Cargo.toml
+!engine/protocol/fuzz/src/
 
 # Never part of the context, wherever they are.
 **/target

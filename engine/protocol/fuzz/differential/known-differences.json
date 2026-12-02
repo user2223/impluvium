@@ -1,0 +1,5 @@
+{
+  "format": "fuzz-differential-known-v1",
+  "note": "Disagreements accepted on purpose, each with a reason in the same pull request that adds it. Empty means every disagreement is a finding.",
+  "known": []
+}

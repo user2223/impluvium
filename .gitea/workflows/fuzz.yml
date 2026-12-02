@@ -1,0 +1,118 @@
+# impluvium fuzz - longer fuzz runs and the differential check against the independent reference reader.
+# Optional and never blocking: it runs weekly and by hand, not on pushes or pull requests, and no other workflow
+# waits for it. It gets no secrets. A finding becomes a small case file under engine/protocol/fuzz/regressions/ in
+# an ordinary pull request; the short start run and the regression replay of ci.yml then keep it closed.
+name: impluvium-fuzz
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Seed of the run (empty: the run number). The log records the seed that was used."
+        required: false
+        default: ""
+      iterations:
+        description: "Mutated executions per target"
+        required: false
+        default: "300000"
+      mutated:
+        description: "Mutated inputs per class saved for the differential check"
+        required: false
+        default: "3000"
+
+concurrency:
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  fuzz:
+    runs-on: impluvium-linux
+    timeout-minutes: 90
+    container:
+      image: rust:1.99.1-slim-trixie@sha256:b8e062b1c3a80183df83d9ba187cadd2b5ab84bc78d453dbfeb2fccd5f982247
+    steps:
+      - name: Bootstrap (git and Node for the checkout and artifact actions)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates nodejs
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build the fuzz tools
+        run: cargo build --locked --release -p impluvium-protocol-fuzz
+      - name: Fuzz run and saved inputs
+        env:
+          SEED: ${{ inputs.seed }}
+          ITERATIONS: ${{ inputs.iterations }}
+          MUTATED: ${{ inputs.mutated }}
+        run: |
+          # Memory is bounded twice: the run stops itself above its resident limit, and the address space is capped.
+          mkdir -p /work/fuzz
+          seed="${SEED:-$GITHUB_RUN_NUMBER}"
+          echo "seed=$seed"
+          ulimit -v 4194304
+          status=0
+          # The hard stop covers a case that hangs; the journal then holds the active case as a case file.
+          timeout --signal=KILL 4800 target/release/fuzz-run run --seed "$seed" --iterations "${ITERATIONS:-300000}" \
+            --max-seconds 400 --max-rss-mib 1536 --findings /work/fuzz/findings \
+            --journal /work/fuzz/in-flight.case | tee /work/fuzz/run.txt || status=$?
+          target/release/fuzz-run export /work/fuzz/inputs --seed "$seed" --mutated "${MUTATED:-3000}"
+          target/release/diff-dump /work/fuzz/inputs > /work/fuzz/rust-decisions.jsonl
+          exit "$status"
+      - name: Fuzz results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-results
+          path: |
+            /work/fuzz/run.txt
+            /work/fuzz/in-flight.case
+            /work/fuzz/findings/**
+            /work/fuzz/inputs/**
+            /work/fuzz/rust-decisions.jsonl
+          if-no-files-found: ignore
+          retention-days: 14
+
+  differential:
+    needs: fuzz
+    if: always() && needs.fuzz.result != 'skipped'
+    runs-on: impluvium-linux
+    timeout-minutes: 30
+    container:
+      image: fedora:44@sha256:43b29f65a41eb9c35e1cd5323e3bdf3b655c2357a9f4f1ff2f9c2798e5045d80
+    steps:
+      - name: Bootstrap (Node 24 for the reference reader)
+        run: |
+          dnf -y install --setopt=install_weak_deps=False nodejs24 nodejs24-bin git ca-certificates tar
+          node --version
+          node --version | grep -q '^v24\.'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Saved inputs and Rust decisions
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: fuzz-results
+          path: /work/fuzz
+      - name: Reader self-tests
+        run: node --test engine/protocol/fuzz/differential/test/*.test.mjs
+      - name: Reference decisions and comparison
+        run: |
+          node engine/protocol/fuzz/differential/reference-decisions.mjs /work/fuzz/inputs > /work/fuzz/reference-decisions.jsonl
+          node engine/protocol/fuzz/differential/compare-decisions.mjs /work/fuzz/rust-decisions.jsonl /work/fuzz/reference-decisions.jsonl \
+            --known engine/protocol/fuzz/differential/known-differences.json --show 50 | tee /work/fuzz/compare.txt
+      - name: Comparison results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-differential
+          path: |
+            /work/fuzz/compare.txt
+            /work/fuzz/reference-decisions.jsonl
+          if-no-files-found: ignore
+          retention-days: 14
