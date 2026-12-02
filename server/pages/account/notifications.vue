@@ -106,7 +106,8 @@
 
 <script setup lang="ts">
 import { CheckIcon, TrashIcon } from "@heroicons/vue/24/outline";
-import type { NotificationModel } from "~/shared/api/transition/types";
+import { sessionContext } from "~/composables/session-context";
+import { failureMessage, readFailure } from "~/shared/api/error";
 
 definePageMeta({
   layout: "default",
@@ -123,36 +124,75 @@ const notifications = useNotifications();
 
 // Mark a notification as read
 async function markAsRead(id: string) {
-  await $apiFetch("POST /api/v1/notifications/:id/read", { path: { id } });
+  const { signal } = sessionContext();
+  const answer = await $registryFetch("POST /api/v1/notifications/{id}/read", {
+    params: { id },
+    signal,
+  });
+  if (signal.aborted) return;
   const notification = notifications.value.find((n) => n.id === id);
   if (notification) {
-    notification.read = true;
+    notification.read = answer.body.read;
   }
+}
+
+async function bulkMutation(
+  request: (signal: AbortSignal) => Promise<unknown>,
+  title: string,
+  update: () => void,
+) {
+  const { signal } = sessionContext();
+  try {
+    await request(signal);
+  } catch (error) {
+    if (
+      !signal.aborted &&
+      !(error instanceof DOMException && error.name === "AbortError")
+    ) {
+      createModal(
+        ModalType.Notification,
+        { title, description: failureMessage(readFailure(error)) },
+        (_, close) => close(),
+      );
+    }
+    throw error;
+  }
+  if (!signal.aborted) update();
 }
 
 // Mark all notifications as read
 async function markAllAsRead() {
-  await $apiFetch("POST /api/v1/notifications/readall", {
-    failTitle: "Failed to read all notifications",
-  });
-  notifications.value.forEach((notification) => {
-    notification.read = true;
-  });
+  await bulkMutation(
+    (signal) =>
+      $registryFetch("POST /api/v1/notifications/readall", { signal }),
+    "Failed to read all notifications",
+    () => {
+      notifications.value.forEach((notification) => {
+        notification.read = true;
+      });
+    },
+  );
 }
 
 async function clearNotifications() {
-  await $apiFetch("POST /api/v1/notifications/clear", {
-    failTitle: "Failed to clear notifications",
-  });
-  notifications.value = [];
+  await bulkMutation(
+    (signal) => $registryFetch("POST /api/v1/notifications/clear", { signal }),
+    "Failed to clear notifications",
+    () => {
+      notifications.value = [];
+    },
+  );
 }
 
 // Delete a notification
 async function deleteNotification(id: string) {
-  await $apiFetch("DELETE /api/v1/notifications/:id", { path: { id } });
-  const index = notifications.value.findIndex(
-    (n: NotificationModel) => n.id === id,
-  );
+  const { signal } = sessionContext();
+  await $registryFetch("DELETE /api/v1/notifications/{id}", {
+    params: { id },
+    signal,
+  });
+  if (signal.aborted) return;
+  const index = notifications.value.findIndex((n) => n.id === id);
   if (index !== -1) {
     notifications.value.splice(index, 1);
   }

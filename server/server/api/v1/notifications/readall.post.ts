@@ -1,3 +1,4 @@
+import { sendNoContent } from "h3";
 import aclManager from "~/server/internal/acls";
 import prisma from "~/server/internal/db/database";
 
@@ -24,5 +25,5 @@ export default defineEventHandler(async (h3) => {
     },
   });
 
-  return;
+  return sendNoContent(h3, 204);
 });

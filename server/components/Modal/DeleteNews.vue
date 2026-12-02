@@ -36,11 +36,11 @@
 
 <script setup lang="ts">
 import { DialogTitle } from "@headlessui/vue";
+import { sessionContext } from "~/composables/session-context";
+import { failureText } from "~/shared/api/error";
+import type { NewsArticle } from "~/shared/api/shapes/NewsArticle";
 
-interface Article {
-  id: string;
-  title: string;
-}
+type Article = Pick<NewsArticle, "id" | "title">;
 
 const article = defineModel<Article | undefined>();
 const deleteLoading = ref(false);
@@ -48,31 +48,34 @@ const router = useRouter();
 const { t } = useI18n();
 const news = useNews();
 if (!news.value) {
-  news.value = await fetchNews();
+  await fetchNews();
 }
 
 async function deleteArticle() {
+  const id = article.value?.id;
+  if (!id || !news.value) return;
+  const { signal } = sessionContext();
   try {
-    if (!article.value || !news.value) return;
-
     deleteLoading.value = true;
-    await $apiFetch("DELETE /api/v1/admin/news/:id", {
-      path: { id: article.value.id },
+    await $registryFetch("DELETE /api/v1/admin/news/{id}", {
+      params: { id },
+      signal,
     });
+    if (signal.aborted) return;
 
-    const index = news.value.findIndex((e) => e.id == article.value?.id);
-    news.value.splice(index, 1);
+    const index = news.value?.findIndex((e) => e.id === id) ?? -1;
+    if (index !== -1) news.value?.splice(index, 1);
 
     article.value = undefined;
     router.push("/news");
   } catch (e) {
+    if (signal.aborted) return;
     createModal(
       ModalType.Notification,
       {
         title: t("errors.news.article.delete.title"),
         description: t("errors.news.article.delete.desc", [
-          // @ts-expect-error attempt to display statusMessage on error
-          e?.statusMessage ?? t("errors.unknown"),
+          failureText(e, t("errors.unknown")),
         ]),
       },
       (_, c) => c(),

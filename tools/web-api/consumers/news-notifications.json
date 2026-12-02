@@ -1,4 +1,15 @@
 {
   "area": "news-notifications",
-  "consumers": []
+  "consumers": [
+    "server/components/Directory/News.vue",
+    "server/components/Modal/DeleteNews.vue",
+    "server/components/NewsArticleCreateButton.vue",
+    "server/components/NotificationItem.vue",
+    "server/components/UserHeader/NotificationWidgetPanel.vue",
+    "server/composables/news.ts",
+    "server/composables/notifications.ts",
+    "server/pages/account/notifications.vue",
+    "server/pages/news/[id]/index.vue",
+    "server/pages/news/index.vue"
+  ]
 }

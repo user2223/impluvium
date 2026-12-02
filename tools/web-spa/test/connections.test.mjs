@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
 import { loadWrapper } from '../../web-api/test/wrapper.mjs';
 import { WebSocketHandler } from '../../../server/composables/ws.ts';
 import { advanceSessionContext, confirmSessionContext } from '../../../server/composables/session-context.ts';
@@ -18,6 +19,7 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
   const sockets = [];
   const timers = new Map();
   const scheduledTimers = [];
+  const deadlines = [];
   const states = new Map();
   let timerId = 0;
   class Socket {
@@ -41,12 +43,22 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
     return states.get(key);
   });
   install('getCurrentScope', () => undefined);
+  const nativeTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = (milliseconds) => {
+    assert.equal(milliseconds, 15000, 'Every snapshot must have a 15-second deadline');
+    const deadline = new AbortController();
+    deadlines.push(deadline);
+    return deadline.signal;
+  };
   const pendingLists = [];
-  install('$apiFetch', (key, options) => {
+  install('$registryFetch', (key, options) => {
     assert.equal(key, 'GET /api/v1/notifications');
-    assert.equal(options.timeout, 15000, 'Every snapshot attempt must have a deadline');
+    assert.ok(deadlines.length, 'Every snapshot attempt must have a deadline');
     assert.equal(options.signal.aborted, false);
-    return new Promise((resolve, reject) => pendingLists.push({ resolve, reject, options }));
+    assert.equal(Object.hasOwn(options, 'retry'), false);
+    return new Promise((resolve, reject) => pendingLists.push({
+      resolve: (body) => resolve({ status: 200, kind: 'json', body }), reject, options,
+    }));
   });
   const disposers = [];
   const retry = () => {
@@ -69,10 +81,11 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
       (getter) => ({ get value() { return getter(); } }),
       useNotificationConnection(), useTaskConnection(), useSystemConnection(),
     );
-    await run({ sockets, timers, scheduledTimers, pendingLists, disposers, retry, interrupted, install });
+    await run({ sockets, timers, scheduledTimers, deadlines, pendingLists, disposers, retry, interrupted, install });
   } finally {
     for (const dispose of disposers) dispose();
     advanceSessionContext();
+    AbortSignal.timeout = nativeTimeout;
     for (const [name, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else delete globalThis[name];
@@ -141,7 +154,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     assert.deepEqual(watched.value.log, ['first', 'second']);
     notification.message(JSON.stringify({ id: 'live', title: 'Live' }));
     pendingLists.at(-1).resolve([{ id: 'live', title: 'Snapshot' }, { id: 'missed', title: 'Missed' }]);
-    await Promise.resolve();
+    await flush();
     assert.deepEqual(useNotifications().value.map((value) => value.id).sort(), ['live', 'missed']);
     assert.equal(useNotifications().value.find((value) => value.id === 'live').title, 'Live');
     assert.equal(useNotificationConnection().value, 'connected');
@@ -171,9 +184,22 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     recoveredNotification.open();
     // An HTTP failure must recover even while the reopened socket stays open.
     const socketCount = sockets.length;
+    const rejectSnapshot = async () => {
+      const error = Object.assign(new Error('Temporary failure'), {
+        status: 401, response: { status: 503 },
+      });
+      const first = pendingLists.at(-1);
+      const count = pendingLists.length;
+      first.reject(error);
+      await flush();
+      assert.equal(pendingLists.length, count + 1, 'A transient failure retries immediately once');
+      assert.strictEqual(pendingLists.at(-1).options.signal, first.options.signal);
+      pendingLists.at(-1).reject(error);
+      await flush();
+      assert.equal(pendingLists.length, count + 1);
+    };
     for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
-      pendingLists.at(-1).reject(Object.assign(new Error('Temporary failure'), { status: 503 }));
-      await Promise.resolve();
+      await rejectSnapshot();
       assert.equal(useNotificationConnection().value, 'interrupted');
       assert.equal(interrupted.value, true);
       assert.equal(retry(), delay);
@@ -182,32 +208,33 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     }
     recoveredNotification.message(JSON.stringify({ id: 'live', title: 'Recovered live' }));
     pendingLists.at(-1).resolve([{ id: 'live' }, { id: 'missed-during-outage' }]);
-    await Promise.resolve();
+    await flush();
     assert.equal(useNotificationConnection().value, 'connected');
     assert.deepEqual(useNotifications().value.map((item) => item.id).sort(), ['live', 'missed-during-outage']);
     assert.equal(timers.size, 0);
     recoveredNotification.close();
     retry();
     sockets.at(-1).open();
-    pendingLists.at(-1).reject(Object.assign(new Error('Temporary failure'), { status: 503 }));
-    await Promise.resolve();
+    await rejectSnapshot();
     assert.equal(timers.size, 1);
     advanceSessionContext();
     assert.equal(timers.size, 0, 'Logout must cancel a scheduled list recovery');
     assert.equal(watched.value, undefined, 'Logout must clear completed task snapshots too');
-    confirmSessionContext({ id: 'synthetic-admin', admin: true });
-    sockets.findLast((socket) => socket.url.endsWith('/notifications/ws')).open();
-    pendingLists.at(-1).reject(Object.assign(new Error('Unauthorized'), { status: 403 }));
-    await Promise.resolve();
-    assert.equal(useNotificationConnection().value, 'unauthenticated');
-    assert.equal(timers.size, 0, 'Authentication failures must stop list retries');
-    const denied = sockets.findLast((socket) => socket.url.endsWith('/notifications/ws'));
-    const deniedCount = pendingLists.length;
-    denied.close();
-    retry();
-    sockets.at(-1).open();
-    assert.equal(pendingLists.length, deniedCount, 'A socket reconnect cannot retry a denied list before login');
-    advanceSessionContext();
+    for (const status of [401, 403]) {
+      confirmSessionContext({ id: 'synthetic-admin', admin: true });
+      const denied = sockets.findLast((socket) => socket.url.endsWith('/notifications/ws'));
+      denied.open();
+      pendingLists.at(-1).reject(Object.assign(new Error('Unauthorized'), { response: { status } }));
+      await flush();
+      assert.equal(useNotificationConnection().value, 'unauthenticated');
+      assert.equal(timers.size, 0, 'Authentication failures must stop list retries');
+      const deniedCount = pendingLists.length;
+      denied.close();
+      retry();
+      sockets.at(-1).open();
+      assert.equal(pendingLists.length, deniedCount, 'A socket reconnect cannot retry a denied list before login');
+      advanceSessionContext();
+    }
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
     sockets.findLast((socket) => socket.url.endsWith('/notifications/ws')).open();
     const oldList = pendingLists.at(-1);
@@ -218,7 +245,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     assert.equal(useTaskReady().value, false);
     oldList.resolve([{ id: 'old-session', title: 'Old' }]);
     notification.message(JSON.stringify({ id: 'old-frame' }));
-    await Promise.resolve();
+    await flush();
     assert.deepEqual(useNotifications().value, []);
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
     const newTask = sockets.findLast((socket) => socket.url.endsWith('/task'));
@@ -227,6 +254,46 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     const next = useTask('new-task');
     newTask.message(JSON.stringify({ id: 'new-task', log: ['new'], progress: 10 }));
     assert.deepEqual(next.value.log, ['new']);
+  });
+});
+
+test('live notification retries share the original deadline and recover without backoff', async () => {
+  await connectionFixture(async ({ sockets, timers, deadlines, pendingLists, disposers, retry, interrupted }) => {
+    disposers.push(startNotificationConnection());
+    confirmSessionContext({ id: 'synthetic-user', admin: false });
+    sockets.at(-1).open();
+    const first = pendingLists.at(-1);
+    const unavailable = Object.assign(new Error('Temporary failure'), { response: { status: 503 } });
+    first.reject(unavailable);
+    await flush();
+    assert.equal(pendingLists.length, 2);
+    assert.equal(deadlines.length, 1);
+    assert.strictEqual(pendingLists.at(-1).options.signal, first.options.signal);
+    assert.equal(timers.size, 0);
+    assert.equal(interrupted.value, false, 'A first transient failure must not raise the warning');
+    pendingLists.at(-1).resolve([{ id: 'after-retry' }]);
+    await flush();
+    assert.equal(useNotificationConnection().value, 'connected');
+    assert.deepEqual(useNotifications().value, [{ id: 'after-retry' }]);
+
+    sockets.at(-1).close();
+    assert.equal(retry(), 1000);
+    sockets.at(-1).open();
+    const timed = pendingLists.at(-1);
+    timed.reject(unavailable);
+    await flush();
+    assert.equal(pendingLists.length, 4);
+    assert.equal(deadlines.length, 2);
+    const second = pendingLists.at(-1);
+    assert.strictEqual(second.options.signal, timed.options.signal);
+    const timeout = new DOMException('The request timed out', 'TimeoutError');
+    deadlines.at(-1).abort(timeout);
+    assert.equal(second.options.signal.reason, timeout);
+    second.reject(timeout);
+    await flush();
+    assert.equal(pendingLists.length, 4, 'The expired deadline cannot start another immediate attempt');
+    assert.equal(useNotificationConnection().value, 'interrupted');
+    assert.equal(timers.size, 1);
   });
 });
 
@@ -300,9 +367,8 @@ for (const [protocol, userAgent] of [
       assert.equal(useTask('unavailable-task').value, undefined);
       assertUnavailable();
       assert.equal(pendingLists.length, 1, 'Notifications still load one HTTP snapshot');
-      assert.equal(pendingLists.at(-1).options.retry, false, 'The HTTP snapshot must disable ofetch retries');
       pendingLists.at(-1).resolve([{ id: 'snapshot', title: 'Snapshot' }]);
-      await Promise.resolve();
+      await flush();
       assert.deepEqual(useNotifications().value.map((item) => item.id), ['snapshot']);
       assertUnavailable();
       confirmSessionContext(session);
@@ -312,9 +378,8 @@ for (const [protocol, userAgent] of [
         advanceSessionContext();
         confirmSessionContext(session);
         const count = pendingLists.length;
-        assert.equal(pendingLists.at(-1).options.retry, false);
-        pendingLists.at(-1).reject(Object.assign(new Error('Snapshot failed'), { status }));
-        await Promise.resolve();
+        pendingLists.at(-1).reject(Object.assign(new Error('Snapshot failed'), { response: { status } }));
+        await flush();
         confirmSessionContext(session);
         assertUnavailable();
         assert.equal(pendingLists.length, count, 'A failed snapshot must not retry in this session');
@@ -327,10 +392,10 @@ for (const [protocol, userAgent] of [
       confirmSessionContext(session);
       assert.equal(obsolete.options.signal.aborted, true);
       obsolete.resolve([{ id: 'obsolete' }]);
-      await Promise.resolve();
+      await flush();
       assert.deepEqual(useNotifications().value, []);
       pendingLists.at(-1).resolve([{ id: 'current' }]);
-      await Promise.resolve();
+      await flush();
       assert.deepEqual(useNotifications().value.map((item) => item.id), ['current']);
 
       location.protocol = 'http:';
@@ -363,10 +428,9 @@ for (const [protocol, scheme] of [['http:', 'ws:'], ['https:', 'wss:']]) {
 
       const [notification, task, system] = sockets;
       notification.open(); system.open();
-      assert.equal(pendingLists.at(-1).options.retry, undefined, 'Browser snapshot retries retain their default');
       assert.equal(interrupted.value, false, 'Initial snapshot recovery must not warn');
       pendingLists.at(-1).resolve([]);
-      await Promise.resolve();
+      await flush();
       const systemFrame = JSON.stringify({ totalRam: 100, freeRam: 20, cpuLoad: 5, cpuCores: 4 });
       system.message(systemFrame);
 
@@ -393,7 +457,7 @@ for (const [protocol, scheme] of [['http:', 'ws:'], ['https:', 'wss:']]) {
       sockets.at(-1).open();
       assert.equal(interrupted.value, true, 'The warning must remain until the HTTP snapshot returns');
       pendingLists.at(-1).resolve([]);
-      await Promise.resolve();
+      await flush();
       assert.equal(interrupted.value, false);
 
       system.onerror();

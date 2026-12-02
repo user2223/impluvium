@@ -91,7 +91,7 @@ const user = useUser();
 const news = useNews();
 const { t } = useI18n();
 if (!news.value) {
-  news.value = await fetchNews();
+  await fetchNews();
 }
 const article = computed(() =>
   news.value?.find((e) => e.id == route.params.id),

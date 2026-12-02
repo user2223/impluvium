@@ -43,23 +43,25 @@
 
 <script setup lang="ts">
 import { XMarkIcon } from "@heroicons/vue/24/solid";
-import type { NotificationModel } from "~/shared/api/transition/types";
+import { sessionContext } from "~/composables/session-context";
+import type { Notification } from "~/shared/api/shapes/Notification";
 
 const props = defineProps<{
-  notification: NotificationModel;
+  notification: Notification;
 }>();
+const notifications = useNotifications();
 
 async function deleteMe() {
-  await $apiFetch("DELETE /api/v1/notifications/:id", {
-    path: {
-      id: props.notification.id,
-    },
+  const { id } = props.notification;
+  const { signal } = sessionContext();
+  await $registryFetch("DELETE /api/v1/notifications/{id}", {
+    params: { id },
+    signal,
   });
-  const notifications = useNotifications();
-  const indexOfMe = notifications.value.findIndex(
-    (e) => e.id === props.notification.id,
+  if (signal.aborted) return;
+  const index = notifications.value.findIndex(
+    (notification) => notification.id === id,
   );
-  // Delete me
-  notifications.value.splice(indexOfMe, 1);
+  if (index !== -1) notifications.value.splice(index, 1);
 }
 </script>

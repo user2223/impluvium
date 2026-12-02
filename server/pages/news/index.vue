@@ -90,12 +90,12 @@
 
 <script setup lang="ts">
 import { DocumentIcon } from "@heroicons/vue/24/outline";
-import type { ArticleModel } from "~/shared/api/transition/types";
+import type { NewsArticle } from "~/shared/api/shapes/NewsArticle";
 
 const { t } = useI18n();
 
 const { articles } = defineProps<{
-  articles: ArticleModel[];
+  articles: NewsArticle[];
 }>();
 
 useHead({

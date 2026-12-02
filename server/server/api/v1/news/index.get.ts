@@ -10,7 +10,7 @@ export default defineEventHandler(async (h3) => {
       statusMessage: "Requires authentication",
     });
 
-  const query = getQuery(h3);
+  const query = getQuery<Record<string, string | string[] | undefined>>(h3);
 
   const orderBy = query.order as "asc" | "desc";
   if (orderBy) {
@@ -18,17 +18,14 @@ export default defineEventHandler(async (h3) => {
       throw createError({ statusCode: 400, statusMessage: "Invalid order" });
   }
 
-  const tags = query.tags as string[] | undefined;
-  if (tags) {
-    if (typeof tags !== "object" || !Array.isArray(tags))
-      throw createError({ statusCode: 400, statusMessage: "Invalid tags" });
-  }
+  const rawTags = query.tags || undefined;
+  const tags = typeof rawTags === "string" ? [rawTags] : rawTags;
 
   const options = {
     take: parseInt(query.limit as string),
     skip: parseInt(query.skip as string),
     orderBy: orderBy,
-    ...(tags && { tags: tags.map((e) => e.toString()) }),
+    ...(tags && { tags }),
     search: query.search as string,
   };
 

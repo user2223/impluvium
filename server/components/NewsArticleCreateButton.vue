@@ -217,10 +217,13 @@ import {
   XMarkIcon,
 } from "@heroicons/vue/24/solid";
 import { micromark } from "micromark";
+import { sessionContext } from "~/composables/session-context";
+import { failureText } from "~/shared/api/error";
+import { registryMultipart } from "~/shared/api/multipart";
 
 const news = useNews();
 if (!news.value) {
-  news.value = await fetchNews();
+  await fetchNews();
 }
 
 const user = useUser();
@@ -383,25 +386,27 @@ function applyMarkdown(shortcut: (typeof markdownShortcuts)[0]) {
 
 async function createArticle() {
   if (!user.value) return;
+  const { signal } = sessionContext();
 
   loading.value = true;
   try {
-    const formData = new FormData();
-
-    if (currentFile.value) {
-      formData.append("image", currentFile.value);
-    }
-
-    formData.append("title", newArticle.value.title);
-    formData.append("description", newArticle.value.description);
-    formData.append("content", newArticle.value.content);
-    formData.append("tags", JSON.stringify(newArticle.value.tags));
-
-    const createdArticle = await $apiFetch("POST /api/v1/admin/news", {
-      body: formData,
+    const cover = currentFile.value;
+    const body = registryMultipart("POST /api/v1/admin/news", {
+      files: cover
+        ? [{ name: "image", filename: cover.name, content: cover }]
+        : [],
+      title: newArticle.value.title,
+      description: newArticle.value.description,
+      content: newArticle.value.content,
+      tags: JSON.stringify(newArticle.value.tags),
     });
+    const answer = await $registryFetch("POST /api/v1/admin/news", {
+      body,
+      signal,
+    });
+    if (signal.aborted) return;
 
-    news.value?.push(createdArticle);
+    news.value?.push(answer.body);
 
     // Reset form
     newArticle.value = {
@@ -413,8 +418,7 @@ async function createArticle() {
 
     modalOpen.value = false;
   } catch (e) {
-    // @ts-expect-error attempt to get statusMessage on error
-    error.value = e?.statusMessage ?? t("errors.unknown");
+    if (!signal.aborted) error.value = failureText(e, t("errors.unknown"));
   } finally {
     loading.value = false;
   }

@@ -121,7 +121,7 @@ import { micromark } from "micromark";
 
 const news = useNews();
 if (!news.value) {
-  news.value = await fetchNews();
+  await fetchNews();
 }
 
 const route = useRoute();

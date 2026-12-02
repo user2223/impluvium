@@ -46,9 +46,9 @@
 </template>
 
 <script setup lang="ts">
-import type { NotificationModel } from "~/shared/api/transition/types";
+import type { Notification } from "~/shared/api/shapes/Notification";
 
 const props = defineProps<{
-  notifications: Array<NotificationModel>;
+  notifications: Notification[];
 }>();
 </script>

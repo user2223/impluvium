@@ -1,10 +1,11 @@
-import type { FetchError } from "ofetch";
-import type { NotificationModel } from "~/shared/api/transition/types";
+import { failureStatus } from "../shared/api/error.ts";
+import type { Notification } from "~/shared/api/shapes/Notification";
+import { retryRegistryRead } from "../utils/retry-registry-read.ts";
 import { sessionContext } from "./session-context.ts";
 import { WebSocketHandler, type ConnectionStatus } from "./ws.ts";
 
 export const useNotifications = () =>
-  useState<NotificationModel[]>("notifications", () => []);
+  useState<Notification[]>("notifications", () => []);
 export const useNotificationConnection = () =>
   useState<ConnectionStatus>("notification-connection", () => "closed");
 
@@ -17,8 +18,8 @@ export function startNotificationConnection() {
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
-  let live = new Map<string, NotificationModel>();
-  const merge = (list: NotificationModel[]) => {
+  let live = new Map<string, Notification>();
+  const merge = (list: Notification[]) => {
     notifications.value = [
       ...new Map(list.map((item) => [item.id, item])).values(),
     ];
@@ -46,11 +47,16 @@ export function startNotificationConnection() {
     const controller = new AbortController();
     request = controller;
     try {
-      const list = await $apiFetch("GET /api/v1/notifications", {
-        signal: controller.signal,
-        timeout: 15000,
-        retry: liveUpdates ? undefined : false,
-      });
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(15000),
+        sessionContext().signal,
+      ]);
+      const read = () =>
+        $registryFetch("GET /api/v1/notifications", { signal });
+      const { body: list } = liveUpdates
+        ? await retryRegistryRead(read, signal)
+        : await read();
       if (!current(generation, epoch)) return;
       if (
         !Array.isArray(list) ||
@@ -64,7 +70,7 @@ export function startNotificationConnection() {
     } catch (error) {
       if (!current(generation, epoch)) return;
       if (!liveUpdates) return;
-      const code = (error as FetchError)?.status;
+      const code = failureStatus(error);
       if (code === 401 || code === 403) {
         unauthorized = true;
         stopped = true;
@@ -105,7 +111,7 @@ export function startNotificationConnection() {
   );
   ws.listen((message) => {
     try {
-      const item = JSON.parse(message) as NotificationModel;
+      const item = JSON.parse(message) as Notification;
       if (!item || typeof item.id !== "string") return;
       live.set(item.id, item);
       merge([item, ...notifications.value.filter((old) => old.id !== item.id)]);
