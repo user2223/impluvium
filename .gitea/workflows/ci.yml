@@ -32,31 +32,7 @@ defaults:
   run:
     shell: bash --noprofile --norc -euo pipefail {0}
 
-env:
-  # Pinned build inputs: actions by commit SHA, job images by digest, tools by version and checksum.
-  # Every pin has exactly one place (tools/ci/check-pins.mjs checks this). The server image's base images are
-  # pinned in the Dockerfile; Rust toolchains come from the rust-toolchain.toml files (root: stable,
-  # desktop/src-tauri: nightly).
-  RUSTUP_VERSION: 1.29.2
-  RUSTUP_SHA256: 5be191e8c70a5007074254cb74d78dbfdd25cd5a61c27de7b8e5410122ec24f4
-  COREPACK_VERSION: 0.36.0
-  BUILDKIT_VERSION: v0.34.1
-  BUILDKIT_SHA256: a59539daf547fe0958efe2d07e41c0a6944e1112a66d7e519ec1cf5b673ef15b
-  UMOCI_VERSION: v0.6.0
-  UMOCI_SHA256: b51c267ec394499e42c6fde47f240b7b7dba57ea49df0b5acd304378b82a3b71
-  RUNC_VERSION: v1.5.3
-  RUNC_SHA256: 50dcc0b257d724fe07f3852c2dda52340223f038227c7572644eec870741223e
-  CARGO_DENY_VERSION: 0.20.2
-  CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
-  BUF_VERSION: 1.75.0
-  BUF_SHA256: fad1e38d6909bbb583a4da81d8c02a01046e2cd663bde7e337dd24277393764b
-  PROTOC_GEN_BUFFA_VERSION: 0.9.2
-  PROTOC_GEN_BUFFA_SHA256: ad0eef58b1f62b0813c1bf028cf1c68a60fd3d250059218b2d6f2683d9139367
-  PROTOC_GEN_BUFFA_PACKAGING_VERSION: 0.9.2
-  PROTOC_GEN_BUFFA_PACKAGING_SHA256: 4fb7570694ccde8570c6f8d7a07ffdf485dca7f498a8775c7aa51240a97aabd9
-  CONNECTRPC_CODEGEN_VERSION: 0.9.0
-  CONNECTRPC_CODEGEN_SHA256: 514a7a6fbe705d532ddf490c221db7bd52c5b94fd691cb257a7c18e5646355bb
-
+# Job images and action literals are checked against tools/ci/versions.env.
 jobs:
   checks:
     runs-on: impluvium-linux
@@ -171,9 +147,7 @@ jobs:
         run: node tools/ci/check-identity.mjs --root .
       - name: Rust toolchain (rust-toolchain.toml) and cargo-deny
         run: |
-          curl -sSfo "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
-          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh RUSTUP "$RUNNER_TEMP/rustup-init"
           chmod 0755 "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -181,17 +155,15 @@ jobs:
           rustup toolchain install
           rustup show active-toolchain
           # cargo-deny: the prebuilt release binary, checked against its pinned checksum.
-          archive="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
-          curl -sSfLo "$RUNNER_TEMP/$archive.tar.gz" \
-            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$archive.tar.gz"
-          echo "${CARGO_DENY_SHA256}  $RUNNER_TEMP/$archive.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
-          mkdir -p /work/tools/bin
-          install -m 0755 "$RUNNER_TEMP/$archive/cargo-deny" /work/tools/bin/cargo-deny
+          sh tools/ci/fetch-tool.sh CARGO_DENY "$RUNNER_TEMP/cargo-deny.tar.gz"
+          mkdir -p "$RUNNER_TEMP/cargo-deny" /work/tools/bin
+          tar -xzf "$RUNNER_TEMP/cargo-deny.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/cargo-deny"
+          install -m 0755 "$RUNNER_TEMP/cargo-deny/cargo-deny" /work/tools/bin/cargo-deny
           echo /work/tools/bin >> "$GITHUB_PATH"
       - name: Protocol TypeScript dependencies (root lock and directory filter)
         run: |
-          npm install -g "corepack@${COREPACK_VERSION}"
+          sh tools/ci/fetch-tool.sh COREPACK "$RUNNER_TEMP/corepack.tgz"
+          npm install -g --offline --ignore-scripts "$RUNNER_TEMP/corepack.tgz"
           corepack enable
           pnpm --version
           test -f engine/protocol/ts/package.json
@@ -316,9 +288,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Rust toolchain (stable, rust-toolchain.toml)
         run: |
-          curl -sSfo "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
-          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh RUSTUP "$RUNNER_TEMP/rustup-init"
           chmod 0755 "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -457,18 +427,11 @@ jobs:
       IMPLUVIUM_TEST_DATABASE_URL: postgres://postgres:disposable-ci-password@postgres:5432/postgres
       # Checked queries use the metadata in the repository; only the steps that regenerate it use a database.
       SQLX_OFFLINE: "true"
-      # The PostgreSQL client tools of the backup tests come from the PostgreSQL apt repository. Version 18
-      # dumps servers 16, 17 and 18. The key file is pinned by checksum (key fingerprint
-      # B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8), the package by its exact version.
-      POSTGRESQL_APT_SIGNER_SHA256SUM: 0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76
-      POSTGRESQL_CLIENT_PACKAGE: postgresql-client-18=18.7-1.pgdg24.04+2
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Rust toolchain (stable, rust-toolchain.toml)
         run: |
-          curl -sSfo "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
-          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh RUSTUP "$RUNNER_TEMP/rustup-init"
           chmod 0755 "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -491,14 +454,14 @@ jobs:
           SUDO=""
           if [ "$(id -u)" -ne 0 ]; then SUDO=sudo; fi
           export DEBIAN_FRONTEND=noninteractive
-          curl -sSfo "$RUNNER_TEMP/postgresql-key.asc" https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          echo "${POSTGRESQL_APT_SIGNER_SHA256SUM}  $RUNNER_TEMP/postgresql-key.asc" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh PGDG_SIGNER "$RUNNER_TEMP/postgresql-key.asc"
+          . tools/ci/versions.env
           $SUDO install -d -m 0755 /usr/share/postgresql-common/pgdg
           $SUDO install -m 0644 "$RUNNER_TEMP/postgresql-key.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
             | $SUDO tee /etc/apt/sources.list.d/pgdg.list > /dev/null
           $SUDO apt-get update
-          $SUDO apt-get install -y --no-install-recommends "${POSTGRESQL_CLIENT_PACKAGE}"
+          $SUDO apt-get install -y --no-install-recommends "postgresql-client-18=${NOBLE_POSTGRESQL_18_VERSION}"
           dpkg-query -W postgresql-client-18 libpq5
           pg_dump --version
           pg_restore --version
@@ -677,9 +640,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Rust toolchains (rust-toolchain.toml files)
         run: |
-          curl -sSfo "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
-          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh RUSTUP "$RUNNER_TEMP/rustup-init"
           chmod 0755 "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -943,18 +904,15 @@ jobs:
           chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap
           setcap cap_setuid+ep /usr/bin/newuidmap
           setcap cap_setgid+ep /usr/bin/newgidmap
+          sh tools/ci/fetch-tool.sh BUILDKIT "$RUNNER_TEMP/buildkit.tar.gz"
+          sh tools/ci/fetch-tool.sh UMOCI "$RUNNER_TEMP/umoci.linux.amd64"
+          sh tools/ci/fetch-tool.sh RUNC "$RUNNER_TEMP/runc.amd64"
           cd "$RUNNER_TEMP"
-          wget -q "https://github.com/moby/buildkit/releases/download/${BUILDKIT_VERSION}/buildkit-${BUILDKIT_VERSION}.linux-amd64.tar.gz"
-          echo "${BUILDKIT_SHA256}  buildkit-${BUILDKIT_VERSION}.linux-amd64.tar.gz" | sha256sum -c -
-          tar xzf "buildkit-${BUILDKIT_VERSION}.linux-amd64.tar.gz"
+          tar xzf buildkit.tar.gz
           install -m 0755 bin/* /usr/local/bin/
-          wget -q --timeout=30 "https://github.com/opencontainers/umoci/releases/download/${UMOCI_VERSION}/umoci.linux.amd64"
-          echo "${UMOCI_SHA256}  umoci.linux.amd64" | sha256sum -c -
           install -m 0755 umoci.linux.amd64 /usr/local/bin/umoci
           # Replace the runc bundled with BuildKit, which reads /proc/sys/kernel/cap_last_cap after entering the
           # container; the smoke's PID-only procfs has no /proc/sys. The pinned runc asks the kernel instead.
-          wget -q --timeout=30 "https://github.com/opencontainers/runc/releases/download/${RUNC_VERSION}/runc.amd64"
-          echo "${RUNC_SHA256}  runc.amd64" | sha256sum -c -
           install -m 0755 runc.amd64 /usr/local/bin/buildkit-runc
           useradd -m builder
           install -d -o builder "$RUNNER_TEMP/out"
@@ -1186,9 +1144,7 @@ jobs:
         run: node tools/packaging/version.mjs --root . --check --ci
       - name: Rust toolchain (desktop/src-tauri/rust-toolchain.toml)
         run: |
-          curl -sSfo "$RUNNER_TEMP/rustup-init" \
-            "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init"
-          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | sha256sum -c -
+          sh tools/ci/fetch-tool.sh RUSTUP "$RUNNER_TEMP/rustup-init"
           chmod 0755 "$RUNNER_TEMP/rustup-init"
           "$RUNNER_TEMP/rustup-init" -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
@@ -1197,7 +1153,8 @@ jobs:
           cd desktop/src-tauri && rustup toolchain install && rustup show active-toolchain
       - name: Install dependencies
         run: |
-          npm install -g "corepack@${COREPACK_VERSION}" && corepack enable && pnpm --version
+          sh tools/ci/fetch-tool.sh COREPACK "$RUNNER_TEMP/corepack.tgz"
+          npm install -g --offline --ignore-scripts "$RUNNER_TEMP/corepack.tgz" && corepack enable && pnpm --version
           # Only the desktop client (Tauri CLI) and its UI with the UI's Nuxt layer; the server is not needed here.
           pnpm install --frozen-lockfile --filter "{./desktop}" --filter "{./desktop/main}..." --fail-if-no-match
       - name: Build RPM

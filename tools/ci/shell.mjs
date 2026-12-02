@@ -1,9 +1,11 @@
 import { InputError, lineAt, problem } from './common.mjs';
 
 const checkedTools = new Set(['cargo', 'pnpm', 'npm', 'npx', 'corepack', 'yarn']);
+export const downloadTools = new Set(['curl', 'wget']);
 const basename = word => word.split('/').at(-1);
-export const hasToolWord = source => [...source.matchAll(/[A-Za-z0-9_./@+-]+/g)]
-  .some(match => checkedTools.has(basename(match[0])));
+const checked = (tool, downloads) => checkedTools.has(tool) || (downloads && downloadTools.has(tool));
+export const hasToolWord = (source, downloads) => [...source.matchAll(/[A-Za-z0-9_./@+-]+/g)]
+  .some(match => checked(basename(match[0]), downloads));
 
 // Find a substitution's closing parenthesis without treating quoted ')' as syntax.
 function substitution(source, start, file, location) {
@@ -26,7 +28,7 @@ function substitution(source, start, file, location) {
 
 // Tokenize commands without running a shell. Quotes keep arguments together;
 // comments, separators and escaped newlines retain their shell meaning.
-export function commands(source, file, firstLine = 1, sourceLines) {
+export function commands(source, file, firstLine = 1, sourceLines, downloads = false) {
   const result = [];
   const ignored = new Set();
   // Literal shell words, including paths and words within quoted script strings.
@@ -34,7 +36,7 @@ export function commands(source, file, firstLine = 1, sourceLines) {
   const occurrences = [...source.matchAll(/[A-Za-z0-9_./@+-]+/g)].flatMap(match => {
     const tool = basename(match[0]);
     const offset = match.index + match[0].length - tool.length;
-    return checkedTools.has(tool) ? [{ tool, offset, line: sourceLines?.[offset] ?? firstLine + lineAt(source, offset) - 1 }] : [];
+    return checked(tool, downloads) ? [{ tool, offset, line: sourceLines?.[offset] ?? firstLine + lineAt(source, offset) - 1 }] : [];
   });
   const location = offset => sourceLines?.[offset] ?? firstLine + lineAt(source, offset) - 1;
   function scan(script, offsets) {
@@ -50,7 +52,7 @@ export function commands(source, file, firstLine = 1, sourceLines) {
       if (active) command.push({ value: word, line, positions, literalDollar });
       word = ''; positions = []; active = false; literalDollar = false; plain = true;
     };
-    const flush = () => {
+    const flush = separator => {
       flushWord();
       if (command.length) {
         for (const [index, token] of command.entries()) {
@@ -61,6 +63,7 @@ export function commands(source, file, firstLine = 1, sourceLines) {
           }
           heredocs.push({ delimiter: delimiter.value, tabs: token.operator === '<<-', line: token.line });
         }
+        command.separator = separator;
         result.push(command); ownCommands.push(command);
       }
       command = [];
@@ -75,7 +78,7 @@ export function commands(source, file, firstLine = 1, sourceLines) {
           const stop = end < 0 ? script.length : end;
           const text = script.slice(cursor, stop);
           if ((doc.tabs ? text.replace(/^\t+/, '') : text) === doc.delimiter) {
-            if (hasToolWord(script.slice(start, cursor))) {
+            if (hasToolWord(script.slice(start, cursor), downloads)) {
               throw new InputError(problem(file, doc.line, 'unsupported construct: heredoc body mentions a tool word'));
             }
             // Retain the existing pin/override checks on shell-shaped bodies.
@@ -102,10 +105,10 @@ export function commands(source, file, firstLine = 1, sourceLines) {
       if (char === '\\' && script[i + 1] === '\n') { i++; continue; }
       if (char === '#' && !active) {
         while (i < script.length && script[i] !== '\n') ignored.add(offsets[i++]);
-        flush();
+        flush('\n');
         if (heredocs.length) i = bodies(i);
       } else if (/\s/.test(char)) {
-        if (char === '\n') { flush(); if (heredocs.length) i = bodies(i); } else flushWord();
+        if (char === '\n') { flush('\n'); if (heredocs.length) i = bodies(i); } else flushWord();
       } else if (char === '$' && script[i + 1] === '(') {
         if (!active) line = location(offsets[i]);
         active = true; plain = false;
@@ -121,7 +124,9 @@ export function commands(source, file, firstLine = 1, sourceLines) {
         command.push({ value: operator, operator, line: location(offsets[i]), positions: [] });
         i += operator.length - 1;
       } else if (/[;|&()]/.test(char) || (!active && /[{}]/.test(char) && /[\s;|&}]|^$/.test(script[i + 1] ?? ''))) {
-        flush();
+        const separator = script.slice(i, i + 2);
+        if (separator === '&&' || separator === '||') { flush(separator); i++; }
+        else flush(char);
       } else if (char === "'" || char === '"') {
         if (!active) line = location(offsets[i]);
         active = true; plain = false;
@@ -163,7 +168,7 @@ export function commands(source, file, firstLine = 1, sourceLines) {
     if (heredocs.length) throw new InputError(problem(file, heredocs[0].line, 'unsupported construct: unterminated heredoc'));
     // Reparse a script argument only when a recognised shell is the executable.
     for (const raw of ownCommands) {
-      const tokens = executable(withoutRedirections(raw, file));
+      const tokens = executable(withoutRedirections(raw, file), downloads);
       if (!/^(?:ba|da|z|k)?sh$/.test(basename(tokens[0]?.value ?? ''))) continue;
       const flag = tokens[1];
       if (/^-[a-z]*c[a-z]*$/.test(flag?.value ?? '') && tokens[2]) {
@@ -194,12 +199,31 @@ export function withoutRedirections(tokens, file) {
   return result;
 }
 
-export function executable(tokens) {
+export function executable(tokens, downloadWrappers = false) {
   let index = 0;
   while (index < tokens.length) {
     const word = tokens[index].value;
     if (/^(?:if|then|elif|else|do|while|until|!|--)$/.test(word) || /^[A-Za-z_][A-Za-z_0-9]*=/.test(word)) { index++; continue; }
     const wrapper = basename(word);
+    if (downloadWrappers && wrapper === 'timeout') {
+      let duration = index + 1;
+      while (/^(?:--(?:preserve-status|foreground|verbose|kill-after=\S+|signal=\S+)|-v)$/.test(tokens[duration]?.value ?? '')) duration++;
+      if (tokens[duration]?.value === '--') duration++;
+      if (!/^\d+(?:\.\d+)?[smhd]?$/.test(tokens[duration]?.value ?? '') || !tokens[duration + 1]) break;
+      index = duration + 1;
+      continue;
+    }
+    if (downloadWrappers && wrapper === 'nice') {
+      let command = index + 1;
+      if (/^(?:-n|--adjustment)$/.test(tokens[command]?.value ?? '')) {
+        if (!/^[+-]?\d+$/.test(tokens[command + 1]?.value ?? '')) break;
+        command += 2;
+      } else if (/^(?:--adjustment=[+-]?\d+|-\d+)$/.test(tokens[command]?.value ?? '')) command++;
+      if (tokens[command]?.value === '--') command++;
+      if (!tokens[command] || tokens[command].value.startsWith('-')) break;
+      index = command;
+      continue;
+    }
     if (wrapper === 'runuser') {
       if (tokens[index + 1]?.value !== '-u' || !tokens[index + 2] || tokens[index + 2].value.startsWith('-') ||
           tokens[index + 3]?.value !== '--' || !tokens[index + 4]) break;

@@ -27,6 +27,8 @@
 !tools/packaging/product-version.d.mts
 !tools/ci/common.mjs
 !tools/ci/toml.mjs
+!tools/ci/versions.env
+!tools/ci/fetch-tool.sh
 
 # Rust workspace. Only torrential is built, but Cargo loads every member, so
 # the desktop crates are needed with their manifests and sources (and nothing

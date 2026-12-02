@@ -2,10 +2,10 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+. "${0%/*}/versions.env"
 key="$(mktemp)"
 trap 'rm -f "$key"' EXIT
-curl -fsSLo "$key" --max-time 30 https://www.postgresql.org/media/keys/ACCC4CF8.asc
-echo "0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76  $key" | sha256sum -c -
+sh "${0%/*}/fetch-tool.sh" PGDG_SIGNER "$key"
 install -D -m 0644 "$key" /usr/share/keyrings/impluvium-pgdg.asc
 printf '%s\n' \
   'deb [signed-by=/usr/share/keyrings/impluvium-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main 18' \
@@ -16,9 +16,10 @@ printf '%s\n' \
 # Disable the package postinst's default cluster before installing any server.
 apt-get update -qq
 apt-get install -y --no-install-recommends \
-  postgresql-common=295.pgdg24.04+1 postgresql-client-common=295.pgdg24.04+1 libpq5=18.7-1.pgdg24.04+2
+  "postgresql-common=${NOBLE_POSTGRESQL_COMMON_VERSION}" "postgresql-client-common=${NOBLE_POSTGRESQL_COMMON_VERSION}" \
+  "libpq5=${NOBLE_POSTGRESQL_18_VERSION}"
 echo 'create_main_cluster = false' >> /etc/postgresql-common/createcluster.conf
 apt-get install -y --no-install-recommends \
-  postgresql-16=16.16-1.pgdg24.04+1 postgresql-client-16=16.16-1.pgdg24.04+1 \
-  postgresql-17=17.12-1.pgdg24.04+1 postgresql-client-17=17.12-1.pgdg24.04+1 \
-  postgresql-18=18.7-1.pgdg24.04+2 postgresql-client-18=18.7-1.pgdg24.04+2
+  "postgresql-16=${NOBLE_POSTGRESQL_16_VERSION}" "postgresql-client-16=${NOBLE_POSTGRESQL_16_VERSION}" \
+  "postgresql-17=${NOBLE_POSTGRESQL_17_VERSION}" "postgresql-client-17=${NOBLE_POSTGRESQL_17_VERSION}" \
+  "postgresql-18=${NOBLE_POSTGRESQL_18_VERSION}" "postgresql-client-18=${NOBLE_POSTGRESQL_18_VERSION}"

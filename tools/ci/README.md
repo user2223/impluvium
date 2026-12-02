@@ -49,7 +49,7 @@ server roots and leaves other workspace packages' HTTP dependencies alone.
 `check-pins` applies generic checks to every file under `.gitea/workflows/` and
 `.github/workflows/`. Only `ci.yml` must have the six required job IDs, without
 job names, matrices or job-level conditions. Step conditions are allowed. It
-checks workflow actions and containers, Dockerfile images, workflow tool versions/checksums, Cargo
+checks workflow actions and containers, Dockerfile images, download pins, Cargo
 commands and pnpm installs in workflow `run`, Dockerfile `RUN`, and
 `package.json` scripts. Deployment templates are excluded. It compares Node 24
 across `.node-version`, tagged Node images, Fedora `nodejs24`/`nodejs24-npm`
@@ -57,11 +57,14 @@ packages and `engines.node` (required in root `package.json`). Other manifests
 may omit engines; any declared Node range must stay within that major. Root
 `packageManager` must specify an exact pnpm version and integrity hash.
 
-Docker image defaults belong in global `ARG`s used by `FROM`, or directly in
+The build inputs in `versions.env` use literal `NAME=value` lines. Workflow
+images and action references stay literal for the runner. Docker image defaults
+belong in global `ARG`s used by `FROM`, or directly in
 `FROM`. Identical image literals can recur across workflow containers,
 Dockerfile ARGs, FROM, COPY and mounts. Each repository plus tag has one digest;
 different tags are independent. Untagged images share one digest per repository.
-Actions may reuse an identical commit pin. `COPY --from=SOURCE`
+Actions may reuse an identical commit pin. The checker compares these literals
+with the inventory. `COPY --from=SOURCE`
 and `RUN --mount=...,from=SOURCE,...` accept an earlier stage name/index, a
 pinned image ARG, or a literal image with a SHA256 digest. Shell-form RUN accepts
 leading `--mount=`, `--network=` and `--security=` options; unknown options fail.
@@ -74,18 +77,15 @@ Other nonempty lines must begin with a
 known Dockerfile instruction; `ONBUILD` and `SHELL` are unsupported and fail
 explicitly.
 
-Only workflow **top-level** `env` names ending in `_VERSION` or `_SHA256`
-establish central tool pins. Step/job variables such as
-`IMPLUVIUM_VERSION: ${{ steps.version.outputs.version }}` are ordinary runtime data.
-Reusing a central tool name at those levels or assigning it in a shell script
-(including `export`, `env` or `declare`) fails. An unchanged pass-through such as
-`env BUILDKIT_VERSION="$BUILDKIT_VERSION"` or `env BUILDKIT_VERSION="${BUILDKIT_VERSION}"`
-is allowed. Non-Corepack versions need a
-matching `_SHA256`; scripts reference these variables instead of repeating
-literal values. Canonical Node/pnpm/image/toolchain override names remain
-reserved. Image context overrides fail. The one npm exception is
-`npm install -g "corepack@${COREPACK_VERSION}"`, which bootstraps the package
-manager; application installs must use frozen pnpm locks.
+Each direct download has `_VERSION`, `_URL` and `_SHA256` entries. Use
+`sh tools/ci/fetch-tool.sh NAME DESTINATION` to download to a temporary file,
+check its SHA-256, and move it into place before extraction or execution.
+The Corepack bootstrap installs its verified local tarball with npm in offline
+mode. Application installs use frozen pnpm locks. The checker also compares
+the Rust channels, Node major and pnpm integrity pin with the files read by
+those tools. Keep runtime data such as `IMPLUVIUM_VERSION` in the relevant step
+environment. Image context overrides fail.
+OS package pins use exact versions. Repository snapshots will come with the Linux desktop build switch.
 
 `cargo +CHANNEL` and `rustup run CHANNEL COMMAND` must name a channel from one
 of the repository's `rust-toolchain.toml` files. When wiring a nightly
@@ -376,10 +376,10 @@ container entry because its source-only counterpart cannot complete BLAKE3.
 ## Protocol evidence and tools
 
 `protocol-tools.mjs --root DIR --work DIR --kind codegen|windows` prepares
-tools in a disposable container. Codegen pins and measured frozen locks
-come from the workflow and `codegen-tools.json`. Windows pins come only
-from `versions.env`. Archive verification precedes extraction or execution;
-tool-lock comparison precedes fetch and offline build. Failure-order tests
+tools in a disposable container. Download pins come from `versions.env`.
+`codegen-tools.json` maps generators to the pin names and records each source
+archive's frozen lock. Archive verification precedes extraction or execution.
+Tool-lock comparison precedes fetch and offline build. Failure-order tests
 exercise those operations without downloading or compiling tools.
 
 `capture-protocol-graph.mjs --root DIR --contract FILE --profile NAME

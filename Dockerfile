@@ -1,7 +1,7 @@
 # Server image. There is no "# syntax" line: the Dockerfile frontend built into the
 # pinned BuildKit is used.
 #
-# Base images are pinned by digest here and only here (the tag is informational).
+# Base image defaults mirror the digest pins in tools/ci/versions.env.
 # All stages use Debian trixie, so the glibc of the build stages matches the runtime.
 # The Rust version must match rust-toolchain.toml.
 ARG NODE_BASE_IMAGE=node:24-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446
@@ -158,19 +158,21 @@ LABEL org.opencontainers.image.version="${IMPLUVIUM_VERSION}" \
 
 # APT checks each package's SHA-256 against metadata signed by the pinned key.
 # Keep the PGDG package versions explicit and let APT install the library closure.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates tini=0.19.0-3+b8 curl \
-    && curl -fsSLo /tmp/pgdg.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-    && echo "0144068502a1eddd2a0280ede10ef607d1ec592ce819940991203941564e8e76  /tmp/pgdg.asc" | sha256sum -c - \
+RUN --mount=type=bind,source=tools/ci,target=/tmp/ci \
+    . /tmp/ci/versions.env \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates "tini=${TRIXIE_TINI_VERSION}" curl \
+    && sh /tmp/ci/fetch-tool.sh PGDG_SIGNER /tmp/pgdg.asc \
+    && chmod 0644 /tmp/pgdg.asc \
     && printf '%s\n' \
         'deb [signed-by=/tmp/pgdg.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main 18' \
         'deb [signed-by=/tmp/pgdg.asc] https://apt-archive.postgresql.org/pub/repos/apt trixie-pgdg-archive main' \
         > /etc/apt/sources.list.d/pgdg.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
-        postgresql-client-18=18.7-1.pgdg13+2 \
-        libpq5=18.7-1.pgdg13+2 \
-        postgresql-client-common=295.pgdg13+1 \
+        "postgresql-client-18=${TRIXIE_POSTGRESQL_18_VERSION}" \
+        "libpq5=${TRIXIE_POSTGRESQL_18_VERSION}" \
+        "postgresql-client-common=${TRIXIE_POSTGRESQL_COMMON_VERSION}" \
     && apt-get purge -y --auto-remove curl \
     && rm -rf /var/lib/apt/lists/* /tmp/pgdg.asc /etc/apt/sources.list.d/pgdg.list \
     && groupadd --gid 10001 impluvium \

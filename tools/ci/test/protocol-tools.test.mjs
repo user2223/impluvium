@@ -25,9 +25,9 @@ for (const fault of ['download', 'checksum', 'lock', 'fetch', 'build', null]) {
   });
 }
 
-test('generator source mapping checks actual workflow pins and frozen lock bytes', t => {
+test('generator source mapping checks shared pins and frozen lock bytes', t => {
   const source = fileURLToPath(new URL('../../../', import.meta.url)), root = temporary(t);
-  for (const relative of ['.gitea/workflows/ci.yml', 'tools/ci/codegen-tools.json',
+  for (const relative of ['tools/ci/versions.env', 'tools/ci/codegen-tools.json',
     'engine/protocol/ts/package.json', 'tools/ci/generator-locks']) {
     const target = path.join(root, relative); mkdirSync(path.dirname(target), { recursive: true });
     cpSync(path.join(source, relative), target, { recursive: true });

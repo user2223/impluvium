@@ -2,17 +2,41 @@ import path from 'node:path';
 import { existsSync } from 'node:fs';
 import { cli, files, InputError, json, keyLine, lineAt, problem, read, stringOption } from './common.mjs';
 import { dependencies, manifests } from './cargo.mjs';
-import { commands, executable, hasToolWord, withoutRedirections } from './shell.mjs';
+import { commands, downloadTools, executable, hasToolWord, withoutRedirections } from './shell.mjs';
 import { toml } from './toml.mjs';
 import { walkYaml, yaml } from './yaml.mjs';
 import { yamlData } from './pnpm-licences.mjs';
 import { toolContract } from './protocol-tools.mjs';
 import { windowsPins } from './protocol-contract.mjs';
 import { protocolWorkflowIssues } from './protocol-workflow.mjs';
+import { archivePin, pinFile, readPins } from './pin-list.mjs';
 
 const requiredJobs = ['checks', 'rust', 'server', 'desktop-ui', 'server-image', 'client-linux'];
+const jobImagePins = {
+  checks: 'FEDORA_CI_IMAGE', rust: 'FEDORA_CI_IMAGE', 'client-linux': 'FEDORA_CI_IMAGE',
+  server: 'UBUNTU_CI_IMAGE', 'server-db': 'UBUNTU_CI_IMAGE', 'desktop-ui': 'UBUNTU_CI_IMAGE',
+  'server-image': 'UBUNTU_CI_IMAGE',
+};
+const smokeScript = 'tools/ci/install-smoke-postgres.sh';
+const fetchTool = 'tools/ci/fetch-tool.sh';
+const aptPins = {
+  Dockerfile: {
+    tini: 'TRIXIE_TINI_VERSION', 'postgresql-client-18': 'TRIXIE_POSTGRESQL_18_VERSION',
+    libpq5: 'TRIXIE_POSTGRESQL_18_VERSION', 'postgresql-client-common': 'TRIXIE_POSTGRESQL_COMMON_VERSION',
+  },
+  'server-db': { 'postgresql-client-18': 'NOBLE_POSTGRESQL_18_VERSION' },
+  [smokeScript]: {
+    'postgresql-common': 'NOBLE_POSTGRESQL_COMMON_VERSION', 'postgresql-client-common': 'NOBLE_POSTGRESQL_COMMON_VERSION',
+    libpq5: 'NOBLE_POSTGRESQL_18_VERSION',
+    ...Object.fromEntries([16, 17, 18].flatMap(major =>
+      [`postgresql-${major}`, `postgresql-client-${major}`].map(name => [name, `NOBLE_POSTGRESQL_${major}_VERSION`]))),
+  },
+};
 const nonResolvingCargo = new Set(['fmt', '--version', '-V', 'help', 'version']);
 const toolPin = /^(?:[A-Z][A-Z_0-9]*_(?:VERSION|SHA256)|RUST_NIGHTLY|RUSTUP_TOOLCHAIN)$/;
+const imagePin = /^[^\s$]+@sha256:[a-f0-9]{64}$/;
+const actionPin = /^[^\s@]+@[a-f0-9]{40}$/;
+const packageManagerPin = /^pnpm@\d+\.\d+\.\d+\+sha(?:224|256|384|512)\.[a-f0-9]+$/;
 const workflowShells = new Set(['bash', 'sh', 'bash -e {0}', 'bash --noprofile --norc -eo pipefail {0}', 'bash --noprofile --norc -euo pipefail {0}', 'sh -e {0}']);
 const mountKeys = new Set(['type', 'from', 'source', 'src', 'target', 'dst', 'destination',
   'readonly', 'ro', 'readwrite', 'rw', 'id', 'sharing', 'required', 'mode', 'uid', 'gid', 'size', 'env']);
@@ -97,10 +121,26 @@ function xtaskAlias(root) {
   return own.includes('--locked') ? 'locked' : 'alias xtask must run with --locked before its -- separator';
 }
 
-function shellChecks(source, file, firstLine, issues, fedora, toolVersions, toolChecksums, channels, root, sourceLines) {
-  const parsed = commands(source, file, firstLine, sourceLines);
+function checkAptInstall(tokens, file, state, site) {
+  if (!Object.hasOwn(aptPins, site) || path.posix.basename(tokens[0]?.value ?? '') !== 'apt-get') return;
+  const action = tokens.findIndex(token => token.value === 'install');
+  if (action < 0) return;
+  for (const token of tokens.slice(action + 1)) {
+    const name = token.value.split(/[:=/]/, 1)[0];
+    if (!Object.hasOwn(aptPins[site], name)) continue;
+    const pin = aptPins[site][name];
+    if (token.literalDollar || token.value !== name + '=${' + pin + '}') {
+      state.issues.push(problem(file, token.line, `${name} must use its ${pin} pin`));
+    } else state.aptSeen.get(site).add(name);
+  }
+}
+
+function shellChecks(source, file, firstLine, state, toolVersions, toolChecksums, sourceLines, context = {}) {
+  const { issues, fedora, channels, root, pins } = state;
+  const parsed = commands(source, file, firstLine, sourceLines, Boolean(pins));
   const verified = new Set();
   const ambiguous = [];
+  let corepackArchive;
   const cannotVerify = (tool, line) => {
     throw new InputError(problem(file, line, `cannot verify ${tool} invocation at ${file}:${line}; write it as a plain command`));
   };
@@ -117,7 +157,8 @@ function shellChecks(source, file, firstLine, issues, fedora, toolVersions, tool
     }
   };
   for (const raw of parsed) {
-    let tokens = executable(withoutRedirections(raw, file));
+    const argumentsOnly = withoutRedirections(raw, file);
+    let tokens = executable(argumentsOnly);
     while (tokens.length) {
       literalPosition(tokens[0]);
       const command = path.posix.basename(tokens[0].value);
@@ -182,6 +223,39 @@ function shellChecks(source, file, firstLine, issues, fedora, toolVersions, tool
     }
     const words = tokens.map(token => token.value);
     const command = path.posix.basename(words[0] ?? '');
+    const download = ['sh', 'bash'].includes(command) && path.posix.basename(words[1] ?? '') === 'fetch-tool.sh';
+    const fetchedCorepack = corepackArchive;
+    corepackArchive = undefined;
+    if (pins && download) {
+      const expectedHelper = file === state.dockerFile ? '/tmp/ci/fetch-tool.sh'
+        : file === smokeScript ? '${0%/*}/fetch-tool.sh' : fetchTool;
+      if (words[1] !== expectedHelper || (file === smokeScript && tokens[1].literalDollar)) {
+        issues.push(problem(file, tokens[1].line, `use the repository helper ${expectedHelper}`));
+      } else if (words.length !== 4 || !/^[A-Z][A-Z_0-9]*$/.test(words[2] ?? '') || !archivePin(pins, words[2])) {
+        issues.push(problem(file, tokens[0].line, `download needs a version, URL and SHA-256 checksum in ${pinFile}`));
+      } else if (words[2] === 'COREPACK' && expectedHelper === fetchTool && context.directory === '.' &&
+          raw.length === 4 && raw[0] === tokens[0] && !tokens[3].literalDollar) {
+        // A leading simple command cannot be inside a conditional, pipeline or
+        // another AND-OR list that suppresses the fetch or its failure.
+        const prefix = source.slice(0, tokens[0].positions[0]).replace(/^\s*#[^\n]*$/gm, '').trim();
+        const setErrexit = /^set[ \t]+([+-])(?=[eu]*e)[eu]+(?:o[ \t]+pipefail)?$/.exec(prefix);
+        const errexit = setErrexit ? setErrexit[1] === '-' : context.errexit;
+        if ((!prefix || setErrexit) && (raw.separator === '&&' || (raw.separator === '\n' && errexit))) {
+          corepackArchive = words[3];
+        }
+      }
+    }
+    if (pins) {
+      const downloader = executable(tokens, true)[0];
+      if (downloader && downloadTools.has(path.posix.basename(downloader.value))) {
+        verify(downloader);
+        issues.push(problem(file, downloader.line, `unpinned download; use ${fetchTool} with a named pin`));
+      }
+      if (['apt-get', 'dnf', 'dnf5'].includes(command) && words.some(word => ['install', 'purge'].includes(word))) {
+        for (const token of tokens.slice(1)) if (downloadTools.has(token.value)) verify(token);
+      }
+      checkAptInstall(words[0] === '$SUDO' ? tokens.slice(1) : tokens, file, state, context.site ?? file);
+    }
     if (['cargo', 'pnpm', 'npm', 'npx', 'corepack', 'yarn'].includes(command)) verify(tokens[0]);
     if (command === 'cargo') {
       const channel = words[1]?.startsWith('+') ? words[1].slice(1) : undefined;
@@ -234,7 +308,10 @@ function shellChecks(source, file, firstLine, issues, fedora, toolVersions, tool
       }
     }
     if (['npm', 'yarn'].includes(command) && packageActions[command].install.includes(packageAction(tokens).action ?? (command === 'yarn' ? 'install' : ''))) {
-      const bootstrap = command === 'npm' && packageAction(tokens).action === 'install' &&
+      const verifiedBootstrap = fetchedCorepack && raw.length === 6 && raw[0] === tokens[0] && !tokens[5]?.literalDollar && words.length === 6 && words.slice(0, 5).join(' ') ===
+        'npm install -g --offline --ignore-scripts' && words[5] === fetchedCorepack &&
+        words[5] === '$RUNNER_TEMP/corepack.tgz';
+      const bootstrap = pins ? verifiedBootstrap : command === 'npm' && packageAction(tokens).action === 'install' &&
         words.some(word => ['-g', '--global'].includes(word)) &&
         words.filter(word => word.startsWith('corepack@')).length === 1 &&
         words.some(word => ['corepack@${COREPACK_VERSION}', 'corepack@$COREPACK_VERSION'].includes(word)) && toolVersions.has('COREPACK_VERSION') &&
@@ -258,7 +335,7 @@ function shellChecks(source, file, firstLine, issues, fedora, toolVersions, tool
       const assigned = /^([A-Za-z_][A-Za-z_0-9]*)=/.exec(token.value)?.[1];
       const value = assigned ? token.value.slice(assigned.length + 1) : undefined;
       const identity = assigned && !token.literalDollar && ['$' + assigned, '${' + assigned + '}'].includes(value);
-      if (!identity && (toolVersions.has(assigned) || toolChecksums.has(assigned))) {
+      if (!identity && (toolVersions.has(assigned) || toolChecksums.has(assigned) || (pins && Object.hasOwn(pins, assigned)))) {
         issues.push(problem(file, token.line, `${assigned} is pinned again in a run script; use its env reference`));
       }
       if (!identity && /^(?:RUSTUP_TOOLCHAIN|RUST_NIGHTLY|NODE_IMAGE|RUST_IMAGE)=/.test(token.value)) {
@@ -272,17 +349,41 @@ function shellChecks(source, file, firstLine, issues, fedora, toolVersions, tool
   if (ambiguous.length) cannotVerify(ambiguous[0].tool, ambiguous[0].line);
 }
 
-function pinRegistry({ issues, nodeMajors, rustImages }) {
-  const pins = new Map();
+function pinRegistry({ issues, nodeMajors, rustImages, pins }) {
+  const registered = new Map();
   const register = (kind, identity, value, file, line, repeated = false) => {
     const key = `${kind}:${identity}`;
-    if (pins.has(key) && (!repeated || pins.get(key) !== value)) issues.push(problem(file, line, `duplicate or conflicting ${kind} pin for ${identity}`));
-    else pins.set(key, value);
+    if (registered.has(key) && (!repeated || registered.get(key) !== value)) issues.push(problem(file, line, `duplicate or conflicting ${kind} pin for ${identity}`));
+    else registered.set(key, value);
   };
+  const imageValues = new Set(), actionValues = new Set();
+  for (const [name, value] of Object.entries(pins ?? {})) {
+    if (name.endsWith('_IMAGE')) {
+      if (!imagePin.test(value)) issues.push(problem(pinFile, 1, `${name} must be pinned by sha256 digest`));
+      else {
+        const { name: repository, tag } = imageParts(value);
+        register('image', `${repository}:${tag}`, value, pinFile, 1);
+        imageValues.add(value);
+      }
+    }
+    if (name.endsWith('_ACTION')) {
+      if (!actionPin.test(value)) issues.push(problem(pinFile, 1, `${name} must be pinned to a full action commit SHA`));
+      else {
+        register('action', value.split('@')[0], value, pinFile, 1);
+        actionValues.add(value);
+      }
+    }
+  }
+  const downloads = new Set(Object.keys(pins ?? {}).filter(name => /_(?:URL|SHA256)$/.test(name))
+    .map(name => name.replace(/_(?:URL|SHA256)$/, '')));
+  for (const name of downloads) {
+    if (!archivePin(pins, name)) issues.push(problem(pinFile, 1, `${name} needs a pinned version, HTTPS URL and SHA-256 checksum`));
+  }
   const validateImage = (image, file, line) => {
-    if (typeof image !== 'string' || !/^[^\s$]+@sha256:[a-f0-9]{64}$/.test(image)) {
+    if (typeof image !== 'string' || !imagePin.test(image)) {
       issues.push(problem(file, line, 'image must be literal and pinned by sha256 digest')); return;
     }
+    if (pins && !imageValues.has(image)) issues.push(problem(file, line, `image literal differs from ${pinFile}: ${image}`));
     const { name, tag } = imageParts(image);
     register('image', `${name}:${tag}`, image, file, line, true);
     if (/(?:^|\/)node$/.test(name)) {
@@ -292,11 +393,11 @@ function pinRegistry({ issues, nodeMajors, rustImages }) {
     }
     if (/(?:^|\/)(?:rust|rustlang\/rust)$/.test(name)) rustImages.push({ tag, file, line });
   };
-  return { register, validateImage };
+  return { register, validateImage, actionValues };
 }
 
 function checkWorkflow(state, workflowFile) {
-  const { root, issues, register, validateImage, fedora, channels } = state;
+  const { root, issues, register, validateImage, pins, actionValues } = state;
   const toolVersions = new Map(), toolChecksums = new Map();
   const workflow = yaml(path.join(root, workflowFile));
   const jobs = workflow.value?.jobs?.value;
@@ -315,6 +416,31 @@ function checkWorkflow(state, workflowFile) {
     if (['checks', 'rust'].includes(name) && container?.value && typeof container.value === 'object' &&
         Object.keys(container.value).some(key => key !== 'image')) issues.push(problem(workflowFile, container.line, `${name}: container must define only its pinned image`));
   }
+  if (pins && workflowFile === state.workflowFile) {
+    for (const [name, pin] of Object.entries(jobImagePins)) {
+      const container = jobs[name]?.value?.container;
+      const image = container?.value?.image ?? container;
+      if (!imagePin.test(pins[pin] ?? '') || image?.value !== pins[pin]) {
+        issues.push(problem(workflowFile, image?.line ?? jobs[name]?.line ?? 1, `${name} container image must match ${pin} in ${pinFile}`));
+      }
+    }
+    const db = jobs['server-db'];
+    const matrix = db?.value?.strategy?.value?.matrix;
+    const service = db?.value?.services?.value?.postgres?.value?.image;
+    const entries = matrix?.value?.postgres?.value;
+    const majors = [16, 17, 18];
+    if (!/^\$\{\{\s*matrix\.postgres\s*\}\}$/.test(service?.value ?? '') ||
+        !matrix?.value || Object.keys(matrix.value).length !== 1 ||
+        !Array.isArray(entries) || entries.length !== majors.length ||
+        !majors.every(major => {
+          const image = pins[`POSTGRESQL_${major}_IMAGE`];
+          return imagePin.test(image ?? '') && imageParts(image).tag.split('-')[0] === String(major) &&
+            entries.filter(entry => entry.value === image).length === 1;
+        })) {
+      issues.push(problem(workflowFile, service?.line ?? matrix?.line ?? db?.line ?? 1,
+        'server-db postgres service matrix must use the PostgreSQL 16, 17 and 18 pins exactly once each'));
+    }
+  }
   const centralEnv = workflow.value.env?.value ?? {};
   walkYaml(workflow, (node, keys) => {
     const last = keys.at(-1);
@@ -325,17 +451,20 @@ function checkWorkflow(state, workflowFile) {
         (keys[2] === 'steps' && /^\d+$/.test(keys[3])))));
     if (shellSetting) {
       if (typeof node.value !== 'string') throw new InputError(problem(workflowFile, node.line, 'unsupported shell: expected bash or sh'));
-      if (hasToolWord(node.value)) throw new InputError(problem(workflowFile, node.line, 'unsupported shell: value mentions a tool word'));
+      if (hasToolWord(node.value, Boolean(pins))) throw new InputError(problem(workflowFile, node.line, 'unsupported shell: value mentions a tool word'));
       if (!workflowShells.has(node.value)) throw new InputError(problem(workflowFile, node.line, 'unsupported shell: use bash, sh or a standard script template'));
     }
     if (keys.includes('strategy') && keys.includes('matrix') && typeof node.value === 'string' && hasToolWord(node.value)) {
       throw new InputError(problem(workflowFile, node.line, 'unsupported construct: strategy.matrix value mentions a tool word'));
     }
     if (last === 'uses') {
-      if (typeof node.value !== 'string' || !/^[^\s@]+@[a-f0-9]{40}$/.test(node.value)) {
+      if (typeof node.value !== 'string' || !actionPin.test(node.value)) {
         if (typeof node.value === 'string' && node.value.startsWith('docker://')) validateImage(node.value.slice(9), workflowFile, node.line);
         else issues.push(problem(workflowFile, node.line, 'action must be pinned to a full 40-character commit SHA'));
-      } else register('action', node.value.split('@')[0], node.value, workflowFile, node.line, true);
+      } else {
+        if (pins && !actionValues.has(node.value)) issues.push(problem(workflowFile, node.line, `action literal differs from ${pinFile}: ${node.value}`));
+        register('action', node.value.split('@')[0], node.value, workflowFile, node.line, true);
+      }
     }
     if ((last === 'container' && typeof node.value === 'string') || (last === 'image' && keys.includes('jobs'))) {
       // A service image may name one list of its job's matrix; then every image of that list is checked instead.
@@ -359,10 +488,13 @@ function checkWorkflow(state, workflowFile) {
       if (/^CARGO_ALIAS_/i.test(last)) issues.push(problem(workflowFile, node.line, `${last} would redefine a Cargo alias; remove it`));
       if (/^(?:NODE_IMAGE|RUST_IMAGE|RUST_NIGHTLY|RUSTUP_TOOLCHAIN|NODE_VERSION|PNPM_VERSION|RUST_VERSION)$/.test(last)) issues.push(problem(workflowFile, node.line, `${last} duplicates a canonical image/version file`));
       const topLevel = keys.length === 2 && keys[0] === 'env';
-      if (!topLevel && toolPin.test(last) && Object.hasOwn(centralEnv, last)) {
+      if (pins && (Object.hasOwn(pins, last) || (topLevel && toolPin.test(last)))) {
+        issues.push(problem(workflowFile, node.line, `${last} is pinned in ${pinFile}`));
+      }
+      if (!pins && !topLevel && toolPin.test(last) && Object.hasOwn(centralEnv, last)) {
         issues.push(problem(workflowFile, node.line, `${last} must be defined once in workflow-level env`));
       }
-      if (topLevel && toolPin.test(last)) {
+      if (!pins && topLevel && toolPin.test(last)) {
         register('tool', last, node.value, workflowFile, node.line);
         if (last.endsWith('_VERSION')) {
           if (typeof node.value !== 'string' || !/^v?\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(node.value)) issues.push(problem(workflowFile, node.line, `${last} must be an exact version`));
@@ -395,7 +527,16 @@ function checkWorkflow(state, workflowFile) {
       const expression = /\$\{\{\s*(?:matrix|inputs)\b/.exec(node.value);
       if (expression) throw new InputError(problem(workflowFile, node.line + lineAt(node.value, expression.index) - 1,
         'unsupported construct: matrix/inputs expressions in run scripts'));
-      shellChecks(node.value, workflowFile, node.line, issues, fedora, toolVersions, toolChecksums, channels, root);
+      const job = jobs[keys[1]]?.value;
+      const step = job?.steps?.value?.[keys[3]]?.value;
+      const jobDefaults = job?.defaults?.value?.run?.value;
+      const defaults = workflow.value.defaults?.value?.run?.value;
+      const shell = step?.shell?.value ?? jobDefaults?.shell?.value ?? defaults?.shell?.value ?? 'bash -e {0}';
+      const directory = step?.['working-directory']?.value ?? jobDefaults?.['working-directory']?.value ??
+        defaults?.['working-directory']?.value ?? '.';
+      const site = workflowFile === state.workflowFile && keys[1] === 'server-db' ? 'server-db' : workflowFile;
+      shellChecks(node.value, workflowFile, node.line, state, toolVersions, toolChecksums, undefined,
+        { site, directory, errexit: workflowShells.has(shell) });
     }
   });
 
@@ -427,7 +568,7 @@ function dockerOptions(body, file, line) {
 }
 
 function checkDockerfile(state) {
-  const { root, dockerFile, issues, validateImage, fedora, toolVersions, toolChecksums, channels } = state;
+  const { root, dockerFile, issues, validateImage, toolVersions, toolChecksums, channels, pins } = state;
   const docker = read(path.join(root, dockerFile));
   const syntax = /^\s*#\s*syntax\s*=\s*(\S+)/gim;
   for (const match of docker.matchAll(syntax)) validateImage(match[1], dockerFile, lineAt(docker, match.index));
@@ -477,6 +618,9 @@ function checkDockerfile(state) {
         if (toolVersions.has(arg[1]) || toolChecksums.has(arg[1])) issues.push(problem(dockerFile, item.line, `${arg[1]} must be pinned only in workflow-level env`));
         if (args.has(arg[1])) issues.push(problem(dockerFile, item.line, `duplicate image ARG ${arg[1]}`));
         argValues.set(arg[1], arg[2].replace(/^(['"])(.*)\1$/, '$2'));
+        if (pins && Object.hasOwn(pins, arg[1]) && pins[arg[1]] !== argValues.get(arg[1])) {
+          issues.push(problem(dockerFile, item.line, `${arg[1]} differs from ${pinFile}`));
+        }
       }
       if (arg[2]?.includes('@sha256:')) {
         if (!beforeFrom) issues.push(problem(dockerFile, item.line, 'image ARG defaults must precede the first FROM'));
@@ -500,6 +644,9 @@ function checkDockerfile(state) {
       } else if (!stages.has(image.toLowerCase()) && image !== 'scratch') validateImage(image, dockerFile, item.line);
       stages.add(String(stageCount++));
       if (from[2]) stages.add(from[2].toLowerCase());
+    }
+    if (op === 'ADD' && pins && /(?:https?|git|ssh):\/\/|\bgit@|\$/.test(body)) {
+      issues.push(problem(dockerFile, item.line, 'unpinned or dynamic ADD source; use fetch-tool.sh for downloads'));
     }
     if (op === 'COPY') {
       for (const option of dockerOptions(body, dockerFile, item.line).options) {
@@ -536,7 +683,7 @@ function checkDockerfile(state) {
       }
       const script = parsed.rest;
       if (script.startsWith('[') || /<<[-~]?\s*['"]?\w/.test(script)) throw new InputError(problem(dockerFile, item.line, 'use ordinary shell-form RUN without a Dockerfile here-document'));
-      shellChecks(script, dockerFile, location(parsed.restOffset), issues, fedora, toolVersions, toolChecksums, channels, root,
+      shellChecks(script, dockerFile, location(parsed.restOffset), state, toolVersions, toolChecksums,
         item.lines.slice(bodyOffset + parsed.restOffset));
     }
     if (op === 'ENV') {
@@ -548,8 +695,9 @@ function checkDockerfile(state) {
       let value = /\bRUSTUP_TOOLCHAIN(?:=|\s+)(["']?)([^\s"']+)\1/.exec(body)?.[2];
       const variable = /^\$(?:\{(\w+)\}|(\w+))$/.exec(value ?? '');
       if (variable) value = argValues.get(variable[1] ?? variable[2]);
-      const rootChannel = toml(path.join(root, 'rust-toolchain.toml')).data.toolchain?.channel;
+      const rootChannel = channels.get('rust-toolchain.toml');
       if (!value || value !== rootChannel) issues.push(problem(dockerFile, item.line, 'RUSTUP_TOOLCHAIN must match rust-toolchain.toml'));
+      if (pins && value !== pins.RUST_STABLE_VERSION) issues.push(problem(dockerFile, item.line, `RUSTUP_TOOLCHAIN differs from ${pinFile}`));
     }
   }
   for (const [name, arg] of args) if (!usedArgs.has(name)) issues.push(problem(dockerFile, arg.line, `unused image pin ${name}`));
@@ -557,11 +705,12 @@ function checkDockerfile(state) {
 }
 
 function checkPackages(state) {
-  const { root, allFiles, issues, fedora, nodeMajors, toolVersions, toolChecksums, channels, dockerFile, workflowFile } = state;
+  const { root, allFiles, issues, fedora, nodeMajors, toolVersions, toolChecksums, dockerFile, workflowFile, pins } = state;
   const nodeFile = '.node-version';
   const nodeVersion = read(path.join(root, nodeFile)).trim();
   if (!/^\d+$/.test(nodeVersion)) throw new InputError(problem(nodeFile, 1, 'expected a single Node major'));
   const major = Number(nodeVersion);
+  if (pins && nodeVersion !== pins.NODE_VERSION) issues.push(problem(nodeFile, 1, `Node major differs from ${pinFile}`));
   if (major !== 24) issues.push(problem(nodeFile, 1, 'CI tools require Node major 24'));
   for (const file of allFiles) {
     if (path.basename(file) === '.nvmrc' || (path.basename(file) === '.node-version' && file !== nodeFile)) {
@@ -570,8 +719,11 @@ function checkPackages(state) {
   }
   for (const file of allFiles.filter(file => path.basename(file) === 'package.json')) {
     const absolute = path.join(root, file), source = read(absolute), data = json(absolute);
-    if (file === 'package.json' && (typeof data.packageManager !== 'string' || !/^pnpm@\d+\.\d+\.\d+\+sha(?:224|256|384|512)\.[a-f0-9]+$/.test(data.packageManager))) {
+    if (file === 'package.json' && (typeof data.packageManager !== 'string' || !packageManagerPin.test(data.packageManager))) {
       issues.push(problem(file, keyLine(source, 'packageManager'), 'root packageManager must pin pnpm exactly with an integrity hash'));
+    }
+    if (file === 'package.json' && pins && data.packageManager !== pins.PNPM_PACKAGE_MANAGER) {
+      issues.push(problem(file, keyLine(source, 'packageManager'), `packageManager differs from ${pinFile}`));
     }
     if (file !== 'package.json' && data.packageManager) issues.push(problem(file, keyLine(source, 'packageManager'), 'packageManager must be defined only in root package.json'));
     const engine = data.engines?.node;
@@ -594,7 +746,7 @@ function checkPackages(state) {
     }
     for (const [name, script] of Object.entries(data.scripts ?? {})) {
       if (typeof script !== 'string') throw new InputError(problem(file, keyLine(source, name), 'package script must be a string'));
-      shellChecks(script, file, keyLine(source, name), issues, fedora, toolVersions, toolChecksums, channels, root);
+      shellChecks(script, file, keyLine(source, name), state, toolVersions, toolChecksums);
     }
   }
   if (json(path.join(root, 'package.json')).engines?.node === undefined) issues.push(problem('package.json', 1, 'root engines.node must specify the Node major'));
@@ -614,12 +766,14 @@ function checkPackages(state) {
 
 }
 
-function checkToolchains({ root, allFiles, issues, channels }) {
+function checkToolchains({ root, allFiles, issues, channels, pins }) {
   for (const file of allFiles.filter(file => path.basename(file) === 'rust-toolchain.toml')) {
     const parsed = toml(path.join(root, file));
     const channel = parsed.data.toolchain?.channel;
     const line = parsed.entries.find(item => item.keys.join('.') === 'toolchain.channel')?.line ?? 1;
     if (typeof channel !== 'string' || !/^(?:\d+\.\d+\.\d+|nightly-\d{4}-\d{2}-\d{2})$/.test(channel)) issues.push(problem(file, line, 'toolchain must be an exact stable release or dated nightly'));
+    const expected = file === 'rust-toolchain.toml' ? 'RUST_STABLE_VERSION' : 'RUST_NIGHTLY_VERSION';
+    if (pins && channel !== pins[expected]) issues.push(problem(file, line, `Rust channel differs from ${expected} in ${pinFile}`));
     channels.set(file, channel);
   }
   if (!channels.has('rust-toolchain.toml')) throw new InputError(problem('rust-toolchain.toml', 1, 'root toolchain file is required'));
@@ -627,11 +781,21 @@ function checkToolchains({ root, allFiles, issues, channels }) {
 
 export function check(options) {
   const root = path.resolve(options.root ?? '.');
+  const protocol = existsSync(path.join(root, 'engine/protocol/xtask/Cargo.toml'));
+  const pins = protocol || existsSync(path.join(root, pinFile)) ? readPins(root) : undefined;
   const state = {
-    root, allFiles: files(root).filter(file => !file.startsWith('server/deploy-template/')),
+    root, pins, allFiles: files(root).filter(file => !file.startsWith('server/deploy-template/')),
     workflowFile: '.gitea/workflows/ci.yml', dockerFile: 'Dockerfile', issues: [],
     nodeMajors: [], rustImages: [], fedora: [], toolVersions: new Map(), toolChecksums: new Map(), channels: new Map(),
+    aptSeen: new Map(Object.keys(aptPins).map(site => [site, new Set()])),
   };
+  if (pins) {
+    for (const key of new Set(Object.values(aptPins).flatMap(Object.values))) {
+      if (!/^(?:\d+:)?\d[0-9A-Za-z.+~]*(?:-[0-9A-Za-z.+~]+)*$/.test(pins[key] ?? '')) {
+        state.issues.push(problem(pinFile, 1, `${key} needs an exact Debian package version`));
+      }
+    }
+  }
   Object.assign(state, pinRegistry(state));
   checkToolchains(state);
   const workflows = state.allFiles.filter(file => /^(?:\.gitea|\.github)\/workflows\//.test(file));
@@ -639,7 +803,18 @@ export function check(options) {
   for (const file of workflows) checkWorkflow(state, file);
   checkDockerfile(state);
   checkPackages(state);
-  if (existsSync(path.join(root, 'engine/protocol/xtask/Cargo.toml'))) {
+  if (pins && state.allFiles.includes(smokeScript)) {
+    shellChecks(read(path.join(root, smokeScript)), smokeScript, 1, state, state.toolVersions, state.toolChecksums);
+  }
+  if (pins) {
+    for (const [site, seen] of state.aptSeen) {
+      const file = site === 'server-db' ? state.workflowFile : site;
+      for (const [name, pin] of Object.entries(aptPins[site])) {
+        if (!seen.has(name)) state.issues.push(problem(file, 1, `${site} must install ${name} with its ${pin} pin`));
+      }
+    }
+  }
+  if (protocol) {
     toolContract(root);
     windowsPins(root);
     state.issues.push(...protocolWorkflowIssues(yamlData(path.join(root, state.workflowFile))).map(message => problem(state.workflowFile, 1, message)));
@@ -657,5 +832,6 @@ await cli(import.meta.url, `Usage: node tools/ci/check-pins.mjs [--root DIR]
 Check every file under .gitea/workflows/ and .github/workflows/, Dockerfile, toolchains and package/Cargo manifests.
 Require digest images, commit actions, centralized tool pins, locked Cargo commands, frozen pnpm installs,
 stable required job IDs, matching Rust image/toolchain and Node 24 across image/package/engines inputs.
+Compare build literals with tools/ci/versions.env and require pinned direct downloads.
 Deployment templates and generated trees are excluded. See tools/ci/README.md for supported input syntax.
 Exit: 0 passed, 1 policy violation, 2 usage or input error.`, { root: stringOption }, check);

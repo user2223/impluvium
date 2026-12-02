@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { invoke, replace, repository } from './helpers.mjs';
+import { check } from '../check-pins.mjs';
+import { readPins } from '../pin-list.mjs';
 
 const workflow = '.gitea/workflows/ci.yml';
 function setScript(root, input, script) {
@@ -19,6 +22,185 @@ function setScript(root, input, script) {
 }
 test('pins: quoted strings, comments, folded YAML, continuations and repeated job literals pass', t => {
   invoke('check-pins', ['--root', repository(t)], 0);
+});
+
+const pinList = 'tools/ci/versions.env';
+const archiveHash = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+const smokeSetup = 'timeout --kill-after=10s 10m bash tools/ci/install-smoke-postgres.sh';
+const corepackFetch = 'sh tools/ci/fetch-tool.sh COREPACK "$RUNNER_TEMP/corepack.tgz"';
+const corepackPair = corepackFetch + '\n          npm install -g --offline --ignore-scripts';
+
+function centralRepository(t) {
+  const root = repository(t);
+  mkdirSync(path.join(root, 'tools/ci'), { recursive: true });
+  mkdirSync(path.join(root, '.cargo'), { recursive: true });
+  for (const file of [pinList, workflow, 'Dockerfile', 'package.json', '.cargo/config.toml',
+    'tools/ci/install-smoke-postgres.sh', 'tools/ci/fetch-tool.sh']) {
+    copyFileSync(new URL(`../../../${file}`, import.meta.url), path.join(root, file));
+  }
+  return root;
+}
+
+const diagnostics = root => check({ root }).join('\n');
+
+test('pins: a changed Docker image or workflow image or action literal fails against the shared list', t => {
+  const root = centralRepository(t), pins = readPins(root);
+  assert.equal(diagnostics(root), '');
+  for (const [file, before, after, diagnostic] of [
+    ['Dockerfile', pins.NODE_BASE_IMAGE, pins.NODE_BASE_IMAGE.replace(/:[a-f0-9]{64}$/, ':' + 'a'.repeat(64)), /image literal differs/],
+    [workflow, pins.FEDORA_CI_IMAGE, pins.FEDORA_CI_IMAGE.replace(/:[a-f0-9]{64}$/, ':' + 'a'.repeat(64)), /image literal differs/],
+    [workflow, pins.CHECKOUT_ACTION, pins.CHECKOUT_ACTION.replace(/@[a-f0-9]{40}$/, '@' + 'a'.repeat(40)), /action literal differs/],
+  ]) {
+    replace(root, file, before, after);
+    assert.match(diagnostics(root), diagnostic);
+    replace(root, file, after, before);
+  }
+});
+
+test('pins: raw and unknown downloads fail in workflows and Dockerfile', t => {
+  for (const file of [workflow, 'Dockerfile']) {
+    for (const [script, diagnostic] of [
+      ['curl -fSLo archive https://build.example.invalid/latest', /unpinned download/],
+      ['sh tools/ci/fetch-tool.sh MISSING archive', /download needs a version, URL and SHA-256/],
+    ]) {
+      const root = centralRepository(t);
+      if (file === workflow) replace(root, file, smokeSetup, script);
+      else replace(root, file, 'RUN corepack enable', 'RUN ' + script.replace('tools/ci/fetch-tool.sh', '/tmp/ci/fetch-tool.sh'));
+      assert.match(diagnostics(root), diagnostic);
+    }
+  }
+});
+
+test('pins: an invalid archive checksum fails the checker', t => {
+  const root = centralRepository(t);
+  replace(root, pinList, readPins(root).COREPACK_SHA256, 'incorrect');
+  assert.match(diagnostics(root), /COREPACK needs a pinned version, HTTPS URL and SHA-256 checksum/);
+});
+
+function mockFetch(root) {
+  const helper = path.join(root, 'tools/ci/fetch-tool.sh');
+  writeFileSync(path.join(root, 'curl'), `#!/bin/sh
+while [ "$#" -gt 0 ] && [ "$1" != --output ]; do shift; done
+[ "$#" -ge 2 ] || exit 1
+printf '%s' "$TEST_DOWNLOAD" > "$2"`, { mode: 0o755 });
+  const destination = path.join(root, 'download.tgz');
+  const run = (name, bytes) => spawnSync('sh', [helper, name, destination], {
+    stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000, encoding: 'utf8',
+    env: { ...process.env, PATH: root + path.delimiter + process.env.PATH, TEST_DOWNLOAD: bytes },
+  });
+  return { destination, run };
+}
+
+test('pins: only checksum-verified downloads are published to the requested path', t => {
+  const root = centralRepository(t);
+  replace(root, pinList, readPins(root).COREPACK_SHA256, archiveHash);
+  const { destination, run } = mockFetch(root);
+  const unknown = run('MISSING', 'abc');
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /no pinned HTTPS download/);
+  const bad = run('COREPACK', 'wrong bytes');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /checksum differs/);
+  assert.ok(!readdirSync(root).some(name => name.startsWith('download.tgz')));
+  assert.ok(!existsSync(destination));
+  const good = run('COREPACK', 'abc');
+  assert.equal(good.status, 0, good.stderr);
+  assert.equal(readFileSync(destination, 'utf8'), 'abc');
+});
+
+for (const [key, value, label] of [
+  ['TRIXIE_TINI_VERSION', undefined, 'missing'],
+  ['NOBLE_POSTGRESQL_18_VERSION', 'latest', 'floating'],
+  ['NOBLE_POSTGRESQL_18_VERSION', '', 'empty'],
+]) test(`pins: reject required Debian package versions that are ${label}`, t => {
+  const root = centralRepository(t);
+  const assignment = key + '=' + readPins(root)[key] + '\n';
+  replace(root, pinList, assignment, value === undefined ? '' : key + '=' + value + '\n');
+  if (value === '') assert.throws(() => check({ root }), /expected a unique literal NAME=value assignment/);
+  else assert.match(diagnostics(root), new RegExp(key + ' needs an exact Debian package version'));
+});
+
+for (const [file, before, after, diagnostic] of [
+  ['Dockerfile', '"tini=${TRIXIE_TINI_VERSION}"', 'tini', /tini must use its TRIXIE_TINI_VERSION pin/],
+  [workflow, '"postgresql-client-18=${NOBLE_POSTGRESQL_18_VERSION}"',
+    '"postgresql-client-18=${NOBLE_POSTGRESQL_17_VERSION}"', /postgresql-client-18 must use its NOBLE_POSTGRESQL_18_VERSION pin/],
+  ['tools/ci/install-smoke-postgres.sh', '"libpq5=${NOBLE_POSTGRESQL_18_VERSION}"', '"$package"',
+    /must install libpq5 with its NOBLE_POSTGRESQL_18_VERSION pin/],
+]) test(`pins: enforce the assigned APT package pin in ${file}`, t => {
+  const root = centralRepository(t);
+  replace(root, file, before, after);
+  assert.match(diagnostics(root), diagnostic);
+});
+
+test('pins: a job cannot use another job’s listed image', t => {
+  const root = centralRepository(t), pins = readPins(root);
+  replace(root, workflow, pins.FEDORA_CI_IMAGE, pins.UBUNTU_CI_IMAGE);
+  assert.match(diagnostics(root), /checks container image must match FEDORA_CI_IMAGE/);
+});
+
+for (const mutation of ['duplicate', 'direct reference', 'exclude']) test(`pins: reject PostgreSQL matrix ${mutation}`, t => {
+  const root = centralRepository(t), pins = readPins(root);
+  if (mutation === 'duplicate') replace(root, workflow, pins.POSTGRESQL_16_IMAGE, pins.POSTGRESQL_17_IMAGE);
+  if (mutation === 'direct reference') replace(root, workflow, '${{ matrix.postgres }}', pins.POSTGRESQL_18_IMAGE);
+  if (mutation === 'exclude') replace(root, workflow, pins.POSTGRESQL_18_IMAGE + '\n',
+    pins.POSTGRESQL_18_IMAGE + '\n        exclude:\n          - postgres: ' + pins.POSTGRESQL_16_IMAGE + '\n');
+  assert.match(diagnostics(root), /service matrix must use the PostgreSQL 16, 17 and 18 pins exactly once each/);
+});
+
+for (const separator of ['||', ';']) test(`pins: reject a Corepack install after ${separator}`, t => {
+  const root = centralRepository(t);
+  replace(root, workflow, corepackPair, corepackPair.replace('\n          ', ` ${separator} `));
+  assert.match(diagnostics(root), /only the centrally pinned Corepack bootstrap is exempt/);
+});
+
+test('pins: reject a different helper with the same basename', t => {
+  const root = centralRepository(t);
+  replace(root, workflow, corepackFetch, corepackFetch.replace('tools/ci/', 'elsewhere/'));
+  assert.match(diagnostics(root), /use the repository helper tools\/ci\/fetch-tool.sh/);
+});
+
+test('pins: accept Corepack only after a successful fetch with && or errexit', t => {
+  const root = centralRepository(t);
+  replace(root, workflow, corepackPair, 'set +e\n          ' + corepackPair.replace('\n          ', ' && '));
+  replace(root, workflow, corepackPair, 'set -euo pipefail\n          ' + corepackPair);
+  assert.equal(diagnostics(root), '');
+  replace(root, workflow, 'set -euo pipefail\n          ' + corepackPair, 'set +e\n          ' + corepackPair);
+  assert.match(diagnostics(root), /only the centrally pinned Corepack bootstrap is exempt/);
+});
+
+for (const wrapper of ['timeout --kill-after=10s 10m', 'env MODE=ci', 'exec --', 'nice -n 5', 'timeout 10m env MODE=ci nice -n 5']) {
+  test(`pins: reject raw downloads under ${wrapper}`, t => {
+    const root = centralRepository(t);
+    replace(root, workflow, smokeSetup, `${wrapper} curl -fsSLo archive https://build.example.invalid/latest`);
+    assert.match(diagnostics(root), /unpinned download/);
+  });
+}
+
+test('pins: reject a downloader under an unrecognized wrapper', t => {
+  const root = centralRepository(t);
+  replace(root, workflow, smokeSetup, 'env --unknown wget https://build.example.invalid/latest');
+  assert.throws(() => check({ root }), /cannot verify wget invocation/);
+});
+
+for (const launcher of [
+  'rustup run 1.99.1', 'pnpm exec', 'yarn exec',
+  'corepack pnpm exec', 'corepack yarn exec', 'corepack npm exec', 'corepack npx',
+  'npx', 'pnpm dlx', 'pnpm create', 'npm exec', 'npm x', 'npm create', 'npm init', 'yarn dlx', 'yarn create',
+]) test(`pins: identify an unpinned download launched by ${launcher}`, t => {
+  const root = centralRepository(t);
+  replace(root, workflow, smokeSetup, `${launcher} curl -fsSLo archive https://build.example.invalid/latest`);
+  assert.match(diagnostics(root), /unpinned download/);
+});
+
+test('pins: both readers process a checksum on the final line without a newline', t => {
+  const root = centralRepository(t), file = path.join(root, pinList);
+  const contents = readFileSync(file, 'utf8');
+  writeFileSync(file, contents.replace(/^RUSTUP_SHA256=.*\n/m, '') + 'RUSTUP_SHA256=' + archiveHash);
+  assert.equal(diagnostics(root), '');
+  const { destination, run } = mockFetch(root);
+  const result = run('RUSTUP', 'abc');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(destination, 'utf8'), 'abc');
 });
 
 const failures = [

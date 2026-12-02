@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { InputError, json, read } from './common.mjs';
 import { expandContract } from './protocol-data.mjs';
+import { archivePin, readPins } from './pin-list.mjs';
 
 export const linux = 'x86_64-unknown-linux-gnu';
 export const windows = 'x86_64-pc-windows-gnullvm';
@@ -70,14 +71,10 @@ export function selection(data, profile, target, run, targetDir) {
   };
 }
 export function windowsPins(root) {
-  const values = {};
-  for (const line of read(path.join(root, 'tools/ci/versions.env')).split('\n')) {
-    if (!line.trim() || line.trim().startsWith('#')) continue;
-    const match = /^(LLVM_MINGW_(?:VERSION|URL|SHA256|CLANG_VERSION))=(\S+)$/.exec(line);
-    if (!match || values[match[1]]) fail('invalid shared Windows pins');
-    values[match[1]] = match[2];
-  }
-  if (!/^\d+\.\d+\.\d+$/.test(values.LLVM_MINGW_CLANG_VERSION ?? '') || !/^\d{8}$/.test(values.LLVM_MINGW_VERSION ?? '') || !/^[a-f0-9]{64}$/.test(values.LLVM_MINGW_SHA256 ?? '') ||
-      values.LLVM_MINGW_URL !== `https://github.com/mstorsjo/llvm-mingw/releases/download/${values.LLVM_MINGW_VERSION}/llvm-mingw-${values.LLVM_MINGW_VERSION}-ucrt-ubuntu-22.04-x86_64.tar.xz`) fail('invalid Windows version, URL or checksum');
-  return values;
+  const pins = readPins(root), archive = archivePin(pins, 'LLVM_MINGW');
+  const clang = pins.LLVM_MINGW_CLANG_VERSION;
+  if (!archive || !/^\d+\.\d+\.\d+$/.test(clang ?? '') || !/^\d{8}$/.test(archive.version) ||
+      archive.url !== `https://github.com/mstorsjo/llvm-mingw/releases/download/${archive.version}/llvm-mingw-${archive.version}-ucrt-ubuntu-22.04-x86_64.tar.xz`) fail('invalid Windows version, URL or checksum');
+  return { LLVM_MINGW_VERSION: archive.version, LLVM_MINGW_CLANG_VERSION: clang,
+    LLVM_MINGW_URL: archive.url, LLVM_MINGW_SHA256: archive.sha256 };
 }

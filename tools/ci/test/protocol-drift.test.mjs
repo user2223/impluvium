@@ -14,7 +14,7 @@ for (const mutation of ['none', 'generation repairs committed drift', 'staged re
   const root = temporary(t), bin = temporary(t), file = path.join(root, generated);
   mkdirSync(path.dirname(file), { recursive: true });
   mkdirSync(path.join(root, 'tools/ci'), { recursive: true });
-  for (const name of ['export-protocol-source', 'protocol-source', 'protocol-contract', 'protocol-data', 'protocol-negative-lock', 'toml', 'common']) {
+  for (const name of ['export-protocol-source', 'protocol-source', 'protocol-contract', 'protocol-data', 'protocol-negative-lock', 'pin-list', 'toml', 'common']) {
     copyFileSync(new URL(`../${name}.mjs`, import.meta.url), path.join(root, 'tools/ci', `${name}.mjs`));
   }
   writeFileSync(file, mutation.includes('repair') ? 'pub struct Example; \n' : 'pub struct Example;\n');

@@ -2,14 +2,14 @@ import path from 'node:path';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { cli, json, read, required, stringOption } from './common.mjs';
-import { yamlData } from './pnpm-licences.mjs';
+import { archivePin, pinFile, readPins } from './pin-list.mjs';
 import { externalOutput, fail, hash, windowsPins } from './protocol-contract.mjs';
 import { windowsFiles } from './protocol-windows.mjs';
 
 export function toolContract(root) {
   const mapping = json(path.join(root, 'tools/ci/codegen-tools.json'));
-  const env = yamlData(path.join(root, '.gitea/workflows/ci.yml')).env;
-  if (mapping.version !== 1 || mapping.pinSource !== '.gitea/workflows/ci.yml' || !Array.isArray(mapping.tools)) fail('invalid generator source mapping');
+  const pins = readPins(root);
+  if (mapping.version !== 1 || mapping.pinSource !== pinFile || !Array.isArray(mapping.tools)) fail('invalid generator source mapping');
   const expected = ['buf', 'protoc-gen-buffa', 'protoc-gen-buffa-packaging', 'protoc-gen-connect-rust', 'protoc-gen-es'];
   if (JSON.stringify(mapping.tools.map(tool => tool.binary)) !== JSON.stringify(expected)) fail('missing, additional or reordered generator mapping');
   for (const tool of mapping.tools) {
@@ -19,16 +19,16 @@ export function toolContract(root) {
       if (!/^\d+\.\d+\.\d+$/.test(manifest.devDependencies?.[tool.package] ?? '')) fail('TypeScript generator must be pinned exactly');
       continue;
     }
-    const version = env[tool.versionPin], checksum = env[tool.sha256Pin];
-    if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || !/^[a-f0-9]{64}$/.test(checksum ?? '')) fail(`invalid central pin for ${tool.binary}`);
-    const url = tool.url.replaceAll('${version}', version);
+    const archive = archivePin(pins, tool.pin);
+    if (!archive || !/^\d+\.\d+\.\d+$/.test(archive.version)) fail(`invalid central pin for ${tool.binary}`);
+    const { version, url } = archive;
     const wanted = tool.crate ? `https://static.crates.io/crates/${tool.crate}/${tool.crate}-${version}.crate` : `https://github.com/bufbuild/buf/releases/download/v${version}/buf-Linux-x86_64`;
     if (url !== wanted) fail(`unexpected source for ${tool.binary}`);
     if (tool.crate) {
       if (tool.lock !== `tools/ci/generator-locks/${tool.crate}.Cargo.lock` || !/^[a-f0-9]{64}$/.test(tool.lockSha256 ?? '') || hash(readFileSync(path.join(root, tool.lock))) !== tool.lockSha256) fail(`missing or changed frozen generator lock for ${tool.binary}`);
     }
   }
-  return { mapping, env };
+  return { mapping, pins };
 }
 
 // Exported operations make failure ordering testable without downloads or builds.
@@ -65,14 +65,15 @@ export function bootstrap(options) {
     writeFileSync(path.join(destination, 'installation.json'), JSON.stringify({ version: 2, root: destination, pins, binaries, files: windowsFiles(destination) }, null, 2) + '\n', { flag: 'wx' });
     return [];
   }
-  const { mapping, env } = toolContract(root);
+  const { mapping, pins } = toolContract(root);
   for (const item of mapping.tools.filter(tool => tool.binary !== 'protoc-gen-es')) {
-    const version = env[item.versionPin], archive = path.join(downloads, `${item.crate ?? 'buf'}-${version}${item.crate ? '.crate' : ''}`);
+    const { version, url, sha256 } = archivePin(pins, item.pin);
+    const archive = path.join(downloads, `${item.crate ?? 'buf'}-${version}${item.crate ? '.crate' : ''}`);
     const source = path.join(sources, `${item.crate}-${version}`);
     const manifest = path.join(source, 'Cargo.toml');
-    const tool = { ...item, sha256: env[item.sha256Pin] };
+    const tool = { ...item, sha256 };
     checkedArchive(tool, {
-      download: () => command('curl', ['-fsSLo', archive, item.url.replaceAll('${version}', version)], root),
+      download: () => command('curl', ['-fsSLo', archive, url], root),
       archiveHash: () => hash(readFileSync(archive)),
       extract: () => {
         if (existsSync(source)) fail('generator source directory must be fresh');

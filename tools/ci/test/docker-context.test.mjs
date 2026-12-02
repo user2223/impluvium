@@ -52,10 +52,11 @@ function assertQueriesIncluded(source, queries) {
   }
 }
 
-test('the image build context includes the version reader and its inputs', () => {
+test('the image build context includes the version reader and pinned download inputs', () => {
   const rules = contextRules(ignoreSource());
   for (const file of ['Cargo.toml', 'tools/packaging/version.mjs', 'tools/packaging/product-version.mjs',
-    'tools/packaging/product-version.d.mts', 'tools/ci/common.mjs', 'tools/ci/toml.mjs']) {
+    'tools/packaging/product-version.d.mts', 'tools/ci/common.mjs', 'tools/ci/toml.mjs',
+    'tools/ci/versions.env', 'tools/ci/fetch-tool.sh']) {
     assert.ok(rules.findLast(rule => rule.match.test(file))?.include, `${file} is excluded from the build context`);
     assert.ok(existsSync(new URL(file, root)));
   }
