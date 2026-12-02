@@ -49,6 +49,9 @@ default-members = [
 # dependencies) only from the repository root, with the stable toolchain;
 # otherwise the nightly toolchain could select versions stable cannot build.
 
+[workspace.package]
+version = "0.1.0-dev.1"
+
 # Profiles apply to every member. The release profile stays neutral: the server
 # image builds torrential with it.
 [profile.release]

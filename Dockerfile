@@ -89,6 +89,8 @@ ENV NODE_ENV=production
 ENV NUXT_TELEMETRY_DISABLED=1
 
 ARG IMPLUVIUM_VERSION
+RUN version="$(node tools/packaging/version.mjs --root .)" \
+    && { test "$IMPLUVIUM_VERSION" = "$version" || { echo "Set IMPLUVIUM_VERSION to $version" >&2; exit 1; }; }
 ## The build context has no .git directory, so the git ref must be passed in
 ## (CI passes the commit); without it the build reports "unknown".
 ARG IMPLUVIUM_GIT_REF
@@ -148,7 +150,7 @@ COPY . .
 RUN SQLX_OFFLINE=true cargo build --release --locked -p server-bin --bin impluvium-server
 
 FROM ${IMPLUVIUM_DEBIAN_BASE_IMAGE} AS rust-runtime
-ARG IMPLUVIUM_VERSION=0.0.0-dev
+ARG IMPLUVIUM_VERSION
 ARG IMPLUVIUM_GIT_REF
 LABEL org.opencontainers.image.version="${IMPLUVIUM_VERSION}" \
       org.opencontainers.image.source="https://github.com/user2223/impluvium" \

@@ -8,7 +8,7 @@ import { gitObject } from '../protocol-source.mjs';
 import { hash } from '../protocol-contract.mjs';
 import { workspacePaths } from '../protocol-workspace.mjs';
 import { workspaceRequirements } from '../protocol-requirements.mjs';
-import { check } from '../check-protocol-graph.mjs';
+import { check, legacyIssues } from '../check-protocol-graph.mjs';
 import { writeContract } from '../write-protocol-contract.mjs';
 
 function fixture(t) {
@@ -58,4 +58,41 @@ test('a missing requirements baseline explicitly requires recapture', t => {
   const value = fixture(t); value.data.legacy.requirements = null;
   writeFileSync(value.contractFile, JSON.stringify(value.data));
   assert.throws(() => check(value.options), /requirements need recapture/);
+});
+
+test('the legacy path comparison allows product version changes at the root and along the path', t => {
+  const { data, report } = fixture(t);
+  const productPath = {
+    root: 'desktop/src-tauri/Cargo.toml',
+    path: [{ name: 'impluvium', version: '0.4.0', source: null }, { name: 'remote', version: '0.1.0', source: null },
+      { name: 'ring', version: '0.17.14', source: 'registry' }],
+    edges: [{ alias: 'remote', kind: 'normal', target: null }, { alias: 'ring', kind: 'normal', target: null }],
+    target: 'all', reason: 'package:ring', removalOwner: 'desktop client migration',
+  };
+  data.legacy.exceptions = [productPath, { ...productPath, root: 'desktop/src-tauri/remote/Cargo.toml',
+    path: productPath.path.slice(1), edges: productPath.edges.slice(1) }];
+  report.paths = structuredClone(data.legacy.exceptions);
+  for (const item of report.paths) {
+    for (const pkg of item.path.slice(0, -1)) pkg.version = '0.1.0-dev.1';
+  }
+  assert.deepEqual(legacyIssues(data, report), []);
+  report.paths[0].path.at(-1).version = '0.17.15';
+  assert.match(legacyIssues(data, report).join('\n'), /workspace legacy paths differ/);
+});
+
+test('the legacy path comparison still checks other local versions and same-name registry versions', t => {
+  const { data, report } = fixture(t);
+  for (const pkg of [{ name: 'games', version: '0.1.0', source: null },
+    { name: 'remote', version: '0.1.0', source: 'registry+https://github.com/rust-lang/crates.io-index' }]) {
+    data.legacy.exceptions = [{
+      root: 'desktop/src-tauri/Cargo.toml',
+      path: [{ name: 'impluvium', version: '0.4.0', source: null }, pkg,
+        { name: 'ring', version: '0.17.14', source: 'registry' }],
+      edges: [{ alias: pkg.name, kind: 'normal', target: null }, { alias: 'ring', kind: 'normal', target: null }],
+      target: 'all', reason: 'package:ring', removalOwner: 'desktop client migration',
+    }];
+    report.paths = structuredClone(data.legacy.exceptions);
+    report.paths[0].path[1].version = '0.1.1';
+    assert.match(legacyIssues(data, report).join('\n'), /workspace legacy paths differ/);
+  }
 });

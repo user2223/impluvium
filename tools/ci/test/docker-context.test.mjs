@@ -52,6 +52,15 @@ function assertQueriesIncluded(source, queries) {
   }
 }
 
+test('the image build context includes the version reader and its inputs', () => {
+  const rules = contextRules(ignoreSource());
+  for (const file of ['Cargo.toml', 'tools/packaging/version.mjs', 'tools/packaging/product-version.mjs',
+    'tools/packaging/product-version.d.mts', 'tools/ci/common.mjs', 'tools/ci/toml.mjs']) {
+    assert.ok(rules.findLast(rule => rule.match.test(file))?.include, `${file} is excluded from the build context`);
+    assert.ok(existsSync(new URL(file, root)));
+  }
+});
+
 const queryFiles = () => readdirSync(new URL('.sqlx/', root)).filter(name => /^query-[a-f0-9]{64}\.json$/.test(name));
 
 function ignoreSource(read = file => readFileSync(new URL(file, root), 'utf8')) {

@@ -1,6 +1,7 @@
 [package]
 name = "remote"
-version = "0.1.0"
+# Inherits the product version: the User-Agent of every desktop request reports it.
+version.workspace = true
 publish = false
 edition = "2024"
 

@@ -5,10 +5,11 @@ It includes the web application, CA certificates and PostgreSQL 18 client tools.
 port **8080** on all IPv4 interfaces and checks readiness at `GET /api/health/ready`.
 
 ```sh
-docker build -t impluvium-server .
+version=$(node tools/packaging/version.mjs --root .)
+docker build --build-arg IMPLUVIUM_VERSION="$version" -t impluvium-server .
 ```
 
-To build the legacy Node server explicitly, use `docker build --target legacy-runtime -t impluvium-server-legacy .`.
+To build the legacy Node server, pass the same build argument and add `--target legacy-runtime`.
 The `server-image` CI artifact contains only the smoke-tested OCI archive `server-image.tar`. The separate
 `server-image-evidence` artifact holds its `SHA256SUMS` file and the smoke report `evidence.json`.
 

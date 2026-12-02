@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2.0.0",
   "productName": "impluvium",
-  "version": "0.4.0",
   "identifier": "dev.impluvium.client",
   "build": {
     "beforeDevCommand": "pnpm run -C main dev --port 1432",

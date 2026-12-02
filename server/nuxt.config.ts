@@ -1,15 +1,9 @@
 import tailwindcss from "@tailwindcss/vite";
 import { execSync } from "node:child_process";
-import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import module from "node:module";
 import { fileURLToPath } from "node:url";
-import { type } from "arktype";
-
-const packageJsonSchema = type({
-  name: "string",
-  version: "string",
-});
+import { readProductVersion } from "../tools/packaging/product-version.mjs";
 
 const twemojiPackage = module.findPackageJSON(
   "@discordapp/twemoji",
@@ -24,8 +18,13 @@ const twemojiAssetsPath = path.join(
   "svg",
 );
 
-// get drop version
-const dropVersion = getDropVersion();
+const dropVersion = readProductVersion(
+  fileURLToPath(new URL("..", import.meta.url)),
+);
+const imageVersion = process.env.IMPLUVIUM_VERSION;
+if (imageVersion && imageVersion !== dropVersion) {
+  throw new Error("IMPLUVIUM_VERSION must match the workspace product version");
+}
 
 // get git ref or supply during build
 const commitHash =
@@ -272,37 +271,3 @@ export default defineNuxtConfig({
     ],
   },
 });
-
-/**
- * Gets the drop version from the environment variable or package.json
- * @returns {string} The drop version
- */
-function getDropVersion(): string {
-  // get drop version from environment variable
-  if (process.env.IMPLUVIUM_VERSION) {
-    return process.env.IMPLUVIUM_VERSION;
-  }
-  // example nightly: "v0.3.0-nightly.2025.05.28"
-  const defaultVersion = "v0.0.0-alpha.0";
-
-  const packageJsonPath = fileURLToPath(import.meta.resolve("./package.json"));
-
-  if (!existsSync(packageJsonPath)) {
-    console.error("Could not find package.json, using default version.");
-    return defaultVersion;
-  }
-
-  // parse package.json
-  const raw = JSON.parse(readFileSync(packageJsonPath, "utf-8"));
-  const packageJson = packageJsonSchema(raw);
-  if (packageJson instanceof type.errors) {
-    console.error("Failed to parse package.json", packageJson.summary);
-    return defaultVersion;
-  }
-
-  // ensure version starts with 'v'
-  if (packageJson.version.startsWith("v")) {
-    return packageJson.version;
-  }
-  return `v${packageJson.version}`;
-}

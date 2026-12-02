@@ -10,7 +10,7 @@ const environmentKeys = ['RUSTUP_VERSION', 'RUSTUP_SHA256', 'COREPACK_VERSION', 
   'PROTOC_GEN_BUFFA_PACKAGING_VERSION', 'PROTOC_GEN_BUFFA_PACKAGING_SHA256', 'CONNECTRPC_CODEGEN_VERSION', 'CONNECTRPC_CODEGEN_SHA256'].sort();
 const eventEnvironment = { EVENT_NAME: '${{ github.event_name }}', PR_BASE_SHA: '${{ github.event.pull_request.base.sha }}', PUSH_BEFORE: '${{ github.event.before }}' };
 const events = { push: { branches: ['impluvium/main'], tags: ['v*'] }, pull_request: { branches: ['impluvium/main'] },
-  workflow_dispatch: { inputs: { probe_tag: { description: 'Run the release-tag branch as if this tag (for example v0.4.0) had been pushed; builds only', required: 'false', default: '' } } } };
+  workflow_dispatch: { inputs: { probe_tag: { description: 'Run the release-tag branch as if this tag (for example v0.1.0-rc.1) had been pushed; builds only', required: 'false', default: '' } } } };
 export const protocolSteps = [
   ["checks","Self-tests of the CI checks","node --test tools/ci/test/*.test.mjs"],
   ["checks","Pins (images, actions, tools, locked Cargo commands, frozen installs, Node major, required jobs)","node tools/ci/check-pins.mjs --root .\nnode tools/ci/reference-products.mjs --root ."],

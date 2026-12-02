@@ -12,7 +12,6 @@ function run(command, args, cwd) {
     const child = spawn(command, args, { cwd, stdio: 'inherit', env: {
       ...process.env,
       IMPLUVIUM_GIT_REF: process.env.IMPLUVIUM_GIT_REF ?? 'typecheck',
-      IMPLUVIUM_VERSION: process.env.IMPLUVIUM_VERSION ?? '0.0.0-test',
     } });
     child.on('error', reject);
     child.on('exit', (code, signal) => code === 0 ? accept() : reject(new Error(`${command} failed (${signal ?? code})`)));
@@ -33,6 +32,8 @@ export async function withIndependentUi(verify) {
       await cp(join(root, 'server', entry), join(app, entry), { recursive: true });
     }
     await mkdir(join(app, 'server'));
+    await symlink(join(root, 'Cargo.toml'), join(temporary, 'Cargo.toml'), 'file');
+    await symlink(join(root, 'tools'), join(temporary, 'tools'), 'dir');
     await mkdir(join(temporary, 'libraries'), { recursive: true });
     await cp(join(root, 'libraries/base'), join(temporary, 'libraries/base'), {
       recursive: true,

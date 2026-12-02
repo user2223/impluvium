@@ -11,10 +11,10 @@ on:
   pull_request:
     branches: ["impluvium/main"]
   workflow_dispatch:
-    # The probe tag must match the desktop version.
+    # The probe tag must match the product version.
     inputs:
       probe_tag:
-        description: "Run the release-tag branch as if this tag (for example v0.4.0) had been pushed; builds only"
+        description: "Run the release-tag branch as if this tag (for example v0.1.0-rc.1) had been pushed; builds only"
         required: false
         default: ""
 
@@ -72,6 +72,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Self-tests of the CI checks
         run: node --test tools/ci/test/*.test.mjs
+      - name: Product version
+        env:
+          PROBE_TAG: ${{ inputs.probe_tag }}
+        run: node tools/packaging/version.mjs --root . --check --ci
       - name: HTTP route inventory
         run: node tools/ci/check-api-routes.mjs
       - name: Server crate boundaries and package selections
@@ -418,7 +422,6 @@ jobs:
       - name: Separate server build and service-free static export
         env:
           IMPLUVIUM_GIT_REF: ${{ github.sha }}
-          IMPLUVIUM_VERSION: 0.0.0-dev
         run: |
           pnpm -C server run build:server
           pnpm -C server run generate
@@ -924,34 +927,13 @@ jobs:
       image: docker.gitea.com/runner-images:ubuntu-24.04@sha256:2992a8a0448aba1c093255787390b2a090fefbfd76cc25db107f527e9bd65d3a
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Release tag (pushed v* tag, or probe_tag of a manual run)
+      - name: Product version
+        id: version
         env:
           PROBE_TAG: ${{ inputs.probe_tag }}
         run: |
-          # A manual run with the input probe_tag takes the release-tag branch without a tag (nothing is published).
-          tag=""
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/tags/v*) tag="$GITHUB_REF_NAME" ;;
-            workflow_dispatch:*) tag="$PROBE_TAG" ;;
-          esac
-          if [ -n "$tag" ]; then
-            # The whole value must be one SemVer tag. Anything else (a line break, a space) is rejected before
-            # the grep, which would accept a value with one matching line, and before the GITHUB_ENV write.
-            case "$tag" in
-              *[!0-9A-Za-z.-]*) echo "Not a SemVer release tag (unexpected characters)"; exit 1 ;;
-            esac
-            if ! printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
-              echo "Not a SemVer release tag: $tag"
-              exit 1
-            fi
-          fi
-          printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
-          echo "Release tag: ${tag:-none}"
-      - name: Version
-        id: version
-        run: |
-          if [ -n "$RELEASE_TAG" ]; then version="${RELEASE_TAG#v}"; else version="0.0.0-dev"; fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          version="$(node tools/packaging/version.mjs --root . --check --ci)"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Rootless BuildKit (unprivileged user, no Docker socket)
         run: |
           export DEBIAN_FRONTEND=noninteractive
@@ -1198,29 +1180,10 @@ jobs:
           # The Node major is pinned in .node-version; the versioned packages provide the plain node and npm.
           node --version | grep -q '^v24\.'
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Release tag (pushed v* tag, or probe_tag of a manual run)
+      - name: Product version
         env:
           PROBE_TAG: ${{ inputs.probe_tag }}
-        run: |
-          # A manual run with the input probe_tag takes the release-tag branch without a tag (nothing is published).
-          tag=""
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/tags/v*) tag="$GITHUB_REF_NAME" ;;
-            workflow_dispatch:*) tag="$PROBE_TAG" ;;
-          esac
-          if [ -n "$tag" ]; then
-            # The whole value must be one SemVer tag. Anything else (a line break, a space) is rejected before
-            # the grep, which would accept a value with one matching line, and before the GITHUB_ENV write.
-            case "$tag" in
-              *[!0-9A-Za-z.-]*) echo "Not a SemVer release tag (unexpected characters)"; exit 1 ;;
-            esac
-            if ! printf '%s\n' "$tag" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
-              echo "Not a SemVer release tag: $tag"
-              exit 1
-            fi
-          fi
-          printf 'RELEASE_TAG=%s\n' "$tag" >> "$GITHUB_ENV"
-          echo "Release tag: ${tag:-none}"
+        run: node tools/packaging/version.mjs --root . --check --ci
       - name: Rust toolchain (desktop/src-tauri/rust-toolchain.toml)
         run: |
           curl -sSfo "$RUNNER_TEMP/rustup-init" \
@@ -1240,12 +1203,9 @@ jobs:
       - name: Build RPM
         working-directory: desktop
         run: |
-          # Release tags: RPM Release "1" (the warden policy's release_build.rpm_release); other builds "0.dev".
-          if [ -n "$RELEASE_TAG" ]; then release="1"; else release="0.dev"; fi
-          printf '{"bundle":{"linux":{"rpm":{"epoch":1,"release":"%s"}}}}' "$release" > "$RUNNER_TEMP/rpm.json"
           # The workspace profile release-desktop (LTO, panic = abort) builds the client; output under target/release-desktop.
           # Tauri builds the UI first (beforeBuildCommand: nuxt generate into desktop/.output/main).
-          pnpm exec tauri build --bundles rpm --config "$RUNNER_TEMP/rpm.json" -- --locked --profile release-desktop
+          pnpm exec tauri build --bundles rpm -- --locked --profile release-desktop
       - name: Check desktop UI output
         run: |
           # The client loads main/index.html from desktop/.output, with its assets under /main/_nuxt/.
@@ -1257,12 +1217,14 @@ jobs:
           rpm=$(ls target/release-desktop/bundle/rpm/*.rpm)
           rpm -qp --qf '%{NAME} %{EPOCH}:%{VERSION}-%{RELEASE} %{ARCH}\n' "$rpm"
           rpm -qpR "$rpm"
-          # A release tag must build exactly its own version: RPM Version = tag without "v", "-" -> "~".
-          if [ -n "$RELEASE_TAG" ]; then
-            want=$(printf '%s' "${RELEASE_TAG#v}" | tr '-' '~')
-            have=$(rpm -qp --qf '%{VERSION}' "$rpm")
-            [ "$have" = "$want" ] || { echo "RPM version $have does not match tag ${RELEASE_TAG} ($want)"; exit 1; }
-          fi
+          want=$(node tools/packaging/version.mjs --root . --linux-version)
+          have=$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$rpm")
+          [ "$have" = "$want-1" ] || { echo "RPM version and release $have, expected $want-1"; exit 1; }
+          epoch=$(rpm -qp --qf '%{EPOCH}' "$rpm")
+          case "$epoch" in
+            0|'(none)') ;;
+            *) echo "RPM epoch $epoch, expected zero or absent"; exit 1 ;;
+          esac
           sha256sum "$rpm"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

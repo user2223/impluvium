@@ -22,6 +22,11 @@
 !tools/server-xtask/src/
 !libraries/base/
 !tools/web-spa/
+!tools/packaging/version.mjs
+!tools/packaging/product-version.mjs
+!tools/packaging/product-version.d.mts
+!tools/ci/common.mjs
+!tools/ci/toml.mjs
 
 # Rust workspace. Only torrential is built, but Cargo loads every member, so
 # the desktop crates are needed with their manifests and sources (and nothing

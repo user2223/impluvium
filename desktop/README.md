@@ -34,3 +34,6 @@ root:
 ```sh
 pnpm -C desktop exec tauri build -- --locked --profile release-desktop
 ```
+
+The 0.1 RPM packages use epoch 0 and release 1. Use a fresh installation when moving from the old epoch-1 RPMs,
+including `1:0.4.0`. Use disposable installations for development and probe builds.

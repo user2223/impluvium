@@ -9,7 +9,9 @@ import { fileDigest, textLines } from './protocol-io.mjs';
 import { verifySource } from './protocol-source.mjs';
 import { verifyWindows, verifyWindowsVersion } from './protocol-windows.mjs';
 import { requirementIssues, workspaceRequirements } from './protocol-requirements.mjs';
+import { cratesReportingProductVersion } from '../packaging/product-version.mjs';
 
+const productVersionCrateNames = new Set(Object.values(cratesReportingProductVersion));
 const forbidden = new Set(['ring', 'native-tls', 'openssl', 'openssl-sys', 'prost', 'prost-types', 'pbjson', 'tonic', 'flate2', 'zstd', 'zstd-sys']);
 const forbiddenFeatures = {
   connectrpc: ['default', 'gzip', 'zstd', 'client-tls', 'tls', 'server-tls'],
@@ -81,7 +83,10 @@ export function legacyIssues(data, report) {
     if (typeof item.root !== 'string' || item.root.startsWith('engine/') || !Array.isArray(item.path) || !item.path.length ||
         !item.path.every(pkg => typeof pkg.name === 'string' && typeof pkg.version === 'string') ||
         item.target !== 'all' || typeof item.removalOwner !== 'string' || !item.removalOwner.trim()) fail('incomplete or engine legacy exception');
-    return JSON.stringify(item);
+    // Releases advance the product version of local packages along the path.
+    const packages = item.path.map(pkg => pkg.source === null && productVersionCrateNames.has(pkg.name)
+      ? { ...pkg, version: null } : pkg);
+    return JSON.stringify({ ...item, path: packages });
   }).sort();
   return [...(equal(keys(data.legacy.exceptions), keys(report.paths)) ? [] : ['workspace legacy paths differ from the frozen base exceptions']),
     ...requirementIssues(data.legacy.requirements, report.requirements)];

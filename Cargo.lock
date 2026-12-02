@@ -3291,7 +3291,7 @@ dependencies = [
 
 [[package]]
 name = "impluvium"
-version = "0.4.0"
+version = "0.1.0-dev.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5867,7 +5867,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remote"
-version = "0.1.0"
+version = "0.1.0-dev.1"
 dependencies = [
  "async-trait",
  "bitcode",
@@ -6631,7 +6631,7 @@ dependencies = [
 
 [[package]]
 name = "server-bin"
-version = "0.1.0"
+version = "0.1.0-dev.1"
 dependencies = [
  "impluvium-protocol",
  "libc",
@@ -8199,7 +8199,7 @@ checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
 name = "torrential"
-version = "0.1.0"
+version = "0.1.0-dev.1"
 dependencies = [
  "aes",
  "anyhow",
