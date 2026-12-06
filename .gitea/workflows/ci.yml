@@ -953,7 +953,7 @@ jobs:
           cat > "$RUNNER_TEMP/build.sh" <<'EOS'
           set -eu
           export XDG_RUNTIME_DIR="$BUILD_RUNTIME"
-          timeout --kill-after=10s 90m rootlesskit --net=host --disable-host-loopback --copy-up=/etc --copy-up=/run \
+          timeout --kill-after=10s 150m rootlesskit --net=host --disable-host-loopback --copy-up=/etc --copy-up=/run \
             buildkitd --oci-worker-no-process-sandbox --root "$XDG_RUNTIME_DIR/state" \
             --addr "unix://$XDG_RUNTIME_DIR/bk.sock" > "$OUT/buildkitd.log" 2>&1 &
           daemon=$!
@@ -980,7 +980,7 @@ jobs:
           done
           timeout 5 buildctl --addr "$address" debug workers >/dev/null
           bk() {
-            timeout --kill-after=10s 20m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
+            timeout --kill-after=10s 75m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
             build=$!
             result=0
             wait "$build" || result=$?
