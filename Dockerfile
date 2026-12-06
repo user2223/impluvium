@@ -93,10 +93,6 @@ ARG IMPLUVIUM_VERSION
 ## (CI passes the commit); without it the build reports "unknown".
 ARG IMPLUVIUM_GIT_REF
 
-### Generate the SPA without the inherited Nitro backend
-FROM web-build AS spa-build
-RUN pnpm -C server run generate
-
 ### Build the Nuxt app and collect the runtime files under /rootfs
 FROM web-build AS build-system
 RUN pnpm -C server run postinstall && pnpm -C server run build
@@ -183,7 +179,8 @@ RUN apt-get update \
     && ln -s /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/pg_restore
 
 COPY --from=rust-build /build/target/release/impluvium-server /usr/local/bin/impluvium-server
-COPY --from=spa-build /app/server/.output/spa/public/ /app/spa/
+# The web build also generates the SPA on its own, without the inherited Nitro backend.
+COPY --from=build-system /app/server/.output/spa/public/ /app/spa/
 WORKDIR /app
 ENV IMPLUVIUM_DATA_DIR=/data \
     IMPLUVIUM_LIBRARY_DIR=/library \
