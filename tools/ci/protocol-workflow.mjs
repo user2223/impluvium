@@ -5,7 +5,7 @@ import { isDeepStrictEqual as same } from 'node:util';
 const shell = 'bash --noprofile --norc -euo pipefail {0}';
 const normalize = text => typeof text === 'string' ? text.replaceAll('\r\n', '\n').trim() : null;
 const environmentKeys = ['RUSTUP_VERSION', 'RUSTUP_SHA256', 'COREPACK_VERSION', 'BUILDKIT_VERSION', 'BUILDKIT_SHA256',
-  'UMOCI_VERSION', 'UMOCI_SHA256',
+  'UMOCI_VERSION', 'UMOCI_SHA256', 'RUNC_VERSION', 'RUNC_SHA256',
   'CARGO_DENY_VERSION', 'CARGO_DENY_SHA256', 'BUF_VERSION', 'BUF_SHA256', 'PROTOC_GEN_BUFFA_VERSION', 'PROTOC_GEN_BUFFA_SHA256',
   'PROTOC_GEN_BUFFA_PACKAGING_VERSION', 'PROTOC_GEN_BUFFA_PACKAGING_SHA256', 'CONNECTRPC_CODEGEN_VERSION', 'CONNECTRPC_CODEGEN_SHA256'].sort();
 const eventEnvironment = { EVENT_NAME: '${{ github.event_name }}', PR_BASE_SHA: '${{ github.event.pull_request.base.sha }}', PUSH_BEFORE: '${{ github.event.before }}' };
