@@ -39,13 +39,21 @@ impl Proxy {
             .expect("proxy binary directory is required");
         let mut command = Command::new(std::path::Path::new(&bin).join(name));
         if name == "caddy" {
+            // Caddy closes TLS connections before the handshake when h1 is disabled:
+            // its preface check hides the TLS connection, and Go's server then skips
+            // HTTP/2 and has no HTTP/1. The ALPN policy alone keeps the H2 case on h2.
+            let protocols: &[&str] = if matches!(protocol, Protocol::H1) {
+                &["h1"]
+            } else {
+                &["h1", "h2"]
+            };
             let config = serde_json::json!({
                 "admin": { "disabled": true },
                 "apps": {
                     "tls": { "certificates": { "load_files": [{ "certificate": dir.join("chain.pem"), "key": dir.join("key.pem") }] } },
                     "http": { "servers": { "contract": {
                         "listen": [addr.to_string()],
-                        "protocols": [if matches!(protocol, Protocol::H1) { "h1" } else { "h2" }],
+                        "protocols": protocols,
                         "automatic_https": { "disable": true },
                         "tls_connection_policies": [{ "alpn": [if matches!(protocol, Protocol::H1) { "http/1.1" } else { "h2" }] }],
                         "routes": [{ "handle": [{ "handler": "reverse_proxy", "flush_interval": -1,
