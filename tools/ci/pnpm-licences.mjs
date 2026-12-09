@@ -36,6 +36,33 @@ export function pnpmGraph(root, graphFile, lockFile) {
   if (!Array.isArray(workspace.packages) || !workspace.packages.every(item => typeof item === 'string')) fail('missing workspace membership');
   const source = json(graphFile);
   if (!Array.isArray(source)) fail('expected pnpm list JSON array');
+  // pnpm list prints the subtree of an installed directory once and marks later
+  // occurrences as deduped without dependencies. A deduped node takes the
+  // dependencies of the full occurrence of the same directory; without one it fails.
+  // Importer records are not occurrences: linked workspaces use their own record.
+  const fullByPath = new Map();
+  const collect = (node, importer = false) => {
+    if (!plainObject(node)) return;
+    if (!importer && node.deduped !== true && plainObject(node.dependencies) && typeof node.path === 'string' &&
+        path.isAbsolute(node.path) && existsSync(node.path)) {
+      const real = realpathSync(node.path);
+      if (!fullByPath.has(real)) fullByPath.set(real, node);
+    }
+    for (const section of sections) if (plainObject(node[section])) for (const child of Object.values(node[section])) collect(child);
+  };
+  for (const item of source) collect(item, true);
+  const expand = node => {
+    if (node?.deduped !== true) return node;
+    if (node.dependencies !== undefined) fail(`deduped graph node lists dependencies: ${node.from}`);
+    if (typeof node.path !== 'string' || !path.isAbsolute(node.path) || !existsSync(node.path)) fail('deduped graph node without an installed path');
+    const real = realpathSync(node.path);
+    // A linked workspace is followed through its own importer record below.
+    if (repositoryPath(root, real)) return node;
+    const full = fullByPath.get(real);
+    if (!full) fail(`deduped graph node without a full occurrence: ${node.from}`);
+    if (full.from !== node.from || full.version !== node.version) fail(`deduped graph node differs from its full occurrence: ${node.from}`);
+    return full;
+  };
   const packages = new Map(), graph = new Map(), byPath = new Map(), roots = [];
   const manifests = new Map();
   const member = relative => workspace.packages.some(pattern => {
@@ -119,7 +146,7 @@ export function pnpmGraph(root, graphFile, lockFile) {
     const lockedEdges = rootNode ? Object.assign({}, ...sections.map(section => locked[section] ?? {})) :
       Object.assign({}, locked?.dependencies ?? {}, locked?.optionalDependencies ?? {});
     for (const alias of new Set([...Object.keys(declarations), ...Object.keys(lockedEdges), ...Object.keys(observed)])) {
-      const node = observed[alias];
+      const node = expand(observed[alias]);
       if (!node || typeof node.path !== 'string') fail(`missing installed graph edge ${owner.manifest.name} -> ${alias}`);
       const child = register(node.path, node);
       if (installedDependency(owner.real, alias) !== child.real) fail(`installed alias/link differs from the graph: ${alias}`);

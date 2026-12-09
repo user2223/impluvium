@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { temporary } from './helpers.mjs';
 import { pnpmGraph } from '../pnpm-licences.mjs';
 import { traverse } from '../licence-graph.mjs';
@@ -134,4 +134,39 @@ test('reference-only external type-tool copyleft remains in the licence boundary
   manifest.license = 'GPL-3.0-only';
   writeFileSync(path.join(value.typePath, 'package.json'), JSON.stringify(manifest));
   assert.match(traverse(value.load(), value.root, policy(path.join(value.root, 'deny.toml'))).join('\n'), /not permitted/);
+});
+
+// pnpm list prints a shared subtree once and marks later occurrences as deduped. Engine roots are
+// visited in path order, so the interop root below sees only the deduped copy of helper.
+function dedupedRoot(t, dedupedHelper) {
+  const value = fixture(t), directory = path.join(value.root, 'engine/protocol/conformance/interop');
+  mkdirSync(path.join(directory, 'node_modules'), { recursive: true });
+  writeFileSync(path.join(directory, 'package.json'), JSON.stringify({ name: 'interop', version: '0.1.0', license: '0BSD', private: true, devDependencies: { helper: '1.0.0' } }));
+  symlinkSync(value.helperPath, path.join(directory, 'node_modules/helper'));
+  writeFileSync(path.join(value.root, 'pnpm-workspace.yaml'), 'packages:\n  - engine/ts\n  - engine/protocol/conformance/interop/\n');
+  const lock = value.lock.replace('packages:\n', '  engine/protocol/conformance/interop:\n    devDependencies:\n      helper:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n');
+  writeFileSync(path.join(value.root, 'pnpm-lock.yaml'), lock);
+  const deduped = { from: 'helper', version: '1.0.0', path: value.helperPath, deduped: true, dedupedDependenciesCount: 1, ...dedupedHelper };
+  const evidence = [...value.evidence, { name: 'interop', version: '0.1.0', path: directory, devDependencies: { helper: deduped } }];
+  writeFileSync(path.join(value.root, 'graph.json'), JSON.stringify(evidence));
+  return { ...value, evidence, directory };
+}
+test('pnpm adapter: a deduped node takes the dependencies of the full occurrence of the same directory', t => {
+  const value = dedupedRoot(t, {}), graph = value.load();
+  assert.equal(graph.roots.length, 2);
+  assert.equal(graph.packages.size, 4);
+  const [interop, helper, leaf] = [value.directory, value.helperPath, value.leafPath].map(item => realpathSync(item));
+  assert.deepEqual(graph.graph.get(interop), [helper]);
+  assert.deepEqual(graph.graph.get(helper), [leaf]);
+  assert.deepEqual(traverse(graph, value.root, policy(path.join(value.root, 'deny.toml'))), []);
+});
+test('pnpm adapter: a deduped node without a matching full occurrence fails', t => {
+  const changed = dedupedRoot(t, { version: '2.0.0' });
+  assert.throws(changed.load, /differs from its full occurrence/);
+  const alone = dedupedRoot(t, {});
+  alone.evidence[0].dependencies.helper = { ...alone.evidence[1].devDependencies.helper };
+  writeFileSync(path.join(alone.root, 'graph.json'), JSON.stringify(alone.evidence));
+  assert.throws(alone.load, /without a full occurrence/);
+  const listed = dedupedRoot(t, { dependencies: {} });
+  assert.throws(listed.load, /deduped graph node lists dependencies/);
 });
