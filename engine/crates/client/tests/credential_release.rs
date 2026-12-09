@@ -1021,6 +1021,9 @@ fn depot_approval_sequence(http2: bool) {
             .last(),
         Some(expected_protocol),
     );
+    // HTTP/2 carries the authority only in :authority. Front ends such as
+    // nginx reject a Host field next to it as a duplicate.
+    assert_eq!(record.header_values("host").len(), usize::from(!http2));
     assert_eq!(
         record.header_values("authorization"),
         ["Bearer ZGVwb3Qtb25seS10aWNrZXQ"],

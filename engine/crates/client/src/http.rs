@@ -316,16 +316,16 @@ impl Physical {
             header::ACCEPT_ENCODING,
             ::http::HeaderValue::from_static("identity"),
         );
-        request.headers_mut().insert(
-            header::HOST,
-            uri.authority()
-                .ok_or(Error::UnsupportedRequest)?
-                .as_str()
-                .parse()
-                .map_err(Error::transport)?,
-        );
+        let authority: ::http::HeaderValue = uri
+            .authority()
+            .ok_or(Error::UnsupportedRequest)?
+            .as_str()
+            .parse()
+            .map_err(Error::transport)?;
         let incoming = match &mut self.sender {
             Sender::Http1(sender) => {
+                // HTTP/1.1 carries the authority only in Host.
+                request.headers_mut().insert(header::HOST, authority);
                 sender.ready().await.map_err(network_error)?;
                 *request.version_mut() = ::http::Version::HTTP_11;
                 *request.uri_mut() = uri
@@ -336,6 +336,9 @@ impl Physical {
                 sender.send_request(request).await.map_err(network_error)?
             }
             Sender::Http2 { sender, head } => {
+                // HTTP/2 carries it in :authority from the absolute URI. A second
+                // Host field is rejected as a duplicate by front ends such as nginx.
+                request.headers_mut().remove(header::HOST);
                 sender.ready().await.map_err(network_error)?;
                 head.begin();
                 *request.version_mut() = ::http::Version::HTTP_2;
