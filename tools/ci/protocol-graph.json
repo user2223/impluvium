@@ -66166,30 +66166,16 @@
         }
       ],
       [
-        -1,
-        202,
-        null
+        7262,
+        119,
+        {
+          "alias": "tokio_rustls",
+          "kind": "dev",
+          "target": "cfg(target_os = \"linux\")"
+        }
       ],
       [
         7335,
-        68,
-        {
-          "alias": "impluvium_client",
-          "kind": "dev",
-          "target": null
-        }
-      ],
-      [
-        7336,
-        56,
-        {
-          "alias": "hyper_rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7337,
         93,
         {
           "alias": "rustls",
@@ -66198,7 +66184,7 @@
         }
       ],
       [
-        7338,
+        7336,
         172,
         {
           "alias": "ring",
@@ -66207,7 +66193,7 @@
         }
       ],
       [
-        7338,
+        7336,
         92,
         {
           "alias": "webpki",
@@ -66216,7 +66202,7 @@
         }
       ],
       [
-        7340,
+        7338,
         172,
         {
           "alias": "ring",
@@ -66225,10 +66211,24 @@
         }
       ],
       [
-        7337,
-        119,
+        -1,
+        202,
+        null
+      ],
+      [
+        7340,
+        68,
         {
-          "alias": "tokio_rustls",
+          "alias": "impluvium_client",
+          "kind": "dev",
+          "target": null
+        }
+      ],
+      [
+        7341,
+        56,
+        {
+          "alias": "hyper_rustls",
           "kind": "normal",
           "target": null
         }
@@ -66270,61 +66270,16 @@
         }
       ],
       [
-        7336,
-        155,
+        7342,
+        119,
         {
-          "alias": "rcgen",
-          "kind": "dev",
-          "target": null
-        }
-      ],
-      [
-        7347,
-        172,
-        {
-          "alias": "ring",
+          "alias": "tokio_rustls",
           "kind": "normal",
           "target": null
         }
       ],
       [
         7347,
-        199,
-        {
-          "alias": "x509_parser",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7349,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7336,
-        88,
-        {
-          "alias": "reqwest",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7351,
-        56,
-        {
-          "alias": "hyper_rustls",
-          "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7352,
         93,
         {
           "alias": "rustls",
@@ -66333,7 +66288,7 @@
         }
       ],
       [
-        7353,
+        7348,
         172,
         {
           "alias": "ring",
@@ -66342,7 +66297,7 @@
         }
       ],
       [
-        7353,
+        7348,
         92,
         {
           "alias": "webpki",
@@ -66351,7 +66306,25 @@
         }
       ],
       [
-        7355,
+        7350,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7341,
+        155,
+        {
+          "alias": "rcgen",
+          "kind": "dev",
+          "target": null
+        }
+      ],
+      [
+        7352,
         172,
         {
           "alias": "ring",
@@ -66361,11 +66334,38 @@
       ],
       [
         7352,
-        119,
+        199,
         {
-          "alias": "tokio_rustls",
+          "alias": "x509_parser",
           "kind": "normal",
           "target": null
+        }
+      ],
+      [
+        7354,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7341,
+        88,
+        {
+          "alias": "reqwest",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7356,
+        56,
+        {
+          "alias": "hyper_rustls",
+          "kind": "normal",
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
         }
       ],
       [
@@ -66405,43 +66405,16 @@
         }
       ],
       [
-        7351,
-        178,
+        7357,
+        119,
         {
-          "alias": "quinn",
+          "alias": "tokio_rustls",
           "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+          "target": null
         }
       ],
       [
         7362,
-        179,
-        {
-          "alias": "proto",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7363,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": "cfg(all(target_family = \"wasm\", target_os = \"unknown\"))"
-        }
-      ],
-      [
-        7363,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7363,
         93,
         {
           "alias": "rustls",
@@ -66450,7 +66423,7 @@
         }
       ],
       [
-        7366,
+        7363,
         172,
         {
           "alias": "ring",
@@ -66459,12 +66432,48 @@
         }
       ],
       [
-        7366,
+        7363,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
           "target": null
+        }
+      ],
+      [
+        7365,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7356,
+        178,
+        {
+          "alias": "quinn",
+          "kind": "normal",
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+        }
+      ],
+      [
+        7367,
+        179,
+        {
+          "alias": "proto",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7368,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": "cfg(all(target_family = \"wasm\", target_os = \"unknown\"))"
         }
       ],
       [
@@ -66477,7 +66486,7 @@
         }
       ],
       [
-        7362,
+        7368,
         93,
         {
           "alias": "rustls",
@@ -66486,7 +66495,7 @@
         }
       ],
       [
-        7370,
+        7371,
         172,
         {
           "alias": "ring",
@@ -66495,7 +66504,7 @@
         }
       ],
       [
-        7370,
+        7371,
         92,
         {
           "alias": "webpki",
@@ -66504,7 +66513,7 @@
         }
       ],
       [
-        7372,
+        7373,
         172,
         {
           "alias": "ring",
@@ -66513,21 +66522,12 @@
         }
       ],
       [
-        7351,
-        91,
+        7367,
+        93,
         {
-          "alias": "rustls_platform_verifier",
+          "alias": "rustls",
           "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7374,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
+          "target": null
         }
       ],
       [
@@ -66540,12 +66540,12 @@
         }
       ],
       [
-        7374,
+        7375,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
-          "target": "cfg(target_arch = \"wasm32\")"
+          "target": null
         }
       ],
       [
@@ -66558,7 +66558,52 @@
         }
       ],
       [
-        7374,
+        7356,
+        91,
+        {
+          "alias": "rustls_platform_verifier",
+          "kind": "normal",
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+        }
+      ],
+      [
+        7379,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
+        }
+      ],
+      [
+        7380,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7379,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(target_arch = \"wasm32\")"
+        }
+      ],
+      [
+        7382,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7379,
         92,
         {
           "alias": "webpki",
@@ -66567,16 +66612,16 @@
         }
       ],
       [
+        7384,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
         7379,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7374,
         93,
         {
           "alias": "rustls",
@@ -66585,7 +66630,7 @@
         }
       ],
       [
-        7381,
+        7386,
         172,
         {
           "alias": "ring",
@@ -66594,7 +66639,7 @@
         }
       ],
       [
-        7381,
+        7386,
         92,
         {
           "alias": "webpki",
@@ -66603,7 +66648,7 @@
         }
       ],
       [
-        7383,
+        7388,
         172,
         {
           "alias": "ring",
@@ -66612,57 +66657,12 @@
         }
       ],
       [
-        7351,
+        7356,
         93,
         {
           "alias": "rustls",
           "kind": "normal",
           "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7385,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7385,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7387,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7351,
-        119,
-        {
-          "alias": "tokio_rustls",
-          "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7389,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
         }
       ],
       [
@@ -66693,21 +66693,21 @@
         }
       ],
       [
-        7336,
-        91,
+        7356,
+        119,
         {
-          "alias": "rustls_platform_verifier",
+          "alias": "tokio_rustls",
           "kind": "normal",
-          "target": null
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
         }
       ],
       [
         7394,
-        92,
+        93,
         {
-          "alias": "webpki",
+          "alias": "rustls",
           "kind": "normal",
-          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
+          "target": null
         }
       ],
       [
@@ -66720,12 +66720,12 @@
         }
       ],
       [
-        7394,
+        7395,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
-          "target": "cfg(target_arch = \"wasm32\")"
+          "target": null
         }
       ],
       [
@@ -66738,7 +66738,52 @@
         }
       ],
       [
-        7394,
+        7341,
+        91,
+        {
+          "alias": "rustls_platform_verifier",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7399,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
+        }
+      ],
+      [
+        7400,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7399,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(target_arch = \"wasm32\")"
+        }
+      ],
+      [
+        7402,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7399,
         92,
         {
           "alias": "webpki",
@@ -66747,16 +66792,16 @@
         }
       ],
       [
+        7404,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
         7399,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7394,
         93,
         {
           "alias": "rustls",
@@ -66765,7 +66810,7 @@
         }
       ],
       [
-        7401,
+        7406,
         172,
         {
           "alias": "ring",
@@ -66774,7 +66819,7 @@
         }
       ],
       [
-        7401,
+        7406,
         92,
         {
           "alias": "webpki",
@@ -66783,7 +66828,7 @@
         }
       ],
       [
-        7403,
+        7408,
         172,
         {
           "alias": "ring",
@@ -66792,84 +66837,16 @@
         }
       ],
       [
-        7336,
+        7341,
         93,
         {
           "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7405,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7405,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7407,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        -1,
-        203,
-        null
-      ],
-      [
-        7409,
-        202,
-        {
-          "alias": "server_http",
           "kind": "normal",
           "target": null
         }
       ],
       [
         7410,
-        68,
-        {
-          "alias": "impluvium_client",
-          "kind": "dev",
-          "target": null
-        }
-      ],
-      [
-        7411,
-        56,
-        {
-          "alias": "hyper_rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7412,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7413,
         172,
         {
           "alias": "ring",
@@ -66878,10 +66855,37 @@
         }
       ],
       [
-        7413,
+        7410,
         92,
         {
           "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7412,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7341,
+        119,
+        {
+          "alias": "tokio_rustls",
+          "kind": "dev",
+          "target": "cfg(target_os = \"linux\")"
+        }
+      ],
+      [
+        7414,
+        93,
+        {
+          "alias": "rustls",
           "kind": "normal",
           "target": null
         }
@@ -66896,34 +66900,7 @@
         }
       ],
       [
-        7412,
-        119,
-        {
-          "alias": "tokio_rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7417,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7418,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7418,
+        7415,
         92,
         {
           "alias": "webpki",
@@ -66932,7 +66909,7 @@
         }
       ],
       [
-        7420,
+        7417,
         172,
         {
           "alias": "ring",
@@ -66941,57 +66918,80 @@
         }
       ],
       [
-        7411,
-        155,
+        -1,
+        203,
+        null
+      ],
+      [
+        7419,
+        202,
         {
-          "alias": "rcgen",
+          "alias": "server_http",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7420,
+        68,
+        {
+          "alias": "impluvium_client",
           "kind": "dev",
           "target": null
         }
       ],
       [
-        7422,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7422,
-        199,
-        {
-          "alias": "x509_parser",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7424,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7411,
-        88,
-        {
-          "alias": "reqwest",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7426,
+        7421,
         56,
         {
           "alias": "hyper_rustls",
           "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+          "target": null
+        }
+      ],
+      [
+        7422,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7423,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7423,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7425,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7422,
+        119,
+        {
+          "alias": "tokio_rustls",
+          "kind": "normal",
+          "target": null
         }
       ],
       [
@@ -67031,7 +67031,97 @@
         }
       ],
       [
-        7427,
+        7421,
+        155,
+        {
+          "alias": "rcgen",
+          "kind": "dev",
+          "target": null
+        }
+      ],
+      [
+        7432,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7432,
+        199,
+        {
+          "alias": "x509_parser",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7434,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7421,
+        88,
+        {
+          "alias": "reqwest",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7436,
+        56,
+        {
+          "alias": "hyper_rustls",
+          "kind": "normal",
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+        }
+      ],
+      [
+        7437,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7438,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7438,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7440,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7437,
         119,
         {
           "alias": "tokio_rustls",
@@ -67040,100 +67130,10 @@
         }
       ],
       [
-        7432,
+        7442,
         93,
         {
           "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7433,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7433,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7435,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7426,
-        178,
-        {
-          "alias": "quinn",
-          "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7437,
-        179,
-        {
-          "alias": "proto",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7438,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": "cfg(all(target_family = \"wasm\", target_os = \"unknown\"))"
-        }
-      ],
-      [
-        7438,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7438,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7441,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7441,
-        92,
-        {
-          "alias": "webpki",
           "kind": "normal",
           "target": null
         }
@@ -67148,25 +67148,7 @@
         }
       ],
       [
-        7437,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7445,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7445,
+        7443,
         92,
         {
           "alias": "webpki",
@@ -67175,7 +67157,7 @@
         }
       ],
       [
-        7447,
+        7445,
         172,
         {
           "alias": "ring",
@@ -67184,7 +67166,115 @@
         }
       ],
       [
-        7426,
+        7436,
+        178,
+        {
+          "alias": "quinn",
+          "kind": "normal",
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+        }
+      ],
+      [
+        7447,
+        179,
+        {
+          "alias": "proto",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7448,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": "cfg(all(target_family = \"wasm\", target_os = \"unknown\"))"
+        }
+      ],
+      [
+        7448,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7448,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7451,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7451,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7453,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7447,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7455,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7455,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7457,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7436,
         91,
         {
           "alias": "rustls_platform_verifier",
@@ -67193,7 +67283,7 @@
         }
       ],
       [
-        7449,
+        7459,
         92,
         {
           "alias": "webpki",
@@ -67202,7 +67292,7 @@
         }
       ],
       [
-        7450,
+        7460,
         172,
         {
           "alias": "ring",
@@ -67211,102 +67301,12 @@
         }
       ],
       [
-        7449,
+        7459,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
           "target": "cfg(target_arch = \"wasm32\")"
-        }
-      ],
-      [
-        7452,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7449,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": "cfg(target_os = \"android\")"
-        }
-      ],
-      [
-        7454,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7449,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7456,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7456,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7458,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7426,
-        93,
-        {
-          "alias": "rustls",
-          "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
-        }
-      ],
-      [
-        7460,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7460,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": null
         }
       ],
       [
@@ -67319,16 +67319,25 @@
         }
       ],
       [
-        7426,
-        119,
+        7459,
+        92,
         {
-          "alias": "tokio_rustls",
+          "alias": "webpki",
           "kind": "normal",
-          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
+          "target": "cfg(target_os = \"android\")"
         }
       ],
       [
         7464,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7459,
         93,
         {
           "alias": "rustls",
@@ -67337,7 +67346,7 @@
         }
       ],
       [
-        7465,
+        7466,
         172,
         {
           "alias": "ring",
@@ -67346,7 +67355,7 @@
         }
       ],
       [
-        7465,
+        7466,
         92,
         {
           "alias": "webpki",
@@ -67355,7 +67364,7 @@
         }
       ],
       [
-        7467,
+        7468,
         172,
         {
           "alias": "ring",
@@ -67364,21 +67373,12 @@
         }
       ],
       [
-        7411,
-        91,
+        7436,
+        93,
         {
-          "alias": "rustls_platform_verifier",
+          "alias": "rustls",
           "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7469,
-        92,
-        {
-          "alias": "webpki",
-          "kind": "normal",
-          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
         }
       ],
       [
@@ -67391,12 +67391,12 @@
         }
       ],
       [
-        7469,
+        7470,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
-          "target": "cfg(target_arch = \"wasm32\")"
+          "target": null
         }
       ],
       [
@@ -67409,25 +67409,16 @@
         }
       ],
       [
-        7469,
-        92,
+        7436,
+        119,
         {
-          "alias": "webpki",
+          "alias": "tokio_rustls",
           "kind": "normal",
-          "target": "cfg(target_os = \"android\")"
+          "target": "cfg(not(all(target_arch = \"wasm32\", any(target_os = \"unknown\", target_os = \"none\"))))"
         }
       ],
       [
         7474,
-        172,
-        {
-          "alias": "ring",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7469,
         93,
         {
           "alias": "rustls",
@@ -67436,7 +67427,7 @@
         }
       ],
       [
-        7476,
+        7475,
         172,
         {
           "alias": "ring",
@@ -67445,7 +67436,7 @@
         }
       ],
       [
-        7476,
+        7475,
         92,
         {
           "alias": "webpki",
@@ -67454,7 +67445,7 @@
         }
       ],
       [
-        7478,
+        7477,
         172,
         {
           "alias": "ring",
@@ -67463,12 +67454,21 @@
         }
       ],
       [
-        7411,
-        93,
+        7421,
+        91,
         {
-          "alias": "rustls",
+          "alias": "rustls_platform_verifier",
           "kind": "normal",
           "target": null
+        }
+      ],
+      [
+        7479,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(all(unix, not(target_os = \"android\"), not(target_vendor = \"apple\"), not(target_arch = \"wasm32\")))"
         }
       ],
       [
@@ -67481,12 +67481,12 @@
         }
       ],
       [
-        7480,
+        7479,
         92,
         {
           "alias": "webpki",
           "kind": "normal",
-          "target": null
+          "target": "cfg(target_arch = \"wasm32\")"
         }
       ],
       [
@@ -67499,24 +67499,28 @@
         }
       ],
       [
-        -1,
-        204,
-        null
+        7479,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": "cfg(target_os = \"android\")"
+        }
       ],
       [
         7484,
-        198,
+        172,
         {
-          "alias": "droplet_rs",
+          "alias": "ring",
           "kind": "normal",
           "target": null
         }
       ],
       [
-        7485,
-        155,
+        7479,
+        93,
         {
-          "alias": "rcgen",
+          "alias": "rustls",
           "kind": "normal",
           "target": null
         }
@@ -67532,9 +67536,9 @@
       ],
       [
         7486,
-        199,
+        92,
         {
-          "alias": "x509_parser",
+          "alias": "webpki",
           "kind": "normal",
           "target": null
         }
@@ -67549,7 +67553,16 @@
         }
       ],
       [
-        7485,
+        7421,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7490,
         172,
         {
           "alias": "ring",
@@ -67558,16 +67571,16 @@
         }
       ],
       [
-        7485,
-        200,
+        7490,
+        92,
         {
-          "alias": "x509_parser",
+          "alias": "webpki",
           "kind": "normal",
           "target": null
         }
       ],
       [
-        7491,
+        7492,
         172,
         {
           "alias": "ring",
@@ -67576,21 +67589,12 @@
         }
       ],
       [
-        7484,
-        171,
+        7421,
+        119,
         {
-          "alias": "reqwest",
-          "kind": "normal",
-          "target": null
-        }
-      ],
-      [
-        7493,
-        56,
-        {
-          "alias": "hyper_rustls",
-          "kind": "normal",
-          "target": "cfg(not(target_arch = \"wasm32\"))"
+          "alias": "tokio_rustls",
+          "kind": "dev",
+          "target": "cfg(target_os = \"linux\")"
         }
       ],
       [
@@ -67630,16 +67634,102 @@
         }
       ],
       [
-        7494,
-        119,
+        -1,
+        204,
+        null
+      ],
+      [
+        7499,
+        198,
         {
-          "alias": "tokio_rustls",
+          "alias": "droplet_rs",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7500,
+        155,
+        {
+          "alias": "rcgen",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7501,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7501,
+        199,
+        {
+          "alias": "x509_parser",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7503,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7500,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7500,
+        200,
+        {
+          "alias": "x509_parser",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7506,
+        172,
+        {
+          "alias": "ring",
           "kind": "normal",
           "target": null
         }
       ],
       [
         7499,
+        171,
+        {
+          "alias": "reqwest",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7508,
+        56,
+        {
+          "alias": "hyper_rustls",
+          "kind": "normal",
+          "target": "cfg(not(target_arch = \"wasm32\"))"
+        }
+      ],
+      [
+        7509,
         93,
         {
           "alias": "rustls",
@@ -67648,7 +67738,7 @@
         }
       ],
       [
-        7500,
+        7510,
         172,
         {
           "alias": "ring",
@@ -67657,7 +67747,7 @@
         }
       ],
       [
-        7500,
+        7510,
         92,
         {
           "alias": "webpki",
@@ -67666,7 +67756,7 @@
         }
       ],
       [
-        7502,
+        7512,
         172,
         {
           "alias": "ring",
@@ -67675,7 +67765,52 @@
         }
       ],
       [
-        7493,
+        7509,
+        119,
+        {
+          "alias": "tokio_rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7514,
+        93,
+        {
+          "alias": "rustls",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7515,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7515,
+        92,
+        {
+          "alias": "webpki",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7517,
+        172,
+        {
+          "alias": "ring",
+          "kind": "normal",
+          "target": null
+        }
+      ],
+      [
+        7508,
         173,
         {
           "alias": "hyper_tls",
@@ -67684,7 +67819,7 @@
         }
       ],
       [
-        7504,
+        7519,
         174,
         {
           "alias": "native_tls",
@@ -67693,7 +67828,7 @@
         }
       ],
       [
-        7505,
+        7520,
         175,
         {
           "alias": "openssl_sys",
@@ -67702,7 +67837,7 @@
         }
       ],
       [
-        7505,
+        7520,
         176,
         {
           "alias": "openssl",
@@ -67711,7 +67846,7 @@
         }
       ],
       [
-        7507,
+        7522,
         175,
         {
           "alias": "ffi",
@@ -67720,7 +67855,7 @@
         }
       ],
       [
-        7504,
+        7519,
         177,
         {
           "alias": "tokio_native_tls",
@@ -67729,7 +67864,7 @@
         }
       ],
       [
-        7509,
+        7524,
         174,
         {
           "alias": "native_tls",
@@ -67738,7 +67873,7 @@
         }
       ],
       [
-        7510,
+        7525,
         175,
         {
           "alias": "openssl_sys",
@@ -67747,7 +67882,7 @@
         }
       ],
       [
-        7510,
+        7525,
         176,
         {
           "alias": "openssl",
@@ -67756,7 +67891,7 @@
         }
       ],
       [
-        7512,
+        7527,
         175,
         {
           "alias": "ffi",
@@ -67765,7 +67900,7 @@
         }
       ],
       [
-        7493,
+        7508,
         174,
         {
           "alias": "native_tls_crate",
@@ -67774,7 +67909,7 @@
         }
       ],
       [
-        7514,
+        7529,
         175,
         {
           "alias": "openssl_sys",
@@ -67783,7 +67918,7 @@
         }
       ],
       [
-        7514,
+        7529,
         176,
         {
           "alias": "openssl",
@@ -67792,7 +67927,7 @@
         }
       ],
       [
-        7516,
+        7531,
         175,
         {
           "alias": "ffi",
@@ -67801,7 +67936,7 @@
         }
       ],
       [
-        7493,
+        7508,
         178,
         {
           "alias": "quinn",
@@ -67810,7 +67945,7 @@
         }
       ],
       [
-        7518,
+        7533,
         179,
         {
           "alias": "proto",
@@ -67819,7 +67954,7 @@
         }
       ],
       [
-        7519,
+        7534,
         172,
         {
           "alias": "ring",
@@ -67828,7 +67963,7 @@
         }
       ],
       [
-        7519,
+        7534,
         172,
         {
           "alias": "ring",
@@ -67837,7 +67972,7 @@
         }
       ],
       [
-        7519,
+        7534,
         93,
         {
           "alias": "rustls",
@@ -67846,7 +67981,7 @@
         }
       ],
       [
-        7522,
+        7537,
         172,
         {
           "alias": "ring",
@@ -67855,7 +67990,7 @@
         }
       ],
       [
-        7522,
+        7537,
         92,
         {
           "alias": "webpki",
@@ -67864,7 +67999,7 @@
         }
       ],
       [
-        7524,
+        7539,
         172,
         {
           "alias": "ring",
@@ -67873,7 +68008,7 @@
         }
       ],
       [
-        7518,
+        7533,
         93,
         {
           "alias": "rustls",
@@ -67882,7 +68017,7 @@
         }
       ],
       [
-        7526,
+        7541,
         172,
         {
           "alias": "ring",
@@ -67891,7 +68026,7 @@
         }
       ],
       [
-        7526,
+        7541,
         92,
         {
           "alias": "webpki",
@@ -67900,7 +68035,7 @@
         }
       ],
       [
-        7528,
+        7543,
         172,
         {
           "alias": "ring",
@@ -67909,7 +68044,7 @@
         }
       ],
       [
-        7493,
+        7508,
         93,
         {
           "alias": "rustls",
@@ -67918,7 +68053,7 @@
         }
       ],
       [
-        7530,
+        7545,
         172,
         {
           "alias": "ring",
@@ -67927,7 +68062,7 @@
         }
       ],
       [
-        7530,
+        7545,
         92,
         {
           "alias": "webpki",
@@ -67936,7 +68071,7 @@
         }
       ],
       [
-        7532,
+        7547,
         172,
         {
           "alias": "ring",
@@ -67945,7 +68080,7 @@
         }
       ],
       [
-        7493,
+        7508,
         177,
         {
           "alias": "tokio_native_tls",
@@ -67954,7 +68089,7 @@
         }
       ],
       [
-        7534,
+        7549,
         174,
         {
           "alias": "native_tls",
@@ -67963,7 +68098,7 @@
         }
       ],
       [
-        7535,
+        7550,
         175,
         {
           "alias": "openssl_sys",
@@ -67972,7 +68107,7 @@
         }
       ],
       [
-        7535,
+        7550,
         176,
         {
           "alias": "openssl",
@@ -67981,7 +68116,7 @@
         }
       ],
       [
-        7537,
+        7552,
         175,
         {
           "alias": "ffi",
@@ -67990,7 +68125,7 @@
         }
       ],
       [
-        7493,
+        7508,
         119,
         {
           "alias": "tokio_rustls",
@@ -67999,7 +68134,7 @@
         }
       ],
       [
-        7539,
+        7554,
         93,
         {
           "alias": "rustls",
@@ -68008,7 +68143,7 @@
         }
       ],
       [
-        7540,
+        7555,
         172,
         {
           "alias": "ring",
@@ -68017,7 +68152,7 @@
         }
       ],
       [
-        7540,
+        7555,
         92,
         {
           "alias": "webpki",
@@ -68026,7 +68161,7 @@
         }
       ],
       [
-        7542,
+        7557,
         172,
         {
           "alias": "ring",
@@ -100972,22 +101107,22 @@
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "server/crates/server-http/Cargo.toml",
+        "root": "server/crates/server-bin/Cargo.toml",
+        "leaf": 7337,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-bin/Cargo.toml",
         "leaf": 7339,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7341,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7338,
+        "root": "server/crates/server-bin/Cargo.toml",
+        "leaf": 7336,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101015,37 +101150,37 @@
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7349,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7351,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7348,
         "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7350,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7354,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7356,
-        "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7353,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7355,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
@@ -101078,16 +101213,16 @@
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7365,
+        "leaf": 7366,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7367,
+        "leaf": 7363,
         "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
@@ -101099,28 +101234,28 @@
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7366,
+        "leaf": 7370,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7372,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7374,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7371,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7373,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7370,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101141,42 +101276,21 @@
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7380,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7382,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7384,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7381,
+        "leaf": 7375,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7386,
+        "leaf": 7381,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7388,
+        "leaf": 7383,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
@@ -101184,6 +101298,27 @@
       {
         "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7385,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7387,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7389,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7386,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101225,42 +101360,21 @@
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7400,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7402,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7404,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7401,
+        "leaf": 7395,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7406,
+        "leaf": 7401,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "server/crates/server-http/Cargo.toml",
-        "leaf": 7408,
+        "leaf": 7403,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
@@ -101269,63 +101383,91 @@
         "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7405,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7414,
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7407,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "tools/server-xtask/Cargo.toml",
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7409,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7406,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7411,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7413,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7410,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7416,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7413,
-        "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7419,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7421,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
+        "root": "server/crates/server-http/Cargo.toml",
         "leaf": 7418,
         "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "server/crates/server-http/Cargo.toml",
+        "leaf": 7415,
+        "target": "all",
         "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7424,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7426,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7423,
         "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7425,
-        "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
@@ -101351,23 +101493,16 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7434,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7436,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7433,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7435,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
@@ -101379,16 +101514,16 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7440,
+        "leaf": 7441,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7442,
+        "leaf": 7438,
         "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
@@ -101400,13 +101535,6 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7441,
-        "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7446,
         "target": "all",
         "reason": "package:ring",
@@ -101414,28 +101542,56 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7448,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7445,
+        "leaf": 7443,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7451,
+        "leaf": 7449,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7453,
+        "leaf": 7450,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7452,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7454,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7451,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7456,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7458,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
@@ -101443,27 +101599,6 @@
       {
         "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7455,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7457,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7459,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7456,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101484,28 +101619,28 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7460,
+        "leaf": 7465,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7467,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7469,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7466,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7468,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7465,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101526,28 +101661,28 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7475,
+        "leaf": 7470,
         "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7477,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7479,
-        "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7476,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7478,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7475,
         "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
@@ -101568,55 +101703,69 @@
       },
       {
         "root": "tools/server-xtask/Cargo.toml",
-        "leaf": 7480,
+        "leaf": 7485,
         "target": "all",
-        "reason": "feature:rustls/ring",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7487,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7489,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7486,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7491,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
+        "leaf": 7493,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7490,
         "target": "all",
-        "reason": "package:ring",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7492,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7496,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7498,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
-        "root": "torrential/Cargo.toml",
+        "root": "tools/server-xtask/Cargo.toml",
         "leaf": 7495,
         "target": "all",
         "reason": "feature:rustls/ring",
@@ -101624,224 +101773,175 @@
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7501,
+        "leaf": 7502,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7503,
+        "leaf": 7504,
         "target": "all",
         "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7500,
-        "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7506,
-        "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7508,
-        "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7507,
-        "target": "all",
-        "reason": "package:openssl",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7505,
         "target": "all",
-        "reason": "package:native-tls",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7507,
+        "target": "all",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7511,
         "target": "all",
-        "reason": "package:openssl-sys",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7513,
         "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7512,
-        "target": "all",
-        "reason": "package:openssl",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7510,
         "target": "all",
-        "reason": "package:native-tls",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7515,
-        "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7517,
-        "target": "all",
-        "reason": "package:openssl-sys",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7516,
         "target": "all",
-        "reason": "package:openssl",
+        "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7514,
-        "target": "all",
-        "reason": "package:native-tls",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7520,
+        "leaf": 7518,
         "target": "all",
         "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7515,
+        "target": "all",
+        "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7521,
         "target": "all",
-        "reason": "package:ring",
+        "reason": "package:openssl-sys",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7523,
         "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7525,
-        "target": "all",
-        "reason": "package:ring",
+        "reason": "package:openssl-sys",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
         "leaf": 7522,
         "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7527,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7529,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7526,
-        "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7531,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7533,
-        "target": "all",
-        "reason": "package:ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7530,
-        "target": "all",
-        "reason": "feature:rustls/ring",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7536,
-        "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7538,
-        "target": "all",
-        "reason": "package:openssl-sys",
-        "removalOwner": "inherited depot transport migration"
-      },
-      {
-        "root": "torrential/Cargo.toml",
-        "leaf": 7537,
-        "target": "all",
         "reason": "package:openssl",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7535,
+        "leaf": 7520,
         "target": "all",
         "reason": "package:native-tls",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7541,
+        "leaf": 7526,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7528,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7527,
+        "target": "all",
+        "reason": "package:openssl",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7525,
+        "target": "all",
+        "reason": "package:native-tls",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7530,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7532,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7531,
+        "target": "all",
+        "reason": "package:openssl",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7529,
+        "target": "all",
+        "reason": "package:native-tls",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7535,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7543,
+        "leaf": 7536,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7538,
         "target": "all",
         "reason": "package:ring",
         "removalOwner": "inherited depot transport migration"
@@ -101850,12 +101950,110 @@
         "root": "torrential/Cargo.toml",
         "leaf": 7540,
         "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7537,
+        "target": "all",
         "reason": "feature:rustls/ring",
         "removalOwner": "inherited depot transport migration"
       },
       {
         "root": "torrential/Cargo.toml",
-        "leaf": 7493,
+        "leaf": 7542,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7544,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7541,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7546,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7548,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7545,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7551,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7553,
+        "target": "all",
+        "reason": "package:openssl-sys",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7552,
+        "target": "all",
+        "reason": "package:openssl",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7550,
+        "target": "all",
+        "reason": "package:native-tls",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7556,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7558,
+        "target": "all",
+        "reason": "package:ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7555,
+        "target": "all",
+        "reason": "feature:rustls/ring",
+        "removalOwner": "inherited depot transport migration"
+      },
+      {
+        "root": "torrential/Cargo.toml",
+        "leaf": 7508,
         "target": "all",
         "reason": "feature:reqwest/system-proxy",
         "removalOwner": "inherited depot transport migration"
