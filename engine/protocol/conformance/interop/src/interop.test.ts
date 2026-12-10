@@ -218,7 +218,7 @@ for (const writer of runtimes) {
 
 const shards = index.groups.filter(({ file }) => file.startsWith("profile-") ||
   file === "diagnostic-profile.json" || file === "large-limits-000.json");
-assert.equal(shards.reduce((sum, shard) => sum + shard.count, 0), 3625);
+assert.equal(shards.reduce((sum, shard) => sum + shard.count, 0), 3627);
 for (const shard of shards) {
   test(`protected raw corpus: ${shard.file} (${shard.count} cases)`, () => {
     const fixed = pinned(shard.file) as {

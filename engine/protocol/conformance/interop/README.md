@@ -35,7 +35,7 @@ The suite defines 44 Node tests:
   the writer's original artifact and performs the codec conversion for
   mixed routes. Each reader also checks copies of general artifacts with
   hand-built unknown fields.
-- 17 shared-corpus tests: all 3,625 cases in the indexed `profile-*`,
+- 17 shared-corpus tests: all 3,627 cases in the indexed `profile-*`,
   `diagnostic-profile` and `large-limits` shards, with fixed staged outcomes
   and diagnostics.
 - Four tests cover duplicate rejection, enum filtering and preservation,
