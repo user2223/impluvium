@@ -302,6 +302,69 @@ fn message_scan(
     Ok(output)
 }
 
+/// Write the known fields of input that has already passed `scan` for the same
+/// message. The result decodes like `Projection::to_binary`, but is built in one
+/// pass over the input: for a large manifest the projection's tree of separate
+/// values would need several times the memory of the input itself.
+pub(super) fn known_fields(message: MessageKind, bytes: &[u8]) -> Result<Vec<u8>> {
+    // Known fields re-encode to about their received size at most, and usually
+    // to exactly it.
+    let mut out = Vec::with_capacity(bytes.len());
+    write_known(message, bytes, &mut out)?;
+    Ok(out)
+}
+
+fn write_known(message: MessageKind, bytes: &[u8], out: &mut Vec<u8>) -> Result<()> {
+    let mut cursor = Cursor::new(bytes);
+    while let Some(field) = cursor.next(message.fields())? {
+        let Some(rule) = field.rule else {
+            continue;
+        };
+        let number = field.number;
+        match rule.kind {
+            Kind::String | Kind::Bytes => projection::len(out, number, field.body),
+            Kind::Message(nested) => {
+                let prefix = projection::begin_length(out, number);
+                write_known(nested, field.body, out)?;
+                projection::finish_length(out, prefix);
+            }
+            Kind::Map { key, value } => {
+                let (k, v) = map_entry(field.body, rule.diagnostic, key, value)?;
+                projection::map_entry(out, number, k, v);
+            }
+            Kind::Enum(_) if field.wire == 2 => {
+                let mut packed = Cursor::new(field.body);
+                while packed.position < field.body.len() {
+                    let n = packed.varint(rule.diagnostic)?;
+                    projection::enumeration(out, rule, n as i32);
+                }
+            }
+            Kind::Enum(_) => projection::enumeration(out, rule, field.integer as i32),
+            // Keep packed indexes packed, so that they need no tag per element.
+            Kind::Uint32 if field.wire == 2 => {
+                // An empty run adds no element, so it needs no field either.
+                if field.body.is_empty() {
+                    continue;
+                }
+                let prefix = projection::begin_length(out, number);
+                let mut packed = Cursor::new(field.body);
+                while packed.position < field.body.len() {
+                    let n = packed.varint(rule.diagnostic)?;
+                    projection::varint(out, u64::from(n as u32));
+                }
+                projection::finish_length(out, prefix);
+            }
+            Kind::Uint32 => projection::scalar(out, number, u64::from(field.integer as u32)),
+            Kind::Int32 => {
+                projection::scalar(out, number, i64::from(field.integer as i32) as u64);
+            }
+            Kind::Bool => projection::scalar(out, number, u64::from(field.integer != 0)),
+            Kind::Uint64 | Kind::Int64 => projection::scalar(out, number, field.integer),
+        }
+    }
+    Ok(())
+}
+
 fn integer_value(kind: Kind, integer: u64) -> Value {
     match kind {
         Kind::Uint32 => Value::Uint32(integer as u32),

@@ -406,7 +406,7 @@ pub fn validate_context(d: &Descriptor, c: &Context<'_>) -> Result<Vec<Diagnosti
     }
     let mut warnings = Vec::new();
     if commands().any(|(_, platform)| platform == 2) {
-        warnings = path::validate_windows(entries, c.windows)?;
+        warnings = path::validate_windows_bounded(entries, c.windows)?;
         for (command, platform) in commands() {
             if platform == 2 {
                 for (value, field) in [

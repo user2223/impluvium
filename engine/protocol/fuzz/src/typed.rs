@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
-//! Typed protected decoding by message kind: pre-check, projection and the
+//! Typed protected decoding by message kind: pre-check, known-field view and the
 //! generated decoder in one call, for the messages named below.
 
 use impluvium_protocol::{
@@ -22,12 +22,22 @@ use impluvium_protocol::{
 };
 
 fn one<M: ProtectedMessage>(bytes: &[u8], limit: InputLimit, json: bool) -> Result<(), Diagnostic> {
-    (if json {
-        decode::decode_json::<M>(bytes, limit)
-    } else {
-        decode::decode_binary::<M>(bytes, limit)
-    })
-    .map(|_| ())
+    if json {
+        return decode::decode_json::<M>(bytes, limit).map(|_| ());
+    }
+    let model = decode::decode_binary::<M>(bytes, limit)?;
+    // Binary input is decoded without building a projection. Both views of the
+    // known fields must still lead the generated decoder to the same message.
+    let projection = decode::project_binary(M::KIND, bytes, limit)?;
+    let projected: M = decode::decoder_profile()
+        .decode_from_slice(&projection.to_binary())
+        .expect("a checked projection decodes");
+    assert!(
+        model == projected,
+        "{:?}: direct and projected decoding differ",
+        M::KIND
+    );
+    Ok(())
 }
 
 macro_rules! dispatch {

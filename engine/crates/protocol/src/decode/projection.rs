@@ -25,7 +25,7 @@ pub enum Value {
     MapEntry(String, String),
 }
 
-pub(super) fn preserve_enum(rule: &FieldRule) -> bool {
+fn preserve_enum(rule: &FieldRule) -> bool {
     matches!(
         rule.diagnostic,
         "Header.hash_algorithm"
@@ -53,63 +53,71 @@ impl Projection {
                 continue;
             };
             if let Kind::Enum(values) = rule.kind {
-                let unknown = match value {
-                    Value::Enum(n) => !values.iter().any(|(_, v)| v == n),
-                    Value::UnknownEnumName(_) => true,
-                    _ => false,
-                };
-                if unknown {
-                    if rule.occurrence == Occurrence::Repeated {
-                        continue;
-                    }
-                    if !preserve_enum(rule) {
-                        scalar(out, *number, 0);
-                        continue;
-                    }
-                    if matches!(value, Value::UnknownEnumName(_)) {
-                        // Generated enums cannot retain JSON names. Keep an
-                        // unlisted numeric value for chapter-specific unknown
-                        // handling; the original name remains in Projection.
+                let n = match value {
+                    Value::Enum(n) => Some(*n),
+                    // Generated enums cannot retain JSON names. Keep an
+                    // unlisted numeric value for chapter-specific unknown
+                    // handling; the original name remains in Projection.
+                    Value::UnknownEnumName(_) => {
                         let mut sentinel = i32::MIN;
                         while values.iter().any(|(_, n)| *n == sentinel) {
                             sentinel += 1;
                         }
-                        scalar(out, *number, sentinel as i64 as u64);
-                        continue;
+                        Some(sentinel)
                     }
+                    _ => None,
+                };
+                if let Some(n) = n {
+                    enumeration(out, rule, n);
+                    continue;
                 }
             }
             match value {
                 Value::Uint32(n) => scalar(out, *number, u64::from(*n)),
                 Value::Uint64(n) => scalar(out, *number, *n),
-                Value::Int32(n) | Value::Enum(n) => scalar(out, *number, *n as i64 as u64),
+                Value::Int32(n) | Value::Enum(n) => scalar(out, *number, i64::from(*n) as u64),
                 Value::Int64(n) => scalar(out, *number, *n as u64),
                 Value::Bool(b) => scalar(out, *number, u64::from(*b)),
                 Value::String(s) => len(out, *number, s.as_bytes()),
                 Value::Bytes(b) => len(out, *number, b),
                 Value::Message(m) => {
-                    // A fixed ten-byte placeholder avoids allocating a temporary
-                    // child buffer. Moving the suffix is bounded by depth 64.
-                    varint(out, (u64::from(*number) << 3) | 2);
-                    let prefix = out.len();
-                    out.extend_from_slice(&[0; 10]);
+                    let prefix = begin_length(out, *number);
                     m.write(out);
                     finish_length(out, prefix);
                 }
-                Value::MapEntry(k, v) => {
-                    varint(out, (u64::from(*number) << 3) | 2);
-                    let prefix = out.len();
-                    out.extend_from_slice(&[0; 10]);
-                    len(out, 1, k.as_bytes());
-                    len(out, 2, v.as_bytes());
-                    finish_length(out, prefix);
-                }
+                Value::MapEntry(k, v) => map_entry(out, *number, k.as_bytes(), v.as_bytes()),
                 Value::UnknownEnumName(_) => {}
             }
         }
     }
 }
-fn finish_length(out: &mut Vec<u8>, prefix: usize) {
+/// Apply encoding.md §4 to a numeric enum value of a known field.
+pub(super) fn enumeration(out: &mut Vec<u8>, rule: &FieldRule, n: i32) {
+    let Kind::Enum(values) = rule.kind else {
+        return;
+    };
+    let listed = values.iter().any(|(_, v)| *v == n);
+    if rule.occurrence == Occurrence::Repeated && !listed {
+        return;
+    }
+    let n = if listed || preserve_enum(rule) { n } else { 0 };
+    scalar(out, rule.number, i64::from(n) as u64);
+}
+pub(super) fn map_entry(out: &mut Vec<u8>, number: u32, key: &[u8], value: &[u8]) {
+    let prefix = begin_length(out, number);
+    len(out, 1, key);
+    len(out, 2, value);
+    finish_length(out, prefix);
+}
+/// A fixed ten-byte placeholder avoids allocating a temporary child buffer.
+/// Moving the suffix is bounded by depth 64.
+pub(super) fn begin_length(out: &mut Vec<u8>, number: u32) -> usize {
+    varint(out, (u64::from(number) << 3) | 2);
+    let prefix = out.len();
+    out.extend_from_slice(&[0; 10]);
+    prefix
+}
+pub(super) fn finish_length(out: &mut Vec<u8>, prefix: usize) {
     let mut length = (out.len() - prefix - 10) as u64;
     let mut encoded = [0; 10];
     let mut size = 0;
@@ -128,18 +136,18 @@ fn finish_length(out: &mut Vec<u8>, prefix: usize) {
     out.copy_within(prefix + 10.., prefix + size);
     out.truncate(out.len() - (10 - size));
 }
-fn varint(out: &mut Vec<u8>, mut n: u64) {
+pub(super) fn varint(out: &mut Vec<u8>, mut n: u64) {
     while n >= 128 {
         out.push(n as u8 | 128);
         n >>= 7;
     }
     out.push(n as u8);
 }
-fn scalar(out: &mut Vec<u8>, field: u32, n: u64) {
+pub(super) fn scalar(out: &mut Vec<u8>, field: u32, n: u64) {
     varint(out, u64::from(field) << 3);
     varint(out, n);
 }
-fn len(out: &mut Vec<u8>, field: u32, bytes: &[u8]) {
+pub(super) fn len(out: &mut Vec<u8>, field: u32, bytes: &[u8]) {
     varint(out, (u64::from(field) << 3) | 2);
     varint(out, bytes.len() as u64);
     out.extend_from_slice(bytes);

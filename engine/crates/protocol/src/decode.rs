@@ -122,8 +122,8 @@ mod private {
 
 /// Decode a checked projection, applying encoding.md §4's enum semantics.
 pub fn decode_binary<M: ProtectedMessage>(bytes: &[u8], limit: InputLimit) -> Result<M> {
-    let projection = project_binary(M::KIND, bytes, limit)?;
-    decode_projection(&projection)
+    scan_binary(M::KIND, bytes, limit)?;
+    decode_known(&binary::known_fields(M::KIND, bytes)?)
 }
 
 pub fn decode_json<M: ProtectedMessage>(bytes: &[u8], limit: InputLimit) -> Result<M> {
@@ -137,12 +137,16 @@ std::thread_local! {
 }
 
 pub(crate) fn decode_projection<M: ProtectedMessage>(projection: &Projection) -> Result<M> {
-    let bytes = projection.to_binary();
+    decode_known(&projection.to_binary())
+}
+
+/// Both writers of known fields end here; no other input reaches the decoder.
+fn decode_known<M: ProtectedMessage>(bytes: &[u8]) -> Result<M> {
     let decoder = decoder_profile();
     #[cfg(test)]
     MODEL_DECODE_CALLS.with(|calls| calls.set(calls.get() + 1));
     decoder
-        .decode_from_slice(&bytes)
+        .decode_from_slice(bytes)
         .map_err(|_| error(Reason::malformed_wire, ""))
 }
 

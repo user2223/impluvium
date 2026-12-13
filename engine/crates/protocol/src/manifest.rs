@@ -33,10 +33,16 @@ pub enum Profile {
 
 /// The manifest is owned by the caller; successful validation returns warnings only.
 pub fn validate(manifest: &Manifest, profile: Profile) -> Result<Vec<Diagnostic>, Diagnostic> {
-    use Reason::*;
-    // Raw parsers check these before decoding. Repeat model bounds before allocating
-    // reference/ancestor sets, also for callers constructing generated types directly.
+    // Callers can construct generated types directly. Bound them like received
+    // payloads before the reference and ancestor sets are allocated.
     model_limits(manifest)?;
+    validate_bounded(manifest, profile)
+}
+
+/// The semantic checks of a model whose size is already bounded, either by
+/// `model_limits` or by the raw parser.
+fn validate_bounded(manifest: &Manifest, profile: Profile) -> Result<Vec<Diagnostic>, Diagnostic> {
+    use Reason::*;
     if manifest.created_at.is_set() {
         check_timestamp(&manifest.created_at)?;
     }
@@ -184,10 +190,10 @@ pub fn validate(manifest: &Manifest, profile: Profile) -> Result<Vec<Diagnostic>
     match profile {
         Profile::Base => Ok(Vec::new()),
         Profile::WindowsPublication => {
-            path::validate_windows(&manifest.entries, WindowsVariant::Publication)
+            path::validate_windows_bounded(&manifest.entries, WindowsVariant::Publication)
         }
         Profile::WindowsInstallation => {
-            path::validate_windows(&manifest.entries, WindowsVariant::Installation)
+            path::validate_windows_bounded(&manifest.entries, WindowsVariant::Installation)
         }
     }
 }
@@ -205,7 +211,9 @@ pub fn decode_payload(
 ) -> Result<(Manifest, Vec<Diagnostic>), Diagnostic> {
     let manifest =
         decode::decode_binary::<Manifest>(bytes, InputLimit::payload(limits::MANIFEST_BYTES))?;
-    let warnings = validate(&manifest, profile)?;
+    // The parser has applied every limit to the received bytes. The size of a
+    // re-encoded model is no limit of the format and can exceed the input's.
+    let warnings = validate_bounded(&manifest, profile)?;
     Ok((manifest, warnings))
 }
 
@@ -302,8 +310,15 @@ fn model_limits_with_size(
     value_limit(encoded as usize, limits::MANIFEST_BYTES, "")
 }
 
+#[cfg(test)]
+std::thread_local! {
+    static MODEL_SIZE_CHECKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Bounds for entry-only profile checks, including their enclosing payload budget.
 pub(crate) fn entry_model_limits(entries: &[Entry]) -> Result<(), Diagnostic> {
+    #[cfg(test)]
+    MODEL_SIZE_CHECKS.with(|checks| checks.set(checks.get() + 1));
     element_limit(entries.len(), MAX_ENTRIES, "Manifest.entries")?;
     let mut remaining = limits::CHUNK_INDEXES;
     for entry in entries {
@@ -553,6 +568,62 @@ mod tests {
             model_limits_with_size(&model, measured),
             Err(error(Reason::byte_limit_exceeded, ""))
         );
+    }
+
+    #[test]
+    fn received_payloads_are_bounded_by_their_own_bytes_only() {
+        // An unpacked single index is one byte shorter than its packed form. A
+        // received manifest of exactly the maximum size can therefore grow past
+        // that size when it is encoded again, which must not reject it.
+        let file = Entry {
+            path: "a".into(),
+            r#type: EntryType::Regular.into(),
+            size: 1,
+            hash: vec![7; 32],
+            chunk_indexes: vec![0],
+            ..Default::default()
+        };
+        let mut manifest = produce(
+            VersionMetadata {
+                game_id: "11111111-1111-1111-1111-111111111111",
+                version_id: "22222222-2222-2222-2222-222222222222",
+                created_at: Default::default(),
+            },
+            &[],
+        )
+        .unwrap()
+        .manifest;
+        manifest.total_size = 1;
+        manifest.chunks = vec![Chunk {
+            id: vec![7; 32],
+            size: 1,
+            ..Default::default()
+        }];
+        let mut received = manifest.encode_to_vec();
+        let mut entry = Entry {
+            chunk_indexes: Vec::new(),
+            ..file.clone()
+        }
+        .encode_to_vec();
+        entry.extend_from_slice(&[0x38, 0x00]);
+        received.extend_from_slice(&[0x42, entry.len() as u8]);
+        received.extend_from_slice(&entry);
+
+        let checks = || MODEL_SIZE_CHECKS.with(std::cell::Cell::get);
+        for profile in [
+            Profile::Base,
+            Profile::WindowsPublication,
+            Profile::WindowsInstallation,
+        ] {
+            let before = checks();
+            let (decoded, _) = decode_payload(&received, profile).unwrap();
+            assert_eq!(decoded.entries, std::slice::from_ref(&file));
+            assert_eq!(decoded.encoded_len() as usize, received.len() + 1);
+            assert_eq!(checks(), before);
+            // A model built by a caller has no received bytes and is measured.
+            assert!(validate(&decoded, profile).is_ok());
+            assert_eq!(checks(), before + 1);
+        }
     }
 
     #[test]

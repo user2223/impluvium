@@ -142,6 +142,15 @@ pub fn validate_windows(
     variant: WindowsVariant,
 ) -> Result<Vec<Diagnostic>, Diagnostic> {
     entry_model_limits(entries)?;
+    validate_windows_bounded(entries, variant)
+}
+
+/// The profile checks of `validate_windows` for entries whose size is already
+/// bounded, such as those of a received manifest after the raw parser.
+pub(crate) fn validate_windows_bounded(
+    entries: &[Entry],
+    variant: WindowsVariant,
+) -> Result<Vec<Diagnostic>, Diagnostic> {
     for entry in entries {
         validate_base(&entry.path, "Entry.path")?;
     }

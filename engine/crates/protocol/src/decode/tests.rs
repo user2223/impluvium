@@ -5,7 +5,10 @@ use super::*;
 use crate::proto::impluvium::{
     manifest::v3::{Entry, Manifest},
     signed::v1::Envelope,
-    v2::{BeginSessionResponse, CompleteSessionRequest, Discovery, ErrorInfo, ListLibraryRequest},
+    v2::{
+        BeginSessionResponse, CompleteSessionRequest, Discovery, ErrorInfo, GameSummary,
+        ListLibraryRequest,
+    },
 };
 use buffa::{
     DecodeContext, DecodeError, EncodeSink, ExtensionSet, Message, SizeCache, bytes::Buf,
@@ -86,6 +89,69 @@ fn unknown_fields_are_unlimited_in_count_and_never_stored() {
     assert_eq!(decoded.entries[1].chunk_indexes, [5]);
     // Re-encoding the projection cannot re-emit any optional unknown Entry field.
     assert!(decoded.encode_to_vec().len() < 32);
+}
+
+/// The direct view of binary input and the projection lead to the same message.
+fn same_view<M: ProtectedMessage>(wire: &[u8]) -> M {
+    let limit = InputLimit::payload(limits::MANIFEST_BYTES);
+    let direct: M = decode_binary(wire, limit).unwrap();
+    let projected: M = decode_projection(&project_binary(M::KIND, wire, limit).unwrap()).unwrap();
+    assert!(direct == projected, "{:?}: {wire:02x?}", M::KIND);
+    direct
+}
+
+#[test]
+fn direct_known_fields_match_the_projection_for_every_value_kind() {
+    // Unknown fields around known ones, a non-minimal varint, an unknown
+    // preserved enum value and both index forms, with an empty packed run.
+    let entry: Entry = same_view(&[
+        0x80, 0x01, 0x00, 0x0a, 0x01, b'a', 0x10, 0x63, 0x18, 0x83, 0x00, 0x3a, 0x00, 0x3a, 0x03,
+        0x01, 0x82, 0x00, 0x38, 0x03, 0x8a, 0x01, 0x01, 0xff,
+    ]);
+    assert_eq!(
+        (entry.path.as_str(), entry.r#type.to_i32(), entry.size),
+        ("a", 99, 3)
+    );
+    assert_eq!(entry.chunk_indexes, [1, 2, 3]);
+    // Values above 32 bits are truncated alike.
+    let wide: Entry = same_view(&[
+        0x3a, 0x06, 0x81, 0x80, 0x80, 0x80, 0x10, 0x02, 0x28, 0x81, 0x80, 0x80, 0x80, 0x10,
+    ]);
+    assert_eq!((wide.chunk_indexes.as_slice(), wide.mode), (&[1, 2][..], 1));
+
+    assert_eq!(
+        binary::known_fields(MessageKind::Entry, &[0x3a, 0x00, 0x3a, 0x00]),
+        Ok(Vec::new())
+    );
+    // A projection can hold a value of another kind than its enum field.
+    let mixed = Projection {
+        message: MessageKind::Entry,
+        fields: vec![(2, Value::Int32(1)), (5, Value::Enum(7))],
+    };
+    assert_eq!(mixed.to_binary(), [0x10, 0x01, 0x28, 0x07]);
+
+    // Nested messages with a signed 64-bit and a negative-capable 32-bit field.
+    let mut manifest = vec![0x22, 0x0d, 0x08];
+    varint(&mut manifest, -1i64 as u64);
+    manifest.extend_from_slice(&[0x10, 0x01, 0x2a, 0x04, 0x08, 0x07, 0x12, 0x00]);
+    let manifest: Manifest = same_view(&manifest);
+    assert_eq!(
+        (manifest.created_at.seconds, manifest.created_at.nanos),
+        (-1, 1)
+    );
+    assert_eq!(manifest.header.hash_algorithm.to_i32(), 7);
+    assert!(manifest.header.chunking.is_set());
+
+    // A map with default and reordered members, and an unlisted scalar enum.
+    let info: ErrorInfo = same_view(&[
+        0x08, 0xff, 0x01, 0x12, 0x00, 0x12, 0x06, 0x12, 0x01, b'v', 0x0a, 0x01, b'k',
+    ]);
+    assert_eq!(info.metadata.len(), 2);
+    assert_eq!(info.reason.to_i32(), 0);
+
+    // Unlisted elements of a repeated enum are dropped in both forms.
+    let game: GameSummary = same_view(&[0x1a, 0x03, 0x01, 0x63, 0x02, 0x18, 0x63]);
+    assert_eq!(game.platforms.len(), 2);
 }
 
 #[test]
