@@ -39,6 +39,8 @@ impl Proxy {
             let config = serde_json::json!({ "admin": { "disabled": true }, "apps": { "http": { "servers": {
                 "contract": { "listen": [addr.to_string()], "automatic_https": { "disable": true },
                     "protocols": ["h1", "h2c"],
+                    // See proxies.rs: keeps a fast reply from truncating itself.
+                    "enable_full_duplex": true,
                     "routes": [{ "handle": [{ "handler": "reverse_proxy", "flush_interval": -1,
                         "upstreams": [{ "dial": upstream.to_string() }],
                         "transport": { "protocol": "http", "versions": ["1.1"] }

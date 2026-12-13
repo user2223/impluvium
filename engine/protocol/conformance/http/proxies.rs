@@ -55,6 +55,11 @@ impl Proxy {
                         "listen": [addr.to_string()],
                         "protocols": protocols,
                         "automatic_https": { "disable": true },
+                        // Without this, Go closes the HTTP/1 request body once a fast
+                        // reply starts, even if the proxy's sender is still reading its
+                        // end. The sender then drops the upstream connection, and a
+                        // valid reply reaches the client truncated.
+                        "enable_full_duplex": true,
                         "tls_connection_policies": [{ "alpn": [if matches!(protocol, Protocol::H1) { "http/1.1" } else { "h2" }] }],
                         "routes": [{ "handle": [{ "handler": "reverse_proxy", "flush_interval": -1,
                             "upstreams": [{ "dial": upstream.to_string() }],
