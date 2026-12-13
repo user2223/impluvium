@@ -10,7 +10,7 @@ use ::http::{Request, Response, header};
 use connectrpc::client::{BoxFuture, ClientBody, ClientConfig, ClientTransport, full_body};
 use http_body_util::BodyExt;
 use impluvium_protocol::{
-    api::{self, Codec},
+    api::{self, Codec, errors::ErrorBody},
     decode::{self, InputLimit, Value},
     limits::MessageKind,
     proto::impluvium::v2::{GetGameResponse, GetVersionResponse, ListVersionsResponse},
@@ -74,6 +74,9 @@ pub enum Error {
         retry_after_seconds: u32,
     },
     Transport(Arc<dyn StdError + Send + Sync>),
+    /// The server answered discovery with a valid error body, for example while
+    /// it is starting. Its code and reason select the client's action.
+    Discovery(ErrorBody),
     UnsupportedRequest,
     /// This request has not passed credential release on a physical connection.
     /// This local prerequisite is never a server wire reason.
@@ -95,6 +98,7 @@ impl std::fmt::Display for Error {
                 )
             }
             Self::Transport(_) => f.write_str("HTTP transport failed"),
+            Self::Discovery(body) => write!(f, "discovery refused: {:?}", body.wire()),
             Self::UnsupportedRequest => {
                 f.write_str("request shape is not supported by this adapter")
             }
@@ -167,6 +171,10 @@ pub fn retry_after_seconds(error: &(dyn StdError + 'static)) -> Option<u32> {
         Error::RateLimited {
             retry_after_seconds,
         } => Some(*retry_after_seconds),
+        Error::Discovery(body) => body
+            .info()
+            .map(|info| info.retry_after_seconds)
+            .filter(|seconds| *seconds != 0),
         _ => None,
     })
 }

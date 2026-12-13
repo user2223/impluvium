@@ -514,7 +514,7 @@ async fn protect_inner<P: Policy>(
         .headers()
         .get_all(header::CONTENT_ENCODING)
         .iter()
-        .any(|v| v.as_bytes() != b"identity")
+        .any(|v| !v.as_bytes().eq_ignore_ascii_case(b"identity"))
     {
         return Err(ConnectError::unimplemented("content coding not supported"));
     }
@@ -561,6 +561,8 @@ async fn protect_inner<P: Policy>(
         HeaderValue::from_static("application/proto"),
     );
     parts.headers.remove(header::CONTENT_LENGTH);
+    // Checked above. The framework would compare the coding case-sensitively.
+    parts.headers.remove(header::CONTENT_ENCODING);
     let response = next
         .run(HttpRequest::from_parts(parts, Body::from(canonical)))
         .await;

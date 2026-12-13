@@ -181,8 +181,10 @@ impl<'a> CredentialConnection<'a> {
         }
         let result = self.exchange(&prepared, Bytes::new(), None, expires).await;
         let checked: Result<Discovery, Error> = (|| {
-            let Outcome::Success(body) = result? else {
-                return Err(local(Reason::not_an_impluvium_server).into());
+            let body = match result? {
+                Outcome::Success(body) => body,
+                Outcome::Error(body) => return Err(Error::Discovery(body)),
+                _ => return Err(local(Reason::not_an_impluvium_server).into()),
             };
             let discovery = body.discovery()?;
             let pin = match &self.owner {

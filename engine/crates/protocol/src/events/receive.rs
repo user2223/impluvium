@@ -254,11 +254,16 @@ impl Client {
         next.receiver = receiver;
         let event = received.event;
         match event.payload.as_ref() {
-            Some(Payload::Connected(_)) => {
+            Some(Payload::Connected(connected)) => {
                 next.library = next
                     .library
                     .connected(receiver.epoch.expect("connected epoch"))
                     .0;
+                if !connected.resumed {
+                    // Nothing up to head_seq is replayed. Like a heartbeat with
+                    // that number, this reveals what an earlier stream missed.
+                    next.library = next.library.heartbeat(connected.head_seq).0;
+                }
             }
             Some(Payload::Heartbeat(_)) => {
                 next.library = next.library.heartbeat(event.seq).0;

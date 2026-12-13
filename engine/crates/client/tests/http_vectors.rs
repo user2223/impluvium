@@ -1022,6 +1022,8 @@ fn origin_normalization_and_destination_checks_precede_credentials() {
         "https://example.invalid/prefix"
     );
     assert!(BaseUrl::parse("https://example.invalid/prefix//").is_err());
+    assert!(BaseUrl::parse("https://example.invalid/").is_ok());
+    assert!(BaseUrl::parse("https://example.invalid//").is_err());
     for invalid in [
         "https://user@example.invalid",
         "file:///secret",

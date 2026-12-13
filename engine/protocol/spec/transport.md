@@ -158,8 +158,9 @@ replace the local check.*
 
 1. Discovery, RPC, document and object routes and the event stream follow no redirect.
 2. A chunk request follows at most 5 redirects; a sixth redirect is refused (`redirect_limit`). The `Location` value is
-   resolved against the request URL. Every redirect target MUST have the same origin as the original chunk request
-   (`redirect_cross_origin`), so a change from `https` to `http` is never followed.
+   resolved against the request URL; a missing value counts as an empty reference, and of several the first is used.
+   Every redirect target MUST have the same origin as the original chunk request (`redirect_cross_origin`), so a change
+   from `https` to `http` is never followed.
 3. A redirect target MUST also be the depot request URL of an allowed depot endpoint of the same origin, for the same
    `{manifest_id_hex}` and `{chunk_id_hex}` (§5 item 1); otherwise the redirect is refused before it is followed
    (`redirect_target_not_allowed`). The ticket is attached to the redirected request under §5.

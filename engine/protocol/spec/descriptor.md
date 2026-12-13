@@ -231,6 +231,12 @@ The diagnostic field of each context check is fixed independently of which input
 | 8 | `Command.executable` or `Command.working_dir`, according to the failing predicate |
 | 9 | The manifest-profile field from paths.md §4.6, or `Command.executable` / `Command.working_dir` for the command-component checks |
 
+A revision is *known* only through a descriptor that passed verification. The `descriptor_revision` of a
+`VersionSummary` is a hint that a newer descriptor exists and never enters checks 6 and 7.
+
+A server encodes and signs each revision once and then serves those bytes. Encoding the same revision again need not
+give the same bytes, because the order of map entries is open, and a changed payload needs a new revision.
+
 Clients keep the last verified descriptor of each installed version to start games offline, and they reject a revision
 lower than the highest one they have seen for that `version_id`.
 

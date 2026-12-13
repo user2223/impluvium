@@ -56,7 +56,11 @@ impl BaseUrl {
     pub fn parse(text: &str) -> Result<Self, Diagnostic> {
         let text = text.strip_suffix('/').unwrap_or(text);
         let url = request_url(text)?;
-        if url.query().is_some() || (url.path() != "/" && url.path().ends_with('/')) {
+        // The parsed root path is always `/`, so only the text shows a second slash.
+        if text.ends_with('/')
+            || url.query().is_some()
+            || (url.path() != "/" && url.path().ends_with('/'))
+        {
             return Err(local(Reason::invalid_url));
         }
         Ok(Self(url))

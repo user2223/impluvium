@@ -139,6 +139,10 @@ Inputs: the envelope bytes; the expected payload type; the trusted key set; for 
 audience and so on, defined in the payload chapter). Configuration problems of the trusted key set are detected before
 the input is read ([keys.md §3](keys.md#3-trusted-key-sets)) and are never reported as an input reason.
 
+No value of a payload is used before step 10 has passed. A client that schedules a ticket refresh
+([tickets.md §5](tickets.md#5-transport-of-tickets) item 3) does not verify: it may read the claims of its own ticket for
+that one purpose and draws no other conclusion from them.
+
 The checks run in this order; the first failing check determines the reason.
 
 | Step | Check | Reason | Class |

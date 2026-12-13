@@ -109,12 +109,16 @@ the result. Checks 1 to 3 change no state.
 | 5 | In one atomic operation, with the current server time `t`: checks 4a to 4e run again in this order (with `now = t`); if all pass, the challenge becomes consumed, the device's activity time (§2.4) becomes `t`, and the session with its token hash is recorded | as in 4a to 4e | as in 4a to 4e |
 | 6 | Return the access token (§2.3) | – | success |
 
+The value limit of `proof` ([limits.md §4](limits.md#4-rpc-bodies)) already applies to a request body in step 1, so over
+the wire a longer proof ends there with `byte_limit_exceeded`. Step 3a keeps the bound for a verifier that receives the
+proof in another way.
+
 A request that fails before step 5, or in step 5, neither consumes the challenge nor reserves a replay entry nor
 changes the activity time. Steps 4a to 4e are an early rejection only; the decision is taken in step 5, so a device
 that is revoked or reaches its idle limit between step 4 and step 5 is refused in step 5 with `device_revoked` or
 `device_expired`, and its activity time is not renewed. A revocation that happens after step 5 takes effect on the
-next request with the token (§2.4). Of several concurrent requests with valid proofs for the same challenge, exactly
-one succeeds.
+next request with the token (§2.4). Of several concurrent requests with valid proofs for the same challenge, at most
+one succeeds: the first that passes every check of step 5.
 
 ### 2.3 Access tokens
 
@@ -220,6 +224,10 @@ this order:
 | 13 | In one atomic operation, with the current server time, the checks of steps 4, 9, 10 and 12 run again in this order; if all pass, the device is registered and the pairing becomes completed | as in steps 4, 9, 10, 12 | as in steps 4, 9, 10, 12 |
 | 14 | Return `device_id`, `instance_id` and `content_public_key` | – | success |
 
+As for `CompleteSession`, a proof in a request body that exceeds 4 096 bytes already ends at step 1.
+
+The first accepted poll of a pairing has no predecessor, so the interval counts as elapsed for it.
+
 Every poll that reaches step 11 is an **accepted poll**, whether it ends at step 11, 12 or 13 or succeeds. Step 11 is
 one atomic operation per `pairing_id`: read the current server time `t`, the recorded accepted-poll time and interval;
 first compare `t` with that recorded time using the interval
@@ -250,7 +258,7 @@ injected time. Persistence, capacity planning and clean-up belong to the server.
 1. `expires_at = issued_at + 60 s`, set by the server. Acceptance requires `now < expires_at` on the server clock. There
    is no tolerance window and no device timestamp.
 2. Consumption re-checks expiry and state in the same atomic operation that marks the challenge consumed. Of two
-   concurrent valid completions exactly one succeeds.
+   concurrent valid completions at most one succeeds, and one does unless a check of step 5 fails for both.
 3. Invalid signatures or bindings never consume a challenge and never reserve a replay entry.
 4. The consumed state is kept at least until `expires_at`. After `expires_at` the challenge is invalid for ever;
    deleting it never makes it usable again.

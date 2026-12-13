@@ -121,8 +121,9 @@ Range: bytes=<range>          (optional)
 
 `{depot_base_url}` is a `DepotEndpoint.base_url` ([api.md §6.4](api.md#64-downloadservice)); it may contain a path
 prefix, and the depot serves the route below that prefix. `{manifest_id_hex}` and `{chunk_id_hex}` are 64 lowercase
-hexadecimal digits each. No query string is used. Only `GET` is defined; other methods receive 405. Which requests
-carry a ticket is defined in [transport.md §5](transport.md#5-depot-origins-and-credentials).
+hexadecimal digits each. There are exactly these two segments and no query string; any other request below the route
+prefix is answered like an invalid segment (§7.2 step 3). Only `GET` is defined; other methods receive 405. Which
+requests carry a ticket is defined in [transport.md §5](transport.md#5-depot-origins-and-credentials).
 
 ### 7.2 Processing order
 
@@ -144,6 +145,8 @@ after step 2. Steps 0 and 0a are the common GET dispatch checks of
 | – | Rate or concurrency limit (per ticket subject), at any point after step 2 | 429 or 503 | `RATE_LIMITED` |
 
 A 401 response carries `WWW-Authenticate: Bearer error="invalid_token"`. 429 and 503 responses carry `Retry-After`.
+A limit answered with 503 has the body code `unavailable` ([errors.md §3.1](errors.md#31-format)), with which the catalog
+does not pair `RATE_LIMITED`; the client then acts on the code alone and retries with backoff.
 Error bodies use the error body format of [errors.md §3](errors.md#3-error-bodies). No route under `/depot/v2` returns
 content without a valid ticket.
 
@@ -161,4 +164,4 @@ ranges is answered with 416 and `Content-Range: bytes */<chunk size>`. Responses
 
 The client checks that the received length equals the chunk size (or the requested range length) and that the hash of
 the complete chunk equals its id under the manifest's algorithm before it writes the bytes to any target. A mismatch
-discards the bytes. Chunks are fetched with the limits of [limits.md §5](limits.md#5-http-bodies-outside-rpc).
+discards the bytes; it is the client's own result and has no catalogued reason. Chunks are fetched with the limits of [limits.md §5](limits.md#5-http-bodies-outside-rpc).

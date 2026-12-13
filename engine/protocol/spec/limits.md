@@ -95,7 +95,7 @@ content checks and later fields. See [encoding.md §2.8](encoding.md#28-scan-ord
 | `ReleaseDescriptor` | `launch_options` | 128 | (none) | descriptor payload |
 | `ReleaseDescriptor` | `setup_steps` | 128 | (none) | descriptor payload |
 | `ReleaseDescriptor` | `required_features` | 64 | 128 | descriptor payload |
-| `ReleaseDescriptor` | command bytes ([descriptor.md §2](descriptor.md#2-limits-for-command-strings)) | – | – | 262 144 |
+| `ReleaseDescriptor` | command bytes ([descriptor.md §2](descriptor.md#2-limits-for-command-strings)) | – | 262 144 as a semantic sum | – |
 | `LaunchOption` | `key`, `name` | – | 128 | enclosing |
 | `LaunchOption` | `hints` | 64 | key 128, value 4 096 | descriptor payload |
 | `LaunchOption` | `legacy_command` | – | 4 096 | enclosing |
@@ -260,6 +260,7 @@ Event field inventory:
 | Element | Limit |
 |---|---:|
 | Body | 65 536 bytes |
+| `code` | 1 to 64 bytes |
 | `message` | 4 096 bytes |
 | `details` | 16 elements; all together within the body |
 | Detail `type` | 256 bytes |
@@ -281,6 +282,7 @@ Event field inventory:
 | Depot-ticket acceptance set | 1 to 8 keys | [keys.md §4](keys.md#4-depot-ticket-key-generations) |
 | Manifests per ticket and per dependency closure | 8 | [tickets.md](tickets.md), [descriptor.md §7](descriptor.md#7-publication-checks) |
 | Event topics per stream | 8 | [events.md §1](events.md#1-opening-the-stream) |
+| Client identifier of an event stream | 1 to 64 characters | [events.md §1](events.md#1-opening-the-stream) |
 | Client identifiers per user | 256 | [events.md §9](events.md#9-supersession) |
 | `retry_after_seconds`, `Retry-After` | 86 400 s | [errors.md](errors.md) |
 

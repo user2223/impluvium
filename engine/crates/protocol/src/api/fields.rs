@@ -218,10 +218,12 @@ fn syntax(v: &Value, field: &'static str) -> Result<(), Diagnostic> {
             | "StartPairingResponse.verification_uri_complete"
             | "Discovery.source_url"
     ) {
-        // These are informational links, not request preflight. The field
-        // tables require absolute URLs; only source_url restricts the scheme.
+        // These are links that a client offers or opens in a browser, not
+        // request targets. No other scheme may reach a URL handler.
         let valid = url::Url::parse(s).is_ok_and(|u| {
-            field != "Discovery.source_url" || matches!(u.scheme(), "http" | "https")
+            matches!(u.scheme(), "http" | "https")
+                && u.username().is_empty()
+                && u.password().is_none()
         });
         return if valid {
             Ok(())

@@ -178,7 +178,8 @@ appear at the top level of the JSON, the rules for recognising them are part of 
 
 1. The server checks the stream's credential before every wait and immediately before writing every event, replayed or
    live. When the credential has been revoked or has expired, it sends `SessionEnded` with the reason, writes nothing
-   else and closes the stream.
+   else and closes the stream. Before `Connected` has been written, it closes the stream without any event instead,
+   because `Connected` is always the first one. The same applies to the other events that end a stream.
 2. Immediately before writing a data event, replayed or live, the server checks the caller's current permissions:
    1. The caller may still read every topic of the stream. If not, the server sends `ResyncRequired(ACCESS_CHANGED)`
       and closes the stream; a new stream with that topic is refused with 403.
@@ -204,7 +205,8 @@ appear at the top level of the JSON, the rules for recognising them are part of 
 ## 6. Resuming
 
 A client resumes only from its contiguously **applied** state (§8), never from the last id it has merely received. The
-resume point is `<epoch_hex>-<seq>` of the last applied data event, or `<epoch_hex>-0` if it applied none in that epoch.
+resume point is `<epoch_hex>-<a>` with the applied state `a` of §8: the sequence number of the last applied data event, or
+the `snapshot_seq` of the last completed rebuild if no data event was applied after it.
 
 A resume point is **well-formed** if it is at most 53 bytes, matches `[0-9a-f]{32}-(0|[1-9][0-9]*)` and its decimal
 part is at most 18 446 744 073 709 551 615. The server checks length and syntax on the text before it converts the
@@ -273,7 +275,9 @@ A client that maintains a library model follows these rules:
    `seq ≤ a` is a duplicate and is ignored. A data event with `prev_seq ≤ a < seq` is applied, and its `seq` becomes
    the new `a`. A data event with `prev_seq > a` reveals a gap: an earlier event of the stream chain has not been
    applied. The client holds it in a bounded reorder buffer until the gap closes.
-3. **Heartbeat.** A heartbeat with `seq` above `a` reveals that an event of the stream chain was lost.
+3. **Heartbeat.** A heartbeat with `seq` above `a` reveals that an event of the stream chain was lost. `Connected` with
+   `resumed = false` has the same effect with its `head_seq`, because the stream replays nothing up to that number: a
+   model or a running rebuild whose `a` is lower has missed a change, for example while no stream was open.
 4. **Rebuild.** A gap that does not close, a lost event revealed by a heartbeat, `ResyncRequired`, and the start without
    a baseline all trigger the same rebuild: load all pages into a new model, then merge the buffered and further events.
    The rebuild works on separate data and replaces the current model only after it completed; on failure the old model
@@ -282,7 +286,8 @@ A client that maintains a library model follows these rules:
 5. **Versioned merge.** For each entry the client keeps the highest version it has seen, including for deleted entries
    (deletion marker with version). A page entry is applied only if its `entry_version` is higher than the known version
    of that entry; an event is applied only if its `seq` is higher. A deletion marker hides the entry until a later
-   version re-creates it.
+   version re-creates it. The versions belong to one model: a completed rebuild replaces them together with the model,
+   since its pages already reflect every change up to `snapshot_seq`.
 6. **Epochs.** The stream epoch and the snapshot epoch are tracked separately. A page whose `epoch` differs from the
    stream epoch invalidates the running rebuild, which restarts. A `Connected` event with a new epoch invalidates a
    running rebuild and the applied state; the client then rebuilds in the new epoch. Without a baseline, the client

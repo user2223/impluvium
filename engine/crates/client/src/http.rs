@@ -168,14 +168,19 @@ impl Http {
                 .uri(prepared.url().as_str())
                 .body(full_body(Bytes::new()))
                 .map_err(Error::transport)?;
-            let mut incoming = self.send(request).await?;
-            let measured = crate::rpc::parsed_head_size(incoming.version(), incoming.headers());
+            let incoming = self.send(request).await?;
+            let (parts, mut body) = incoming.into_parts();
+            let measured = crate::rpc::parsed_head_size(parts.version, &parts.headers);
+            // A limited request keeps its valid retry delay on every path.
+            let reject = |diagnostic| Error::reject_response(diagnostic, &parts.headers);
             match response::head_from_http(
                 prepared.binding(),
                 measured,
-                incoming.status().as_u16(),
-                incoming.headers(),
-            )? {
+                parts.status.as_u16(),
+                &parts.headers,
+            )
+            .map_err(reject)?
+            {
                 HeadDecision::Redirect(location) => {
                     prepared = transport::redirect(
                         policy,
@@ -187,13 +192,13 @@ impl Http {
                     followed += 1;
                 }
                 HeadDecision::Body(mut reader) => {
-                    while let Some(frame) = incoming.body_mut().frame().await {
+                    while let Some(frame) = body.frame().await {
                         let frame = frame?;
                         if let Ok(chunk) = frame.into_data() {
-                            reader.push(&chunk)?;
+                            reader.push(&chunk).map_err(reject)?;
                         }
                     }
-                    return reader.finish().map_err(Into::into);
+                    return reader.finish().map_err(reject);
                 }
                 HeadDecision::Events | HeadDecision::Informational => {
                     return Err(Error::UnsupportedRequest);
@@ -581,6 +586,27 @@ mod tests {
             let error = result.unwrap_err();
             assert_eq!(rpc::diagnostic(&error), Some(local(Reason::rate_limited)));
             assert_eq!(rpc::retry_after_seconds(&error), None);
+        }
+    }
+
+    #[test]
+    fn credential_free_get_keeps_a_valid_retry_delay() {
+        for (value, delay) in [("30", Some(30)), ("86401", None)] {
+            let (base, server) = server(
+                format!("HTTP/1.1 429 Too Many Requests\r\nContent-Type: text/html\r\nContent-Length: 0\r\nRetry-After: {value}\r\nConnection: close\r\n\r\n").into_bytes(),
+            );
+            let settings = Settings::new(base.clone());
+            let result = run(http().get(
+                &settings.policy(true),
+                &format!("{}/api/info", base.serialized()),
+                Binding::discovery(),
+            ));
+            let Err(error) = result else {
+                panic!("expected a rate limit");
+            };
+            assert_eq!(rpc::diagnostic(&error), Some(local(Reason::rate_limited)));
+            assert_eq!(rpc::retry_after_seconds(&error), delay);
+            server.join().unwrap();
         }
     }
 

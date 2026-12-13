@@ -67,7 +67,7 @@ are not normative.
    `oneof` members, wrong value types).
    - *Why:* clients written against standard ProtoJSON must keep working; the ambiguity rules are what security needs.
 6. **Standard ProtoJSON for RPC messages.** `bytes` appear as base64 and 64-bit integers as decimal strings in JSON;
-   hexadecimal is used only in URL paths.
+   hexadecimal is used only in URL paths and in the resume points of the event stream.
    - *Replaces:* "hashes and identifiers are lowercase hexadecimal in JSON".
    - *Why:* a second JSON dialect next to ProtoJSON would need its own codecs and vectors in every language.
 
@@ -129,8 +129,8 @@ are not normative.
     all characters that Windows file names cannot contain, all reserved device names including the superscript-digit
     forms, and a case-collision rule over fixed Unicode 16.0.0 data that includes ancestor directories.
     - *Replaces:* an earlier list naming case-fold collisions, reserved names and trailing dots or spaces only.
-    - *Why:* the profile must give the same answer on every build platform, and a tree it accepts must be installable on
-      Windows.
+    - *Why:* the profile must give the same answer on every build platform, and a tree that its installation variant
+      accepts must be installable on Windows.
 
 ## 5. Identity, pairing and sessions
 

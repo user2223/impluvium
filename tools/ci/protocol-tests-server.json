@@ -1,4 +1,4 @@
 {
   "version": 1,
-  "packages": { "impluvium-protocol": { "tests": { "exact": 149 }, "docTests": { "exact": 3 } } }
+  "packages": { "impluvium-protocol": { "tests": { "exact": 151 }, "docTests": { "exact": 3 } } }
 }

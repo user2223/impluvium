@@ -18,7 +18,7 @@ use std::{
 use bytes::Bytes;
 use impluvium_client::{
     credentials::{Context, CredentialPurpose, CredentialSource, Identity, PairingContext},
-    error::Reason,
+    error::{Code, Reason, client_action},
     http::Http,
     release::Payload,
     response::{Binding, Chunk, Outcome},
@@ -426,6 +426,63 @@ fn credential_rpc_preserves_valid_retry_hints_on_broken_429s() {
                 TOKEN.to_ascii_lowercase()
             )));
         }
+    }
+}
+
+#[test]
+fn discovery_errors_keep_their_meaning_and_release_no_credential() {
+    for (status, body, expected, delay) in [
+        (
+            503,
+            // reason = SERVER_STARTING, retry_after_seconds = 5
+            r#"{"code":"unavailable","details":[{"type":"impluvium.v2.ErrorInfo","value":"CBQYBQ"}]}"#,
+            (Code::unavailable, 20),
+            Some(5),
+        ),
+        (
+            429,
+            // reason = RATE_LIMITED
+            r#"{"code":"resource_exhausted","details":[{"type":"impluvium.v2.ErrorInfo","value":"CBM"}]}"#,
+            (Code::resource_exhausted, 19),
+            None,
+        ),
+    ] {
+        let server = Server::new(vec![vec![response(
+            status,
+            "application/json",
+            body.as_bytes(),
+        )]]);
+        let http = server.http();
+        let mut context = Context::new(server.base.clone(), pin());
+        let mut source = Source::default();
+        run(async {
+            let mut connection = http
+                .credential_connection(Settings::new(server.base.clone()), &mut context)
+                .unwrap();
+            let error = connection
+                .verify(ClientVersion::default(), &[])
+                .await
+                .err()
+                .unwrap();
+            let Error::Discovery(body) = &error else {
+                panic!("unexpected error: {error}")
+            };
+            let reason = body.info().unwrap().reason.to_i32();
+            assert_eq!((body.code(), reason), expected);
+            assert!(client_action(body.code(), reason).is_some());
+            assert!(diagnostic(&error).is_none());
+            assert_eq!(retry_after_seconds(&error), delay);
+            assert!(matches!(
+                connection
+                    .rpc(Method::ListDevices, Codec::Json, &mut source, token)
+                    .await,
+                Err(Error::CredentialsRequireVerifiedConnection)
+            ));
+        });
+        assert_eq!(context.trust_state(), TrustState::Trusted);
+        assert!(source.reads.is_empty());
+        assert_eq!(source.deletes, 0);
+        assert_discovery(&server.finish()[0][0]);
     }
 }
 

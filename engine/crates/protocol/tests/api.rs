@@ -829,6 +829,69 @@ fn enum_field_table_covers_every_schema_enum_container() {
 }
 
 #[test]
+fn browser_links_are_http_urls_without_user_information() {
+    let response = |uri: &str, complete: &str| {
+        StartPairingResponse {
+            pairing_id: vec![1; 16],
+            user_code: "ABCD-EFGH".into(),
+            verification_uri: uri.into(),
+            verification_uri_complete: complete.into(),
+            interval_seconds: 5,
+            expires_at: discovery_time().into(),
+            ..Default::default()
+        }
+        .encode_to_vec()
+    };
+    let check = |bytes: &[u8]| {
+        api::precheck_fields(
+            MessageKind::StartPairingResponse,
+            Codec::Binary,
+            bytes,
+            InputLimit::body(65_536),
+        )
+    };
+    let page = "https://server.invalid/link?code=ABCD-EFGH";
+    assert_eq!(check(&response("http://server.invalid/link", page)), Ok(()));
+    for refused in [
+        "ftp://server.invalid/link",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "https://user@server.invalid/link",
+        "https://:secret@server.invalid/link",
+        "/link",
+    ] {
+        assert_failure(
+            check(&response(refused, page)),
+            Reason::invalid_url,
+            "StartPairingResponse.verification_uri",
+        );
+        assert_failure(
+            check(&response(page, refused)),
+            Reason::invalid_url,
+            "StartPairingResponse.verification_uri_complete",
+        );
+        let mut document = discovery();
+        document.source_url = refused.into();
+        assert_failure(
+            api::precheck_fields(
+                MessageKind::Discovery,
+                Codec::Binary,
+                &document.encode_to_vec(),
+                InputLimit::body(65_536),
+            ),
+            Reason::invalid_url,
+            "Discovery.source_url",
+        );
+    }
+}
+fn discovery_time() -> buffa_types::google::protobuf::Timestamp {
+    buffa_types::google::protobuf::Timestamp {
+        seconds: 1_767_225_600,
+        ..Default::default()
+    }
+}
+
+#[test]
 fn depot_base_urls_use_whatwg_paths_and_reject_empty_queries_and_fragments() {
     for base_url in [
         "https://depot.invalid",

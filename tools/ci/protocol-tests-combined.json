@@ -1,7 +1,7 @@
 {
   "version": 1,
   "packages": {
-    "impluvium-protocol": { "tests": { "exact": 149 }, "docTests": { "exact": 3 } },
-    "impluvium-client": { "tests": { "exact": 63 }, "docTests": { "exact": 0 } }
+    "impluvium-protocol": { "tests": { "exact": 151 }, "docTests": { "exact": 3 } },
+    "impluvium-client": { "tests": { "exact": 65 }, "docTests": { "exact": 0 } }
   }
 }

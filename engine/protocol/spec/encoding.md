@@ -98,6 +98,7 @@ Producers of binary messages MUST emit:
 - known fields in ascending field-number order;
 - no field whose value equals the proto3 default for a field without explicit presence (zero, empty string, empty
   bytes, `false`, enum value 0, empty repeated field, empty map);
+- every varint (tag, length and value) in its shortest form;
 - `true` as the varint 1, and integer values within the range of the field type;
 - message-typed fields whenever they are present, even if all their fields are default;
 - repeated `uint32` and repeated enum fields in packed form, as a single LEN field;
@@ -137,8 +138,9 @@ Diagnostic fields follow [errors.md §5](errors.md#5-local-reason-catalog). A co
 identifies that field, including a forbidden-wire-type failure at step 1; an undecodable tag or an unknown, invalid
 or zero field number identifies `""`. After a known tag, framing, packed-element and value failures identify the
 known field. On entering a nested message, its own schema applies: an unidentifiable inner tag does not inherit the
-outer field. Map-entry key and value checks identify the enclosing map field. A whole-input limit identifies `""`;
-entering a known message field beyond the depth limit identifies that field.
+outer field. Map-entry key and value checks identify the enclosing map field. A whole-input limit identifies `""`, and
+so does a `oneof` conflict, as in JSON (§3.10); entering a known message field beyond the depth limit identifies that
+field.
 
 ## 3. JSON profile
 
@@ -227,9 +229,10 @@ digits, and they MUST omit fields whose value is the proto3 default for a field 
 
 A JSON value nested deeper than 64 levels (each object or array opens one level; the top-level object is level 1) is
 rejected (`nesting_too_deep`), including inside unknown members. Element limits and value limits of [limits.md](limits.md) apply to
-the decoded values: strings count with their decoded UTF-8 length, `bytes` with their decoded length. Quotes, escapes
-and base64 text count only against the encoded budgets. Duplicate-key
-detection uses bounded memory that counts against the body budget. The checks run on a bounded token stream; building
+the decoded values: strings count with their decoded UTF-8 length, `bytes` with the length that the number of base64
+characters before the padding denotes, whether or not the content is valid. Quotes, escapes and base64 text count only
+against the encoded budgets. Duplicate-key detection uses memory bounded by a constant multiple of the body size. The
+checks run on a bounded token stream; building
 an unbounded generic JSON tree before them is not a conforming pre-check.
 
 ### 3.10 Check order
@@ -247,6 +250,9 @@ check determines the reason.
 | 5 | Opening an object or array does not exceed the depth limit (§3.9) | `nesting_too_deep` |
 | 6 | Element count and byte length of the field ([limits.md](limits.md)) | `element_limit_exceeded`, `byte_limit_exceeded` |
 | 7 | Value content: integers (§3.5), bytes (§3.6), timestamps (§3.7 and §5), UTF-8 of strings | `invalid_number`, `integer_out_of_range`, `invalid_base64`, `invalid_timestamp` |
+
+The name and the colon after it are read first; steps 2 and 3 follow before the value token is read. A repeated name is
+therefore reported even if the value after it is malformed.
 
 Unknown members pass steps 1, 2 and 5 and count against the body limit. Array elements and map members are checked in
 document order with steps 4 to 7 for each element. For a map member, first apply steps 1 and 2 to its name. Map keys

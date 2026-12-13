@@ -64,7 +64,7 @@ fn connected(client: Client) -> Client {
         "connected",
         0,
         0,
-        json!({"connected":{"headSeq":"100"}}),
+        json!({"connected":{"headSeq":"100","resumed":true}}),
         false,
     ))
 }
@@ -169,6 +169,59 @@ fn epoch_restart_discards_candidate_and_foreign_pages_cannot_replace_live_data()
         .0;
     assert_eq!(replacement.model_epoch(), Some([2; 16]));
     assert_eq!(replacement.entries()[0].version, 0);
+}
+
+#[test]
+fn a_stream_that_does_not_resume_reveals_missed_changes_by_its_head() {
+    let open = |client: Client, head: u64, resumed: bool| {
+        client.receive(&wire(
+            "connected",
+            0,
+            0,
+            json!({"connected":{"headSeq":head.to_string(),"resumed":resumed}}),
+            false,
+        ))
+    };
+    let mut first = page(EPOCH, 5);
+    first.next_page_token = "more".into();
+    let mut last = page(EPOCH, 5);
+    last.games.clear();
+    // The stream breaks during the first load, before there is a resume point.
+    let mut client = open(Client::new(Library::empty(budgets())), 5, false);
+    client.library = client.library.begin_rebuild().0.page(&first).0;
+    let broken = client.receive(b"event: heartbeat\n\n");
+    assert!(broken.library.resume_point().is_none());
+    let reopened = broken.reconnect().unwrap();
+
+    // Nothing was missed: the remaining page completes the load.
+    let current = open(reopened.clone(), 5, false);
+    let (done, decision) = current.library.page(&last).0.complete_rebuild();
+    assert_eq!(decision, Decision::RebuildReplaced);
+    assert_eq!(done.resume_point(), Some(position(5)));
+
+    // Sequence 6 was missed: pages from before it cannot complete the load.
+    let behind = open(reopened.clone(), 6, false);
+    let (failed, decision) = behind.library.page(&last).0.complete_rebuild();
+    assert_eq!(decision, Decision::RebuildGap);
+    let (done, decision) = failed
+        .begin_rebuild()
+        .0
+        .page(&page(EPOCH, 6))
+        .0
+        .complete_rebuild();
+    assert_eq!(decision, Decision::RebuildReplaced);
+    assert_eq!(done.entries()[0].version, 6);
+
+    // The load completes while the new stream is still being opened.
+    let mut early = reopened;
+    let (done, decision) = early.library.page(&last).0.complete_rebuild();
+    assert_eq!(decision, Decision::RebuildReplaced);
+    assert!(!done.rebuilding());
+    early.library = done;
+    assert!(!open(early.clone(), 5, false).library.rebuilding());
+    assert!(open(early.clone(), 6, false).library.rebuilding());
+    // A resumed stream replays the missed events itself.
+    assert!(!open(early, 6, true).library.rebuilding());
 }
 
 #[test]

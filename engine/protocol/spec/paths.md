@@ -121,7 +121,8 @@ contains a `SYMLINK` entry is rejected (`unsupported_symlink`), including during
 
 For each entry in manifest order: for each component of its path in order, §4.1, §4.2, §4.3; then §4.4 for the entry's
 ancestors (shortest first) and then the entry path, each compared with the keys of all closure paths seen so far; then
-§4.5. The first rejection determines the reason; warnings are collected and do not stop the checks.
+§4.5. The first rejection determines the reason; warnings are collected and do not stop the checks. They are reported
+for an accepted manifest; a rejection is reported alone.
 
 Manifest path-component and collision checks identify `Entry.path`, including collisions of ancestor directories;
 the symbolic-link rejection or warning of §4.5 identifies `Entry.type`. Windows component checks invoked for command

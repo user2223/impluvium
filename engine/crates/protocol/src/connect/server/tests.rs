@@ -845,6 +845,22 @@ async fn proxy_exchange(
 #[test]
 fn dispatch_size_token_profile_and_policy_order_precedes_handlers() {
     run(async {
+        let server = Running::new(TestPolicy::default()).await;
+        for coding in ["identity", "Identity", "IDENTITY"] {
+            let before = server.counts();
+            let reply = exchange(
+                server.addr,
+                Method::RevokeSelf.limit().path,
+                "POST",
+                "application/json",
+                &format!("Content-Encoding: {coding}\r\n"),
+                b"{}",
+                false,
+            )
+            .await;
+            assert_eq!(reply.status, 200, "{coding}");
+            assert_eq!(server.counts(), (before.0 + 1, before.1 + 1));
+        }
         let server = Running::new(TestPolicy {
             deny_start: true,
             deny_token: true,

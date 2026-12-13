@@ -64,7 +64,7 @@ The server processes discovery in this order:
 | 9 | `required_client_capabilities` | repeated `string` | optional | ≤ 64 elements, capability names, no duplicates | Capabilities a client must offer (§4). |
 | 10 | `key_fingerprints` | repeated `KeyFingerprint` | optional | ≤ 16 elements | Informational key fingerprints ([trust.md §5](trust.md#5-discovery-fingerprints)). |
 | 11 | `commit` | `string` | optional | 0–64 bytes, display text | Source revision of the server build. |
-| 12 | `source_url` | `string` | required | 1–2 048 bytes, absolute `https` or `http` URL | Where the server's source code is offered. |
+| 12 | `source_url` | `string` | required | 1–2 048 bytes, absolute `https` or `http` URL without user information | Where the server's source code is offered. |
 
 `ProtocolVersion`:
 
@@ -92,7 +92,7 @@ A client reads discovery with the response rules of [transport.md §6](transport
 | Order | Check | Result |
 |---:|---|---|
 | 1 | `discovery = 1` and `product = "impluvium"` | `not_an_impluvium_server` |
-| 2 | The other fields of §2.2 in field-number order, each with the field rules (stage 1) of [encoding.md §7.2](encoding.md#72-the-generic-order): `server_name` and `server_version` (`missing_field`, `invalid_text`), `instance_id` (`invalid_uuid`), `protocol` and its three fields (`missing_field`, `value_out_of_range`), `manifest_formats` (`missing_field`, `duplicate_element`), `capabilities` and `required_client_capabilities` element by element (`invalid_name`, `duplicate_element`), `commit` (`invalid_text`), `source_url` (`missing_field`, `invalid_url`) | as listed |
+| 2 | The other fields of §2.2 in field-number order, each with the field rules (stage 1) of [encoding.md §7.2](encoding.md#72-the-generic-order): `server_name` and `server_version` (`missing_field`, `invalid_text`), `instance_id` (`missing_field`, `invalid_uuid`), `protocol` and its three fields (`missing_field`, `value_out_of_range`), `manifest_formats` (`missing_field`, `duplicate_element`), `capabilities` and `required_client_capabilities` element by element (`invalid_name`, `duplicate_element`), `commit` (`invalid_text`), `source_url` (`missing_field`, `invalid_url`) | as listed |
 | 3 | `manifest_formats` contains 3 | `protocol_unsupported` |
 
 The joint `discovery`/`product` check identifies diagnostic field `""`; it does not choose one of the two fields.
@@ -154,7 +154,7 @@ Registry of this revision:
    other than `identity`. Before reading a body or checking a token or proof, every RPC checks, in order:
 
    1. The method is `POST`; otherwise return `unimplemented` (HTTP 501).
-   2. `Content-Encoding` is absent or `identity`; otherwise return `unimplemented` (HTTP 501), without decompressing.
+   2. `Content-Encoding` is absent or `identity` in any letter case; otherwise return `unimplemented` (HTTP 501), without decompressing.
 
    Neither rejection carries a wire reason.
 4. Clients SHOULD send `Connect-Protocol-Version: 1`. A client MAY send `Connect-Timeout-Ms`.
@@ -170,6 +170,8 @@ Registry of this revision:
    (`GAME_NOT_FOUND`, `VERSION_NOT_FOUND`), never as `permission_denied`.
 9. A method that requires an access token processes a request in this order; the first failing step determines the
    result: the checks of item 3, then item 7; the token checks of [proofs.md §2.4](proofs.md#24-token-use-and-device-state);
+   the `Content-Type` that selects the codec (a missing, repeated or unreadable one is `invalid_argument`, one other than
+   the two of item 1 is `unimplemented`, both without a wire reason);
    decoding and the check order of the request message ([encoding.md §7.1](encoding.md#71-semantic-check-orders)),
    reported with the Connect code of the reason's class
    ([errors.md §4](errors.md#4-mapping-of-local-reasons-to-connect-codes)); the page token (§7 item 6: malformed or
@@ -224,8 +226,8 @@ The request and response fields of the pairing and session methods are listed he
 |---|---|---|---|---|---|
 | 1 | `pairing_id` | `bytes` | required | exactly 16 bytes (`invalid_pairing_id_length`) | Pairing identifier, secret to the device. |
 | 2 | `user_code` | `string` | required | exactly 9 bytes (`invalid_user_code`); user code syntax of [proofs.md §3.2](proofs.md#32-user-code): four alphabet characters, `-`, four alphabet characters (`invalid_user_code`) | Code to confirm. |
-| 3 | `verification_uri` | `string` | required | 1–2 048 bytes, absolute URL | Approval page. |
-| 4 | `verification_uri_complete` | `string` | required | 1–2 048 bytes, absolute URL | Approval page with the code. |
+| 3 | `verification_uri` | `string` | required | 1–2 048 bytes, absolute `https` or `http` URL without user information (`invalid_url`) | Approval page. |
+| 4 | `verification_uri_complete` | `string` | required | as `verification_uri` | Approval page with the code. |
 | 5 | `interval_seconds` | `uint32` | required | 1–60 | Minimum polling interval. |
 | 6 | `expires_at` | `Timestamp` | required | – | Pairing expiry. |
 
@@ -502,7 +504,8 @@ replaces the old one for later depot requests.
 1. Every `List…` method takes `page_size` and `page_token` and returns `next_page_token`.
 2. `page_size = 0` means 50. Values above 200 are treated as 200. Responses contain at most 200 elements.
 3. `page_token` is empty for the first page. Otherwise it is a `next_page_token` returned by the same method for the
-   same other request fields; the client passes it back unchanged. Tokens are opaque strings of at most 1 024 bytes.
+   same other request fields; the client passes it back unchanged. The other fields, `page_size` included, are compared
+   as sent, so 0 and 50 differ here. Tokens are opaque strings of at most 1 024 bytes.
 4. `next_page_token` is empty if and only if the list has ended.
 5. The order is stable: the server sorts by a fixed sort key and then by identifier. There are no offsets.
 6. A token is valid for one hour after the server issued it: it is accepted while `now < issued + 3 600 s` and refused
@@ -536,8 +539,8 @@ The server processes all three routes in this order; the first failing step dete
 `Content-Type: application/octet-stream`, exact `Content-Length`, `ETag: "<manifest_id_hex>"`,
 `Cache-Control: private, immutable`. The body is at most 536 870 912 + 16 384 bytes. A path segment that is not 64
 lowercase hexadecimal digits, an unknown manifest and a manifest the user may not access yield 404. The client verifies
-the envelope ([manifest.md](manifest.md)) and checks that `SHA-256(payload)` equals the requested `manifest_id`
-(`manifest_id_mismatch`).
+the envelope and the payload ([manifest.md](manifest.md)) and then checks that `SHA-256(payload)` equals the requested
+`manifest_id` (`manifest_id_mismatch`).
 
 This document/URL identity check identifies diagnostic field `""`; the URL identifier is not a schema field.
 

@@ -196,10 +196,11 @@ data: {"epoch":"<…>","seq":"42","time":"2026-01-01T00:00:01Z","prevSeq":"41","
 
 id: <32 lowercase hex digits: epoch>-42
 event: heartbeat
-data: {"epoch":"<…>","seq":"42","time":"2026-01-01T00:00:31Z","heartbeat":{}}
+data: {"epoch":"<…>","seq":"42","time":"2026-01-01T00:00:30Z","heartbeat":{}}
+
 ```
 
-The `retry` value is chosen by the server. `Connected` carries no `seq`, so ProtoJSON omits it. The client resumed
+Every event, the last one included, ends with an empty line. The `retry` value is chosen by the server. `Connected` carries no `seq`, so ProtoJSON omits it. The client resumed
 with `<epoch>-41`, so the stream chain starts at 41: event 42 carries `prevSeq` 41. A client whose last applied sequence
 number was 41 applies it (`prevSeq` 41 ≤ 41 < 42) and then sees from the heartbeat (`seq` 42) that nothing was lost.
 

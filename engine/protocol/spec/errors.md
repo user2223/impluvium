@@ -115,7 +115,8 @@ client abandons the body and classifies the response under §6.
 | 7 | At most one detail has `type` `impluvium.v2.ErrorInfo` | – |
 | 8 | That detail's decoded value passes the binary profile, the limits and the field rules of the table in §1 (stage 1 of the generic order of [encoding.md §7.2](encoding.md#72-the-generic-order); a metadata key outside `0x21`–`0x7E` is `invalid_text`); the value syntax of a registered key in §1.1 is a server obligation that a client does not check | – |
 
-Unknown members and details of other types are ignored within these limits. If any check fails, the body is a broken
+Checks 4 to 7 may run in document order, because every failure has the same result; which of them failed is not a
+stable reason. Unknown members and details of other types are ignored within these limits. If any check fails, the body is a broken
 body (§6): it never reaches the internal error decoder, and the client produces a local bounded error instead.
 
 The Connect JSON wrapper's `code`, `message`, `details`, `type` and `value` are not schema fields; their pre-check
@@ -283,6 +284,8 @@ fails the pre-check of §3.2, is classified by the table below, subject to the t
 [transport.md §6](transport.md#6-response-protection) and the redirect rules of
 [transport.md §7](transport.md#7-redirects). Size failures in response heads received before the body, redirect and
 content-coding failures take precedence over this table.
+
+A response with the expected success status but a wrong `Content-Type` is a `broken_error_body`.
 
 For an error response, a wrong `Content-Type` at transport step 4 is a failure of §3.2's first check and uses this
 table without reading the body. Otherwise, transport step 5 reads the body under the 65 536-byte error-body limit

@@ -136,7 +136,7 @@ The diagnostic field for `ticket_key_retired` is `DepotTicketClaims.iat`, as in 
 
 Hard revocation removes a key from the acceptance set immediately, increases the set generation and invalidates every
 cache entry that the key validated. Tickets signed only by a revoked key are rejected from then on
-(`no_trusted_signature`).
+(`no_trusted_signature`). The set is never empty: revoking its only key adds a new current key in the same change.
 
 ### 4.5 Responsibilities outside this specification
 

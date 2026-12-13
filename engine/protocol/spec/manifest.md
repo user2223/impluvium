@@ -405,7 +405,7 @@ following checks; the first failing check determines the reason.
 | 13 | For each chunk in table order: `id` has 32 bytes (`invalid_chunk_id`), `size ≠ 0` (`chunk_size_zero`), `size ≤ 16 777 216` (`chunk_size_too_large`), `id` greater than the previous id (`unsorted_chunks`) | as listed |
 | 14 | For each entry in order, the checks of §10.1 | as listed |
 | 15 | `total_size` equals the sum | `total_size_mismatch` or `size_overflow` |
-| 16 | Every chunk is referenced; the first unreferenced index in table order is reported | `unreferenced_chunk` |
+| 16 | Every chunk is referenced | `unreferenced_chunk` |
 | 17 | If the Windows profile is requested: [paths.md §4](paths.md#4-windows-profile) | Windows reasons |
 
 Diagnostic fields follow [errors.md §5](errors.md#5-local-reason-catalog). Nested header checks identify
@@ -440,8 +440,9 @@ For entry `i`, in this order:
    their descendants, so this check only looks at earlier entries.
 4. `type` is a listed value (`invalid_entry_type`).
 5. Fields allowed for the type (§5): `size`, `hash`, `symlink_target`, `chunk_indexes` in this order
-   (`invalid_entry_fields`); for regular files a `hash` of 32 bytes (`invalid_hash_length`). For a non-empty regular file,
-   `chunk_indexes` must have at least one element (`invalid_entry_fields`, `Entry.chunk_indexes`).
+   (`invalid_entry_fields`). For regular files, `hash` has 32 bytes (`invalid_hash_length`); this is checked in the place
+   of `hash`, before `symlink_target`. For a non-empty regular file, `chunk_indexes` must have at least one element
+   (`invalid_entry_fields`, `Entry.chunk_indexes`).
 6. `mode` (`invalid_mode`).
 7. Regular files with `size = 0`: `hash` equals the hash of the empty byte string under the manifest's algorithm
    (`empty_file_hash_mismatch`). Regular files with `size > 0`: each index in order (`chunk_index_out_of_range`); the

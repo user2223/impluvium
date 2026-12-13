@@ -28,11 +28,11 @@ Wire types 1 (I64) and 5 (I32) therefore only occur in unknown fields.
 | Type | Wire type | JSON form | Fields |
 |---|---|---|---|
 | `uint32` | 0 (VARINT) | number (string accepted) | `Manifest.format`, `Entry.mode`, `Discovery.discovery`, `ProtocolVersion.major`, `ProtocolVersion.revision`, `ProtocolVersion.min_client_revision`, `StartPairingResponse.interval_seconds`, `ListDevicesRequest.page_size`, `ListLibraryRequest.page_size`, `ListVersionsRequest.page_size`, `DepotEndpoint.priority`, `ErrorInfo.retry_after_seconds` |
-| repeated `uint32` | 0 (unpacked) or 2 (packed) | array of numbers | `Entry.chunk_indexes`, `Discovery.manifest_formats` |
+| repeated `uint32` | 0 (unpacked) or 2 (packed) | array of numbers (strings accepted) | `Entry.chunk_indexes`, `Discovery.manifest_formats` |
 | `uint64` | 0 (VARINT) | string (number accepted) | `Manifest.total_size`, `Chunking.min_size`, `Chunking.avg_size`, `Chunking.max_size`, `Entry.size`, `Chunk.size`, `ReleaseDescriptor.revision`, `ReleaseDescriptor.manifest_size`, `ReleaseDescriptor.install_size`, `ListLibraryResponse.snapshot_seq`, `GameSummary.entry_version`, `VersionSummary.install_size`, `VersionSummary.manifest_size`, `VersionSummary.descriptor_revision`, `ServerEvent.seq`, `ServerEvent.prev_seq`, `Connected.head_seq` |
 | `bool` | 0 (VARINT); accepted: 0 is `false`, every other value is `true`; producers write only 1 (and omit `false`) | `true`/`false` | `SetupStep.idempotent`, `Device.current`, `Connected.resumed`, `LibraryChanged.deleted` |
 | enum | 0 (VARINT) | name string (number accepted) | singular: `Header.hash_algorithm`, `Chunking.algorithm`, `Entry.type`, `ReleaseDescriptor.kind`, `LaunchOption.platform`, `SetupStep.platform`, `KeyFingerprint.role`, `ErrorInfo.reason`, `CompleteSessionRequest.scope`, `CompleteSessionResponse.scope`, `VersionSummary.kind`, `ResyncRequired.reason`, `SessionEnded.reason` |
-| repeated enum | 0 (unpacked) or 2 (packed) | array of name strings | `GameSummary.platforms`, `VersionSummary.platforms` |
+| repeated enum | 0 (unpacked) or 2 (packed) | array of name strings (numbers accepted) | `GameSummary.platforms`, `VersionSummary.platforms` |
 | `string` | 2 (LEN) | string | all `string` fields, including repeated ones and map keys and values |
 | `bytes` | 2 (LEN) | base64 string | all `bytes` fields, including repeated ones |
 | message | 2 (LEN) | object | all message-typed fields |
