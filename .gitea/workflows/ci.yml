@@ -967,7 +967,7 @@ jobs:
           done
           timeout 5 buildctl --addr "$address" debug workers >/dev/null
           bk() {
-            timeout --kill-after=10s 75m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
+            timeout --kill-after=10s 120m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
             build=$!
             result=0
             wait "$build" || result=$?
