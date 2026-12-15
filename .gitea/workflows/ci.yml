@@ -941,7 +941,7 @@ jobs:
           set -eu
           export XDG_RUNTIME_DIR="$BUILD_RUNTIME"
           timeout --kill-after=10s 150m rootlesskit --net=host --disable-host-loopback --copy-up=/etc --copy-up=/run \
-            buildkitd --oci-worker-no-process-sandbox --root "$XDG_RUNTIME_DIR/state" \
+            buildkitd --oci-worker-no-process-sandbox --root "$BUILD_STATE" \
             --addr "unix://$XDG_RUNTIME_DIR/bk.sock" > "$OUT/buildkitd.log" 2>&1 &
           daemon=$!
           build=""
@@ -966,6 +966,7 @@ jobs:
             sleep 1
           done
           timeout 5 buildctl --addr "$address" debug workers >/dev/null
+          timeout 5 buildctl --addr "$address" debug workers -v | grep -i snapshotter || true
           bk() {
             timeout --kill-after=10s 120m buildctl --addr "$address" build --frontend dockerfile.v0 --progress plain "$@" &
             build=$!
@@ -1000,12 +1001,16 @@ jobs:
           EOS
           chmod 0755 "$RUNNER_TEMP/build.sh"
           build_runtime="$(mktemp -d)"
+          # BuildKit state on the job's workspace volume, outside the checkout: on the container's overlay
+          # root file system BuildKit falls back to its native snapshotter, which copies every layer.
+          build_state="$(dirname "$(dirname "$GITHUB_WORKSPACE")")/.buildkit"
+          install -d -m 0700 -o builder "$build_state"
           build_receipt="$(mktemp)"
-          trap 'if [ "$(cat "$build_receipt")" = reaped ]; then rm -rf "$build_runtime"; fi; rm -f "$build_receipt"' EXIT
+          trap 'if [ "$(cat "$build_receipt")" = reaped ]; then rm -rf "$build_runtime" "$build_state"; fi; rm -f "$build_receipt"' EXIT
           chown builder "$build_runtime"
           python3 -I -B tools/ci/oci-smoke-supervisor.py \
             runuser -u builder -- env OUT="$RUNNER_TEMP/out" CONTROL="$RUNNER_TEMP/control" \
-            BUILD_RUNTIME="$build_runtime" \
+            BUILD_RUNTIME="$build_runtime" BUILD_STATE="$build_state" \
             IMPLUVIUM_VERSION="$IMPLUVIUM_VERSION" GITHUB_SHA="$GITHUB_SHA" bash "$RUNNER_TEMP/build.sh" 3>"$build_receipt"
           test "$(cat "$build_receipt")" = reaped
       - name: Legacy image leak test (the Rust image is scanned during smoke)
