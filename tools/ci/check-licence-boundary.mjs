@@ -15,7 +15,8 @@ export function cargoGraph(file, root) {
   const packages = new Map();
   for (const pkg of metadata.packages) {
     if (!path.isAbsolute(pkg.manifest_path)) throw new InputError(problem(file, 1, 'metadata manifest paths must be absolute'));
-    packages.set(pkg.id, { id: pkg.id, name: pkg.name, manifest: pkg.manifest_path, license: pkg.license, licenseFile: pkg.license_file });
+    packages.set(pkg.id, { id: pkg.id, name: pkg.name, manifest: pkg.manifest_path, license: pkg.license,
+      licenseFile: pkg.license_file, repository: pkg.source === null ? true : undefined });
   }
   for (const id of metadata.workspace_members) {
     if (!inside(root, packages.get(id).manifest)) throw new InputError(problem(file, 1, 'workspace member manifest is outside --root'));
@@ -40,6 +41,8 @@ export function check(options) {
   if (existsSync(path.join(root, referencePath, 'package.json'))) installedGraphs(root);
   return [
     ...traverse(cargo, root, rules),
+    ...cargo.roots.map(id => cargo.packages.get(id)).filter(pkg => pkg.license !== '0BSD')
+      .map(pkg => problem(path.relative(root, pkg.manifest), 1, `${pkg.name}: engine Cargo packages require 0BSD`)),
     ...traverse(npm, root, rules),
   ];
 }

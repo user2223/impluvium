@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { check } from '../check-licence-boundary.mjs';
 import { invoke, replace, repository, temporary } from './helpers.mjs';
 
 function graph(t, transform = () => {}) {
@@ -13,13 +14,13 @@ function graph(t, transform = () => {}) {
   writeFileSync(path.join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  engine/npm: {}\npackages: {}\nsnapshots: {}\n");
   writeFileSync(path.join(root, 'pnpm-graph.json'), JSON.stringify([{ name: 'types', version: '1.0.0', path: path.join(root, 'engine/npm') }]));
   const packages = [
-    ['core', 'engine/core', 'Apache-2.0'],
-    ['shared', 'engine/shared', 'MIT'],
+    ['core', 'engine/core', '0BSD'],
+    ['shared', 'engine/shared', '0BSD'],
     ['service', 'server/crates/service', 'MPL-2.0'],
     ['registry-helper', 'registry/helper', 'MIT'],
   ].map(([name, directory, license]) => ({ id: name, name, manifest_path: path.join(root, directory, 'Cargo.toml'), license, license_file: null }));
   mkdirSync(path.join(root, 'engine/shared'), { recursive: true });
-  writeFileSync(path.join(root, 'engine/shared/Cargo.toml'), '[package]\nname = "shared"\nversion = "1.0.0"\nlicense = "MIT"\n');
+  writeFileSync(path.join(root, 'engine/shared/Cargo.toml'), '[package]\nname = "shared"\nversion = "1.0.0"\nlicense = "0BSD"\n');
   packages[3].manifest_path = path.join(temporary(t), 'registry/helper/Cargo.toml');
   const data = {
     version: 1, workspace_root: root, workspace_members: ['core', 'shared', 'service'], packages,
@@ -34,6 +35,11 @@ function graph(t, transform = () => {}) {
   const metadata = path.join(root, 'metadata.json');
   writeFileSync(metadata, JSON.stringify(data));
   return ['--root', root, '--metadata', metadata, '--pnpm-graph', path.join(root, 'pnpm-graph.json'), '--pnpm-lock', path.join(root, 'pnpm-lock.yaml')];
+}
+
+function graphIssues(t, transform) {
+  const [, root, , metadata, , pnpmGraph, , pnpmLock] = graph(t, transform);
+  return check({ root, metadata, 'pnpm-graph': pnpmGraph, 'pnpm-lock': pnpmLock }).join('\n');
 }
 
 test('licence boundary: unreachable MPL packages are allowed in resolved metadata', t => {
@@ -163,6 +169,38 @@ test('licence boundary: inherited copyleft paths outside the server tree are for
   const result = invoke('check-licence-boundary', args, 1);
   assert.match(result.stderr, /crosses outside engine/);
   assert.match(result.stderr, /not permitted/);
+});
+
+test('licence boundary: reachable AGPL path crates outside the checkout fail both rules', t => {
+  const issues = graphIssues(t, data => {
+    const dependency = data.packages[3];
+    dependency.source = null;
+    dependency.license = 'AGPL-3.0-only';
+  });
+  assert.match(issues, /crosses outside engine/);
+  assert.match(issues, /licence expression is not permitted/);
+});
+
+test('licence boundary: an engine crate reaching a copyleft registry crate through a permissive crate fails', t => {
+  const issues = connected => graphIssues(t, data => {
+    const helper = data.packages.find(pkg => pkg.id === 'registry-helper');
+    helper.source = 'registry';
+    data.packages.push({ ...helper, id: 'registry-copyleft', name: 'registry-copyleft',
+      manifest_path: path.resolve(path.dirname(helper.manifest_path), '../copyleft/Cargo.toml'),
+      license: 'MIT AND MPL-2.0' });
+    const nodes = new Map(data.resolve.nodes.map(node => [node.id, node]));
+    nodes.get('core').dependencies = connected ? [helper.id] : [];
+    nodes.get('shared').dependencies = [];
+    nodes.get(helper.id).dependencies = ['registry-copyleft'];
+    data.resolve.nodes.push({ id: 'registry-copyleft', dependencies: [] });
+  });
+  assert.match(issues(true), /registry-copyleft: licence expression is not permitted/);
+  assert.equal(issues(false), '');
+});
+
+test('licence boundary: engine Cargo roots require 0BSD', t => {
+  const issues = graphIssues(t, data => { data.packages[0].license = 'MIT'; });
+  assert.match(issues, /engine Cargo packages require 0BSD/);
 });
 
 for (const license of ['GPL-3.0-only', 'LGPL-2.1-or-later', 'AGPL-3.0-only', 'MIT AND MPL-2.0']) {

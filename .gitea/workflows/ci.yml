@@ -793,10 +793,44 @@ jobs:
             --metadata "$RUNNER_TEMP/metadata.json" --input /work/results/fuzz-clippy.jsonl \
             --package impluvium-protocol-fuzz --package impluvium-protocol
           node --test engine/protocol/fuzz/differential/test/*.test.mjs
+      - name: Engine workspace build, Clippy and tests
+        run: |
+          engine_members=(impluvium-platform impluvium-engine impluvium-launch impluvium-builder impluvium-cli impl-log impluvium-testkit)
+          engine_selection=()
+          engine_reports=()
+          for engine_member in "${engine_members[@]}"; do
+            engine_selection+=(-p "$engine_member")
+            engine_reports+=(--package "$engine_member")
+          done
+          cargo build --locked --offline --profile release-engine "${engine_selection[@]}"
+          cargo clippy --locked --offline --profile release-engine --all-targets --message-format=json \
+            "${engine_selection[@]}" -- -D warnings > "$RUNNER_TEMP/engine-clippy.jsonl"
+          cargo test --locked --offline --profile release-engine --no-fail-fast \
+            "${engine_selection[@]}" 2>&1 | tee "$RUNNER_TEMP/engine-tests.txt"
+          previous=()
+          if [ -f "$RUNNER_TEMP/base/clippy-baseline.json" ]; then
+            previous=(--previous-baseline "$RUNNER_TEMP/base/clippy-baseline.json")
+          fi
+          node tools/ci/clippy-ratchet.mjs --baseline tools/ci/clippy-baseline.json "${previous[@]}" \
+            --metadata "$RUNNER_TEMP/metadata.json" --input "$RUNNER_TEMP/engine-clippy.jsonl" "${engine_reports[@]}"
+          previous=()
+          if [ -f "$RUNNER_TEMP/base/test-baseline.json" ]; then
+            previous=(--previous-baseline "$RUNNER_TEMP/base/test-baseline.json")
+          fi
+          node tools/ci/count-tests.mjs --baseline tools/ci/test-baseline.json "${previous[@]}" \
+            --metadata "$RUNNER_TEMP/metadata.json" --input "$RUNNER_TEMP/engine-tests.txt" "${engine_reports[@]}"
       - name: Attest product source independently from Git objects
         run: node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/source.json
       - name: Protocol package-feature evidence, contracts and separate ratchets
-        run: node tools/ci/protocol-matrix.mjs --root . --contract tools/ci/protocol-graph.json --source-sha "$GITHUB_SHA" --source-receipt /work/results/source.json --windows-tools /work/llvm-mingw --out /work/results/profiles --previous-baselines "$RUNNER_TEMP/base" --previous-comparison "$RUNNER_TEMP/base/comparison/source.json" --previous-source-receipt "$RUNNER_TEMP/base/source.json"
+        run: |
+          node tools/ci/protocol-matrix.mjs --root . --contract tools/ci/protocol-graph.json --source-sha "$GITHUB_SHA" --source-receipt /work/results/source.json --windows-tools /work/llvm-mingw --out /work/results/profiles --previous-baselines "$RUNNER_TEMP/base" --previous-comparison "$RUNNER_TEMP/base/comparison/source.json" --previous-source-receipt "$RUNNER_TEMP/base/source.json"
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=/work/llvm-mingw/bin/x86_64-w64-mingw32-clang \
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS='-C target-feature=+crt-static' \
+          CC_x86_64_pc_windows_gnullvm=/work/llvm-mingw/bin/x86_64-w64-mingw32-clang \
+          CXX_x86_64_pc_windows_gnullvm=/work/llvm-mingw/bin/x86_64-w64-mingw32-clang++ \
+          AR_x86_64_pc_windows_gnullvm=/work/llvm-mingw/bin/llvm-ar \
+          cargo build --locked --offline --target x86_64-pc-windows-gnullvm --target-dir /work/engine-windows \
+            -p impluvium-engine -p impluvium-builder -p impluvium-platform -p impluvium-launch -p impluvium-client
       - name: HTTP contracts behind pinned reverse proxies
         run: |
           mkdir -p /work/results/http/client /work/results/http/server

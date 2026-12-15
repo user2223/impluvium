@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 the impluvium contributors
+# SPDX-License-Identifier: 0BSD
+
+allow-dbg-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-unwrap-in-tests = true
+
+# These Path methods perform I/O through an otherwise lexical path type.
+disallowed-methods = [
+  "std::path::Path::canonicalize",
+  "std::path::Path::exists",
+  "std::path::Path::is_dir",
+  "std::path::Path::is_file",
+  "std::path::Path::is_symlink",
+  "std::path::Path::metadata",
+  "std::path::Path::read_dir",
+  "std::path::Path::read_link",
+  "std::path::Path::symlink_metadata",
+  "std::path::Path::try_exists",
+]

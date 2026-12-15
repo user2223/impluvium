@@ -11,7 +11,7 @@ import { workspaceRequirements } from '../protocol-requirements.mjs';
 import { check, legacyIssues } from '../check-protocol-graph.mjs';
 import { writeContract } from '../write-protocol-contract.mjs';
 
-function fixture(t) {
+function fixture(t, configure = () => {}) {
   const value = evidence(t), manifest = path.join(value.root, 'legacy/Cargo.toml');
   mkdirSync(path.dirname(manifest)); writeFileSync(manifest, '[package]\nname = "legacy"\nversion = "1.0.0"\n');
   value.metadata.packages.push({ id: 'legacy', name: 'legacy', version: '1.0.0', source: null, manifest_path: manifest,
@@ -22,6 +22,7 @@ function fixture(t) {
   value.metadata.resolve.nodes.push({ id: 'legacy', features: [], dependencies: ['blake'], deps: [
     { name: 'blake3', pkg: 'blake', dep_kinds: [{ kind: null, target: null }] },
   ] });
+  configure(value);
   const source = attest(value.root), raw = path.join(value.input, 'all.json'), workspace = path.join(value.input, 'workspace.json');
   const requirements = workspaceRequirements(value.metadata, value.root);
   const report = { version: 3, scope: 'all-targets-conservative', root: value.root, source, sourceSha: source.commit, baseSha: source.commit,
@@ -38,6 +39,20 @@ function fixture(t) {
   return { ...value, report, workspace, save, options: { root: value.root, contract: value.contractFile, workspace, 'source-sha': source.commit } };
 }
 test('complete workspace proof replays paths and declared requirements', t => assert.deepEqual(check(fixture(t).options), []));
+test('complete workspace proof checks the classified engine product source', t => {
+  const value = fixture(t, ({ root, data, metadata }) => {
+    const name = 'impluvium-engine';
+    const manifest = path.join(root, data.enginePackages[name].manifest);
+    const source = path.join(path.dirname(manifest), 'src/lib.rs');
+    mkdirSync(path.dirname(source), { recursive: true });
+    writeFileSync(manifest, '[package]\nname = "impluvium-engine"\nversion = "1.0.0"\nlicense = "0BSD"\n');
+    writeFileSync(source, 'fn probe() { panic!(); }\n');
+    metadata.packages.push({ id: name, name, version: '1.0.0', source: null, manifest_path: manifest, features: {}, dependencies: [] });
+    metadata.workspace_members.push(name);
+    metadata.resolve.nodes.push({ id: name, features: [], dependencies: [], deps: [] });
+  });
+  assert.match(check(value.options).join('\n'), /engine\/crates\/engine\/src\/lib.rs:1: forbidden panic/);
+});
 test('same tree with another expected commit rejects workspace evidence and contract writing', t => {
   const value = fixture(t), raw = Buffer.from(value.report.source.commitObject, 'base64');
   const other = gitObject('commit', Buffer.concat([raw, Buffer.from('Different commit message\n')]));

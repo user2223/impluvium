@@ -15,6 +15,13 @@ members = [
   "libraries/libarchive",
   "engine/crates/protocol",
   "engine/crates/client",
+  "engine/crates/platform",
+  "engine/crates/engine",
+  "engine/crates/launch",
+  "engine/crates/builder",
+  "engine/crates/cli",
+  "engine/crates/impl-log",
+  "engine/crates/testkit",
   "engine/protocol/xtask",
   "engine/protocol/benchmarks/hashchunk",
   "engine/protocol/fuzz",
@@ -41,6 +48,13 @@ default-members = [
   "libraries/libarchive",
   "engine/crates/protocol",
   "engine/crates/client",
+  "engine/crates/platform",
+  "engine/crates/engine",
+  "engine/crates/launch",
+  "engine/crates/builder",
+  "engine/crates/cli",
+  "engine/crates/impl-log",
+  "engine/crates/testkit",
   "engine/protocol/xtask",
   "engine/protocol/benchmarks/hashchunk",
 ]
@@ -52,9 +66,30 @@ default-members = [
 [workspace.package]
 version = "0.1.0-dev.1"
 
+[workspace.dependencies]
+tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unwrap_used = "deny"
+
 # Profiles apply to every member. The release profile stays neutral: the server
 # image builds torrential with it.
 [profile.release]
+
+[profile.release-engine]
+inherits = "release"
+panic = "unwind"
 
 # Release profile of the desktop client:
 #   pnpm exec tauri build -- --profile release-desktop

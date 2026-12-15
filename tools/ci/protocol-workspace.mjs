@@ -3,11 +3,13 @@ import { fail } from './protocol-contract.mjs';
 import { plainObject } from './common.mjs';
 import { toml } from './toml.mjs';
 import { engineManifests } from './engine-manifests.mjs';
+import { engineBuildPackages } from './engine-boundaries.mjs';
 
 const toolManifests = {
   'impluvium-protocol-xtask': 'engine/protocol/xtask/Cargo.toml',
   'impluvium-hashchunk-bench': 'engine/protocol/benchmarks/hashchunk/Cargo.toml',
   'impluvium-protocol-fuzz': 'engine/protocol/fuzz/Cargo.toml',
+  'impluvium-testkit': 'engine/crates/testkit/Cargo.toml',
 };
 
 const badPackages = new Set(['ring', 'native-tls', 'openssl', 'openssl-sys', 'prost', 'pbjson', 'tonic', 'flate2', 'zstd']);
@@ -15,7 +17,7 @@ const badFeatures = { connectrpc: ['gzip', 'zstd', 'client-tls'], reqwest: ['sys
 
 export function engineCoverage(metadata, root, data, source) {
   if (!Array.isArray(source?.files)) fail('engine coverage needs the attested file catalogue');
-  const covered = new Set(Object.values(data.profiles).flatMap(profile => profile.roots));
+  const covered = new Set([...Object.values(data.profiles).flatMap(profile => profile.roots), ...engineBuildPackages]);
   const manifests = new Set(metadata.packages.map(pkg => path.resolve(pkg.manifest_path)));
   for (const file of engineManifests(root, source)) {
     const parsed = toml(path.join(root, file)).data;

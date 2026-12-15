@@ -6,7 +6,7 @@ import { protocolSteps, protocolWorkflowIssues } from '../protocol-workflow.mjs'
 
 const source = () => yamlData(fileURLToPath(new URL('../../../.gitea/workflows/ci.yml', import.meta.url)));
 test('the real workflow satisfies all exact required execution blocks', () => {
-  assert.equal(protocolSteps.length, 30);
+  assert.equal(protocolSteps.length, 31);
   assert.deepEqual(protocolWorkflowIssues(source()), []);
 });
 const mutations = {
@@ -116,6 +116,27 @@ test('hashchunk Clippy cannot omit the protocol dependency from its ratchet sele
   assert.ok(step.run.includes('--package impluvium-hashchunk-bench --package impluvium-protocol'));
   step.run = step.run.replace(' --package impluvium-protocol', '');
   assert.ok(protocolWorkflowIssues(workflow).length);
+});
+
+test('the engine Rust step cannot omit a workspace member', () => {
+  const workflow = source(), step = workflow.jobs.rust.steps.find(item => item.name === 'Engine workspace build, Clippy and tests');
+  assert.ok(step.run.includes(' impluvium-testkit'));
+  step.run = step.run.replace(' impluvium-testkit', '');
+  assert.match(protocolWorkflowIssues(workflow).join('\n'), /required execution block differs: Engine workspace/);
+});
+
+test('the Windows engine build requires its package selection, default features and static CRT', () => {
+  for (const [before, after] of [
+    [' -p impluvium-launch', ''],
+    ['cargo build --locked', 'cargo build --no-default-features --locked'],
+    ['+crt-static', '-crt-static'],
+  ]) {
+    const workflow = source(), step = workflow.jobs.rust.steps.find(item =>
+      item.name === 'Protocol package-feature evidence, contracts and separate ratchets');
+    assert.ok(step.run.includes(before));
+    step.run = step.run.replace(before, after);
+    assert.match(protocolWorkflowIssues(workflow).join('\n'), /required execution block differs: Protocol package-feature evidence/);
+  }
 });
 
 for (const mutation of [

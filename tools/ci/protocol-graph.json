@@ -76,6 +76,34 @@
       "manifest": "engine/crates/client/Cargo.toml",
       "kind": "product"
     },
+    "impluvium-platform": {
+      "manifest": "engine/crates/platform/Cargo.toml",
+      "kind": "product"
+    },
+    "impluvium-engine": {
+      "manifest": "engine/crates/engine/Cargo.toml",
+      "kind": "product"
+    },
+    "impluvium-launch": {
+      "manifest": "engine/crates/launch/Cargo.toml",
+      "kind": "product"
+    },
+    "impluvium-builder": {
+      "manifest": "engine/crates/builder/Cargo.toml",
+      "kind": "product"
+    },
+    "impluvium-cli": {
+      "manifest": "engine/crates/cli/Cargo.toml",
+      "kind": "product"
+    },
+    "impl-log": {
+      "manifest": "engine/crates/impl-log/Cargo.toml",
+      "kind": "product"
+    },
+    "impluvium-testkit": {
+      "manifest": "engine/crates/testkit/Cargo.toml",
+      "kind": "tool"
+    },
     "impluvium-protocol-xtask": {
       "manifest": "engine/protocol/xtask/Cargo.toml",
       "kind": "tool"

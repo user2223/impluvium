@@ -5,6 +5,7 @@ import { cargoMetadata } from './metadata.mjs';
 import { contract, environmentNames, equal, fail, hash, linux, selection, windows, windowsPins } from './protocol-contract.mjs';
 import { cargoStream, parsePackages, permissionCandidate, testTranscript, toolCalls, unusedTools } from './protocol-evidence.mjs';
 import { workspacePaths } from './protocol-workspace.mjs';
+import { engineDependencyIssues, engineSourceIssues } from './engine-boundaries.mjs';
 import { fileDigest, textLines } from './protocol-io.mjs';
 import { verifySource } from './protocol-source.mjs';
 import { verifyWindows, verifyWindowsVersion } from './protocol-windows.mjs';
@@ -108,7 +109,11 @@ export function checkDiagnostics(options) {
     const paths = workspacePaths(metadata, 'all', root, data, report.source);
     if (!equal(paths, report.paths)) fail('workspace paths differ from complete raw graphs');
     if (!equal(workspaceRequirements(metadata, root), report.requirements)) fail('workspace requirements differ from raw declarations');
-    return legacyIssues(data, report).map(message => ({ code: 'legacy-policy', file: options.contract, line: 1, message }));
+    return [
+      ...legacyIssues(data, report).map(message => ({ code: 'legacy-policy', file: options.contract, line: 1, message })),
+      ...engineDependencyIssues(metadata, root, data.enginePackages),
+      ...engineSourceIssues(metadata, root, data.enginePackages, report.source),
+    ];
   }
   required(options, 'input');
   const input = path.resolve(options.input), invocation = json(path.join(input, 'invocation.json'));
@@ -222,7 +227,7 @@ export function checkDiagnostics(options) {
 export const check = options => checkDiagnostics(options).map(issue => `${issue.file}:${issue.line}: ${issue.message}`);
 
 await cli(import.meta.url, `Usage: node tools/ci/check-protocol-graph.mjs --root DIR --contract FILE --source-sha SHA --input DIR
-Or --workspace FILE with the same required source-sha for the complete workspace legacy-path report. Read-only: never starts Cargo or a shell.
+Or --workspace FILE with the same required source-sha to check workspace paths and engine boundaries. Read-only: never starts Cargo or a shell.
 Verify the resolved package/feature set, actual arguments, artifacts and compiler/archiver/linker calls.
 Empty permissions and incomplete legacy exceptions fail closed. Engine roots never receive legacy exceptions.
 Exit: 0 passed, 1 contract violation, 2 missing, ambiguous or inconsistent evidence.`, {

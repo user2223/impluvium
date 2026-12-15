@@ -3264,6 +3264,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "impl-log"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
 name = "impluvium"
 version = "0.1.0-dev.1"
 dependencies = [
@@ -3328,6 +3335,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "impluvium-builder"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
+name = "impluvium-cli"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
 name = "impluvium-client"
 version = "0.1.0"
 dependencies = [
@@ -3353,6 +3374,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "impluvium-engine"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
 name = "impluvium-hashchunk-bench"
 version = "0.1.0"
 dependencies = [
@@ -3368,6 +3396,20 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "impluvium-launch"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
+
+[[package]]
+name = "impluvium-platform"
+version = "0.1.0"
+dependencies = [
+ "tracing",
 ]
 
 [[package]]
@@ -3404,6 +3446,13 @@ dependencies = [
 [[package]]
 name = "impluvium-protocol-xtask"
 version = "0.1.0"
+
+[[package]]
+name = "impluvium-testkit"
+version = "0.1.0"
+dependencies = [
+ "tracing",
+]
 
 [[package]]
 name = "indexmap"
