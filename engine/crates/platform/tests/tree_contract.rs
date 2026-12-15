@@ -3,10 +3,8 @@
 
 use std::{
     collections::{HashMap, hash_map::Entry},
-    env, fs,
     io::{self, Read},
     path::PathBuf,
-    process,
     sync::{Arc, Mutex},
 };
 
@@ -17,6 +15,15 @@ use impluvium_platform::{
         sync_file_and_parent, sync_move_parents,
     },
 };
+
+#[cfg(target_os = "linux")]
+#[path = "support/linux.rs"]
+mod linux;
+
+#[path = "support/test_root.rs"]
+mod test_root;
+
+use test_root::TestRoot;
 
 fn assert_kind<T>(result: Result<T, Error>, expected: ErrorKind) {
     assert_eq!(result.err().map(|error| error.kind()), Some(expected));
@@ -41,13 +48,9 @@ fn read_contents<T: Tree>(tree: &T, parent: &T::Dir, name: &EntryName) -> Result
 // These sequences take a Tree so they can be used with any backend that
 // arranges the named fixtures and supplies the corresponding held parents.
 fn lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir, restricted: &T::Dir) -> Result<(), Error> {
+    readable_lookup_outcomes(tree, readable)?;
     let present = EntryName::new("present")?;
     let missing = EntryName::new("missing")?;
-    let file = tree.open_file(readable, &present)?;
-    let metadata = tree.file_metadata(&file)?;
-    assert_eq!(metadata.kind, EntryKind::File);
-    assert_eq!(tree.entry_metadata(readable, &present)?.id, metadata.id);
-    assert_kind(tree.open_file(readable, &missing), ErrorKind::NotFound);
     assert_kind(
         tree.open_file(restricted, &present),
         ErrorKind::PermissionDenied,
@@ -56,6 +59,17 @@ fn lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir, restricted: &T::Dir) ->
         tree.entry_metadata(restricted, &missing),
         ErrorKind::PermissionDenied,
     );
+    Ok(())
+}
+
+fn readable_lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir) -> Result<(), Error> {
+    let present = EntryName::new("present")?;
+    let missing = EntryName::new("missing")?;
+    let file = tree.open_file(readable, &present)?;
+    let metadata = tree.file_metadata(&file)?;
+    assert_eq!(metadata.kind, EntryKind::File);
+    assert_eq!(tree.entry_metadata(readable, &present)?.id, metadata.id);
+    assert_kind(tree.open_file(readable, &missing), ErrorKind::NotFound);
     Ok(())
 }
 
@@ -261,6 +275,7 @@ fn a_failed_move_parent_flush_can_be_retried_without_moving_again() -> Result<()
     ])
 }
 
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn native_connection_is_unavailable_without_creating_entries() -> io::Result<()> {
     let root = TestRoot::new()?;
@@ -269,30 +284,8 @@ fn native_connection_is_unavailable_without_creating_entries() -> io::Result<()>
         RealTree::open(&root.0.join("missing")),
         ErrorKind::NotAvailable,
     );
-    assert!(fs::read_dir(&root.0)?.next().transpose()?.is_none());
+    assert!(std::fs::read_dir(&root.0)?.next().transpose()?.is_none());
     Ok(())
-}
-
-struct TestRoot(PathBuf);
-
-impl TestRoot {
-    fn new() -> io::Result<Self> {
-        for attempt in 0..100 {
-            let path = env::temp_dir().join(format!("impluvium-tree-{}-{attempt}", process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        }
-        Err(io::Error::from(io::ErrorKind::AlreadyExists))
-    }
-}
-
-impl Drop for TestRoot {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

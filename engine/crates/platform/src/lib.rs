@@ -6,4 +6,6 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod error;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod tree;

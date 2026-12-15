@@ -127,6 +127,8 @@ pub trait Tree: Send + Sync {
     /// Bind the named entry itself, without following a symbolic link. The
     /// returned metadata describes the held source object. Compare identities
     /// while both handles are held if the source was checked through another handle.
+    /// Binding pins the object. On Linux, a process running as the same user
+    /// can still change its name if it bypasses the advisory locks.
     /// Return `NotAvailable` if a source binding cannot be captured.
     fn bind_move_source(
         &self,
@@ -142,6 +144,9 @@ pub trait Tree: Send + Sync {
     /// object. An occupied destination, including a dangling link, returns `AlreadyExists`.
     /// Return `NotAvailable` if either the source binding or atomic no-replace
     /// semantics cannot be guaranteed. These errors leave both names untouched.
+    /// On Linux, RealTree rechecks the held source against its current name
+    /// under the advisory lock. A same-user process that bypasses the lock and
+    /// swaps the name between that check and the move is outside this guarantee.
     /// The caller must separately synchronize both parents to confirm the move.
     fn move_no_replace(
         &self,
@@ -195,10 +200,15 @@ pub fn sync_move_parents<T: Tree + ?Sized>(
     tree.sync_dir(source_parent)
 }
 
-/// The native tree connection is currently unavailable.
+#[cfg(target_os = "linux")]
+pub use crate::linux::RealTree;
+
+/// Stub for platforms without a native tree connection.
+#[cfg(not(target_os = "linux"))]
 #[derive(Debug)]
 pub enum RealTree {}
 
+#[cfg(not(target_os = "linux"))]
 impl RealTree {
     /// Return `NotAvailable` before probing or modifying the supplied root.
     pub fn open(_root: &Path) -> Result<Self, Error> {

@@ -12,5 +12,9 @@ description = "Operating system interfaces for the impluvium engine"
 [dependencies]
 tracing.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+cap-std = "=4.0.3"
+rustix = { version = "=1.1.6", features = ["fs", "process"] }
+
 [lints]
 workspace = true

@@ -13,8 +13,8 @@ identity during cache validation or recovery is `identity_changed`.
 Backends must confine operations to their root and reject foreign handles.
 Payload access must exclude protected metadata directories. Opening an entry
 for traversal or file I/O must reject symbolic links. Builders can inspect a
-link and read its stored target as data. A native backend must bound the
-parent-handle cache and invalidate entries whose identity changed.
+link and read its stored target as data. Any parent-handle cache must be
+bounded and invalidate entries whose identity changed.
 
 Exclusive creation and atomic no-replace moves preserve occupied targets,
 including links. Obtain a source binding and its metadata from
@@ -36,14 +36,75 @@ An unsuccessful lookup reports `not_found` only for confirmed absence.
 and `not_available` remain distinct. On capacity exhaustion, including quota
 failure, preserve any existing resumable state and journal.
 
-`RealTree::open` currently returns `not_available` before opening, probing or
-modifying the root, including on Linux. Native support requires root probes
-for file-system type, case sensitivity, timestamp resolution, symbolic links
-and mount boundaries. The Linux backend is expected to use `cap-std` for
-capability-based directory access and nonblocking exclusive `flock` for write
-operations. Lock contention reports `busy`. Control and lock directories must
-reside on a local file system. NFS, SMB/CIFS, AFS, OCFS2 and FUSE are excluded
-there. Lock files remain in place across release and recovery.
+On Linux, `RealTree::open` holds an existing root with `cap-std` and reads its
+file-system type and mount ID. It leaves the root unchanged. On Windows,
+`RealTree::open` returns `not_available` before accessing the supplied root.
+
+## Linux tree and probes
+
+The Linux tree uses held directory capabilities and single-component lookups.
+It reserves `.impluvium` for control metadata and reserves the temporary probe
+names. Payload lookup also checks the identity of existing control entries to
+reject file-system aliases. Open file handles are checked independently of
+their names and remain usable after a move. Each operation uses the supplied
+parent handle directly. Available space is the number of blocks available to
+the caller multiplied by the fragment size reported by `statvfs`.
+
+`root_mount` reports the `statfs` magic and `statx` mount ID. The
+`probe_mount_boundary` lookup reports a different mount ID even for a bind
+mount on the same volume. Payload lookups reject mount traversal with
+`cross_device`. The Linux backend requires `openat2` and `statx` mount IDs.
+
+`probe_root` requires a writable root. It tests a case variant of a temporary
+name, the modification-time step observed when setting sample timestamps and
+the ability to create a symbolic link. The timestamp result is an observation
+on that mount. If both endpoints of the two-second sample read back alike,
+the resolution is unknown. A probe link creation that returns `EPERM`,
+`EOPNOTSUPP` or `ENOSYS` reports `symlinks = false` and preserves the other
+results. Other access and cleanup errors propagate to the caller.
+
+The Linux threat model is cooperative. Every impluvium process honors the
+advisory locks. RealTree guarantees source bindings, lock exclusivity and
+preservation of foreign files on errors against concurrent RealTree users in
+any process. A process running as the same user can bypass advisory locking
+and swap a name between an identity check and the following name-based
+operation. Such changes are outside the guarantee. RealTree rechecks identity
+where it holds both handles and stops when it detects a different object.
+
+Checked moves use `renameat2` with `RENAME_NOREPLACE` and the held parent
+descriptors. The source binding pins the original entry, including a symbolic
+link itself. The backend checks the name against that object while holding the
+same directory `flock` used by RealTree operations that can remove or move the
+source. A missing or rebound source reports `identity_changed`. Moves require
+a supported local source directory owned by the effective user with group and
+other write permissions disabled.
+
+## Linux locks
+
+Game locks are stored as `<game-id>.lock` under `.impluvium/locks`. The same
+directory holds a separate `library` lock. The lock guard owns the descriptor.
+Dropping it or exiting the process releases the lock, including after a forced
+termination. Lock files remain in place across release and recovery.
+
+Both shared and exclusive `flock` acquisition are nonblocking. An incompatible
+lock reports `busy`. Writers take the game lock exclusively, and launchers can
+hold it in shared mode. The library lock protects short library metadata
+operations. Release the configuration lock after reading its snapshot, then
+take the game lock before the library lock when both are needed.
+
+The lock file opens with close-on-exec, no-follow, nonblocking and
+no-controlling-terminal flags. New lock files use mode `0600` before applying
+the process umask. Only regular files can serve as locks. After acquiring the
+lock, RealTree compares the locked descriptor with the current entry in the
+held lock directory. A mismatch releases the descriptor and retries
+acquisition, up to three attempts. A holder can call `LockGuard::check_identity`
+again. A missing or replaced entry reports `identity_changed` and the caller
+must stop relying on that guard.
+
+The root, control and lock directories must be owned by the effective user and
+have group and other write permissions disabled. Control and lock directories
+must stay on the root mount. The backend rejects NFS, SMB/CIFS, AFS, OCFS2 and
+FUSE there based on the `statfs` file-system type.
 
 ## Durable confirmation
 
