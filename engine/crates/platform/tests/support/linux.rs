@@ -17,9 +17,14 @@ use std::{
 use impluvium_platform::linux::{LockGuard, LockMode};
 
 use super::{
-    EntryKind, EntryName, Error, ErrorKind, RealTree, TestRoot, Tree, assert_kind, lookup_outcomes,
-    move_to_empty_target, preserve_occupied_target, read_contents, readable_lookup_outcomes,
-    sync_directories, sync_file_and_parent, sync_move_parents, test_root::test_root_override,
+    EntryKind, EntryName, Error, ErrorKind, RealTree, TestRoot, Tree, lookup_outcomes,
+    sequences::{
+        MarkerBarriers, assert_kind, marker_is_published, move_to_empty_target,
+        positioned_io_and_directory_barriers, preserve_occupied_target, publish_marker,
+        read_contents, readable_lookup_outcomes,
+    },
+    sync_move_parents,
+    test_root::test_root_override,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -197,57 +202,17 @@ fn native_move_rejects_a_group_writable_source_parent() -> TestResult {
 fn native_positioned_io_and_directory_barriers() -> TestResult {
     let root = test_root()?;
     let tree = RealTree::open(&root.0)?;
-    let parent = tree.root();
-    let outer = EntryName::new("outer")?;
-    let inner = EntryName::new("inner")?;
-    let name = EntryName::new("data")?;
-    tree.create_dir(parent, &outer)?;
-    assert_kind(tree.create_dir(parent, &outer), ErrorKind::AlreadyExists);
-    let outer_dir = tree.open_dir(parent, &outer)?;
-    tree.create_dir(&outer_dir, &inner)?;
-    let inner_dir = tree.open_dir(&outer_dir, &inner)?;
-    assert_eq!(
-        tree.dir_id(&inner_dir)?,
-        tree.entry_metadata(&outer_dir, &inner)?.id
-    );
-    sync_directories(&tree, &[&inner_dir, &outer_dir, parent])?;
+    positioned_io_and_directory_barriers(&tree)?;
+    Ok(())
+}
 
-    let file = tree.create_file(&inner_dir, &name)?;
-    assert_eq!(tree.write_at(&file, 3, b"xy")?, 2);
-    assert_eq!(tree.write_at(&file, 1, b"z")?, 1);
-    tree.set_len(&file, 4)?;
-    tree.set_unix_mode(&file, 0o640)?;
-    assert_eq!(tree.file_metadata(file.as_ref())?.unix_mode, Some(0o640));
-    assert_eq!(tree.file_metadata(file.as_ref())?.len, 4);
-    sync_file_and_parent(&tree, &file, &inner_dir)?;
-
-    assert_kind(
-        tree.create_file(&inner_dir, &name),
-        ErrorKind::AlreadyExists,
-    );
-    assert_kind(
-        tree.remove_dir(&outer_dir, &inner),
-        ErrorKind::DirectoryNotEmpty,
-    );
-    assert_kind(
-        tree.remove_file(&outer_dir, &inner),
-        ErrorKind::IsADirectory,
-    );
-    let existing = tree.open_file_for_write(&inner_dir, &name)?;
-    assert_eq!(
-        tree.file_metadata(existing.as_ref())?,
-        tree.file_metadata(file.as_ref())?
-    );
-    assert_eq!(
-        read_contents(&tree, &inner_dir, &name)?.as_slice(),
-        b"\0z\0x"
-    );
-    let entries = tree.read_dir(&inner_dir)?.collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(entries.as_slice(), std::slice::from_ref(&name));
-    tree.remove_file(&inner_dir, &name)?;
-    tree.sync_dir(&inner_dir)?;
-    tree.remove_dir(&outer_dir, &inner)?;
-    tree.sync_dir(&outer_dir)?;
+#[test]
+fn native_marker_publication_is_visible_from_a_new_connection() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    publish_marker(&tree, MarkerBarriers::ALL)?;
+    drop(tree);
+    assert!(marker_is_published(&RealTree::open(&root.0)?)?);
     Ok(())
 }
 

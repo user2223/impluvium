@@ -142,3 +142,34 @@ assumption pending native flush API verification. The weaker loss-and-reordering
 model allows names to be lost or reordered even after a successful directory
 flush. Recovery may block and report this limit when it lacks evidence that
 the required names survived.
+
+## Crash simulation
+
+`SimTree` exposes mutations immediately and records file changes and directory
+entry changes separately for crash replay. Both profiles preserve file contents,
+length and final permissions up to the last successful file flush. The Linux
+profile confirms a directory's complete set of names and identities at a
+successful directory flush. Later mutations can still affect that directory.
+A move remains unconfirmed until both parents have been flushed after the
+move. A destination snapshot that preserves the moved object also confirms
+the removal of its old name. Replay keeps directory renames coupled and
+preserves any prerequisite relocation needed to avoid a cycle. Every
+recovered non-root directory has one parent, and every directory is
+reachable through an acyclic path from the root. The weak Windows profile
+leaves names eligible for loss or reordering after directory flushes and
+enforces the same directory structure.
+
+Replay can drop unconfirmed effects, attempt them in seed-dependent order, or
+persist a subset including byte ranges of writes. Name changes replay only when
+their source and destination still permit the change. Enumeration visits each
+mutating call and all interior byte boundaries in writes of up to 16 bytes.
+Longer writes use the first, last and a seeded interior boundary. Each case
+records the model version, seed, profile, call history, persisted effects and
+visible tree. Restarting a case gives recovery a fresh tree with that durable
+state. Enumerating a fault wrapper includes injected calls, even when the
+wrapper returns an error before invoking the backend.
+
+The model is not exhaustive. When the same object is renamed more than once
+before a crash, replay may omit some intermediate locations that a real
+filesystem could recover, so a test can miss a missing barrier on such a
+chain.

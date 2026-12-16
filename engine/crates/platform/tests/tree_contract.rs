@@ -16,6 +16,15 @@ use impluvium_platform::{
     },
 };
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[path = "support/sequences.rs"]
+mod sequences;
+
+use sequences::{
+    assert_kind, move_to_empty_target, preserve_occupied_target, read_contents,
+    readable_lookup_outcomes,
+};
+
 #[cfg(target_os = "linux")]
 #[path = "support/linux.rs"]
 mod linux;
@@ -25,28 +34,6 @@ mod test_root;
 
 use test_root::TestRoot;
 
-fn assert_kind<T>(result: Result<T, Error>, expected: ErrorKind) {
-    assert_eq!(result.err().map(|error| error.kind()), Some(expected));
-}
-
-fn read_contents<T: Tree>(tree: &T, parent: &T::Dir, name: &EntryName) -> Result<Vec<u8>, Error> {
-    let file = tree.open_file(parent, name)?;
-    let mut contents = Vec::new();
-    let mut buffer = [0; 4];
-    loop {
-        let count = tree.read_at(&file, contents.len() as u64, &mut buffer)?;
-        if count == 0 {
-            return Ok(contents);
-        }
-        let bytes = buffer
-            .get(..count)
-            .ok_or_else(|| Error::new(ErrorKind::Io))?;
-        contents.extend_from_slice(bytes);
-    }
-}
-
-// These sequences take a Tree so they can be used with any backend that
-// arranges the named fixtures and supplies the corresponding held parents.
 fn lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir, restricted: &T::Dir) -> Result<(), Error> {
     readable_lookup_outcomes(tree, readable)?;
     let present = EntryName::new("present")?;
@@ -59,65 +46,6 @@ fn lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir, restricted: &T::Dir) ->
         tree.entry_metadata(restricted, &missing),
         ErrorKind::PermissionDenied,
     );
-    Ok(())
-}
-
-fn readable_lookup_outcomes<T: Tree>(tree: &T, readable: &T::Dir) -> Result<(), Error> {
-    let present = EntryName::new("present")?;
-    let missing = EntryName::new("missing")?;
-    let file = tree.open_file(readable, &present)?;
-    let metadata = tree.file_metadata(&file)?;
-    assert_eq!(metadata.kind, EntryKind::File);
-    assert_eq!(tree.entry_metadata(readable, &present)?.id, metadata.id);
-    assert_kind(tree.open_file(readable, &missing), ErrorKind::NotFound);
-    Ok(())
-}
-
-fn preserve_occupied_target<T: Tree>(
-    tree: &T,
-    source_parent: &T::Dir,
-    destination_parent: &T::Dir,
-) -> Result<(), Error> {
-    let name = EntryName::new("present")?;
-    let (binding, source) = tree.bind_move_source(source_parent, &name)?;
-    let destination = tree.entry_metadata(destination_parent, &name)?;
-    let source_contents = read_contents(tree, source_parent, &name)?;
-    let destination_contents = read_contents(tree, destination_parent, &name)?;
-    assert_kind(
-        tree.move_no_replace(&binding, destination_parent, &name),
-        ErrorKind::AlreadyExists,
-    );
-    assert_eq!(tree.entry_metadata(source_parent, &name)?, source);
-    assert_eq!(tree.entry_metadata(destination_parent, &name)?, destination);
-    assert_eq!(read_contents(tree, source_parent, &name)?, source_contents);
-    assert_eq!(
-        read_contents(tree, destination_parent, &name)?,
-        destination_contents,
-    );
-    Ok(())
-}
-
-fn move_to_empty_target<T: Tree>(
-    tree: &T,
-    source_parent: &T::Dir,
-    destination_parent: &T::Dir,
-) -> Result<(), Error> {
-    let source = EntryName::new("present")?;
-    let destination = EntryName::new("missing")?;
-    let handle = tree.open_file(source_parent, &source)?;
-    let original = tree.file_metadata(&handle)?;
-    let (binding, bound) = tree.bind_move_source(source_parent, &source)?;
-    assert_eq!(bound.id, original.id);
-    tree.move_no_replace(&binding, destination_parent, &destination)?;
-    assert_kind(
-        tree.entry_metadata(source_parent, &source),
-        ErrorKind::NotFound,
-    );
-    assert_eq!(
-        tree.entry_metadata(destination_parent, &destination)?.id,
-        original.id,
-    );
-    assert_eq!(tree.file_metadata(&handle)?, original);
     Ok(())
 }
 
