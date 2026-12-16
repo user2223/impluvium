@@ -3385,6 +3385,8 @@ dependencies = [
 name = "impluvium-builder"
 version = "0.1.0"
 dependencies = [
+ "impluvium-platform",
+ "impluvium-protocol",
  "tracing",
 ]
 

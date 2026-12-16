@@ -268,7 +268,7 @@ pub(crate) enum Object {
 }
 
 impl Object {
-    pub(crate) fn metadata(&self, id: Id) -> Metadata {
+    pub(crate) fn metadata(&self, id: Id, modified_ns: i128) -> Metadata {
         let (kind, len, unix_mode) = match self {
             Self::Directory => (EntryKind::Directory, 0, Some(0o700)),
             Self::File(file) => (EntryKind::File, file.bytes.len() as u64, Some(file.mode)),
@@ -282,6 +282,7 @@ impl Object {
             id: object_id(id),
             kind,
             len,
+            modified_ns: Some(modified_ns),
             unix_mode,
         }
     }
@@ -366,6 +367,7 @@ pub(crate) struct Image {
     pub(crate) names: Names,
     pub(crate) objects: BTreeMap<Id, Object>,
     pub(crate) capacity: u64,
+    modified_ns: BTreeMap<Id, i128>,
 }
 
 impl Image {
@@ -373,6 +375,14 @@ impl Image {
         self.objects
             .get(&id)
             .ok_or_else(|| Error::new(ErrorKind::NotFound))
+    }
+
+    pub(crate) fn modified_ns(&self, id: Id) -> i128 {
+        self.modified_ns.get(&id).copied().unwrap_or_default()
+    }
+
+    fn metadata(&self, id: Id) -> Result<Metadata, Error> {
+        Ok(self.object(id)?.metadata(id, self.modified_ns(id)))
     }
 
     fn lookup(&self, slot: &Slot) -> Result<Id, Error> {
@@ -407,6 +417,31 @@ struct State {
     next_id: Id,
 }
 
+impl State {
+    fn update_modified_times(&mut self, operation: &Operation) {
+        // The log advances under the same lock as the live mutation. Objects
+        // changed by a single operation share its timestamp.
+        let timestamp = self.operations.len() as i128 + 1;
+        let mut touch = |id| {
+            self.live.modified_ns.insert(id, timestamp);
+        };
+        match operation {
+            Operation::Create { slot, id, .. } => {
+                touch(slot.parent);
+                touch(*id);
+            }
+            Operation::Name(NameChange::Remove(slot, _)) => touch(slot.parent),
+            Operation::Name(NameChange::Move { from, to, .. }) => {
+                touch(from.parent);
+                touch(to.parent);
+            }
+            Operation::File(id, FileChange::Resize(_)) => touch(*id),
+            Operation::File(id, FileChange::Write { data, .. }) if !data.is_empty() => touch(*id),
+            _ => {}
+        }
+    }
+}
+
 /// A case-sensitive tree. File contents, metadata and namespace mutations are
 /// immediately visible. Use the crash module to reconstruct a durable image.
 ///
@@ -433,6 +468,7 @@ impl SimTree {
             names: Names::default(),
             objects: BTreeMap::from([(ROOT, Object::Directory)]),
             capacity,
+            modified_ns: BTreeMap::new(),
         })
     }
 
@@ -510,6 +546,7 @@ impl SimTree {
         let mut state = self.state.lock().map_err(|_| Error::new(ErrorKind::Io))?;
         match action(&mut state) {
             Ok((value, operation)) => {
+                state.update_modified_times(&operation);
                 state.operations.push(operation);
                 Ok(value)
             }
@@ -640,12 +677,14 @@ impl Tree for SimTree {
         self.id(&dir.0).map(object_id)
     }
 
+    fn dir_metadata(&self, dir: &SimDir) -> Result<Metadata, Error> {
+        let id = self.id(&dir.0)?;
+        self.read(|image| image.metadata(id))
+    }
+
     fn entry_metadata(&self, parent: &SimDir, name: &EntryName) -> Result<Metadata, Error> {
         let slot = self.slot(parent, name)?;
-        self.read(|image| {
-            let id = image.lookup(&slot)?;
-            Ok(image.object(id)?.metadata(id))
-        })
+        self.read(|image| image.metadata(image.lookup(&slot)?))
     }
 
     fn read_link(&self, parent: &SimDir, name: &EntryName) -> Result<PathBuf, Error> {
@@ -684,7 +723,7 @@ impl Tree for SimTree {
 
     fn file_metadata(&self, file: &SimFile) -> Result<Metadata, Error> {
         let id = self.id(&file.0)?;
-        self.read(|image| Ok(image.object(id)?.metadata(id)))
+        self.read(|image| image.metadata(id))
     }
 
     fn read_at(&self, file: &SimFile, offset: u64, buffer: &mut [u8]) -> Result<usize, Error> {
@@ -751,7 +790,7 @@ impl Tree for SimTree {
                 name: name.clone(),
                 id,
             };
-            Ok((source, image.object(id)?.metadata(id)))
+            Ok((source, image.metadata(id)?))
         })
     }
 

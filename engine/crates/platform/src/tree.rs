@@ -56,6 +56,8 @@ pub struct Metadata {
     pub id: ObjectId,
     pub kind: EntryKind,
     pub len: u64,
+    /// Modification time in nanoseconds since the Unix epoch, or `None` if unavailable.
+    pub modified_ns: Option<i128>,
     /// The low nine Unix permission bits on backends that expose them.
     pub unix_mode: Option<u32>,
 }
@@ -83,6 +85,11 @@ pub trait Tree: Send + Sync {
     fn read_dir(&self, dir: &Self::Dir) -> Result<Self::Entries, Error>;
 
     fn dir_id(&self, dir: &Self::Dir) -> Result<ObjectId, Error>;
+
+    /// Observe the held directory, including the root and its modification time.
+    fn dir_metadata(&self, _dir: &Self::Dir) -> Result<Metadata, Error> {
+        Err(Error::new(ErrorKind::NotAvailable))
+    }
 
     /// Observe the named entry itself, including a symbolic link if present.
     fn entry_metadata(&self, parent: &Self::Dir, name: &EntryName) -> Result<Metadata, Error>;

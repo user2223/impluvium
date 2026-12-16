@@ -37,6 +37,7 @@ use crate::{
 use locks::Flock;
 
 pub use locks::{LockGuard, LockMode};
+pub(crate) use probe::require_local_filesystem;
 pub use probe::{MountInfo, RootProbe};
 
 const CONTROL_DIR: &str = ".impluvium";
@@ -338,6 +339,10 @@ impl Tree for RealTree {
         Ok(object_id(&self.directory(dir)?.dir_metadata()?))
     }
 
+    fn dir_metadata(&self, dir: &Directory) -> Result<Metadata, Error> {
+        Ok(tree_metadata(&self.directory(dir)?.dir_metadata()?))
+    }
+
     fn entry_metadata(&self, parent: &Directory, name: &EntryName) -> Result<Metadata, Error> {
         let entry = open_allowed_entry(self.directory(parent)?, parent.scope, name)?;
         Ok(tree_metadata(&entry.metadata()?))
@@ -564,6 +569,9 @@ fn tree_metadata(metadata: &fs::Metadata) -> Metadata {
         id: object_id(metadata),
         kind,
         len: metadata.len(),
+        modified_ns: Some(
+            i128::from(metadata.mtime()) * 1_000_000_000 + i128::from(metadata.mtime_nsec()),
+        ),
         unix_mode: Some(metadata.mode() & 0o777),
     }
 }

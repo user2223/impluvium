@@ -116,10 +116,11 @@ pub fn positioned_io_and_directory_barriers<T: Tree>(tree: &T) -> Result<(), Err
     let outer_dir = tree.open_dir(parent, &outer)?;
     tree.create_dir(&outer_dir, &inner)?;
     let inner_dir = tree.open_dir(&outer_dir, &inner)?;
-    assert_eq!(
-        tree.dir_id(&inner_dir)?,
-        tree.entry_metadata(&outer_dir, &inner)?.id
-    );
+    let directory_metadata = tree.dir_metadata(&inner_dir)?;
+    assert!(tree.dir_metadata(parent)?.modified_ns.is_some());
+    assert!(directory_metadata.modified_ns.is_some());
+    assert_eq!(directory_metadata, tree.entry_metadata(&outer_dir, &inner)?);
+    assert_eq!(tree.dir_id(&inner_dir)?, directory_metadata.id);
     sync_directories(tree, &[&inner_dir, &outer_dir, parent])?;
 
     let file = tree.create_file(&inner_dir, &name)?;
@@ -127,8 +128,11 @@ pub fn positioned_io_and_directory_barriers<T: Tree>(tree: &T) -> Result<(), Err
     assert_eq!(tree.write_at(&file, 1, b"z")?, 1);
     tree.set_len(&file, 4)?;
     tree.set_unix_mode(&file, 0o640)?;
-    assert_eq!(tree.file_metadata(file.as_ref())?.unix_mode, Some(0o640));
-    assert_eq!(tree.file_metadata(file.as_ref())?.len, 4);
+    let file_metadata = tree.file_metadata(file.as_ref())?;
+    assert!(file_metadata.modified_ns.is_some());
+    assert_eq!(file_metadata, tree.entry_metadata(&inner_dir, &name)?);
+    assert_eq!(file_metadata.unix_mode, Some(0o640));
+    assert_eq!(file_metadata.len, 4);
     sync_file_and_parent(tree, &file, &inner_dir)?;
 
     assert_kind(

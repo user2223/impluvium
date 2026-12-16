@@ -31,6 +31,13 @@ const UNSUPPORTED_FILESYSTEMS: [u32; 8] = [
     0x6573_5546, // FUSE
 ];
 
+pub(crate) fn require_local_filesystem(filesystem_magic: u32) -> Result<(), Error> {
+    if UNSUPPORTED_FILESYSTEMS.contains(&filesystem_magic) {
+        return Err(Error::new(ErrorKind::NotAvailable));
+    }
+    Ok(())
+}
+
 /// File system and mount containing a held object.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MountInfo {
@@ -58,10 +65,7 @@ impl MountInfo {
     }
 
     pub(super) fn require_local(self) -> Result<(), Error> {
-        if UNSUPPORTED_FILESYSTEMS.contains(&self.filesystem_magic) {
-            return Err(Error::new(ErrorKind::NotAvailable));
-        }
-        Ok(())
+        require_local_filesystem(self.filesystem_magic)
     }
 }
 

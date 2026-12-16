@@ -19,7 +19,10 @@ use rustix::{
 
 use crate::{
     error::{Error, ErrorKind},
-    linux::process::{BootId, ProcessHandle, ProcessStamp, os_error, parse_pid, stale},
+    linux::{
+        process::{BootId, ProcessHandle, ProcessStamp, os_error, parse_pid, stale},
+        require_local_filesystem,
+    },
 };
 
 const LOCK_NAME: &str = "run.lock";
@@ -30,16 +33,6 @@ const FILE_FLAGS: OFlags = OFlags::CLOEXEC
     .union(OFlags::NONBLOCK)
     .union(OFlags::NOCTTY);
 const PRIVATE_FILE: Mode = Mode::RUSR.union(Mode::WUSR);
-const UNSUPPORTED_FILESYSTEMS: [u32; 8] = [
-    0x6969,      // NFS
-    0x517b,      // SMB
-    0xff53_4d42, // CIFS
-    0xfe53_4d42, // SMB2
-    0x5346_414f, // AFS
-    0x6b41_4653, // AFS
-    0x7461_636f, // OCFS2
-    0x6573_5546, // FUSE
-];
 static PENDING_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -140,9 +133,7 @@ impl RunGuard {
             )
             .map_err(os_error)?,
         );
-        if UNSUPPORTED_FILESYSTEMS.contains(&filesystem_type(&directory)?) {
-            return Err(Error::new(ErrorKind::NotAvailable));
-        }
+        require_local_filesystem(filesystem_type(&directory)?)?;
         let lock = fs::openat(
             &directory,
             LOCK_NAME,

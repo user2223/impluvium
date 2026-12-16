@@ -9,6 +9,8 @@ its object for checks, I/O and synchronization. Entry metadata observes a
 name at the time of lookup. When a check governs handle I/O, inspect the
 opened handle. Use object identities within their issuing backend. A different
 identity during cache validation or recovery is `identity_changed`.
+Entry and file metadata report modification time in nanoseconds since the
+Unix epoch, or `None` when the backend cannot report it.
 
 Backends must confine operations to their root and reject foreign handles.
 Payload access must exclude protected metadata directories. Opening an entry
@@ -184,7 +186,8 @@ the required names survived.
 ## Crash simulation
 
 `SimTree` exposes mutations immediately and records file changes and directory
-entry changes separately for crash replay. Both profiles preserve file contents,
+entry changes separately for crash replay. Crash replay resets simulated
+modification times to zero. Both profiles preserve file contents,
 length and final permissions up to the last successful file flush. The Linux
 profile confirms a directory's complete set of names and identities at a
 successful directory flush. Later mutations can still affect that directory.

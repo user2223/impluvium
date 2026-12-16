@@ -134,9 +134,52 @@ pub fn validate_windows_component(component: &str, field: &'static str) -> Resul
     }
 }
 
-/// Run after base manifest validation. Ancestor nodes share a component trie, so
-/// collision detection is linear in path bytes rather than pairwise in paths.
-/// Publication returns one warning per symlink; installation rejects symlinks.
+/// Windows validation state for base-validated paths in path byte order.
+/// Ancestor nodes share a component trie, including directories without entries.
+#[derive(Default)]
+pub struct WindowsPaths<'a> {
+    nodes: HashMap<(usize, String), (&'a str, usize)>,
+}
+
+impl<'a> WindowsPaths<'a> {
+    /// Validate one path and return its publication warning, if any.
+    pub fn check(
+        &mut self,
+        path: &'a str,
+        symlink: bool,
+        variant: WindowsVariant,
+    ) -> Result<Option<Diagnostic>, Diagnostic> {
+        for component in path.split('/') {
+            validate_windows_component(component, "Entry.path")?;
+        }
+        let mut parent = 0;
+        for component in path.split('/') {
+            let key = (parent, collision_key(component));
+            if let Some(&(original, id)) = self.nodes.get(&key) {
+                if original != component {
+                    return Err(error(Reason::windows_case_collision, "Entry.path"));
+                }
+                parent = id;
+            } else {
+                let id = self.nodes.len() + 1;
+                self.nodes.insert(key, (component, id));
+                parent = id;
+            }
+        }
+        match (symlink, variant) {
+            (false, _) => Ok(None),
+            (true, WindowsVariant::Publication) => {
+                Ok(Some(error(Reason::windows_symlink, "Entry.type")))
+            }
+            (true, WindowsVariant::Installation) => {
+                Err(error(Reason::unsupported_symlink, "Entry.type"))
+            }
+        }
+    }
+}
+
+/// Run after base manifest validation. Publication returns one warning per
+/// symlink; installation rejects symlinks.
 pub fn validate_windows(
     entries: &[Entry],
     variant: WindowsVariant,
@@ -154,32 +197,10 @@ pub(crate) fn validate_windows_bounded(
     for entry in entries {
         validate_base(&entry.path, "Entry.path")?;
     }
-    let mut nodes: HashMap<(usize, String), (&str, usize)> = HashMap::new();
+    let mut paths = WindowsPaths::default();
     let mut warnings = Vec::new();
     for entry in entries {
-        for component in entry.path.split('/') {
-            validate_windows_component(component, "Entry.path")?;
-        }
-        let mut parent = 0;
-        for component in entry.path.split('/') {
-            let key = (parent, collision_key(component));
-            if let Some(&(original, id)) = nodes.get(&key) {
-                if original != component {
-                    return Err(error(Reason::windows_case_collision, "Entry.path"));
-                }
-                parent = id;
-            } else {
-                let id = nodes.len() + 1;
-                nodes.insert(key, (component, id));
-                parent = id;
-            }
-        }
-        if entry.r#type.to_i32() == 2 {
-            if variant == WindowsVariant::Installation {
-                return Err(error(Reason::unsupported_symlink, "Entry.type"));
-            }
-            warnings.push(error(Reason::windows_symlink, "Entry.type"));
-        }
+        warnings.extend(paths.check(&entry.path, entry.r#type.to_i32() == 2, variant)?);
     }
     Ok(warnings)
 }

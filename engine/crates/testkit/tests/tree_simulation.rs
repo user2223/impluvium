@@ -61,6 +61,51 @@ fn simulated_positioned_io_follows_the_shared_contract() -> TestResult {
 }
 
 #[test]
+fn simulated_modification_times_follow_files_and_parent_directories() -> TestResult {
+    let tree = FaultTree::new(SimTree::new(), []);
+    let root = tree.root();
+    let directory = EntryName::new("directory")?;
+    let name = EntryName::new("file")?;
+    let advances = |before, after| {
+        assert!(matches!((before, after), (Some(before), Some(after)) if before < after));
+    };
+
+    let root_before = tree.dir_metadata(root)?.modified_ns;
+    tree.create_dir(root, &directory)?;
+    let child = tree.open_dir(root, &directory)?;
+    let root_with_dir = tree.dir_metadata(root)?.modified_ns;
+    advances(root_before, root_with_dir);
+
+    let child_before = tree.dir_metadata(&child)?.modified_ns;
+    let file = tree.create_file(&child, &name)?;
+    let child_with_file = tree.dir_metadata(&child)?.modified_ns;
+    advances(child_before, child_with_file);
+    let created = tree.file_metadata(file.as_ref())?.modified_ns;
+    assert_eq!(tree.write_at(&file, 0, b"data")?, 4);
+    let written = tree.file_metadata(file.as_ref())?.modified_ns;
+    advances(created, written);
+    tree.set_len(&file, 2)?;
+    let resized = tree.file_metadata(file.as_ref())?.modified_ns;
+    advances(written, resized);
+    tree.set_unix_mode(&file, 0o640)?;
+    assert_eq!(tree.file_metadata(file.as_ref())?.modified_ns, resized);
+    assert_eq!(tree.dir_metadata(&child)?.modified_ns, child_with_file);
+
+    let (source, _) = tree.bind_move_source(&child, &name)?;
+    tree.move_no_replace(&source, root, &name)?;
+    advances(child_with_file, tree.dir_metadata(&child)?.modified_ns);
+    let root_after_move = tree.dir_metadata(root)?.modified_ns;
+    advances(root_with_dir, root_after_move);
+    assert_eq!(tree.file_metadata(file.as_ref())?.modified_ns, resized);
+    tree.remove_file(root, &name)?;
+    let root_after_remove = tree.dir_metadata(root)?.modified_ns;
+    advances(root_after_move, root_after_remove);
+    tree.remove_dir(root, &directory)?;
+    advances(root_after_remove, tree.dir_metadata(root)?.modified_ns);
+    Ok(())
+}
+
+#[test]
 fn simulated_moves_and_lookups_follow_the_shared_contract() -> TestResult {
     let tree = SimTree::new();
     let destination = move_fixture(&tree)?;

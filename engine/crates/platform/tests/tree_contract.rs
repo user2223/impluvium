@@ -397,6 +397,7 @@ impl Tree for TestTree {
             },
             kind: EntryKind::File,
             len: file.bytes.len() as u64,
+            modified_ns: None,
             unix_mode: None,
         })
     }

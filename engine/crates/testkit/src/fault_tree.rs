@@ -198,6 +198,10 @@ impl<T: Tree> Tree for FaultTree<T> {
         self.inner.dir_id(dir)
     }
 
+    fn dir_metadata(&self, dir: &Self::Dir) -> Result<Metadata, Error> {
+        self.inner.dir_metadata(dir)
+    }
+
     fn entry_metadata(&self, parent: &Self::Dir, name: &EntryName) -> Result<Metadata, Error> {
         self.inner.entry_metadata(parent, name)
     }

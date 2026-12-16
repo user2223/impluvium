@@ -10,6 +10,8 @@ publish = false
 description = "Manifest and locator construction for impluvium"
 
 [dependencies]
+impluvium-platform = { version = "=0.1.0", path = "../platform" }
+impluvium-protocol = { version = "=0.1.0", path = "../protocol", default-features = false }
 tracing.workspace = true
 
 [lints]

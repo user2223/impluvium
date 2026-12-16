@@ -484,7 +484,7 @@ fn visible_entries(image: &mut Image) -> Vec<VisibleEntry> {
             };
             visible.push(VisibleEntry {
                 path,
-                metadata: object.metadata(id),
+                metadata: object.metadata(id, image.modified_ns(id)),
                 contents,
             });
         }
