@@ -22,7 +22,7 @@ use std::{
 
 use cap_std::{
     ambient_authority,
-    fs::{self, Dir, FileExt, MetadataExt},
+    fs::{self, Dir, DirBuilder, DirBuilderExt, FileExt, MetadataExt},
 };
 use rustix::{
     fs::{self as sys, FlockOperation, Mode, OFlags, RenameFlags, ResolveFlags},
@@ -34,18 +34,28 @@ use crate::{
     error::{Error, ErrorKind},
     tree::{EntryKind, EntryName, Metadata, ObjectId, Tree},
 };
+use locks::Flock;
 
 pub use locks::{LockGuard, LockMode};
 pub use probe::{MountInfo, RootProbe};
 
 const CONTROL_DIR: &str = ".impluvium";
+const LOCK_DIR: &str = "locks";
 const PROBE_PREFIX: &str = ".impluvium-probe-";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DirectoryScope {
+    Payload,
+    Control,
+    Metadata,
+}
 
 /// A held directory issued by one tree.
 #[derive(Debug)]
 pub struct Directory {
     owner: Arc<()>,
     handle: Arc<Dir>,
+    scope: DirectoryScope,
 }
 
 /// A held regular file issued by one tree.
@@ -53,6 +63,7 @@ pub struct Directory {
 pub struct File {
     owner: Arc<()>,
     handle: fs::File,
+    scope: DirectoryScope,
 }
 
 /// A held regular file with write access.
@@ -70,14 +81,16 @@ impl AsRef<File> for WriteFile {
 pub struct MoveSource {
     owner: Arc<()>,
     parent: Arc<Dir>,
+    scope: DirectoryScope,
     name: EntryName,
     entry: fs::File,
 }
 
-/// Directory iteration scoped to the issuing tree's payload namespace.
+/// Directory iteration that omits protected entries.
 #[derive(Debug)]
 pub struct Entries {
     parent: Arc<Dir>,
+    scope: DirectoryScope,
     inner: fs::ReadDir,
 }
 
@@ -88,7 +101,7 @@ impl Iterator for Entries {
         loop {
             let item = self.inner.next()?.map_err(Error::from).and_then(|entry| {
                 let name = EntryName::new(entry.file_name())?;
-                if is_protected(&self.parent, &name)? {
+                if is_protected(&self.parent, self.scope, &name)? {
                     return Ok(None);
                 }
                 Ok(Some(name))
@@ -126,9 +139,78 @@ impl RealTree {
             root: Directory {
                 owner: Arc::new(()),
                 handle: Arc::new(handle),
+                scope: DirectoryScope::Payload,
             },
             mount,
         })
+    }
+
+    /// Open or exclusively create the control directory of a held library
+    /// or game root. The returned handle allows ordinary tree operations
+    /// on control metadata and excludes the lock directory.
+    ///
+    /// The parent and control directory must be owned by the effective user,
+    /// with group and other write permissions disabled, on the local root
+    /// mount. Links are rejected. Both directories are synchronized.
+    pub fn open_control_dir(&self, parent: &Directory) -> Result<Directory, Error> {
+        let parent_dir = self.directory(parent)?;
+        if parent.scope != DirectoryScope::Payload {
+            return Err(Error::new(ErrorKind::InvalidInput));
+        }
+        self.mount.require_local()?;
+        require_owned_dir(parent_dir)?;
+        let control = self.ensure_private_directory(parent_dir, CONTROL_DIR)?;
+        for dir in [&control, parent_dir] {
+            sys::fsync(open_directory_io(dir)?).map_err(errno)?;
+        }
+        Ok(Directory {
+            owner: Arc::clone(&self.root.owner),
+            handle: Arc::new(control),
+            scope: DirectoryScope::Control,
+        })
+    }
+
+    fn ensure_private_directory(&self, parent: &Dir, name: &str) -> Result<Dir, Error> {
+        let open = || {
+            sys::openat(
+                parent,
+                name,
+                OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+                Mode::empty(),
+            )
+        };
+        let (fd, created) = match open() {
+            Ok(fd) => (fd, false),
+            Err(Errno::NOENT) => {
+                let _guard = lock_namespace(parent)?;
+                let mut builder = DirBuilder::new();
+                builder.mode(0o700);
+                let created = match parent.create_dir_with(name, &builder) {
+                    Ok(()) => true,
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
+                    Err(error) => return Err(error.into()),
+                };
+                (open().map_err(errno)?, created)
+            }
+            Err(error) => return Err(errno(error)),
+        };
+        let dir = Dir::from_std_file(fd.into());
+        let mount = MountInfo::read(&dir)?;
+        mount.require_local()?;
+        if self.mount.differs_from(mount) {
+            return Err(Error::new(ErrorKind::CrossDevice));
+        }
+        require_owned_dir(&dir)?;
+        if created {
+            return Ok(dir);
+        }
+        // A filesystem alias cannot establish a protected directory.
+        for entry in parent.entries()? {
+            if entry?.file_name() == name {
+                return Ok(dir);
+            }
+        }
+        Err(Error::new(ErrorKind::AlreadyExists))
     }
 
     fn check_owner(&self, owner: &Arc<()>) -> Result<(), Error> {
@@ -145,16 +227,25 @@ impl RealTree {
     }
 
     fn parent<'a>(&self, parent: &'a Directory, name: &EntryName) -> Result<&'a Dir, Error> {
-        let parent = self.directory(parent)?;
-        if is_protected(parent, name)? {
+        let dir = self.directory(parent)?;
+        if is_protected(dir, parent.scope, name)? {
             return Err(Error::new(ErrorKind::PermissionDenied));
         }
-        Ok(parent)
+        Ok(dir)
     }
 
     fn file<'a>(&self, file: &'a File) -> Result<&'a fs::File, Error> {
         self.check_owner(&file.owner)?;
         Ok(&file.handle)
+    }
+
+    fn writable_file<'a>(&self, file: &'a WriteFile) -> Result<&'a fs::File, Error> {
+        let file = file.as_ref();
+        let handle = self.file(file)?;
+        if file.scope == DirectoryScope::Payload && handle.metadata()?.nlink() > 1 {
+            return Err(Error::new(ErrorKind::MultipleLinks));
+        }
+        Ok(handle)
     }
 
     fn open_regular(
@@ -163,8 +254,8 @@ impl RealTree {
         name: &EntryName,
         access: OFlags,
     ) -> Result<File, Error> {
-        let parent = self.directory(parent)?;
-        let entry = open_payload_entry(parent, name)?;
+        let dir = self.directory(parent)?;
+        let entry = open_allowed_entry(dir, parent.scope, name)?;
         let metadata = entry.metadata()?;
         if metadata.is_dir() {
             return Err(Error::new(ErrorKind::IsADirectory));
@@ -173,7 +264,7 @@ impl RealTree {
             return Err(Error::new(ErrorKind::InvalidInput));
         }
         let fd = open_child(
-            parent,
+            dir,
             name.as_os_str(),
             access | OFlags::NONBLOCK,
             Mode::empty(),
@@ -185,13 +276,14 @@ impl RealTree {
         Ok(File {
             owner: Arc::clone(&self.root.owner),
             handle,
+            scope: parent.scope,
         })
     }
 
     fn remove(&self, parent: &Directory, name: &EntryName, directory: bool) -> Result<(), Error> {
         let dir = self.directory(parent)?;
         let _guard = lock_namespace(dir)?;
-        let _entry = open_payload_entry(dir, name)?;
+        let _entry = open_allowed_entry(dir, parent.scope, name)?;
         if directory {
             dir.remove_dir(name.as_os_str())?;
         } else {
@@ -213,13 +305,18 @@ impl Tree for RealTree {
     }
 
     fn open_dir(&self, parent: &Directory, name: &EntryName) -> Result<Directory, Error> {
-        let entry = open_payload_entry(self.directory(parent)?, name)?;
+        let entry = open_allowed_entry(self.directory(parent)?, parent.scope, name)?;
         if !entry.metadata()?.is_dir() {
             return Err(Error::new(ErrorKind::NotADirectory));
         }
         Ok(Directory {
             owner: Arc::clone(&self.root.owner),
             handle: Arc::new(Dir::from_std_file(entry.into_std())),
+            scope: if parent.scope == DirectoryScope::Payload {
+                DirectoryScope::Payload
+            } else {
+                DirectoryScope::Metadata
+            },
         })
     }
 
@@ -232,6 +329,7 @@ impl Tree for RealTree {
         let inner = self.directory(dir)?.entries()?;
         Ok(Entries {
             parent: Arc::clone(&dir.handle),
+            scope: dir.scope,
             inner,
         })
     }
@@ -241,12 +339,12 @@ impl Tree for RealTree {
     }
 
     fn entry_metadata(&self, parent: &Directory, name: &EntryName) -> Result<Metadata, Error> {
-        let entry = open_payload_entry(self.directory(parent)?, name)?;
+        let entry = open_allowed_entry(self.directory(parent)?, parent.scope, name)?;
         Ok(tree_metadata(&entry.metadata()?))
     }
 
     fn read_link(&self, parent: &Directory, name: &EntryName) -> Result<PathBuf, Error> {
-        let entry = open_payload_entry(self.directory(parent)?, name)?;
+        let entry = open_allowed_entry(self.directory(parent)?, parent.scope, name)?;
         if !entry.metadata()?.is_symlink() {
             return Err(Error::new(ErrorKind::InvalidInput));
         }
@@ -263,7 +361,9 @@ impl Tree for RealTree {
         parent: &Directory,
         name: &EntryName,
     ) -> Result<WriteFile, Error> {
-        self.open_regular(parent, name, OFlags::RDWR).map(WriteFile)
+        let file = WriteFile(self.open_regular(parent, name, OFlags::RDWR)?);
+        self.writable_file(&file)?;
+        Ok(file)
     }
 
     fn create_file(&self, parent: &Directory, name: &EntryName) -> Result<WriteFile, Error> {
@@ -276,6 +376,7 @@ impl Tree for RealTree {
         Ok(WriteFile(File {
             owner: Arc::clone(&self.root.owner),
             handle: fs::File::from_std(fd.into()),
+            scope: parent.scope,
         }))
     }
 
@@ -288,16 +389,16 @@ impl Tree for RealTree {
     }
 
     fn write_at(&self, file: &WriteFile, offset: u64, data: &[u8]) -> Result<usize, Error> {
-        Ok(self.file(file.as_ref())?.write_at(data, offset)?)
+        Ok(self.writable_file(file)?.write_at(data, offset)?)
     }
 
     fn set_len(&self, file: &WriteFile, len: u64) -> Result<(), Error> {
-        self.file(file.as_ref())?.set_len(len)?;
+        self.writable_file(file)?.set_len(len)?;
         Ok(())
     }
 
     fn set_unix_mode(&self, file: &WriteFile, mode: u32) -> Result<(), Error> {
-        let handle = self.file(file.as_ref())?;
+        let handle = self.writable_file(file)?;
         if mode & !0o777 != 0 {
             return Err(Error::new(ErrorKind::InvalidInput));
         }
@@ -318,12 +419,13 @@ impl Tree for RealTree {
         parent: &Directory,
         name: &EntryName,
     ) -> Result<(MoveSource, Metadata), Error> {
-        let entry = open_payload_entry(self.directory(parent)?, name)?;
+        let entry = open_allowed_entry(self.directory(parent)?, parent.scope, name)?;
         let metadata = tree_metadata(&entry.metadata()?);
         Ok((
             MoveSource {
                 owner: Arc::clone(&self.root.owner),
                 parent: Arc::clone(&parent.handle),
+                scope: parent.scope,
                 name: name.clone(),
                 entry,
             },
@@ -345,7 +447,7 @@ impl Tree for RealTree {
         // Every RealTree operation that can take away this name locks the same
         // directory inode, including calls through another tree or process.
         let _guard = lock_namespace(&source.parent)?;
-        if is_protected(&source.parent, &source.name)? {
+        if is_protected(&source.parent, source.scope, &source.name)? {
             return Err(Error::new(ErrorKind::IdentityChanged));
         }
         let source_name = source.name.as_os_str();
@@ -366,8 +468,69 @@ impl Tree for RealTree {
         .map_err(|error| rename_error(error, &self.root.handle, &bound_metadata, destination_dir))
     }
 
+    fn replace_file(
+        &self,
+        parent: &Directory,
+        source: &EntryName,
+        staged: &File,
+        destination: &EntryName,
+        previous: Option<&File>,
+    ) -> Result<(), Error> {
+        let dir = self.directory(parent)?;
+        let staged = self.file(staged)?;
+        let previous = previous.map(|file| self.file(file)).transpose()?;
+        self.mount.require_local()?;
+        require_owned_dir(dir)?;
+        let _guard = lock_namespace(dir)?;
+        if is_protected(dir, parent.scope, source)? || is_protected(dir, parent.scope, destination)?
+        {
+            return Err(Error::new(ErrorKind::PermissionDenied));
+        }
+        let current = check_file_binding(dir, source, staged)?;
+        let source = source.as_os_str();
+        let target = destination.as_os_str();
+        let result = if let Some(previous) = previous {
+            let bound = check_file_binding(dir, destination, previous)?;
+            // Renaming one hard link over another to the same inode is a no-op.
+            if object_id(&current) == object_id(&bound) {
+                return Err(Error::new(ErrorKind::InvalidInput));
+            }
+            sys::renameat(dir, source, dir, target)
+        } else {
+            // Exclusive creates and incoming no-replace moves can fill a
+            // vacant name without taking this directory's namespace lock.
+            sys::renameat_with(dir, source, dir, target, RenameFlags::NOREPLACE)
+        };
+        result.map_err(|error| {
+            if error == Errno::EXIST {
+                Error::from_io(ErrorKind::IdentityChanged, error.into())
+            } else {
+                rename_error(error, &self.root.handle, &current, dir)
+            }
+        })
+    }
+
     fn remove_file(&self, parent: &Directory, name: &EntryName) -> Result<(), Error> {
         self.remove(parent, name, false)
+    }
+
+    fn remove_file_checked(
+        &self,
+        parent: &Directory,
+        name: &EntryName,
+        file: &File,
+    ) -> Result<(), Error> {
+        let dir = self.directory(parent)?;
+        let file = self.file(file)?;
+        self.mount.require_local()?;
+        require_owned_dir(dir)?;
+        let _guard = lock_namespace(dir)?;
+        if is_protected(dir, parent.scope, name)? {
+            return Err(Error::new(ErrorKind::PermissionDenied));
+        }
+        check_file_binding(dir, name, file)?;
+        dir.remove_file(name.as_os_str())?;
+        Ok(())
     }
 
     fn remove_dir(&self, parent: &Directory, name: &EntryName) -> Result<(), Error> {
@@ -413,25 +576,40 @@ fn metadata_if_present(dir: &Dir, name: &OsStr) -> Result<Option<fs::Metadata>, 
     }
 }
 
-fn is_reserved_name(name: &EntryName) -> bool {
+fn is_reserved_name(scope: DirectoryScope, name: &EntryName) -> bool {
     let bytes = name.as_os_str().as_encoded_bytes();
     bytes.eq_ignore_ascii_case(CONTROL_DIR.as_bytes())
+        || (scope == DirectoryScope::Control && bytes.eq_ignore_ascii_case(LOCK_DIR.as_bytes()))
         || bytes
             .get(..PROBE_PREFIX.len())
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case(PROBE_PREFIX.as_bytes()))
 }
 
-fn is_protected(dir: &Dir, name: &EntryName) -> Result<bool, Error> {
-    if is_reserved_name(name) {
+fn is_protected(dir: &Dir, scope: DirectoryScope, name: &EntryName) -> Result<bool, Error> {
+    if is_reserved_name(scope, name) {
         return Ok(true);
     }
-    // The lookup also covers aliases whose equivalence is decided by the
-    // filesystem, such as a casefolded spelling or an alternate short name.
-    let Some(control) = metadata_if_present(dir, OsStr::new(CONTROL_DIR))? else {
-        return Ok(false);
-    };
-    Ok(metadata_if_present(dir, name.as_os_str())?
-        .is_some_and(|entry| object_id(&entry) == object_id(&control)))
+    aliases_protected(dir, scope, || metadata_if_present(dir, name.as_os_str()))
+}
+
+fn aliases_protected(
+    dir: &Dir,
+    scope: DirectoryScope,
+    entry: impl Fn() -> Result<Option<fs::Metadata>, Error>,
+) -> Result<bool, Error> {
+    // Filesystem aliases may have spellings that differ from the reserved name.
+    let names = [
+        Some(CONTROL_DIR),
+        (scope == DirectoryScope::Control).then_some(LOCK_DIR),
+    ];
+    for name in names.into_iter().flatten() {
+        if let Some(reserved) = metadata_if_present(dir, OsStr::new(name))?
+            && entry()?.is_some_and(|entry| object_id(&entry) == object_id(&reserved))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn open_child(dir: &Dir, name: &OsStr, flags: OFlags, mode: Mode) -> Result<OwnedFd, Error> {
@@ -450,17 +628,33 @@ fn open_entry(dir: &Dir, name: &EntryName) -> Result<fs::File, Error> {
     Ok(fs::File::from_std(fd.into()))
 }
 
-fn open_payload_entry(dir: &Dir, name: &EntryName) -> Result<fs::File, Error> {
-    if is_reserved_name(name) {
+fn open_allowed_entry(
+    dir: &Dir,
+    scope: DirectoryScope,
+    name: &EntryName,
+) -> Result<fs::File, Error> {
+    if is_reserved_name(scope, name) {
         return Err(Error::new(ErrorKind::PermissionDenied));
     }
     let entry = open_entry(dir, name)?;
-    if let Some(control) = metadata_if_present(dir, OsStr::new(CONTROL_DIR))?
-        && object_id(&entry.metadata()?) == object_id(&control)
-    {
+    if aliases_protected(dir, scope, || Ok(Some(entry.metadata()?)))? {
         return Err(Error::new(ErrorKind::PermissionDenied));
     }
     Ok(entry)
+}
+
+fn check_file_binding(
+    dir: &Dir,
+    name: &EntryName,
+    expected: &fs::File,
+) -> Result<fs::Metadata, Error> {
+    let current = open_entry(dir, name)
+        .map_err(move_source_error)?
+        .metadata()?;
+    if !current.is_file() || object_id(&current) != object_id(&expected.metadata()?) {
+        return Err(Error::new(ErrorKind::IdentityChanged));
+    }
+    Ok(current)
 }
 
 fn open_directory_io(dir: &Dir) -> Result<OwnedFd, Error> {
@@ -472,10 +666,11 @@ fn open_directory_io(dir: &Dir) -> Result<OwnedFd, Error> {
     )
 }
 
-fn lock_namespace(dir: &Dir) -> Result<OwnedFd, Error> {
-    let fd = open_directory_io(dir)?;
-    sys::flock(&fd, FlockOperation::NonBlockingLockExclusive).map_err(errno)?;
-    Ok(fd)
+fn lock_namespace(dir: &Dir) -> Result<Flock<OwnedFd>, Error> {
+    Flock::acquire(
+        open_directory_io(dir)?,
+        FlockOperation::NonBlockingLockExclusive,
+    )
 }
 
 fn require_owned_dir(dir: &Dir) -> Result<(), Error> {

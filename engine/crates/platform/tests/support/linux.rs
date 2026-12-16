@@ -23,7 +23,7 @@ use super::{
         positioned_io_and_directory_barriers, preserve_occupied_target, publish_marker,
         read_contents, readable_lookup_outcomes,
     },
-    sync_move_parents,
+    sync_file_and_parent, sync_move_parents,
     test_root::test_root_override,
 };
 
@@ -316,11 +316,354 @@ fn native_payload_cannot_reach_control_entries_or_use_foreign_handles() -> TestR
             tree.move_no_replace(&binding, parent, &control),
             ErrorKind::PermissionDenied,
         );
+        assert_kind(
+            tree.replace_file(parent, &name, file.as_ref(), &control, None),
+            ErrorKind::PermissionDenied,
+        );
     }
     assert_eq!(
         tree.read_dir(parent)?.collect::<Result<Vec<_>, _>>()?,
         vec![name]
     );
+    Ok(())
+}
+
+#[test]
+fn payload_hard_link_to_control_data_rejects_mutation() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let control = tree.open_control_dir(tree.root())?;
+    let name = EntryName::new("payload")?;
+    let record = EntryName::new("record")?;
+    let file = tree.create_file(tree.root(), &name)?;
+    tree.set_unix_mode(&file, 0o600)?;
+    assert_eq!(tree.write_at(&file, 0, b"control bytes")?, 13);
+    let original = tree.file_metadata(file.as_ref())?;
+    fs::hard_link(root.0.join("payload"), root.0.join(".impluvium/record"))?;
+
+    assert_kind(
+        tree.open_file_for_write(tree.root(), &name),
+        ErrorKind::MultipleLinks,
+    );
+    assert_kind(tree.set_len(&file, 0), ErrorKind::MultipleLinks);
+    assert_kind(
+        tree.write_at(&file, 0, b"changed"),
+        ErrorKind::MultipleLinks,
+    );
+    assert_kind(tree.set_unix_mode(&file, 0o400), ErrorKind::MultipleLinks);
+    assert_eq!(
+        read_contents(&tree, tree.root(), &name)?.as_slice(),
+        b"control bytes",
+    );
+    assert_eq!(
+        read_contents(&tree, &control, &record)?.as_slice(),
+        b"control bytes",
+    );
+    assert_eq!(tree.entry_metadata(&control, &record)?, original);
+    Ok(())
+}
+
+#[test]
+fn checked_removal_preserves_a_rebound_staging_name() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let parent = tree.root();
+    let name = EntryName::new("staged")?;
+    let staged = tree.create_file(parent, &name)?;
+    let old_name = EntryName::new("old")?;
+    let old_path = root.0.join(old_name.as_os_str());
+    let path = root.0.join(name.as_os_str());
+    fs::rename(&path, &old_path)?;
+    fs::write(&path, b"foreign")?;
+    assert_kind(
+        tree.remove_file_checked(parent, &name, staged.as_ref()),
+        ErrorKind::IdentityChanged,
+    );
+    assert_eq!(fs::read(&path)?.as_slice(), b"foreign");
+    assert_eq!(
+        tree.entry_metadata(parent, &old_name)?.id,
+        tree.file_metadata(staged.as_ref())?.id,
+    );
+    tree.remove_file_checked(parent, &old_name, staged.as_ref())?;
+    assert_kind(tree.entry_metadata(parent, &old_name), ErrorKind::NotFound);
+    Ok(())
+}
+
+#[test]
+fn native_control_access_uses_the_held_library_or_game_root() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let game_name = EntryName::new("game")?;
+    tree.create_dir(tree.root(), &game_name)?;
+    let game = tree.open_dir(tree.root(), &game_name)?;
+    let library_control = tree.open_control_dir(tree.root())?;
+    let game_control = tree.open_control_dir(&game)?;
+    let reopened = tree.open_control_dir(&game)?;
+    assert_eq!(tree.dir_id(&game_control)?, tree.dir_id(&reopened)?);
+    assert_ne!(tree.dir_id(&library_control)?, tree.dir_id(&game_control)?);
+
+    let install = EntryName::new("install.json")?;
+    let file = tree.create_file(&game_control, &install)?;
+    assert_eq!(tree.write_at(&file, 0, b"record")?, 6);
+    sync_file_and_parent(&tree, &file, &game_control)?;
+    assert_eq!(
+        read_contents(&tree, &reopened, &install)?.as_slice(),
+        b"record"
+    );
+    assert_kind(
+        tree.open_file(&library_control, &install),
+        ErrorKind::NotFound,
+    );
+    assert!(tree.read_dir(&game)?.next().is_none());
+    for parent in [tree.root(), &game] {
+        let name = EntryName::new(".impluvium")?;
+        assert_kind(tree.open_dir(parent, &name), ErrorKind::PermissionDenied);
+        assert_kind(
+            tree.bind_move_source(parent, &name),
+            ErrorKind::PermissionDenied,
+        );
+    }
+
+    let other = RealTree::open(&root.0)?;
+    assert_kind(other.open_control_dir(&game), ErrorKind::InvalidInput);
+    assert_kind(
+        tree.open_control_dir(&game_control),
+        ErrorKind::InvalidInput,
+    );
+    Ok(())
+}
+
+#[test]
+fn native_control_access_rejects_links_and_writable_directories() -> TestResult {
+    let root = test_root()?;
+    let outside = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let control = root.0.join(".impluvium");
+    if make_symlink(&outside.0, &control)? {
+        assert_kind(tree.open_control_dir(tree.root()), ErrorKind::NotADirectory);
+        assert!(fs::read_dir(&outside.0)?.next().transpose()?.is_none());
+        fs::remove_file(&control)?;
+    }
+
+    fs::write(&control, b"occupied")?;
+    assert_kind(tree.open_control_dir(tree.root()), ErrorKind::NotADirectory);
+    assert_eq!(fs::read(&control)?.as_slice(), b"occupied");
+    fs::remove_file(&control)?;
+    fs::set_permissions(&root.0, fs::Permissions::from_mode(0o770))?;
+    assert_kind(tree.open_control_dir(tree.root()), ErrorKind::NotAvailable);
+    assert!(fs::read_dir(&root.0)?.next().transpose()?.is_none());
+    fs::set_permissions(&root.0, fs::Permissions::from_mode(0o700))?;
+    make_dir(&control)?;
+    fs::set_permissions(&control, fs::Permissions::from_mode(0o707))?;
+    assert_kind(tree.open_control_dir(tree.root()), ErrorKind::NotAvailable);
+    Ok(())
+}
+
+#[test]
+fn native_control_access_keeps_the_lock_namespace_private() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let control = tree.open_control_dir(tree.root())?;
+    let locks = EntryName::new("locks")?;
+    assert_kind(
+        tree.create_dir(&control, &locks),
+        ErrorKind::PermissionDenied,
+    );
+    let library_lock = tree.try_library_lock(LockMode::Exclusive)?;
+    let game_lock = tree.try_game_lock(&EntryName::new("game")?, LockMode::Exclusive)?;
+    let name = EntryName::new("metadata")?;
+    let file = tree.create_file(&control, &name)?;
+    let (source, _) = tree.bind_move_source(&control, &name)?;
+    for reserved in ["locks", "LOCKS"] {
+        let locks = EntryName::new(reserved)?;
+        assert_kind(tree.open_dir(&control, &locks), ErrorKind::PermissionDenied);
+        assert_kind(
+            tree.open_file(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.open_file_for_write(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.entry_metadata(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.read_link(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.create_dir(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.create_file(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.remove_dir(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.remove_file(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.bind_move_source(&control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.move_no_replace(&source, &control, &locks),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.replace_file(&control, &name, file.as_ref(), &locks, None),
+            ErrorKind::PermissionDenied,
+        );
+        assert_kind(
+            tree.replace_file(&control, &locks, file.as_ref(), &name, None),
+            ErrorKind::PermissionDenied,
+        );
+    }
+    assert_eq!(
+        tree.read_dir(&control)?.collect::<Result<Vec<_>, _>>()?,
+        vec![name],
+    );
+    library_lock.check_identity()?;
+    game_lock.check_identity()?;
+
+    tree.create_dir(tree.root(), &locks)?;
+    let child_name = EntryName::new("child")?;
+    tree.create_dir(&control, &child_name)?;
+    let child = tree.open_dir(&control, &child_name)?;
+    tree.create_dir(&child, &locks)?;
+    assert_kind(tree.open_control_dir(&child), ErrorKind::InvalidInput);
+    Ok(())
+}
+
+#[test]
+fn native_checked_replacement_publishes_to_the_expected_name() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let parent = tree.root();
+    let source = EntryName::new("staged")?;
+    let target = EntryName::new("target")?;
+    let vacant = EntryName::new("vacant")?;
+    fs::write(root.0.join(source.as_os_str()), b"new")?;
+    fs::write(root.0.join(target.as_os_str()), b"old")?;
+    let staged = tree.open_file(parent, &source)?;
+    let previous = tree.open_file(parent, &target)?;
+    let other = RealTree::open(&root.0)?;
+    let foreign = other.open_file(other.root(), &source)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &foreign, &target, Some(&previous)),
+        ErrorKind::InvalidInput,
+    );
+    let guard = fs::File::open(&root.0)?;
+    rustix::fs::flock(&guard, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+        .map_err(io::Error::from)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &target, Some(&previous)),
+        ErrorKind::Busy,
+    );
+    drop(guard);
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &target, None),
+        ErrorKind::IdentityChanged,
+    );
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &vacant, Some(&previous)),
+        ErrorKind::IdentityChanged,
+    );
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &source, Some(&staged)),
+        ErrorKind::InvalidInput,
+    );
+    assert_eq!(read_contents(&tree, parent, &source)?.as_slice(), b"new");
+    assert_eq!(read_contents(&tree, parent, &target)?.as_slice(), b"old");
+    assert_kind(tree.entry_metadata(parent, &vacant), ErrorKind::NotFound);
+
+    tree.replace_file(parent, &source, &staged, &target, Some(&previous))?;
+    tree.sync_dir(parent)?;
+    assert_kind(tree.entry_metadata(parent, &source), ErrorKind::NotFound);
+    assert_eq!(
+        tree.entry_metadata(parent, &target)?.id,
+        tree.file_metadata(&staged)?.id,
+    );
+    assert_eq!(read_contents(&tree, parent, &target)?.as_slice(), b"new");
+    let mut buffer = [0; 3];
+    assert_eq!(tree.read_at(&previous, 0, &mut buffer)?, 3);
+    assert_eq!(&buffer, b"old");
+
+    tree.replace_file(parent, &target, &staged, &vacant, None)?;
+    tree.sync_dir(parent)?;
+    assert_kind(tree.entry_metadata(parent, &target), ErrorKind::NotFound);
+    assert_eq!(read_contents(&tree, parent, &vacant)?.as_slice(), b"new");
+    Ok(())
+}
+
+#[test]
+fn native_checked_replacement_preserves_a_rebound_destination() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let parent = tree.root();
+    let source = EntryName::new("staged")?;
+    let target = EntryName::new("target")?;
+    let path = root.0.join(target.as_os_str());
+    fs::write(root.0.join(source.as_os_str()), b"staged")?;
+    fs::write(&path, b"old")?;
+    let staged = tree.open_file(parent, &source)?;
+    let previous = tree.open_file(parent, &target)?;
+    fs::remove_file(&path)?;
+    fs::write(path, b"foreign destination")?;
+    let source_before = tree.entry_metadata(parent, &source)?;
+    let target_before = tree.entry_metadata(parent, &target)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &target, Some(&previous)),
+        ErrorKind::IdentityChanged,
+    );
+    assert_eq!(tree.entry_metadata(parent, &source)?, source_before);
+    assert_eq!(tree.entry_metadata(parent, &target)?, target_before);
+    assert_eq!(read_contents(&tree, parent, &source)?.as_slice(), b"staged");
+    assert_eq!(
+        read_contents(&tree, parent, &target)?.as_slice(),
+        b"foreign destination",
+    );
+    Ok(())
+}
+
+#[test]
+fn native_checked_replacement_preserves_a_rebound_staged_file() -> TestResult {
+    let root = test_root()?;
+    let tree = RealTree::open(&root.0)?;
+    let parent = tree.root();
+    let source = EntryName::new("staged")?;
+    let target = EntryName::new("target")?;
+    let path = root.0.join(source.as_os_str());
+    fs::write(&path, b"staged")?;
+    fs::write(root.0.join(target.as_os_str()), b"old")?;
+    let staged = tree.open_file(parent, &source)?;
+    let previous = tree.open_file(parent, &target)?;
+    fs::remove_file(&path)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &target, Some(&previous)),
+        ErrorKind::IdentityChanged,
+    );
+    fs::write(path, b"foreign source")?;
+    let source_before = tree.entry_metadata(parent, &source)?;
+    let target_before = tree.entry_metadata(parent, &target)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &staged, &target, Some(&previous)),
+        ErrorKind::IdentityChanged,
+    );
+    assert_eq!(tree.entry_metadata(parent, &source)?, source_before);
+    assert_eq!(tree.entry_metadata(parent, &target)?, target_before);
+    assert_eq!(
+        read_contents(&tree, parent, &source)?.as_slice(),
+        b"foreign source",
+    );
+    assert_eq!(read_contents(&tree, parent, &target)?.as_slice(), b"old");
     Ok(())
 }
 

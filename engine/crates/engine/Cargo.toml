@@ -10,7 +10,16 @@ publish = false
 description = "Installation and verification engine for impluvium"
 
 [dependencies]
+impluvium-platform = { path = "../platform" }
+impluvium-protocol = { path = "../protocol", default-features = false }
+serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["macros", "rt", "sync"] }
+tokio-util = { version = "=0.7.20", default-features = false, features = ["rt"] }
 tracing.workspace = true
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", default-features = false, features = ["time"] }
 
 [lints]
 workspace = true

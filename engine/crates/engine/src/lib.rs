@@ -4,3 +4,11 @@
 //! Installation and verification engine for impluvium.
 
 #![forbid(unsafe_code)]
+
+pub mod config;
+pub mod events;
+pub mod operation;
+pub mod state;
+
+mod error;
+pub use error::{Error, Result};

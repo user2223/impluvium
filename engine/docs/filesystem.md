@@ -26,6 +26,14 @@ throughout validation and mutation. A missing or rebound source name yields
 `identity_changed`. Backends that lack either guarantee return `not_available`
 before changing either name.
 
+`Tree::replace_file` publishes a staged regular file under a destination name
+in the same held parent. Pass the held current destination file to replace it,
+or pass no previous handle to require a vacant name. A missing or rebound
+name that disagrees with these bindings returns `identity_changed` and leaves
+both names untouched. Backends without checked atomic replacement return
+`not_available`. The caller synchronizes the staged file before publication
+and the parent after publication.
+
 Positioned reads and writes may be short. Callers must account for the
 returned byte count before confirming a file.
 
@@ -50,6 +58,20 @@ their names and remain usable after a move. Each operation uses the supplied
 parent handle directly. Available space is the number of blocks available to
 the caller multiplied by the fragment size reported by `statvfs`.
 
+Reading a multiply linked payload file reads the shared inode. Linux returns
+`multiple_links` when opening a payload file for writing if the inode has
+more than one hard link. It checks the held inode again before every write,
+resize and mode change. This prevents a payload alias from changing control
+data through any of those operations.
+
+`RealTree::open_control_dir` opens the `.impluvium` directory of a held library
+or game root and creates it exclusively if absent. It uses no-follow
+lookup, checks the effective owner and permissions, and synchronizes the
+control directory and then its parent. Ordinary entry lookup and iteration
+hide `.impluvium`. An explicit control handle supports the ordinary tree
+methods for metadata while keeping `locks` and its aliases inaccessible.
+The lock API opens and manages that subtree.
+
 `root_mount` reports the `statfs` magic and `statx` mount ID. The
 `probe_mount_boundary` lookup reports a different mount ID even for a bind
 mount on the same volume. Payload lookups reject mount traversal with
@@ -64,7 +86,8 @@ the resolution is unknown. A probe link creation that returns `EPERM`,
 results. Other access and cleanup errors propagate to the caller.
 
 The Linux threat model is cooperative. Every impluvium process honors the
-advisory locks. RealTree guarantees source bindings, lock exclusivity and
+advisory locks. The control directory is assumed to be modified only by
+impluvium. RealTree guarantees source bindings, lock exclusivity and
 preservation of foreign files on errors against concurrent RealTree users in
 any process. A process running as the same user can bypass advisory locking
 and swap a name between an identity check and the following name-based
@@ -79,12 +102,27 @@ source. A missing or rebound source reports `identity_changed`. Moves require
 a supported local source directory owned by the effective user with group and
 other write permissions disabled.
 
+Checked replacement takes the same nonblocking namespace lock on the held
+parent. RealTree verifies both regular file bindings and uses replacing
+`renameat` for an existing destination. When a vacant destination is
+required, `renameat2` with `RENAME_NOREPLACE` also protects against a concurrent
+exclusive create or incoming move. RealTree holds the namespace lock through
+the rename. The same cooperative threat model applies to both bindings.
+
+Checked removal uses the same namespace lock to verify that the name still
+refers to the held regular file. A missing or rebound name reports
+`identity_changed` without unlinking anything. The caller synchronizes the
+parent after removal.
+
 ## Linux locks
 
 Game locks are stored as `<game-id>.lock` under `.impluvium/locks`. The same
 directory holds a separate `library` lock. The lock guard owns the descriptor.
-Dropping it or exiting the process releases the lock, including after a forced
-termination. Lock files remain in place across release and recovery.
+Dropping a game, library or namespace guard explicitly releases its lock in
+the acquiring process, even if a subprocess still holds an inherited descriptor
+before exec. After abrupt termination, the kernel releases the lock when
+the last descriptor for the locked open file description closes. Lock files
+remain in place across release and recovery.
 
 Both shared and exclusive `flock` acquisition are nonblocking. An incompatible
 lock reports `busy`. Writers take the game lock exclusively, and launchers can

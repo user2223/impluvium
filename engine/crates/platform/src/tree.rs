@@ -157,8 +157,41 @@ pub trait Tree: Send + Sync {
         Err(Error::new(ErrorKind::NotAvailable))
     }
 
+    /// Atomically publish the staged regular file in the same held parent.
+    /// Both names must still refer to the supplied handles, which must
+    /// identify distinct files. A missing previous handle requires a vacant
+    /// destination. A binding mismatch returns `IdentityChanged` and leaves
+    /// both names untouched.
+    ///
+    /// Backends must exclude cooperating changes to the bindings through
+    /// the replacement and return `NotAvailable` if they cannot. The
+    /// replacement never unlinks the destination first. The caller
+    /// synchronizes the parent after publication.
+    fn replace_file(
+        &self,
+        _parent: &Self::Dir,
+        _source: &EntryName,
+        _staged: &Self::File,
+        _destination: &EntryName,
+        _previous: Option<&Self::File>,
+    ) -> Result<(), Error> {
+        Err(Error::new(ErrorKind::NotAvailable))
+    }
+
     /// Remove a file or link without following the link or removing a directory.
     fn remove_file(&self, parent: &Self::Dir, name: &EntryName) -> Result<(), Error>;
+
+    /// Remove a regular file only if the name still refers to the held file.
+    /// Exclude cooperating changes through removal. A missing or changed name
+    /// returns `IdentityChanged`. The caller synchronizes the parent.
+    fn remove_file_checked(
+        &self,
+        _parent: &Self::Dir,
+        _name: &EntryName,
+        _file: &Self::File,
+    ) -> Result<(), Error> {
+        Err(Error::new(ErrorKind::NotAvailable))
+    }
 
     /// Remove an empty directory.
     fn remove_dir(&self, parent: &Self::Dir, name: &EntryName) -> Result<(), Error>;

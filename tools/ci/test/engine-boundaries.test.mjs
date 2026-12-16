@@ -20,6 +20,7 @@ function sourceIssues(t, name, rust, target = 'src/lib.rs', kind = 'lib') {
 
 for (const rust of [
   'fn open() { let _ = std::fs::read("file"); }',
+  'async fn publish() { let _ = std::fs::write("state.json", b"state"); }',
   'use std::{io, os::{unix::fs::FileExt}};',
   'use tokio::{fs as files, io};',
   'use std as system; fn open() { let _ = system::fs::read("file"); }',

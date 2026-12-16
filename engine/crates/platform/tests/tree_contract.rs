@@ -203,6 +203,26 @@ fn a_failed_move_parent_flush_can_be_retried_without_moving_again() -> Result<()
     ])
 }
 
+#[test]
+fn default_checked_replacement_leaves_both_names_untouched() -> Result<(), Error> {
+    let tree = TestTree::new(None)?;
+    let parent = tree.root();
+    let source = EntryName::new("present")?;
+    let destination = EntryName::new("missing")?;
+    let held = tree.open_file(parent, &source)?;
+    let before = tree.entry_metadata(parent, &source)?;
+    assert_kind(
+        tree.replace_file(parent, &source, &held, &destination, None),
+        ErrorKind::NotAvailable,
+    );
+    assert_eq!(tree.entry_metadata(parent, &source)?, before);
+    assert_kind(
+        tree.entry_metadata(parent, &destination),
+        ErrorKind::NotFound,
+    );
+    Ok(())
+}
+
 #[cfg(not(target_os = "linux"))]
 #[test]
 fn native_connection_is_unavailable_without_creating_entries() -> io::Result<()> {
