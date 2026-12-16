@@ -9,6 +9,5 @@ pub mod error;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(target_os = "linux")]
-#[allow(dead_code, reason = "The launch connection is deferred")]
 mod run_guard;
 pub mod tree;

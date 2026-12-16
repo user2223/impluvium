@@ -69,12 +69,20 @@ impl FileId {
 pub(crate) struct RunRecord {
     process: ProcessStamp,
     lock: FileId,
+    start_state: RunStartState,
+}
+
+/// What the durable run record can establish about start.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RunStartState {
+    /// The recorded start barrier. Treat the run as possibly started.
+    MayHaveStarted,
 }
 
 impl RunRecord {
     fn parse(text: &str) -> Option<Self> {
         let mut fields = text.split_ascii_whitespace();
-        if fields.next()? != "1" {
+        if fields.next()? != "2" || fields.next()? != "may_have_started" {
             return None;
         }
         let process = ProcessStamp {
@@ -86,14 +94,22 @@ impl RunRecord {
             device: fields.next()?.parse().ok()?,
             inode: fields.next()?.parse().ok()?,
         };
-        fields.next().is_none().then_some(Self { process, lock })
+        fields.next().is_none().then_some(Self {
+            process,
+            lock,
+            start_state: RunStartState::MayHaveStarted,
+        })
     }
 }
 
 /// Hold the flock throughout record access and any signalling. Use a private
 /// directory on a local file system and keep the lock entry after release.
-pub(crate) struct RunGuard {
+pub struct RunGuard {
     directory: File,
+    #[allow(
+        dead_code,
+        reason = "Held so that dropping the guard releases the lock"
+    )]
     lock: RunLock,
     id: FileId,
     boot: BootId,
@@ -114,7 +130,7 @@ impl Drop for RunLock {
 }
 
 impl RunGuard {
-    pub(crate) fn acquire(directory: &Path) -> Result<Self, Error> {
+    pub fn acquire(directory: &Path) -> Result<Self, Error> {
         Self::acquire_with(directory, |directory| {
             let stats = fs::fstatfs(directory).map_err(os_error)?;
             Ok(stats.f_type as u32)
@@ -203,9 +219,22 @@ impl RunGuard {
         Ok(parsed)
     }
 
+    pub fn start_state(&self) -> Result<RunStartState, Error> {
+        Ok(self.read_record()?.start_state)
+    }
+
     /// Publish the initial record and retain its exact pidfd under this lock.
     /// Existing records require a separate recovery decision.
+    #[cfg(test)]
     pub(crate) fn write_record(&mut self, process: &ProcessHandle) -> Result<(), Error> {
+        self.write_record_with(process, || Ok(()))
+    }
+
+    pub(crate) fn write_record_with(
+        &mut self,
+        process: &ProcessHandle,
+        after_write: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<(), Error> {
         match self.read_record() {
             Ok(_) => return Err(Error::new(ErrorKind::AlreadyExists)),
             Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -227,7 +256,9 @@ impl RunGuard {
             .map_err(os_error)?,
         );
         let id = FileId::read(&file)?;
-        if let Err(error) = self.publish_record(&mut file, &pending, id, process.stamp()) {
+        let publication =
+            self.publish_record(&mut file, &pending, id, process.stamp(), after_write);
+        if let Err(error) = publication {
             self.remove_pending(&pending, id);
             return Err(error);
         }
@@ -276,16 +307,18 @@ impl RunGuard {
         pending: &str,
         id: FileId,
         stamp: &ProcessStamp,
+        after_write: impl FnOnce() -> Result<(), Error>,
     ) -> Result<(), Error> {
         writeln!(
             file,
-            "1 {} {} {} {} {}",
+            "2 may_have_started {} {} {} {} {}",
             stamp.boot.as_str(),
             stamp.pid,
             stamp.start_time,
             self.id.device,
             self.id.inode
         )?;
+        after_write()?;
         file.sync_all()?;
         self.check_lock()?;
         self.check_entry(pending, id)?;
@@ -316,6 +349,29 @@ mod tests {
 
     use super::*;
     use crate::linux::process::TestDirectory;
+
+    #[test]
+    fn record_without_start_state_is_rejected() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = TestDirectory::new()?;
+        let guard = RunGuard::acquire(&directory.0)?;
+        let identity = format!(
+            "{} 2 3 {} {}",
+            guard.boot.as_str(),
+            guard.id.device,
+            guard.id.inode
+        );
+        for prefix in ["1", "2", "2 unknown"] {
+            std_fs::write(
+                directory.0.join(RECORD_NAME),
+                format!("{prefix} {identity}"),
+            )?;
+            assert_eq!(
+                guard.start_state().err().map(|error| error.kind()),
+                Some(ErrorKind::IdentityChanged)
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn drop_unlocks_while_duplicate_is_open() -> Result<(), Box<dyn std::error::Error>> {
@@ -384,7 +440,7 @@ mod tests {
             pid: getpid(),
             start_time: 0,
         };
-        let result = guard.publish_record(&mut file, pending, id, &stamp);
+        let result = guard.publish_record(&mut file, pending, id, &stamp, || Ok(()));
         assert_eq!(
             result.err().map(|error| error.kind()),
             Some(ErrorKind::IdentityChanged)

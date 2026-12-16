@@ -4,3 +4,6 @@
 //! Launch state and release primitives for impluvium.
 
 #![forbid(unsafe_code)]
+
+#[cfg(target_os = "linux")]
+pub mod start_gate;

@@ -160,6 +160,9 @@ fn native_move_rejects_rebound_and_missing_sources() -> TestResult {
         ErrorKind::Busy,
     );
     assert_kind(tree.remove_file(parent, &original), ErrorKind::Busy);
+    // Unlock explicitly: a subprocess forked by a parallel test can share this
+    // open file description until it execs, so closing alone may not release it.
+    rustix::fs::flock(&guard, rustix::fs::FlockOperation::Unlock).map_err(io::Error::from)?;
     drop(guard);
     fs::remove_file(&original_path)?;
     assert_kind(
@@ -567,6 +570,9 @@ fn native_checked_replacement_publishes_to_the_expected_name() -> TestResult {
         tree.replace_file(parent, &source, &staged, &target, Some(&previous)),
         ErrorKind::Busy,
     );
+    // Unlock explicitly: a subprocess forked by a parallel test can share this
+    // open file description until it execs, so closing alone may not release it.
+    rustix::fs::flock(&guard, rustix::fs::FlockOperation::Unlock).map_err(io::Error::from)?;
     drop(guard);
     assert_kind(
         tree.replace_file(parent, &source, &staged, &target, None),

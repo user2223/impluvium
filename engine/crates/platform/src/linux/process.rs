@@ -7,12 +7,14 @@
 
 use std::{
     collections::HashMap,
-    fs, io,
+    fs,
+    io::{self, PipeWriter, Write},
     marker::PhantomData,
     os::unix::process::CommandExt,
     process::Command,
     rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
+    task::Poll,
 };
 
 use rustix::{
@@ -26,6 +28,10 @@ use rustix::{
 };
 
 use crate::error::{Error, ErrorKind};
+
+use super::signals::{GateState, StartSignal, StartSignals};
+
+pub use crate::run_guard::{RunGuard, RunStartState};
 
 /// Return `NotAvailable` before creating a process.
 pub fn launch(_command: Command) -> Result<(), Error> {
@@ -100,15 +106,116 @@ impl ProcessHandle {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum ExitCause {
+pub enum ExitCause {
     Code(i32),
     Signal(i32),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct ChildExit {
+pub struct ChildExit {
     pub(crate) pid: Pid,
-    pub(crate) cause: ExitCause,
+    pub cause: ExitCause,
+}
+
+impl ChildExit {
+    pub fn pid(&self) -> i32 {
+        self.pid.as_raw_pid()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StartOutcome {
+    Aborted(StartSignal),
+    Released,
+}
+
+/// A pipe-gated child under the signal guard and the sole wait owner.
+pub struct PreparedStub<'signals> {
+    owner: WaitOwner,
+    writer: Option<PipeWriter>,
+    signals: &'signals StartSignals,
+}
+
+impl<'signals> PreparedStub<'signals> {
+    pub(super) fn spawn(
+        signals: &'signals StartSignals,
+        mut command: Command,
+    ) -> Result<Self, Error> {
+        let (reader, writer) = io::pipe()?;
+        command.stdin(reader);
+        Ok(Self {
+            // The signal guard already installed the SIGCHLD disposition.
+            owner: WaitOwner::spawn_with(command, false)?,
+            writer: Some(writer),
+            signals,
+        })
+    }
+
+    /// Publish the record under the held lock, then decide the start once.
+    /// An abort or publication failure closes the unreleased pipe.
+    pub fn release(&mut self, guard: &mut RunGuard) -> Result<StartOutcome, Error> {
+        self.release_with(guard, || Ok(()), || Ok(()))
+    }
+
+    fn release_with(
+        &mut self,
+        guard: &mut RunGuard,
+        after_record_write: impl FnOnce() -> Result<(), Error>,
+        after_transition: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<StartOutcome, Error> {
+        let mut writer = self
+            .writer
+            .take()
+            .ok_or_else(|| Error::new(ErrorKind::InvalidInput))?;
+        let process = self
+            .owner
+            .main_process()
+            .map_err(|error| Error::new(error.kind()))?;
+        guard.write_record_with(process, after_record_write)?;
+        match self.signals.try_release() {
+            Ok(()) => {
+                after_transition()?;
+                writer.write_all(b"go")?;
+                Ok(StartOutcome::Released)
+            }
+            Err(GateState::Aborted(signal)) => Ok(StartOutcome::Aborted(signal)),
+            Err(GateState::Armed | GateState::Released) => Err(Error::new(ErrorKind::InvalidInput)),
+        }
+    }
+
+    /// Consume one terminal status, servicing forwarded signals and start aborts.
+    /// Hold the run guard used for release until the wait owner drains.
+    pub fn next_exit(&mut self, guard: &RunGuard) -> Result<Option<ChildExit>, Error> {
+        self.next_exit_with(guard, || {})
+    }
+
+    fn next_exit_with(
+        &mut self,
+        guard: &RunGuard,
+        mut before_wait: impl FnMut(),
+    ) -> Result<Option<ChildExit>, Error> {
+        loop {
+            // Clear first so any notification after checking for work stays readable.
+            self.signals.clear_notification()?;
+            let forwarding = match self.signals.state() {
+                GateState::Aborted(_) => {
+                    drop(self.writer.take());
+                    Ok(())
+                }
+                GateState::Released if !self.owner.main_exited => {
+                    self.signals.forward_pending_batch(guard)
+                }
+                _ => Ok(()),
+            };
+            // A child can exit during forwarding. Return its status if ready.
+            if let Poll::Ready(exit) = self.owner.poll_exit()? {
+                return Ok(exit);
+            }
+            forwarding?;
+            before_wait();
+            self.signals.wait_for_notification()?;
+        }
+    }
 }
 
 static WAIT_OWNER_CLAIMED: AtomicBool = AtomicBool::new(false);
@@ -127,11 +234,15 @@ pub(crate) struct WaitOwner {
 }
 
 impl WaitOwner {
-    pub(crate) fn spawn(mut command: Command) -> Result<Self, Error> {
+    pub(crate) fn spawn(command: Command) -> Result<Self, Error> {
+        Self::spawn_with(command, true)
+    }
+
+    fn spawn_with(mut command: Command, reset_disposition: bool) -> Result<Self, Error> {
         WAIT_OWNER_CLAIMED
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .map_err(|_| Error::new(ErrorKind::Busy))?;
-        let result = Self::spawn_claimed(&mut command);
+        let result = Self::spawn_claimed(&mut command, reset_disposition);
         if result.is_err() {
             WAIT_OWNER_CLAIMED.store(false, Ordering::Release);
         }
@@ -142,7 +253,7 @@ impl WaitOwner {
         clippy::zombie_processes,
         reason = "The raw wait owner reaps the child"
     )]
-    fn spawn_claimed(command: &mut Command) -> Result<Self, Error> {
+    fn spawn_claimed(command: &mut Command, reset_disposition: bool) -> Result<Self, Error> {
         let owner = getpid();
         let proc_pid = fs::read_link("/proc/self")?;
         if proc_pid.to_str().and_then(parse_pid) != Some(owner) {
@@ -152,7 +263,9 @@ impl WaitOwner {
         // Check pidfd support before starting the child.
         drop(open_pidfd(owner).map_err(os_error)?);
         set_child_subreaper(Some(Pid::INIT)).map_err(os_error)?;
-        reset_sigchld()?;
+        if reset_disposition {
+            reset_sigchld()?;
+        }
 
         let child = command.process_group(0).spawn()?;
         let main_pid = Pid::from_child(&child);
@@ -259,10 +372,26 @@ impl WaitOwner {
         mut wait_one: impl FnMut() -> rustix::io::Result<Option<(Pid, WaitStatus)>>,
     ) -> Result<Option<ChildExit>, Error> {
         loop {
+            if let Poll::Ready(exit) = self.poll_exit_with(&mut wait_one)? {
+                return Ok(exit);
+            }
+        }
+    }
+
+    fn poll_exit(&mut self) -> Result<Poll<Option<ChildExit>>, Error> {
+        self.poll_exit_with(|| wait(WaitOptions::NOHANG))
+    }
+
+    fn poll_exit_with(
+        &mut self,
+        mut wait_one: impl FnMut() -> rustix::io::Result<Option<(Pid, WaitStatus)>>,
+    ) -> Result<Poll<Option<ChildExit>>, Error> {
+        loop {
             let (pid, status) = match wait_one() {
                 Ok(Some(event)) => event,
-                Ok(None) | Err(Errno::INTR) => continue,
-                Err(Errno::CHILD) if self.main_exited => return Ok(None),
+                Ok(None) => return Ok(Poll::Pending),
+                Err(Errno::INTR) => continue,
+                Err(Errno::CHILD) if self.main_exited => return Ok(Poll::Ready(None)),
                 Err(error) => return Err(os_error(error)),
             };
             if status.stopped() {
@@ -277,7 +406,7 @@ impl WaitOwner {
                 continue;
             };
             self.main_exited |= pid == self.main_pid;
-            return Ok(Some(ChildExit { pid, cause }));
+            return Ok(Poll::Ready(Some(ChildExit { pid, cause })));
         }
     }
 }

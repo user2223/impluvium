@@ -3457,6 +3457,8 @@ dependencies = [
 name = "impluvium-launch"
 version = "0.1.0"
 dependencies = [
+ "impluvium-platform",
+ "impluvium-testkit",
  "tracing",
 ]
 

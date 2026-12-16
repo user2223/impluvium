@@ -6,6 +6,7 @@
 use std::{
     cell::Cell,
     env,
+    ffi::OsStr,
     fs::DirBuilder,
     io::{BufRead, BufReader, PipeReader, PipeWriter, Read},
     mem::MaybeUninit,
@@ -14,14 +15,14 @@ use std::{
     process::{self, Stdio},
     sync::mpsc::{self, RecvTimeoutError},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use impluvium_testkit::process as fixture;
 use rustix::process::{getpgid, getsid};
 
 use super::*;
-use crate::run_guard::RunGuard;
+use crate::linux::signals::signal_after_load;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -38,7 +39,7 @@ pub(super) fn resolve_pid(pid: Pid) -> Pid {
 
 fn isolated(test: &str, run: fn(&str) -> TestResult) -> TestResult {
     let name = format!("linux::process::tests::{test}");
-    match fixture::role().as_deref().and_then(std::ffi::OsStr::to_str) {
+    match fixture::role().as_deref().and_then(OsStr::to_str) {
         None => {
             let mut command = fixture::reexec(&name, "owner")?;
             if test == "inherited_sigchld_ignore" {
@@ -58,7 +59,7 @@ fn isolated(test: &str, run: fn(&str) -> TestResult) -> TestResult {
             );
             Ok(())
         }
-        Some("owner") => {
+        Some("owner" | "split-owner") => {
             let (done, deadline) = mpsc::channel::<()>();
             let watchdog = thread::spawn(move || {
                 if matches!(
@@ -73,6 +74,11 @@ fn isolated(test: &str, run: fn(&str) -> TestResult) -> TestResult {
             drop(done);
             watchdog.join().expect("watchdog thread");
             result
+        }
+        Some("start-stub-ignore-term-hup") => {
+            set_signal_action(libc::SIGTERM, libc::SIG_IGN)?;
+            set_signal_action(libc::SIGHUP, libc::SIG_IGN)?;
+            Ok(fixture::run(&name, "start-stub-wait")?)
         }
         Some(role) => Ok(fixture::run(&name, role)?),
     }
@@ -101,22 +107,26 @@ impl Gate {
     }
 
     fn ready(&mut self) -> io::Result<Pid> {
-        let mut line = String::new();
-        while self.messages.read_line(&mut line)? != 0 {
-            if let Some(pid) = line
-                .trim()
-                .strip_prefix(fixture::READY_PREFIX)
-                .and_then(parse_pid)
-            {
-                return Ok(pid);
-            }
-            line.clear();
-        }
-        Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            "fixture exited before readiness",
-        ))
+        read_ready(&mut self.messages)
     }
+}
+
+fn read_ready(messages: &mut impl BufRead) -> io::Result<Pid> {
+    let mut line = String::new();
+    while messages.read_line(&mut line)? != 0 {
+        if let Some(pid) = line
+            .trim()
+            .strip_prefix(fixture::READY_PREFIX)
+            .and_then(parse_pid)
+        {
+            return Ok(pid);
+        }
+        line.clear();
+    }
+    Err(io::Error::new(
+        io::ErrorKind::UnexpectedEof,
+        "fixture exited before readiness",
+    ))
 }
 
 fn assert_kind<T>(result: Result<T, Error>, expected: ErrorKind) {
@@ -227,11 +237,11 @@ fn setsid() -> TestResult {
     })
 }
 
-fn sigchld_disposition() -> io::Result<libc::sighandler_t> {
+fn signal_disposition(signal: libc::c_int) -> io::Result<libc::sighandler_t> {
     // SAFETY: A zeroed sigaction has valid integer fields and an empty mask.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
     // SAFETY: A null input queries the disposition and action is writable.
-    let status = unsafe { libc::sigaction(libc::SIGCHLD, std::ptr::null(), &mut action) };
+    let status = unsafe { libc::sigaction(signal, std::ptr::null(), &mut action) };
     if status == -1 {
         return Err(io::Error::last_os_error());
     }
@@ -241,10 +251,10 @@ fn sigchld_disposition() -> io::Result<libc::sighandler_t> {
 #[test]
 fn inherited_sigchld_ignore() -> TestResult {
     isolated("inherited_sigchld_ignore", |test| {
-        assert_eq!(sigchld_disposition()?, libc::SIG_IGN);
+        assert_eq!(signal_disposition(libc::SIGCHLD)?, libc::SIG_IGN);
         let (command, mut gate) = Gate::command(test, "child")?;
         let mut owner = WaitOwner::spawn(command)?;
-        assert_eq!(sigchld_disposition()?, libc::SIG_DFL);
+        assert_eq!(signal_disposition(libc::SIGCHLD)?, libc::SIG_DFL);
         let pid = gate.ready()?;
         assert_eq!(owner.main_process().expect("main pidfd").stamp.pid, pid);
         assert_eq!(getpgid(Some(pid))?, pid);
@@ -496,6 +506,335 @@ fn stale_boot_id_cannot_signal() -> TestResult {
         drop(gate.release);
         assert_exit(&mut owner, pid, ExitCause::Code(fixture::CHILD_EXIT))?;
         assert_drained(&mut owner)
+    })
+}
+
+#[test]
+fn signal_during_start_record_write() -> TestResult {
+    isolated("signal_during_start_record_write", |test| {
+        let directory = TestDirectory::new()?;
+        let signals = StartSignals::install()?;
+        let mut guard = RunGuard::acquire(&directory.0)?;
+        let mut stub = signals.spawn_stub(fixture::reexec(test, "start-stub")?)?;
+
+        let outcome = stub.release_with(
+            &mut guard,
+            || {
+                // The temporary record has been written. Publication and its
+                // durability barriers are still ahead.
+                assert!(!directory.0.join("run.record").try_exists()?);
+                assert_eq!(signals.state(), GateState::Armed);
+                StartSignal::Term.raise()?;
+                assert_eq!(signals.state(), GateState::Aborted(StartSignal::Term));
+                Ok(())
+            },
+            || Ok(()),
+        )?;
+        assert_eq!(outcome, StartOutcome::Aborted(StartSignal::Term));
+        assert_eq!(
+            stub.next_exit(&guard)?.map(|event| event.cause),
+            Some(ExitCause::Code(fixture::START_ABORTED_EXIT))
+        );
+        assert!(stub.next_exit(&guard)?.is_none());
+        assert_eq!(guard.start_state()?, RunStartState::MayHaveStarted);
+        drop(guard);
+        assert_eq!(
+            RunGuard::acquire(&directory.0)?.start_state()?,
+            RunStartState::MayHaveStarted
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn start_signal_dispositions_are_restored() -> TestResult {
+    isolated("start_signal_dispositions_are_restored", |_| {
+        let covered = [libc::SIGTERM, libc::SIGINT, libc::SIGHUP, libc::SIGCHLD];
+        for signal in covered {
+            set_signal_action(signal, libc::SIG_IGN)?;
+        }
+        let signals = StartSignals::install()?;
+        for signal in covered {
+            assert_ne!(signal_disposition(signal)?, libc::SIG_IGN);
+        }
+        assert_kind(StartSignals::install(), ErrorKind::Busy);
+        StartSignal::Term.raise()?;
+        assert_eq!(signals.state(), GateState::Aborted(StartSignal::Term));
+
+        drop(signals);
+        for signal in covered {
+            assert_eq!(signal_disposition(signal)?, libc::SIG_IGN);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn release_transition_rejects_stale_load() -> TestResult {
+    const TEST: &str = "release_transition_rejects_stale_load";
+    const ASSERTION: &str = "stub got go after the handler won";
+    isolated(TEST, |test| {
+        let directory = TestDirectory::new()?;
+        let signals = StartSignals::install()?;
+        let mut guard = RunGuard::acquire(&directory.0)?;
+        let mut stub = signals.spawn_stub(fixture::reexec(test, "start-stub")?)?;
+        let split = fixture::role().as_deref() == Some(OsStr::new("split-owner"));
+        signal_after_load(StartSignal::Term, split);
+        let outcome = stub.release(&mut guard)?;
+        assert_eq!(
+            stub.next_exit(&guard)?.map(|event| event.cause),
+            Some(ExitCause::Code(fixture::START_ABORTED_EXIT)),
+            "{ASSERTION}"
+        );
+        assert_eq!(outcome, StartOutcome::Aborted(StartSignal::Term));
+        assert!(stub.next_exit(&guard)?.is_none());
+        Ok(())
+    })?;
+    if fixture::role().is_none() {
+        let name = format!("linux::process::tests::{TEST}");
+        let output = fixture::reexec(&name, "split-owner")?.output()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains(ASSERTION),
+            "the split transition did not fail the abort assertion\n{stdout}\n{stderr}"
+        );
+    }
+    Ok(())
+}
+
+fn waiting_stub<'signals>(
+    signals: &'signals StartSignals,
+    test: &str,
+) -> Result<(PreparedStub<'signals>, BufReader<PipeReader>), Error> {
+    waiting_stub_with_role(signals, test, "start-stub-wait")
+}
+
+fn waiting_stub_with_role<'signals>(
+    signals: &'signals StartSignals,
+    test: &str,
+    role: &str,
+) -> Result<(PreparedStub<'signals>, BufReader<PipeReader>), Error> {
+    let (reader, writer) = io::pipe()?;
+    let mut command = fixture::reexec(test, role)?;
+    command.stdout(Stdio::from(writer));
+    Ok((signals.spawn_stub(command)?, BufReader::new(reader)))
+}
+
+fn signal_between_release_transition_and_go(test: &str, signal: StartSignal) -> TestResult {
+    let directory = TestDirectory::new()?;
+    let signals = StartSignals::install()?;
+    let mut guard = RunGuard::acquire(&directory.0)?;
+    let (mut stub, mut reader) = waiting_stub(&signals, test)?;
+    let outcome = stub.release_with(
+        &mut guard,
+        || Ok(()),
+        || {
+            assert_eq!(signals.state(), GateState::Released);
+            signal.raise()
+        },
+    )?;
+    assert_eq!(outcome, StartOutcome::Released);
+    let pid = read_ready(&mut reader)?;
+    assert_eq!(signals.forward_pending(&guard)?, Some(signal));
+    assert_eq!(
+        stub.next_exit(&guard)?,
+        Some(ChildExit {
+            pid,
+            cause: ExitCause::Signal(signal.number()),
+        })
+    );
+    assert!(stub.next_exit(&guard)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn term_between_release_transition_and_go_is_forwarded() -> TestResult {
+    const TEST: &str = "term_between_release_transition_and_go_is_forwarded";
+    isolated(TEST, |test| {
+        signal_between_release_transition_and_go(test, StartSignal::Term)
+    })
+}
+
+#[test]
+fn int_between_release_transition_and_go_is_forwarded() -> TestResult {
+    const TEST: &str = "int_between_release_transition_and_go_is_forwarded";
+    isolated(TEST, |test| {
+        signal_between_release_transition_and_go(test, StartSignal::Int)
+    })
+}
+
+#[test]
+fn hup_between_release_transition_and_go_is_forwarded() -> TestResult {
+    const TEST: &str = "hup_between_release_transition_and_go_is_forwarded";
+    isolated(TEST, |test| {
+        signal_between_release_transition_and_go(test, StartSignal::Hup)
+    })
+}
+
+#[test]
+fn blocking_wait_wakes_and_forwards_term() -> TestResult {
+    isolated("blocking_wait_wakes_and_forwards_term", |test| {
+        let directory = TestDirectory::new()?;
+        set_signal_action(libc::SIGCHLD, libc::SIG_IGN)?;
+        let signals = StartSignals::install()?;
+        let mut guard = RunGuard::acquire(&directory.0)?;
+        let (mut stub, mut reader) = waiting_stub(&signals, test)?;
+        assert_eq!(stub.release(&mut guard)?, StartOutcome::Released);
+        let pid = read_ready(&mut reader)?;
+
+        assert_eq!(
+            wait_with_term(&mut stub, &guard)?,
+            Some(ChildExit {
+                pid,
+                cause: ExitCause::Signal(StartSignal::Term.number()),
+            })
+        );
+        assert!(stub.next_exit(&guard)?.is_none());
+        assert!(stub.next_exit(&guard)?.is_none());
+        Ok(())
+    })
+}
+
+fn wait_with_term(
+    stub: &mut PreparedStub<'_>,
+    guard: &RunGuard,
+) -> Result<Option<ChildExit>, Error> {
+    let syscall = PathBuf::from("/proc")
+        .join(fs::read_link("/proc/thread-self")?)
+        .join("syscall");
+    let waiting = AtomicBool::new(false);
+    let (exit, sent) = thread::scope(|scope| {
+        let sender = scope.spawn(|| -> Result<(), Error> {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                // This seam is immediately before poll. A syscall number
+                // here means the owner has entered the kernel to wait.
+                if waiting.load(Ordering::Acquire)
+                    && fs::read_to_string(&syscall)?
+                        .split_ascii_whitespace()
+                        .next()
+                        .is_some_and(|field| field.parse::<u64>().is_ok())
+                {
+                    // Deliver on this thread so only the notification can
+                    // wake the owner, which cannot observe an EINTR here.
+                    return StartSignal::Term.raise();
+                }
+                thread::yield_now();
+            }
+            Err(io::Error::other("owner did not enter the blocking wait").into())
+        });
+        let exit = stub.next_exit_with(guard, || waiting.store(true, Ordering::Release));
+        (exit, sender.join().expect("signal sender"))
+    });
+    sent?;
+    exit
+}
+
+#[test]
+fn term_aborts_blocking_wait_before_release() -> TestResult {
+    isolated("term_aborts_blocking_wait_before_release", |test| {
+        let directory = TestDirectory::new()?;
+        let signals = StartSignals::install()?;
+        let guard = RunGuard::acquire(&directory.0)?;
+        let mut stub = signals.spawn_stub(fixture::reexec(test, "start-stub")?)?;
+        let pid = stub.owner.main_process().expect("main pidfd").stamp.pid;
+
+        assert_eq!(
+            wait_with_term(&mut stub, &guard)?,
+            Some(ChildExit {
+                pid,
+                cause: ExitCause::Code(fixture::START_ABORTED_EXIT),
+            })
+        );
+        assert_eq!(signals.state(), GateState::Aborted(StartSignal::Term));
+        assert_kind(guard.start_state(), ErrorKind::NotFound);
+        assert!(stub.next_exit(&guard)?.is_none());
+        Ok(())
+    })
+}
+
+#[allow(
+    clippy::zombie_processes,
+    reason = "The wait owner reaps the fixture child"
+)]
+fn ready_child_exit(test: &str) -> Result<Pid, Error> {
+    let child = fixture::reexec(test, "start-stub-exits")?.spawn()?;
+    let pid = Pid::from_child(&child);
+    drop(child);
+    let fd = open_pidfd(pid).map_err(os_error)?;
+    let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+    let timeout = Timespec {
+        tv_sec: 5,
+        tv_nsec: 0,
+    };
+    // A readable pidfd establishes the exit without consuming the status.
+    loop {
+        match poll(&mut fds, Some(&timeout)) {
+            Ok(0) => return Err(io::Error::other("fixture child did not exit").into()),
+            Ok(_) => return Ok(pid),
+            Err(Errno::INTR) => continue,
+            Err(error) => return Err(os_error(error)),
+        }
+    }
+}
+
+#[test]
+fn pending_term_is_forwarded_before_ready_status() -> TestResult {
+    isolated("pending_term_is_forwarded_before_ready_status", |test| {
+        let directory = TestDirectory::new()?;
+        let signals = StartSignals::install()?;
+        let mut guard = RunGuard::acquire(&directory.0)?;
+        let (mut stub, mut reader) = waiting_stub(&signals, test)?;
+        assert_eq!(stub.release(&mut guard)?, StartOutcome::Released);
+        let pid = read_ready(&mut reader)?;
+        let other_pid = ready_child_exit(test)?;
+        StartSignal::Term.raise()?;
+
+        let first = stub.next_exit(&guard)?.expect("first exit");
+        assert_eq!(signals.forward_pending(&guard)?, None);
+        let second = stub.next_exit(&guard)?.expect("second exit");
+        let exits = [first, second];
+        assert!(exits.contains(&ChildExit {
+            pid,
+            cause: ExitCause::Signal(StartSignal::Term.number()),
+        }));
+        assert!(exits.contains(&ChildExit {
+            pid: other_pid,
+            cause: ExitCause::Code(fixture::START_ABORTED_EXIT),
+        }));
+        assert!(stub.next_exit(&guard)?.is_none());
+        Ok(())
+    })
+}
+
+#[test]
+fn forwarding_rotates_past_replenished_term() -> TestResult {
+    isolated("forwarding_rotates_past_replenished_term", |test| {
+        let directory = TestDirectory::new()?;
+        let signals = StartSignals::install()?;
+        let mut guard = RunGuard::acquire(&directory.0)?;
+        let (mut stub, mut reader) =
+            waiting_stub_with_role(&signals, test, "start-stub-ignore-term-hup")?;
+        assert_eq!(stub.release(&mut guard)?, StartOutcome::Released);
+        let pid = read_ready(&mut reader)?;
+
+        StartSignal::Term.raise()?;
+        StartSignal::Hup.raise()?;
+        assert_eq!(signals.forward_pending(&guard)?, Some(StartSignal::Term));
+        StartSignal::Term.raise()?;
+        assert_eq!(signals.forward_pending(&guard)?, Some(StartSignal::Hup));
+        assert_eq!(signals.forward_pending(&guard)?, Some(StartSignal::Term));
+        StartSignal::Int.raise()?;
+        assert_eq!(
+            stub.next_exit(&guard)?,
+            Some(ChildExit {
+                pid,
+                cause: ExitCause::Signal(StartSignal::Int.number()),
+            })
+        );
+        assert!(stub.next_exit(&guard)?.is_none());
+        Ok(())
     })
 }
 

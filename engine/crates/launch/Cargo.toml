@@ -12,5 +12,11 @@ description = "Launch state and release primitives for impluvium"
 [dependencies]
 tracing.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+impluvium-platform = { version = "=0.1.0", path = "../platform" }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+impluvium-testkit = { version = "=0.1.0", path = "../testkit" }
+
 [lints]
 workspace = true
