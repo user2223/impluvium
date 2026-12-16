@@ -5,6 +5,7 @@
 
 mod locks;
 mod probe;
+pub mod process;
 
 #[cfg(test)]
 #[path = "../../tests/support/test_root.rs"]

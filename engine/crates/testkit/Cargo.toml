@@ -12,5 +12,8 @@ description = "Simulation and test support for the impluvium engine"
 [dependencies]
 tracing.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "=1.1.6", features = ["process"] }
+
 [lints]
 workspace = true

@@ -4,3 +4,6 @@
 //! Simulation and test support for the impluvium engine.
 
 #![forbid(unsafe_code)]
+
+#[cfg(target_os = "linux")]
+pub mod process;

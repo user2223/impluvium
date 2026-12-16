@@ -3457,6 +3457,8 @@ name = "impluvium-platform"
 version = "0.1.0"
 dependencies = [
  "cap-std",
+ "impluvium-testkit",
+ "libc",
  "rustix 1.1.6",
  "tracing",
 ]
@@ -3500,6 +3502,7 @@ version = "0.1.0"
 name = "impluvium-testkit"
 version = "0.1.0"
 dependencies = [
+ "rustix 1.1.6",
  "tracing",
 ]
 
