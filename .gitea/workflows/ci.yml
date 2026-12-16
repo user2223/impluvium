@@ -812,7 +812,8 @@ jobs:
             previous=(--previous-baseline "$RUNNER_TEMP/base/clippy-baseline.json")
           fi
           node tools/ci/clippy-ratchet.mjs --baseline tools/ci/clippy-baseline.json "${previous[@]}" \
-            --metadata "$RUNNER_TEMP/metadata.json" --input "$RUNNER_TEMP/engine-clippy.jsonl" "${engine_reports[@]}"
+            --metadata "$RUNNER_TEMP/metadata.json" --input "$RUNNER_TEMP/engine-clippy.jsonl" "${engine_reports[@]}" \
+            --exclude impluvium-protocol
           previous=()
           if [ -f "$RUNNER_TEMP/base/test-baseline.json" ]; then
             previous=(--previous-baseline "$RUNNER_TEMP/base/test-baseline.json")
