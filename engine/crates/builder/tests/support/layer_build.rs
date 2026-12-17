@@ -19,6 +19,7 @@ use impluvium_protocol::{decode::Reason, fastcdc, hash::Algorithm, ids};
 
 use super::{
     TestResult, TestRoot, has_source_change,
+    layer_fixture::{MIDDLE_DELETE, MIDDLE_SELECT, PATHS, PROVIDERS, layer_roots},
     manifest_build::{decode, metadata},
     mutations::{Mutation, TestTree},
 };
@@ -44,25 +45,7 @@ fn build<T: Tree>(roots: &[&T], input: &LayerInput) -> Result<LayeredBuild, Laye
 
 #[test]
 fn effective_tree_and_locator_agree_with_every_source_and_chunk() -> TestResult {
-    let base = TestRoot::new()?;
-    let middle = TestRoot::new()?;
-    let newest = TestRoot::new()?;
-    let large: Vec<_> = (0..(2 * fastcdc::MAX + 37))
-        .map(|index| (index % 251) as u8)
-        .collect();
-    base.file("base", b"from the base")?;
-    base.file("replace", b"old")?;
-    base.file("remove/old", b"removed")?;
-    base.file("remove-sibling", b"kept")?;
-    middle.file("middle/big", &large)?;
-    middle.file("replace", b"new")?;
-    middle.file("remove/new", b"also removed")?;
-    middle.file("ignored", b"unselected")?;
-    newest.file("newest", b"from the newest layer")?;
-    newest.file("newest-copy", &large)?;
-    newest.file("empty", b"")?;
-    fs::create_dir(newest.0.join("empty-dir"))?;
-    symlink("replace", newest.0.join("link"))?;
+    let [base, middle, newest] = layer_roots()?;
     let trees = [
         RealTree::open(&base.0)?,
         RealTree::open(&middle.0)?,
@@ -71,7 +54,7 @@ fn effective_tree_and_locator_agree_with_every_source_and_chunk() -> TestResult 
     let roots: Vec<_> = trees.iter().collect();
     let input = description(vec![
         LayerRules::all(0),
-        rules(1, Some(&["middle/big", "replace", "remove"]), &["remove"]),
+        rules(1, Some(MIDDLE_SELECT), MIDDLE_DELETE),
         LayerRules::all(2),
     ]);
     let build = build(&roots, &input)?;
@@ -81,29 +64,11 @@ fn effective_tree_and_locator_agree_with_every_source_and_chunk() -> TestResult 
             .entries
             .iter()
             .map(|entry| entry.path.as_str())
-            .collect::<Vec<_>>(),
-        [
-            "base",
-            "empty",
-            "empty-dir",
-            "link",
-            "middle/big",
-            "newest",
-            "newest-copy",
-            "remove-sibling",
-            "replace",
-        ]
+            .collect::<Vec<_>>()
+            .as_slice(),
+        PATHS
     );
     let physical = [&base, &middle, &newest];
-    let providers = [
-        ("base", 0),
-        ("empty", 2),
-        ("middle/big", 1),
-        ("newest", 2),
-        ("newest-copy", 2),
-        ("remove-sibling", 0),
-        ("replace", 1),
-    ];
     let id = ids::manifest_id(&build.manifest);
     let bytes = build.locator.encode();
     let locator = Locator::decode(bytes.as_slice(), &id)?;
@@ -111,18 +76,18 @@ fn effective_tree_and_locator_agree_with_every_source_and_chunk() -> TestResult 
     assert_eq!(locator.encode(), bytes);
     assert_eq!(locator.root_count(), 3);
     assert_eq!(locator.chunks().len(), model.chunks.len());
-    assert_eq!(locator.sources().len(), providers.len());
+    assert_eq!(locator.sources().len(), PROVIDERS.len());
 
     let mut expected_locations = BTreeMap::new();
-    let sources = providers.into_iter().zip(locator.sources());
+    let sources = PROVIDERS.iter().copied().zip(locator.sources());
     for (index, ((path, provider), source)) in sources.enumerate() {
         let root = physical
-            .get(provider)
+            .get(provider as usize)
             .ok_or_else(|| io::Error::other("missing fixture root"))?;
         let stat = fs::metadata(root.0.join(path))?;
         let body = fs::read(root.0.join(path))?;
         assert_eq!(source.path, path);
-        assert_eq!(source.root_index as usize, provider);
+        assert_eq!(source.root_index, provider);
         assert_eq!(source.size, stat.len());
         assert_eq!(
             source.mtime_ns,

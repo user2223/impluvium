@@ -178,7 +178,36 @@ impl<T: Tree + ?Sized> InputScan<'_, T> {
         buffer: &mut [u8],
         mut consume: impl FnMut(&[u8]) -> io::Result<()>,
     ) -> Result<(), ReadError> {
-        self.read(path, buffer, &mut consume).map_err(|kind| {
+        let result = self.read(path, buffer, &mut consume);
+        self.record_read(path, result)
+    }
+
+    /// Read up to one buffer of a listed regular file through its held root.
+    /// The prefix has the same source checks as a full read and remains provisional.
+    pub fn read_prefix(&self, path: &str, buffer: &mut [u8]) -> Result<usize, ReadError> {
+        let result = (|| {
+            let (expected, file) = self.open_listed_file(path, buffer.is_empty())?;
+            let len = expected.metadata().len;
+            let limit = buffer.len().min(usize::try_from(len).unwrap_or(usize::MAX));
+            let mut offset = 0;
+            while offset < limit {
+                let request = buffer
+                    .get_mut(offset..limit)
+                    .ok_or(ReadErrorKind::SourceChanged)?;
+                let count = read_at(self.tree, &file, offset as u64, request)?;
+                if count == 0 || count > request.len() {
+                    return Err(ReadErrorKind::SourceChanged);
+                }
+                offset += count;
+            }
+            self.verify_read(path, expected, &file, offset as u64 == len)?;
+            Ok(offset)
+        })();
+        self.record_read(path, result)
+    }
+
+    fn record_read<R>(&self, path: &str, result: Result<R, ReadErrorKind>) -> Result<R, ReadError> {
+        result.map_err(|kind| {
             let reason = match &kind {
                 ReadErrorKind::SourceChanged => Some(RejectionReason::SourceChanged),
                 ReadErrorKind::Tree(error) => {
@@ -237,19 +266,7 @@ impl<T: Tree + ?Sized> InputScan<'_, T> {
         buffer: &mut [u8],
         consume: &mut impl FnMut(&[u8]) -> io::Result<()>,
     ) -> Result<(), ReadErrorKind> {
-        let entry = self
-            .entry(path)
-            .filter(|entry| entry.kind == InputKind::File)
-            .ok_or(ReadErrorKind::NotListedFile)?;
-        if buffer.is_empty() {
-            return Err(ReadErrorKind::EmptyBuffer);
-        }
-
-        let expected = entry.snapshot;
-        let (parent, _, name) = self.open_parent(path)?;
-        let parent = parent.as_ref().unwrap_or_else(|| self.tree.root());
-        let file = expected.open_file(self.tree, parent, &name)?;
-
+        let (expected, file) = self.open_listed_file(path, buffer.is_empty())?;
         let mut offset = 0;
         let len = expected.metadata().len;
         while offset < len {
@@ -263,10 +280,39 @@ impl<T: Tree + ?Sized> InputScan<'_, T> {
             consume(bytes).map_err(ReadErrorKind::Consumer)?;
             offset += count as u64;
         }
-        if read_at(self.tree, &file, offset, &mut [0])? != 0 {
+        self.verify_read(path, expected, &file, true)
+    }
+
+    fn open_listed_file(
+        &self,
+        path: &str,
+        empty_buffer: bool,
+    ) -> Result<(Snapshot, T::File), ReadErrorKind> {
+        let entry = self
+            .entry(path)
+            .filter(|entry| entry.kind == InputKind::File)
+            .ok_or(ReadErrorKind::NotListedFile)?;
+        if empty_buffer {
+            return Err(ReadErrorKind::EmptyBuffer);
+        }
+
+        let expected = entry.snapshot;
+        let (parent, _, name) = self.open_parent(path)?;
+        let parent = parent.as_ref().unwrap_or_else(|| self.tree.root());
+        Ok((expected, expected.open_file(self.tree, parent, &name)?))
+    }
+
+    fn verify_read(
+        &self,
+        path: &str,
+        expected: Snapshot,
+        file: &T::File,
+        check_eof: bool,
+    ) -> Result<(), ReadErrorKind> {
+        if check_eof && read_at(self.tree, file, expected.metadata().len, &mut [0])? != 0 {
             return Err(ReadErrorKind::SourceChanged);
         }
-        expected.check(self.tree.file_metadata(&file)?)?;
+        expected.check(self.tree.file_metadata(file)?)?;
         let (parent, _, name) = self.open_parent(path)?;
         let parent = parent.as_ref().unwrap_or_else(|| self.tree.root());
         expected.check(self.tree.entry_metadata(parent, &name)?)?;

@@ -15,7 +15,10 @@ mod walk;
 
 pub use impluvium_protocol::manifest::{Profile, VersionMetadata};
 pub use input::{InputEntry, InputKind, InputScan, Inventory, ReadError, ReadErrorKind};
-pub use layers::{LayerError, LayerInput, LayerRules, LayeredBuild, MAX_LAYER_ROOTS, build_layers};
+pub use layers::{
+    LayerError, LayerInput, LayerRules, LayeredBuild, MAX_LAYER_ROOTS, build_layers,
+    build_layers_checked,
+};
 pub use locator::{
     ChunkLocation, Locator, LocatorError, MAX_LOCATOR_BYTES, ResolveError, SourceFile,
 };

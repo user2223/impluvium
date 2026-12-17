@@ -17,6 +17,8 @@ use crate::{
 
 pub const MAX_LAYER_ROOTS: usize = 4096;
 
+type InputCheckError = Box<dyn std::error::Error + Send + Sync>;
+
 /// Versioned rules for the ordered source roots, starting with the base.
 #[derive(Debug)]
 pub struct LayerInput {
@@ -90,6 +92,10 @@ pub enum LayerError {
         root: u32,
         error: InventoryError,
     },
+    InputCheck {
+        root: u32,
+        error: InputCheckError,
+    },
     Build(BuildError),
     Locator(LocatorError),
 }
@@ -138,6 +144,7 @@ impl fmt::Display for LayerError {
                 write!(formatter, "type conflict at {path:?} in layer {root}")
             }
             Self::Inventory { root, error } => write!(formatter, "layer {root}: {error}"),
+            Self::InputCheck { root, error } => write!(formatter, "layer {root}: {error}"),
             Self::Build(error) => fmt::Display::fmt(error, formatter),
             Self::Locator(error) => fmt::Display::fmt(error, formatter),
         }
@@ -148,6 +155,7 @@ impl std::error::Error for LayerError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Inventory { error, .. } => Some(error),
+            Self::InputCheck { error, .. } => Some(error.as_ref()),
             Self::Build(error) => Some(error),
             Self::Locator(error) => Some(error),
             _ => None,
@@ -164,17 +172,35 @@ pub fn build_layers<T: Tree + ?Sized>(
     metadata: VersionMetadata<'_>,
     workers: NonZeroUsize,
 ) -> Result<LayeredBuild, LayerError> {
+    build_layers_checked(roots, input, profile, metadata, workers, |_| Ok(()))
+}
+
+/// Check each provisional inventory before applying selection or deletion rules.
+/// Checks can read file prefixes through the same held roots and stat snapshots.
+pub fn build_layers_checked<T: Tree + ?Sized>(
+    roots: &[&T],
+    input: &LayerInput,
+    profile: Profile,
+    metadata: VersionMetadata<'_>,
+    workers: NonZeroUsize,
+    check: impl Fn(&InputScan<'_, T>) -> Result<(), InputCheckError>,
+) -> Result<LayeredBuild, LayerError> {
     check_roots(roots.len(), input)?;
     let scans = roots
         .iter()
         .zip(&input.layers)
         .map(|(&tree, rules)| {
-            Inventory::begin(tree, profile).map_err(|error| LayerError::Inventory {
+            let scan = Inventory::begin(tree, profile).map_err(|error| LayerError::Inventory {
                 root: rules.root_index,
                 error,
-            })
+            })?;
+            check(&scan).map_err(|error| LayerError::InputCheck {
+                root: rules.root_index,
+                error,
+            })?;
+            Ok(scan)
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect::<Result<Vec<_>, LayerError>>()?;
     let mut effective = BTreeMap::new();
     for (scan, rules) in scans.iter().zip(&input.layers) {
         apply_layer(&mut effective, scan, rules)?;

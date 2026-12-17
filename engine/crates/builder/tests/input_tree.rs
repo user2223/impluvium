@@ -4,13 +4,12 @@
 #![cfg(target_os = "linux")]
 
 use std::{
-    env,
     ffi::OsStr,
     fs,
     io::{self, Write},
     os::unix::{ffi::OsStrExt, fs::symlink, net::UnixListener},
-    path::{Path, PathBuf},
-    process::{self, Command},
+    path::Path,
+    process::Command,
     time::{Duration, UNIX_EPOCH},
 };
 
@@ -33,42 +32,18 @@ use impluvium_protocol::decode::Reason;
 mod corpus;
 #[path = "support/layer_build.rs"]
 mod layer_build;
+#[path = "support/layer_fixture.rs"]
+mod layer_fixture;
 #[path = "support/manifest_build.rs"]
 mod manifest_build;
 #[path = "support/mutations.rs"]
 mod mutations;
+#[path = "support/test_root.rs"]
+mod test_root;
+
+use test_root::TestRoot;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-struct TestRoot(PathBuf);
-
-impl TestRoot {
-    fn new() -> io::Result<Self> {
-        for attempt in 0..100 {
-            let path = env::temp_dir().join(format!("impluvium-input-{}-{attempt}", process::id()));
-            match fs::create_dir(&path) {
-                Ok(()) => return Ok(Self(path)),
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-                Err(error) => return Err(error),
-            }
-        }
-        Err(io::Error::from(io::ErrorKind::AlreadyExists))
-    }
-
-    fn file(&self, path: &str, data: &[u8]) -> io::Result<()> {
-        let path = self.0.join(path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, data)
-    }
-}
-
-impl Drop for TestRoot {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn blocked<T: Tree + ?Sized>(tree: &T, profile: Profile) -> Result<InventoryError, io::Error> {
     blocked_result(Inventory::scan(tree, profile))

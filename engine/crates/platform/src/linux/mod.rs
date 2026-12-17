@@ -4,9 +4,11 @@
 //! Linux implementation of the rooted filesystem and lock interfaces.
 
 mod locks;
+pub mod output;
 mod probe;
 pub mod process;
 pub mod signals;
+pub mod termination;
 
 #[cfg(test)]
 #[path = "../../tests/support/test_root.rs"]
@@ -129,6 +131,22 @@ impl RealTree {
     /// Hold an existing root. Active, write-based capability probes are separate.
     pub fn open(root: &Path) -> Result<Self, Error> {
         let handle = Dir::open_ambient_dir(root, ambient_authority())?;
+        Self::from_dir(handle)
+    }
+
+    /// Hold a source directory without following a symlink at the root itself.
+    pub fn open_source(root: &Path) -> Result<Self, Error> {
+        let root: PathBuf = root.components().collect();
+        let fd = sys::open(
+            &root,
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )
+        .map_err(errno)?;
+        Self::from_dir(Dir::from_std_file(fd.into()))
+    }
+
+    fn from_dir(handle: Dir) -> Result<Self, Error> {
         let mount = MountInfo::read(&handle)?;
         // Check the lookup primitive before exposing any writable operations.
         open_child(

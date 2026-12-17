@@ -9,15 +9,20 @@ license = "0BSD"
 publish = false
 description = "Manifest and locator construction for impluvium"
 
+[[bin]]
+name = "impluvium-manifest"
+path = "src/bin/impluvium-manifest/main.rs"
+
 [dependencies]
 buffa = { version = "=0.9.2", default-features = false, features = ["std"] }
 impluvium-platform = { version = "=0.1.0", path = "../platform" }
 impluvium-protocol = { version = "=0.1.0", path = "../protocol", default-features = false }
+serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 tracing.workspace = true
 
 [dev-dependencies]
 hex = "=0.4.3"
-serde_json = "=1.0.154"
 sha2 = { version = "=0.11.1", default-features = false }
 
 [lints]

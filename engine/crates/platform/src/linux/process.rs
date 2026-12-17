@@ -489,7 +489,10 @@ fn reset_sigchld() -> Result<(), Error> {
     set_signal_action(libc::SIGCHLD, libc::SIG_DFL).map_err(Error::from)
 }
 
-fn set_signal_action(signal: libc::c_int, handler: libc::sighandler_t) -> io::Result<()> {
+pub(super) fn set_signal_action(
+    signal: libc::c_int,
+    handler: libc::sighandler_t,
+) -> io::Result<()> {
     // SAFETY: A zeroed sigaction has valid integer fields and an empty mask.
     let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
     action.sa_sigaction = handler;
