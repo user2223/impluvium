@@ -36,6 +36,9 @@ use impluvium_protocol::{
 use rustls::{ServerConfig, ServerConnection, StreamOwned, pki_types::PrivatePkcs8KeyDer};
 use serde_json::{Value, json};
 
+#[path = "credential_release/http_source.rs"]
+mod http_source;
+
 const INSTANCE: &str = "33333333-3333-3333-3333-333333333333";
 const TOKEN: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const FINGERPRINT: &str = "If4x36FUomFia/hUBG/SJxt77UtqvkWqWId+9H+XIbk=";
@@ -314,6 +317,13 @@ impl Server {
     }
     fn finish(self) -> Vec<Vec<Record>> {
         self.thread.join().unwrap()
+    }
+
+    async fn finish_async(self) -> Vec<Vec<Record>> {
+        // Keep the runtime free to close the sockets while the workers read to EOF.
+        tokio::task::spawn_blocking(move || self.finish())
+            .await
+            .unwrap()
     }
 }
 
@@ -894,16 +904,13 @@ fn depot_origin_requires_download_and_current_local_approval() {
     }
 }
 
-fn depot_approval_sequence(http2: bool) {
+fn download_descriptor(manifest: [u8; 32]) -> Bytes {
     use connectrpc::{AnyMessage, CodecFormat};
     use impluvium_protocol::{
         descriptor::ReleaseDescriptor,
         envelope,
         keys::{Content, SigningKey},
-        proto::impluvium::{
-            signed::v1::Envelope,
-            v2::{DepotEndpoint, OpenDownloadRequest, OpenDownloadResponse},
-        },
+        proto::impluvium::signed::v1::Envelope,
     };
 
     // Public synthetic signing material, used only for this test's descriptor.
@@ -917,7 +924,7 @@ fn depot_approval_sequence(http2: bool) {
         game_id: INSTANCE.into(),
         version_id: INSTANCE.into(),
         revision: 1,
-        manifest_id: vec![7; 32],
+        manifest_id: manifest.to_vec(),
         manifest_size: 1,
         kind: 1.into(),
         ..Default::default()
@@ -925,14 +932,23 @@ fn depot_approval_sequence(http2: bool) {
     .encode(CodecFormat::Proto)
     .unwrap();
     let signature = envelope::sign_payload(envelope::RELEASE, &descriptor, &key).unwrap();
-    let descriptor = Envelope {
+    Envelope {
         payload_type: envelope::RELEASE.as_str().into(),
         payload: descriptor.to_vec(),
         signatures: vec![signature],
         ..Default::default()
     }
     .encode(CodecFormat::Proto)
-    .unwrap();
+    .unwrap()
+}
+
+fn depot_approval_sequence(http2: bool) {
+    use connectrpc::{AnyMessage, CodecFormat};
+    use impluvium_protocol::proto::impluvium::v2::{
+        DepotEndpoint, OpenDownloadRequest, OpenDownloadResponse,
+    };
+
+    let descriptor = download_descriptor([7; 32]);
     let depot = if http2 {
         Server::h2_depot()
     } else {

@@ -197,7 +197,7 @@ fn trim_ows(mut value: &[u8]) -> &[u8] {
 pub enum HeadDecision {
     Informational,
     Body(BodyReader),
-    Redirect(String),
+    Redirect(Option<String>),
     /// Hand subsequent bytes to the bounded SSE event receiver. There is no
     /// aggregate stream body buffer; the event module applies per-event limits.
     Events,
@@ -257,13 +257,14 @@ where
     }
     if redirect {
         // Section 6.3 has no exception for chunk redirects. This is only a
-        // candidate; section 7 still checks the count, target and preflight.
+        // candidate; section 7 checks the count before diagnosing the target.
         let location = headers()
             .find(|(name, _)| name.eq_ignore_ascii_case(b"location"))
             .map(|(_, value)| trim_ows(value))
-            .unwrap_or_default();
-        let location = std::str::from_utf8(location).map_err(|_| local(Reason::invalid_url))?;
-        return Ok(HeadDecision::Redirect(location.into()));
+            .filter(|value| !value.is_empty())
+            .and_then(|value| std::str::from_utf8(value).ok())
+            .map(str::to_owned);
+        return Ok(HeadDecision::Redirect(location));
     }
     let success = status == binding.status;
     let expected = if success {
@@ -397,7 +398,7 @@ impl BodyReader {
 pub enum Outcome {
     Success(CheckedBody),
     Error(ErrorBody),
-    Redirect(String),
+    Redirect(Option<String>),
     Events,
 }
 
@@ -422,6 +423,9 @@ impl CheckedBody {
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.bytes
     }
     pub fn binding(&self) -> &Binding {
         &self.binding

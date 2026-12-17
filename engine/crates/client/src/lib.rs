@@ -11,6 +11,7 @@ pub mod error;
 pub mod http;
 pub mod release;
 pub mod response;
+pub mod source;
 pub mod transport;
 pub mod trust;
 

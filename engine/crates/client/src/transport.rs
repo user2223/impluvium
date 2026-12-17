@@ -214,7 +214,21 @@ impl DepotTargets {
         {
             return Self::default();
         }
-        let mut endpoints: Vec<_> = download.response().depot_endpoints.iter().collect();
+        Self::for_endpoints(
+            &download.response().depot_endpoints,
+            origins,
+            manifest,
+            chunk,
+        )
+    }
+
+    pub(crate) fn for_endpoints(
+        endpoints: &[impluvium_protocol::proto::impluvium::v2::DepotEndpoint],
+        origins: &[Origin],
+        manifest: &[u8; 32],
+        chunk: &[u8; 32],
+    ) -> Self {
+        let mut endpoints: Vec<_> = endpoints.iter().collect();
         endpoints.sort_by_key(|endpoint| endpoint.priority);
         let mut targets = Vec::new();
         for endpoint in endpoints {
@@ -388,12 +402,25 @@ pub fn redirect(
     followed: usize,
     location: &str,
 ) -> Result<PreparedRequest, Diagnostic> {
+    redirect_from_head(policy, original, current, followed, Some(location))
+}
+
+pub(crate) fn redirect_from_head(
+    policy: &Policy<'_>,
+    original: &PreparedRequest,
+    current: &Url,
+    followed: usize,
+    location: Option<&str>,
+) -> Result<PreparedRequest, Diagnostic> {
     if original.purpose != Purpose::Chunk {
         return Err(local(Reason::redirect_not_allowed));
     }
     if followed >= 5 {
         return Err(local(Reason::redirect_limit));
     }
+    let location = location
+        .filter(|target| !target.is_empty())
+        .ok_or_else(|| local(Reason::invalid_url))?;
     let target = current
         .join(location)
         .map_err(|_| local(Reason::invalid_url))?;

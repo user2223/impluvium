@@ -17,7 +17,7 @@ use impluvium_protocol::{
 };
 
 use crate::{
-    error::{Diagnostic, Reason, local, retry_after_bytes},
+    error::{Diagnostic, Reason, local, retry_after_header},
     response::{self, Binding, HeadDecision},
     transport::{self, BaseUrl, DepotTargets, Method, Policy, TrustState},
 };
@@ -132,16 +132,12 @@ impl Error {
     }
 
     pub(crate) fn reject_response(diagnostic: Diagnostic, headers: &::http::HeaderMap) -> Self {
-        if diagnostic.reason == Reason::rate_limited {
-            let mut values = headers.get_all(header::RETRY_AFTER).iter();
-            if let Some(value) = values.next()
-                && values.next().is_none()
-                && let Some(retry_after_seconds) = retry_after_bytes(value.as_bytes().trim_ascii())
-            {
-                return Self::RateLimited {
-                    retry_after_seconds,
-                };
-            }
+        if diagnostic.reason == Reason::rate_limited
+            && let Some(retry_after_seconds) = retry_after_header(headers)
+        {
+            return Self::RateLimited {
+                retry_after_seconds,
+            };
         }
         Self::Rejected(diagnostic)
     }

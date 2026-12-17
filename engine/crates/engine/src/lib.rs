@@ -8,6 +8,7 @@
 pub mod config;
 pub mod events;
 pub mod operation;
+pub mod source;
 pub mod state;
 
 mod error;

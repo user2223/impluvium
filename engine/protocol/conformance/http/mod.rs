@@ -518,11 +518,13 @@ fn chunk_redirects_recheck_each_target_on_both_http_versions() {
             for (name, hops, expected) in [
                 ("five", 5, None),
                 ("six", 6, Some(Reason::redirect_limit)),
+                ("six-missing-location", 6, Some(Reason::redirect_limit)),
                 ("port", 1, Some(Reason::redirect_cross_origin)),
                 ("host", 1, Some(Reason::redirect_cross_origin)),
                 ("scheme", 1, Some(Reason::redirect_cross_origin)),
                 ("resource", 1, Some(Reason::redirect_target_not_allowed)),
                 ("unlisted", 1, Some(Reason::redirect_target_not_allowed)),
+                ("missing-location", 1, Some(Reason::invalid_url)),
             ] {
                 let requests = if expected.is_none() { hops + 1 } else { hops };
                 let mut rows = vec![empty.clone(); hops + 1];
@@ -530,6 +532,13 @@ fn chunk_redirects_recheck_each_target_on_both_http_versions() {
                     row.content_type = "application/octet-stream";
                     row.body = b"x".to_vec();
                     if index < hops {
+                        if matches!(name, "missing-location" | "six-missing-location")
+                            && index + 1 == hops
+                        {
+                            row.status = 307;
+                            row.location = None;
+                            continue;
+                        }
                         row.status = 302;
                         row.location = Some(match name {
                             "port" => format!("http://{}/0/{tail}", foreign.local_addr().unwrap()),

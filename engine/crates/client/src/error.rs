@@ -25,7 +25,16 @@ pub fn retry_after(value: &str) -> Option<u32> {
     retry_after_bytes(value.as_bytes())
 }
 
-pub(crate) fn retry_after_bytes(value: &[u8]) -> Option<u32> {
+pub(crate) fn retry_after_header(headers: &::http::HeaderMap) -> Option<u32> {
+    let mut values = headers.get_all(::http::header::RETRY_AFTER).iter();
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    retry_after_bytes(value.as_bytes().trim_ascii())
+}
+
+fn retry_after_bytes(value: &[u8]) -> Option<u32> {
     if value.is_empty() || value.len() > 10 || !value.iter().all(u8::is_ascii_digit) {
         return None;
     }

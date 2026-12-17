@@ -719,7 +719,7 @@ fn chunk_redirect_checks_every_coding_line_before_exposing_a_target() {
     else {
         panic!("redirect candidate expected")
     };
-    transport::redirect(&policy, &original, original.url(), 0, &target).unwrap();
+    transport::redirect(&policy, &original, original.url(), 0, &target.unwrap()).unwrap();
     let rpc = Binding::rpc(Method::ListLibrary, Codec::Binary);
     for coding in [
         "Content-Encoding: identity\r\nContent-Encoding: gzip\r\n",

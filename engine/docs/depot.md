@@ -29,6 +29,7 @@ authenticated ticket subject and all Range field values in dispatch order.
 | Fault | Trigger | Observable effect |
 |---|---|---|
 | Stall | `Fault::Stall` | Sends the success headers and leaves the body pending even when the client half-closes. The connection stays open until `Server::release_stalls` is called or the server shuts down. |
+| Stall after a prefix | `Fault::StallAfterPrefix` | Sends the success headers and all but the last body byte before waiting for release. |
 | Connection reset | `Fault::Reset` | Aborts TCP before the response headers. |
 | Truncated body | `Fault::Truncate` | Advertises the expected length, sends all but the last byte, then closes the response. |
 | Overlong body | `Fault::Overlong` | Appends one zero byte and advertises the resulting length. |

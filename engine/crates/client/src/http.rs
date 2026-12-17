@@ -7,8 +7,9 @@
 
 use std::{
     error::Error as StdError,
+    future::Future,
     pin::Pin,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
     task::{Context, Poll},
     time::Duration,
 };
@@ -21,12 +22,13 @@ use connectrpc::client::{BoxFuture, ClientBody, ClientTransport, full_body};
 use http_body::{Body, Frame};
 use http_body_util::BodyExt;
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::{
-    client::legacy::connect::{Connection, HttpConnector},
-    rt::TokioExecutor,
-};
+use hyper_util::client::legacy::connect::{Connection, HttpConnector};
 use impluvium_protocol::api::Codec;
-use tokio::time::{Instant, Sleep};
+use tokio::{
+    sync::oneshot,
+    task::JoinSet,
+    time::{Instant, Sleep},
+};
 use tower_service::Service;
 
 use crate::{
@@ -46,6 +48,15 @@ pub(crate) struct ObservedHead {
     pub headers: ::http::HeaderMap,
 }
 
+#[cfg(all(test, target_os = "linux"))]
+#[derive(Default)]
+pub(crate) struct Http2ShutdownPause {
+    pub(crate) dispatched: tokio::sync::Notify,
+    pub(crate) closing: tokio::sync::Notify,
+    pub(crate) resume: tokio::sync::Notify,
+    pub(crate) closed: std::sync::atomic::AtomicBool,
+}
+
 #[derive(Clone)]
 pub struct Http {
     connector: HttpsConnector<HttpConnector>,
@@ -54,6 +65,8 @@ pub struct Http {
     http2_prior_knowledge: bool,
     #[cfg(all(test, target_os = "linux"))]
     pub(crate) observed_heads: Option<std::sync::Arc<std::sync::Mutex<Vec<ObservedHead>>>>,
+    #[cfg(all(test, target_os = "linux"))]
+    pub(crate) http2_shutdown_pause: Option<Arc<Http2ShutdownPause>>,
 }
 impl Http {
     /// The same total deadline covers DNS, TCP, TLS, response heads and body.
@@ -82,6 +95,8 @@ impl Http {
             http2_prior_knowledge: false,
             #[cfg(all(test, target_os = "linux"))]
             observed_heads: None,
+            #[cfg(all(test, target_os = "linux"))]
+            http2_shutdown_pause: None,
         })
     }
 
@@ -115,16 +130,20 @@ impl Http {
         let http2 = io.connected().is_negotiated_h2()
             || (uri.scheme_str() == Some("http") && self.http2_prior_knowledge);
         let origin = Origin::of(&transport::request_url(&uri.to_string())?);
+        let dispatch = Dispatch::default();
         let (sender, task) = if http2 {
-            let mut builder = hyper::client::conn::http2::Builder::new(TokioExecutor::new());
+            let tasks = Http2Tasks::new(
+                dispatch.clone(),
+                #[cfg(all(test, target_os = "linux"))]
+                self.http2_shutdown_pause.clone(),
+            );
+            let mut builder = hyper::client::conn::http2::Builder::new(tasks.executor.clone());
             // h2 rejects >= its configured maximum; the local inclusive
             // 65536-byte check is independent of the advertised setting.
             builder.max_header_list_size(h2_ingress::HEADER_LIST_MAX);
             let (io, head) = h2_ingress::HeadGuard::new(io);
             let (sender, connection) = builder.handshake(io).await.map_err(network_error)?;
-            let task = ConnectionTask(tokio::spawn(async move {
-                let _ = connection.await;
-            }));
+            let task = ConnectionTask::spawn(connection, dispatch, Some(tasks));
             (Sender::Http2 { sender, head }, task)
         } else {
             let mut builder = hyper::client::conn::http1::Builder::new();
@@ -133,9 +152,7 @@ impl Http {
                 .max_buf_size(response::HEAD_LIMIT + 1)
                 .max_headers(response::HEAD_LIMIT / 4);
             let (sender, connection) = builder.handshake(io).await.map_err(network_error)?;
-            let task = ConnectionTask(tokio::spawn(async move {
-                let _ = connection.await;
-            }));
+            let task = ConnectionTask::spawn(connection, dispatch, None);
             (Sender::Http1(sender), task)
         };
         Ok(Physical {
@@ -182,12 +199,12 @@ impl Http {
             .map_err(reject)?
             {
                 HeadDecision::Redirect(location) => {
-                    prepared = transport::redirect(
+                    prepared = transport::redirect_from_head(
                         policy,
                         &original,
                         prepared.url(),
                         followed,
-                        &location,
+                        location.as_deref(),
                     )?;
                     followed += 1;
                 }
@@ -306,6 +323,34 @@ impl Physical {
     pub(crate) async fn send(
         &mut self,
         http: &Http,
+        request: Request<ClientBody>,
+    ) -> Result<Response<hyper::body::Incoming>, Error> {
+        self.ready().await?;
+        self.send_ready(http, request).await
+    }
+
+    pub(crate) async fn ready(&mut self) -> Result<(), Error> {
+        match &mut self.sender {
+            Sender::Http1(sender) => sender.ready().await,
+            Sender::Http2 { sender, .. } => sender.ready().await,
+        }
+        .map_err(network_error)
+    }
+
+    /// Keep a dispatch permit until the driver and its socket writer exit.
+    pub(crate) async fn send_guarded(
+        &mut self,
+        http: &Http,
+        request: Request<ClientBody>,
+        permit: impl Send + 'static,
+    ) -> Result<Response<hyper::body::Incoming>, Error> {
+        self._task.set_dispatch(Box::new(permit));
+        self.send_ready(http, request).await
+    }
+
+    async fn send_ready(
+        &mut self,
+        http: &Http,
         mut request: Request<ClientBody>,
     ) -> Result<Response<hyper::body::Incoming>, Error> {
         let uri = request.uri().clone();
@@ -330,7 +375,6 @@ impl Physical {
             Sender::Http1(sender) => {
                 // HTTP/1.1 carries the authority only in Host.
                 request.headers_mut().insert(header::HOST, authority);
-                sender.ready().await.map_err(network_error)?;
                 *request.version_mut() = ::http::Version::HTTP_11;
                 *request.uri_mut() = uri
                     .path_and_query()
@@ -343,10 +387,14 @@ impl Physical {
                 // HTTP/2 carries it in :authority from the absolute URI. A second
                 // Host field is rejected as a duplicate by front ends such as nginx.
                 request.headers_mut().remove(header::HOST);
-                sender.ready().await.map_err(network_error)?;
                 head.begin();
                 *request.version_mut() = ::http::Version::HTTP_2;
-                sender.send_request(request).await.map_err(|error| {
+                let incoming = sender.send_request(request);
+                #[cfg(all(test, target_os = "linux"))]
+                if let Some(pause) = &http.http2_shutdown_pause {
+                    pause.dispatched.notify_one();
+                }
+                incoming.await.map_err(|error| {
                     if head.overflowed() {
                         local(Reason::headers_too_large).into()
                     } else {
@@ -385,10 +433,124 @@ fn network_error(error: hyper::Error) -> Error {
     Error::transport(error)
 }
 
-struct ConnectionTask(tokio::task::JoinHandle<()>);
-impl Drop for ConnectionTask {
+type Dispatch = Arc<Mutex<Option<Box<dyn Send>>>>;
+
+/// Hyper uses this executor for the HTTP/2 socket writer as well as stream
+/// tasks. Closing the task set prevents a late spawn from escaping shutdown.
+#[derive(Clone)]
+struct Http2Executor {
+    tasks: Arc<Mutex<Option<JoinSet<()>>>>,
+    dispatch: Dispatch,
+}
+
+impl<F> hyper::rt::Executor<F> for Http2Executor
+where
+    F: Future + Send + 'static,
+{
+    fn execute(&self, future: F) {
+        let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tasks) = tasks.as_mut() {
+            while tasks.try_join_next().is_some() {}
+            let dispatch = self.dispatch.clone();
+            tasks.spawn(async move {
+                let _dispatch = dispatch;
+                let _ = future.await;
+            });
+        }
+    }
+}
+
+struct Http2Tasks {
+    executor: Http2Executor,
+    #[cfg(all(test, target_os = "linux"))]
+    pause: Option<Arc<Http2ShutdownPause>>,
+}
+
+impl Http2Tasks {
+    fn new(
+        dispatch: Dispatch,
+        #[cfg(all(test, target_os = "linux"))] pause: Option<Arc<Http2ShutdownPause>>,
+    ) -> Self {
+        Self {
+            executor: Http2Executor {
+                tasks: Arc::new(Mutex::new(Some(JoinSet::new()))),
+                dispatch,
+            },
+            #[cfg(all(test, target_os = "linux"))]
+            pause,
+        }
+    }
+
+    fn take(&self) -> Option<JoinSet<()>> {
+        self.executor
+            .tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
+    async fn shutdown(self) {
+        if let Some(mut tasks) = self.take() {
+            #[cfg(all(test, target_os = "linux"))]
+            if let Some(pause) = &self.pause {
+                pause.closing.notify_one();
+                pause.resume.notified().await;
+            }
+            tasks.shutdown().await;
+            #[cfg(all(test, target_os = "linux"))]
+            if let Some(pause) = &self.pause {
+                pause
+                    .closed
+                    .store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
+    }
+}
+
+impl Drop for Http2Tasks {
     fn drop(&mut self) {
-        self.0.abort();
+        // A cancelled handshake or runtime shutdown still aborts spawned tasks.
+        drop(self.take());
+    }
+}
+
+struct ConnectionTask {
+    _shutdown: oneshot::Sender<()>,
+    dispatch: Dispatch,
+}
+
+impl ConnectionTask {
+    fn spawn(
+        connection: impl Future + Send + 'static,
+        dispatch: Dispatch,
+        http2_tasks: Option<Http2Tasks>,
+    ) -> Self {
+        let (shutdown, mut disconnected) = oneshot::channel();
+        let driver_dispatch = dispatch.clone();
+        drop(tokio::spawn(async move {
+            let _dispatch = driver_dispatch;
+            let shutdown_requested = tokio::select! {
+                biased;
+                _ = &mut disconnected => true,
+                _ = connection => false,
+            };
+            if let Some(tasks) = http2_tasks {
+                if !shutdown_requested {
+                    // A response body may still be using the HTTP/2 writer
+                    // after the outer request dispatcher finishes.
+                    let _ = disconnected.await;
+                }
+                tasks.shutdown().await;
+            }
+        }));
+        Self {
+            _shutdown: shutdown,
+            dispatch,
+        }
+    }
+
+    fn set_dispatch(&self, permit: Box<dyn Send>) {
+        *self.dispatch.lock().unwrap_or_else(PoisonError::into_inner) = Some(permit);
     }
 }
 

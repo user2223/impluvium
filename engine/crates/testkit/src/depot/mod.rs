@@ -68,6 +68,8 @@ pub struct Rule {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Fault {
     Stall,
+    /// Send part of the body before stalling.
+    StallAfterPrefix,
     Reset,
     Truncate,
     Overlong,
@@ -186,7 +188,7 @@ impl Requests {
 
 enum Reply {
     Complete(Response<Bytes>),
-    Stall(Response<Bytes>, watch::Receiver<()>),
+    Stall(Response<Bytes>, usize, watch::Receiver<()>),
     Truncate(Response<Bytes>),
     Reset,
 }
@@ -293,7 +295,11 @@ impl State {
         };
 
         match fault {
-            Some(Fault::Stall) => Reply::Stall(response, self.stall_release.subscribe()),
+            Some(Fault::Stall) => Reply::Stall(response, 0, self.stall_release.subscribe()),
+            Some(Fault::StallAfterPrefix) => {
+                let prefix = response.body().len().saturating_sub(1);
+                Reply::Stall(response, prefix, self.stall_release.subscribe())
+            }
             Some(Fault::Truncate) => Reply::Truncate(response),
             Some(Fault::Reset) => Reply::Reset,
             Some(Fault::Overlong) => {
@@ -367,10 +373,13 @@ async fn serve(mut socket: TcpStream, state: &State) -> io::Result<()> {
         .unwrap_or_else(PoisonError::into_inner)
     {
         Some(Reply::Reset) => socket.set_zero_linger(),
-        Some(Reply::Stall(response, mut release)) => {
+        Some(Reply::Stall(response, prefix, mut release)) => {
             socket
                 .write_all(wire::response_head(&response).as_bytes())
                 .await?;
+            if let Some(bytes) = response.body().get(..prefix) {
+                socket.write_all(bytes).await?;
+            }
             let _ = release.changed().await;
             Ok(())
         }

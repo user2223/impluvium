@@ -5,9 +5,9 @@
 //! consumes discovery received by this handle, never caller-supplied evidence.
 //! Dropping or losing the sender requires a new handle and fresh discovery.
 
-use std::{error::Error as StdError, sync::Arc};
+use std::{error::Error as StdError, sync::Arc, time::Duration};
 
-use ::http::{Request, header};
+use ::http::{Request, Response, header};
 use bytes::Bytes;
 use connectrpc::client::{ClientBody, full_body};
 use http_body_util::BodyExt;
@@ -16,7 +16,7 @@ use impluvium_protocol::{
         self, Codec,
         trust::{self, ClientVersion},
     },
-    proto::impluvium::v2::{Discovery, RefreshTicketResponse},
+    proto::impluvium::v2::{Discovery, RefreshTicketRequest, RefreshTicketResponse},
 };
 use tokio::time::{Instant, timeout_at};
 
@@ -254,6 +254,13 @@ impl<'a> CredentialConnection<'a> {
         if body.len() > 65_536 {
             return Err(local(Reason::body_too_large).into());
         }
+        let refresh_version = if method == Method::RefreshTicket {
+            api::decode_generic::<RefreshTicketRequest>(codec, &body, ())
+                .ok()
+                .map(|request| request.version_id)
+        } else {
+            None
+        };
         let expires = Instant::now() + self.http.deadline;
         let outcome = self.exchange(&prepared, body, token, expires).await?;
         if let Outcome::Success(body) = &outcome
@@ -268,6 +275,7 @@ impl<'a> CredentialConnection<'a> {
             request: prepared,
             outcome,
             identity: self.identity.clone(),
+            refresh_version,
         })
     }
 
@@ -309,6 +317,7 @@ impl<'a> CredentialConnection<'a> {
             request: prepared,
             outcome,
             identity: self.identity.clone(),
+            refresh_version: None,
         })
     }
 
@@ -381,9 +390,10 @@ impl<'a> CredentialConnection<'a> {
         let Outcome::Success(body) = &reply.outcome else {
             return Err(Error::UnsupportedRequest);
         };
-        context
-            .download_response(&reply.request, CONNECTION, body, version, game)
-            .map_err(Into::into)
+        let (download, ticket) =
+            context.download_response(&reply.request, CONNECTION, body, version, game)?;
+        let ticket = ticket.map(|ticket| ticket.bind_to_verified_reply(Some(version.into())));
+        Ok((download, ticket))
     }
 
     pub fn refresh_response(
@@ -394,9 +404,10 @@ impl<'a> CredentialConnection<'a> {
         let Outcome::Success(body) = &reply.outcome else {
             return Err(Error::UnsupportedRequest);
         };
-        context
-            .refresh_response(&reply.request, CONNECTION, body)
-            .map_err(Into::into)
+        let (response, ticket) = context.refresh_response(&reply.request, CONNECTION, body)?;
+        let ticket =
+            ticket.map(|ticket| ticket.bind_to_verified_reply(reply.refresh_version.clone()));
+        Ok((response, ticket))
     }
 
     /// Explicit cleanup uses errors.md §7 only; a failed verification never
@@ -440,13 +451,7 @@ impl<'a> CredentialConnection<'a> {
         let mut prepared = original.clone();
         let mut followed = 0;
         loop {
-            let Authorization::Ticket(bytes) =
-                context.authorize(&prepared, CONNECTION, Some(ticket))?
-            else {
-                return Err(Error::CredentialsRequireVerifiedConnection);
-            };
-            let token =
-                crate::credentials::ticket_header(bytes).ok_or(Error::CredentialPurposeMismatch)?;
+            let token = depot_token(context, &prepared, ticket)?;
             let expires = Instant::now() + self.http.deadline;
             let outcome = timeout_at(expires, async {
                 let uri = prepared.url().as_str().parse().map_err(Error::transport)?;
@@ -464,8 +469,13 @@ impl<'a> CredentialConnection<'a> {
             .map_err(Error::transport)??;
             match outcome {
                 Outcome::Redirect(target) => {
-                    prepared =
-                        transport::redirect(&policy, &original, prepared.url(), followed, &target)?;
+                    prepared = transport::redirect_from_head(
+                        &policy,
+                        &original,
+                        prepared.url(),
+                        followed,
+                        target.as_deref(),
+                    )?;
                     followed += 1;
                 }
                 outcome => return Ok(outcome),
@@ -486,6 +496,7 @@ pub struct Reply {
     request: PreparedRequest,
     outcome: Outcome,
     identity: Arc<()>,
+    refresh_version: Option<String>,
 }
 impl Reply {
     pub fn outcome(&self) -> &Outcome {
@@ -496,6 +507,18 @@ impl Reply {
     }
 }
 
+pub(crate) fn depot_token(
+    context: &Context,
+    prepared: &PreparedRequest,
+    ticket: &Ticket,
+) -> Result<String, Error> {
+    let Authorization::Ticket(bytes) = context.authorize(prepared, CONNECTION, Some(ticket))?
+    else {
+        return Err(Error::CredentialsRequireVerifiedConnection);
+    };
+    crate::credentials::ticket_header(bytes).ok_or(Error::CredentialPurposeMismatch)
+}
+
 async fn roundtrip(
     http: &Http,
     physical: &mut Physical,
@@ -503,6 +526,16 @@ async fn roundtrip(
     body: Bytes,
     token: Option<String>,
 ) -> Result<Outcome, Error> {
+    let request = build_request(prepared, body, token)?;
+    let incoming = physical.send(http, request).await?;
+    read_response(prepared, incoming, None, || {}).await
+}
+
+pub(crate) fn build_request(
+    prepared: &PreparedRequest,
+    body: Bytes,
+    token: Option<String>,
+) -> Result<Request<ClientBody>, Error> {
     let method = if matches!(prepared.purpose(), Purpose::Rpc(_)) {
         ::http::Method::POST
     } else {
@@ -530,8 +563,16 @@ async fn roundtrip(
     if let Some(range) = prepared.binding().range_header() {
         request = request.header(header::RANGE, range);
     }
-    let request: Request<ClientBody> = request.body(full_body(body)).map_err(Error::transport)?;
-    let (parts, mut body) = physical.send(http, request).await?.into_parts();
+    request.body(full_body(body)).map_err(Error::transport)
+}
+
+pub(crate) async fn read_response(
+    prepared: &PreparedRequest,
+    incoming: Response<hyper::body::Incoming>,
+    idle: Option<Duration>,
+    mut on_progress: impl FnMut(),
+) -> Result<Outcome, Error> {
+    let (parts, mut body) = incoming.into_parts();
     let measured = crate::rpc::parsed_head_size(parts.version, &parts.headers);
     let reject = |diagnostic| Error::reject_response(diagnostic, &parts.headers);
     match response::head_from_http(
@@ -543,9 +584,21 @@ async fn roundtrip(
     .map_err(reject)?
     {
         HeadDecision::Body(mut reader) => {
-            while let Some(frame) = body.frame().await {
+            let mut deadline = idle.map(|idle| Instant::now() + idle);
+            loop {
+                let frame = match deadline {
+                    Some(deadline) => timeout_at(deadline, body.frame())
+                        .await
+                        .map_err(Error::transport)?,
+                    None => body.frame().await,
+                };
+                let Some(frame) = frame else { break };
                 if let Ok(chunk) = frame.map_err(Error::transport)?.into_data() {
                     reader.push(&chunk).map_err(reject)?;
+                    if !chunk.is_empty() {
+                        deadline = idle.map(|idle| Instant::now() + idle);
+                        on_progress();
+                    }
                 }
             }
             reader.finish().map_err(reject)
