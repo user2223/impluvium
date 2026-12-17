@@ -10,8 +10,19 @@ publish = false
 description = "Simulation and test support for the impluvium engine"
 
 [dependencies]
+bytes = { version = "=1.12.1", default-features = false }
+http = { version = "=1.5.0", default-features = false, features = ["std"] }
+http-body-util = { version = "=0.1.5", default-features = false }
+hyper = { version = "=1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 impluvium-platform = { version = "=0.1.0", path = "../platform" }
+impluvium-protocol = { version = "=0.1.0", path = "../protocol", default-features = false }
+tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "macros", "net", "rt", "sync"] }
 tracing.workspace = true
+
+[dev-dependencies]
+hyper = { version = "=1.12.0", default-features = false, features = ["client"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "=1.1.6", features = ["process"] }

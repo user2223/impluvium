@@ -3517,8 +3517,15 @@ version = "0.1.0"
 name = "impluvium-testkit"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "impluvium-platform",
+ "impluvium-protocol",
  "rustix 1.1.6",
+ "tokio",
  "tracing",
 ]
 

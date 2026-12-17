@@ -11,6 +11,6 @@
     "impluvium-builder": { "tests": { "exact": 58 }, "docTests": { "exact": 0 } },
     "impluvium-cli": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
     "impl-log": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
-    "impluvium-testkit": { "tests": { "exact": 20 }, "docTests": { "exact": 0 } }
+    "impluvium-testkit": { "tests": { "exact": 36 }, "docTests": { "exact": 0 } }
   }
 }
