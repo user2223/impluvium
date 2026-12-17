@@ -21,7 +21,7 @@ use impluvium_protocol::{
 };
 
 use crate::{
-    InputKind, InputScan, Inventory, InventoryError, ReadError,
+    InputEntry, InputKind, InputScan, Inventory, InventoryError, ReadError,
     chunk::{ChunkReader, FileContent},
 };
 
@@ -82,29 +82,35 @@ pub fn build_manifest<T: Tree + ?Sized>(
     workers: NonZeroUsize,
 ) -> Result<Vec<u8>, BuildError> {
     let scan = Inventory::begin(tree, profile).map_err(BuildError::Inventory)?;
-    let files = read_files(&scan, workers)?;
-    let inventory = scan.finish().map_err(BuildError::Inventory)?;
-    let model = assemble(&inventory, files, metadata)?;
-    manifest::validate(&model, profile)?;
-    Ok(model.encode_to_vec())
-}
-
-fn read_files<T: Tree + ?Sized>(
-    scan: &InputScan<'_, T>,
-    workers: NonZeroUsize,
-) -> Result<Vec<FileContent>, BuildError> {
     let files: Vec<_> = scan
         .provisional_entries()
         .iter()
         .filter(|entry| entry.kind() == &InputKind::File)
+        .map(|entry| (&scan, entry))
         .collect();
+    let files = read_files(&files, workers)?;
+    let inventory = scan.finish().map_err(BuildError::Inventory)?;
+    let entries: Vec<_> = inventory.entries().iter().collect();
+    let model = assemble(&entries, files, metadata)?;
+    encode(&model, profile)
+}
+
+pub(crate) fn encode(model: &Manifest, profile: Profile) -> Result<Vec<u8>, BuildError> {
+    manifest::validate(model, profile)?;
+    Ok(model.encode_to_vec())
+}
+
+pub(crate) fn read_files<T: Tree + ?Sized>(
+    files: &[(&InputScan<'_, T>, &InputEntry)],
+    workers: NonZeroUsize,
+) -> Result<Vec<FileContent>, BuildError> {
     let worker_count = workers.get().min(files.len());
     let next = AtomicUsize::new(0);
     let index_count = AtomicUsize::new(0);
     let read = || {
         let mut reader = ChunkReader::new();
         let mut result = Vec::new();
-        while let Some(entry) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+        while let Some(&(scan, entry)) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
             let file = reader.read(scan, entry, &index_count).inspect_err(|_| {
                 next.fetch_max(files.len(), Ordering::Relaxed);
             })?;
@@ -152,8 +158,8 @@ struct ChunkSlot {
     index: u32,
 }
 
-fn assemble(
-    inventory: &Inventory,
+pub(crate) fn assemble(
+    inventory_entries: &[&InputEntry],
     files: Vec<FileContent>,
     metadata: VersionMetadata<'_>,
 ) -> Result<Manifest, BuildError> {
@@ -221,8 +227,7 @@ fn assemble(
             ..Default::default()
         });
     }
-    let inventory_entries = inventory.entries();
-    for input in inventory_entries {
+    for &input in inventory_entries {
         let entry = match input.kind() {
             InputKind::File => continue,
             InputKind::Symlink { target } => Entry {

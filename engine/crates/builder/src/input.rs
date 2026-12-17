@@ -274,7 +274,7 @@ impl<T: Tree + ?Sized> InputScan<'_, T> {
     }
 }
 
-fn read_at<T: Tree + ?Sized>(
+pub(crate) fn read_at<T: Tree + ?Sized>(
     tree: &T,
     file: &T::File,
     offset: u64,

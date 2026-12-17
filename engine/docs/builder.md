@@ -62,3 +62,79 @@ assigning file indexes, which remain in file order. The caller supplies
 `created_at` as part of the stable version metadata. Given the same paths,
 file contents, link targets, permission bits, and version metadata, traversal
 order and worker count leave the manifest bytes and chunk IDs identical.
+
+## Ordered layers
+
+`build_layers` takes held source roots in order from oldest to newest. Root
+index 0 is the base. The versioned `LayerInput` description has a `version`
+of 1 and one `LayerRules` record for each root, in that same order. Each record
+has a zero-based `root_index`, an optional `select` list, and a `delete` list.
+A build accepts up to 4,096 roots and requires a base and a record for every
+root. The caller opens the roots and binds the indexes to their physical
+sources.
+
+Selection and deletion use exact root-relative paths under the base path
+rules. Duplicate paths within either list are errors. An absent selection
+list selects the whole root. An empty selection list selects nothing. Each
+selected path must exist in its root. Selecting a directory includes its
+subtree. Selecting a nested entry includes its ancestor directories.
+
+The builder adds and replaces selected entries before applying that layer's
+deletions. Directories merge by path and newer entries provide the metadata
+for matching paths. A deletion removes the named path and its entire
+subtree, including additions from the current layer. Deleting a path that
+is already absent has no effect. Replacing a directory with a file or
+symlink, or replacing a file or symlink with a directory, is a conflict
+unless a deletion covers the conflicting path. To keep the new type,
+delete the old path in an earlier layer and add the replacement in a later
+one. The assembled tree must also pass the selected manifest profile.
+
+The builder inventories every root with the selected profile, including
+unselected and shadowed entries, and reads each effective file from its
+providing root. The manifest describes the complete effective tree. Root
+indexes and source stat snapshots appear only in the locator. Both
+outputs remain provisional until every root passes final inventory
+verification.
+
+## Locator version 1
+
+The locator binds physical sources to one manifest by the SHA-256 ID of
+the exact unsigned payload bytes. Consumers supply the expected manifest
+ID when decoding and hold the source roots in their original order.
+The caller uses its source catalog to bind each root index to the
+corresponding physical layer and version.
+
+The binary format uses little-endian integers. Records are contiguous and
+the stream ends after the last chunk record.
+
+| Section | Fields in order |
+| --- | --- |
+| Header | Eight bytes `IMPLLOC\0`, version `u32`, 32-byte manifest ID, root count `u32`, source count `u32`, chunk count `u32` |
+| Source file | Root index `u32`, path byte length `u32`, size `u64`, modification time `i128`, then the UTF-8 path bytes |
+| Chunk | 32-byte SHA-256 chunk ID, source index `u32`, byte offset `u64`, byte length `u32` |
+
+Modification time is the inventory's exact signed nanosecond value since
+the Unix epoch. Root and source indexes are zero-based. Sources are
+effective regular files, including empty files, and their paths are
+unique and sorted by original UTF-8 bytes. Chunks are unique and sorted
+by raw ID bytes. Each chunk has one location. For shared chunks the
+builder chooses the first source path in byte order and its earliest
+occurrence in that file.
+
+The decoder limits an encoded locator to 512 MiB, 4,096 roots, 2,000,000
+sources, and 4,000,000 chunks. Source paths are limited to 4,096 bytes
+and follow the base path rules. Chunk lengths range from 1 byte to 1 MiB
+and each chunk span must fit within its source's recorded size. Invalid
+indexes, unordered or duplicate records, truncated records, and trailing
+bytes fail decoding.
+
+Decoding checks the format, bounds, and expected manifest ID in the header.
+Consumers pass trusted builder output and rely on the builder for coverage
+of the manifest's chunk table.
+
+`Locator::resolve` opens the source through `Tree` without following
+symlinks. It checks the source size and exact modification time before
+reading and rechecks the file and path after reading. Every returned
+chunk matches the requested SHA-256 ID, even if a source directory moves
+during resolution. A detected source change returns
+`ResolveError::LibraryChanged`, which callers can map to `LIBRARY_CHANGED`.

@@ -31,6 +31,8 @@ use impluvium_protocol::decode::Reason;
 )]
 #[path = "../../protocol/tests/support/corpus.rs"]
 mod corpus;
+#[path = "support/layer_build.rs"]
+mod layer_build;
 #[path = "support/manifest_build.rs"]
 mod manifest_build;
 #[path = "support/mutations.rs"]

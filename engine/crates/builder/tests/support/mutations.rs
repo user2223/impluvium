@@ -11,17 +11,18 @@ use std::{
 };
 
 use impluvium_builder::{
-    BuildError, Inventory, Profile, ReadErrorKind, RejectionReason, build_manifest,
+    BuildError, Inventory, LayerInput, LayerRules, Profile, ReadErrorKind, RejectionReason,
+    ResolveError, build_layers, build_manifest,
 };
 use impluvium_platform::{
     error::{Error, ErrorKind},
     tree::{EntryName, Metadata, ObjectId, RealTree, Tree},
 };
-use impluvium_protocol::fastcdc;
+use impluvium_protocol::{fastcdc, hash::Algorithm};
 
 use super::{TestResult, TestRoot, blocked, blocked_result, has_source_change, manifest_build};
 
-enum Mutation {
+pub(super) enum Mutation {
     MoveDirectory {
         id: ObjectId,
         from: PathBuf,
@@ -31,6 +32,10 @@ enum Mutation {
         source: PathBuf,
         replacement: PathBuf,
         backup: PathBuf,
+    },
+    ReplaceFileWithSymlink {
+        source: PathBuf,
+        replacement: PathBuf,
     },
     MoveFile {
         from: PathBuf,
@@ -49,14 +54,14 @@ enum Mutation {
     },
 }
 
-struct TestTree<'a> {
+pub(super) struct TestTree<'a> {
     tree: &'a RealTree,
     mutation: Mutation,
     fired: AtomicBool,
 }
 
 impl<'a> TestTree<'a> {
-    fn new(tree: &'a RealTree, mutation: Mutation) -> Self {
+    pub(super) fn new(tree: &'a RealTree, mutation: Mutation) -> Self {
         Self {
             tree,
             mutation,
@@ -154,6 +159,15 @@ impl Tree for TestTree<'_> {
     }
 
     fn open_file(&self, parent: &Self::Dir, name: &EntryName) -> Result<Self::File, Error> {
+        if let Mutation::ReplaceFileWithSymlink {
+            source,
+            replacement,
+        } = &self.mutation
+            && source.file_name() == Some(name.as_os_str())
+            && self.first_call()
+        {
+            fs::rename(replacement, source)?;
+        }
         if let Mutation::ChangeAtFinish {
             source,
             reached_eof,
@@ -409,5 +423,40 @@ fn source_change_during_final_verification_blocks_manifest() -> TestResult {
     assert!(
         matches!(output, Err(BuildError::Inventory(report)) if has_source_change(&report, "file"))
     );
+    Ok(())
+}
+
+#[test]
+fn symlink_swap_between_stat_and_open_reports_library_changed() -> TestResult {
+    let root = TestRoot::new()?;
+    let body = b"payload";
+    root.file("file", body)?;
+    let tree = RealTree::open(&root.0)?;
+    let input = LayerInput {
+        version: LayerInput::VERSION,
+        layers: vec![LayerRules::all(0)],
+    };
+    let build = build_layers(
+        &[&tree],
+        &input,
+        Profile::Base,
+        manifest_build::metadata(),
+        NonZeroUsize::MIN,
+    )?;
+    let replacement = root.0.join("replacement");
+    symlink("missing", &replacement)?;
+    let wrapped = TestTree::new(
+        &tree,
+        Mutation::ReplaceFileWithSymlink {
+            source: root.0.join("file"),
+            replacement,
+        },
+    );
+    let id = Algorithm::Sha256.digest(body);
+    let result = build.locator.resolve(&[&wrapped], &id);
+    assert!(wrapped.fired.load(Ordering::Relaxed));
+    let open = tree.open_file(tree.root(), &EntryName::new("file")?);
+    assert!(matches!(open, Err(error) if error.kind() == ErrorKind::InvalidInput));
+    assert!(matches!(result, Err(ResolveError::LibraryChanged)));
     Ok(())
 }
