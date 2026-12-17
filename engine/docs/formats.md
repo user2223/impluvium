@@ -23,8 +23,8 @@ Backends check the native names and identify the opened objects.
 | --- | --- | --- |
 | Library `.impluvium/library.json` | `library_id` and `root_probe` with case sensitivity, optional timestamp resolution in nanoseconds, symlink support and OS-specific mount data. | 64 KiB |
 | Library `.impluvium/epoch` | Counter as a decimal string, starting at `"0"`. | 128 bytes |
-| Library `.impluvium/change.json` | `binding` with instance, game and publication step, and `before` with the epoch observed at marker creation. A bootstrap step binds the operation and attempt. An installation step binds the generation. | 64 KiB |
-| Library `.impluvium/bootstrap/<operation>.json` | Library ID, operation and attempt, source staging name, destination name, installation binding and phase. The `prepared` and `moved` phases carry a directory identity. The initial phase is `reserved`. | 64 KiB |
+| Library `.impluvium/change.json` | `binding` with instance, game and publication step, and `before` with the epoch observed at marker creation. A bootstrap step binds the operation and attempt. An installation step binds the generation, status, and target name directly under the library root. Its `installation_digest` is the SHA-256 digest of the serialized installation record without the format wrapper. | 64 KiB |
+| Library `.impluvium/bootstrap/<operation>.json` | Library ID, operation and attempt, source name within the same bootstrap directory, destination name, installation binding and phase. The `prepared` and `moved` phases carry a directory identity. The initial phase is `reserved`. | 64 KiB |
 | Library `.impluvium/descriptors/<instance>/<game>/<version>/high-water.json` | Release key, manifest ID, descriptor revision, descriptor envelope digest and payload digest. | 64 KiB |
 | Game `.impluvium/install.json` | Installation binding, content status and optional bootstrap operation and attempt. The binding includes instance, game, version, manifest ID, generation, descriptor revision and descriptor envelope digest. | 64 KiB |
 | Game `.impluvium/preserve/<attempt>.json` | Regular target path, generation, attempt, predecessor and phase. The save phases bind the rest path and original object identity. The `bound` phase records the new object identity. | 64 KiB |
@@ -112,6 +112,22 @@ parent. If recovery already observes `before + 1`, it repeats the epoch
 barriers without advancing again. A bootstrap target conflict can clear only
 its matching marker, with an unchanged epoch, when the writer proves that
 this attempt published nothing.
+
+For an installation publication or recovery, the library checks for
+conflicting owners before writing the record at the bound target. Native
+lookup of the target identifies its directory. Before opening the marker,
+the library checks for an existing game control directory, the cached
+envelope matching the verified descriptor, and unchanged bootstrap
+provenance. Recovery repeats these checks and checks the supplied record
+against the marker's digest.
+After the write, the bound target must contain the sole installation record
+for that instance and game, with the published generation. Otherwise the
+writer preserves the marker and epoch. Conflicts caused by writes outside
+the API require manual repair. An installation change record that lacks a
+target, status, or record digest stays in place and blocks publication.
+
+See [first-install planning and bootstrap](install.md) for the phase
+transitions, recovery and leftover reporting.
 
 All state I/O uses held tree handles. Publication requires trusted control
 directory access and checked atomic replacement for existing records. On

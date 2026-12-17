@@ -73,6 +73,7 @@ defer work before resumable state exists.
 | `task_failed` | A supervised task panicked or failed to join. |
 | `invalid_metadata`, `unsupported_format`, `size_limit` | The local record could not be used. Unrecognized or incomplete records stay in place. |
 | `binding_mismatch`, `identity_changed` | The checked state or object disagrees with its binding. |
+| `game_already_owned` | Another operation or installation already owns this instance and game in the library. |
 | `epoch_overflow` | The library epoch cannot advance. |
 | `invalid_envelope`, `unsupported_symlink` | Protocol validation or the target symlink policy rejected the input. |
 | `stale_revision`, `revision_conflict`, `manifest_changed_for_version` | The descriptor disagrees with known release state. |

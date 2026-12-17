@@ -74,6 +74,12 @@ hide `.impluvium`. An explicit control handle supports the ordinary tree
 methods for metadata while keeping `locks` and its aliases inaccessible.
 The lock API opens and manages that subtree.
 
+`RealTree::open_bootstrap_game_control_dir` can create game control on a
+held direct child of the library's bootstrap directory. It can also inspect
+an existing control directory in a held game root. The bootstrap caller
+confirms the directory barriers in publication order. The staged control
+name is protected from ordinary lookup and iteration.
+
 `root_mount` reports the `statfs` magic and `statx` mount ID. The
 `probe_mount_boundary` lookup reports a different mount ID even for a bind
 mount on the same volume. Payload lookups reject mount traversal with
@@ -178,39 +184,34 @@ process-crash behavior. A power-loss guarantee depends on the underlying
 file system, storage and successful barriers.
 
 The common model treats durability of confirmed Windows names as an
-assumption pending native flush API verification. The weaker loss-and-reordering
-model allows names to be lost or reordered even after a successful directory
-flush. Recovery may block and report this limit when it lacks evidence that
-the required names survived.
+assumption pending native flush API verification. The weak Windows profile
+allows recent names to be lost even after a successful directory flush.
+Recovery may block and report this limit when it lacks evidence that the
+required names survived.
 
 ## Crash simulation
 
-`SimTree` exposes mutations immediately and records file changes and directory
-entry changes separately for crash replay. Crash replay resets simulated
-modification times to zero. Both profiles preserve file contents,
-length and final permissions up to the last successful file flush. The Linux
-profile confirms a directory's complete set of names and identities at a
-successful directory flush. Later mutations can still affect that directory.
-A move remains unconfirmed until both parents have been flushed after the
-move. A destination snapshot that preserves the moved object also confirms
-the removal of its old name. Replay keeps directory renames coupled and
-preserves any prerequisite relocation needed to avoid a cycle. Every
-recovered non-root directory has one parent, and every directory is
-reachable through an acyclic path from the root. The weak Windows profile
-leaves names eligible for loss or reordering after directory flushes and
-enforces the same directory structure.
+`SimTree` exposes mutations immediately and records name changes in a single
+journal in call order across all directories. After a crash, a prefix of that
+journal survives. On Linux, a successful directory flush confirms the latest
+change to that directory's entries and every earlier journal entry. A rename
+is a single entry affecting both parent directories. The weak Windows profile
+allows any prefix from the durable starting image, regardless of directory
+flushes. Filesystems that reorder name changes without a journal, such as FAT
+and exFAT, are outside this model.
 
-Replay can drop unconfirmed effects, attempt them in seed-dependent order, or
-persist a subset including byte ranges of writes. Name changes replay only when
-their source and destination still permit the change. Enumeration visits each
-mutating call and all interior byte boundaries in writes of up to 16 bytes.
-Longer writes use the first, last and a seeded interior boundary. Each case
-records the model version, seed, profile, call history, persisted effects and
-visible tree. Restarting a case gives recovery a fresh tree with that durable
-state. Enumerating a fault wrapper includes injected calls, even when the
-wrapper returns an error before invoking the backend.
+Both profiles replay file contents, length and permissions through each file's
+last successful flush in call order. Later effects on that file may survive in
+any order or be lost, and writes can survive as byte ranges. Crash replay
+resets simulated modification times to zero.
 
-The model is not exhaustive. When the same object is renamed more than once
-before a crash, replay may omit some intermediate locations that a real
-filesystem could recover, so a test can miss a missing barrier on such a
-chain.
+Enumeration pairs every allowed name prefix with the file outcomes at each
+mutating call. It visits all interior interruption points for writes of up
+to 16 bytes. Longer writes use the first, last and a seeded interior
+interruption point. When a write has at most 16 accepted bytes, replay
+explores every surviving range. Larger accepted writes can be lost, survive
+in full or survive as one sampled partial range.
+Each case records the model version, seed, profile, call history, surviving
+journal length, persisted effects and visible tree. Restarting a case gives
+recovery a fresh tree with that durable state. The trace includes injected
+calls, even when the fault wrapper returns an error before invoking the backend.

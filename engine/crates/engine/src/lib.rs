@@ -7,7 +7,9 @@
 
 pub mod config;
 pub mod events;
+pub mod install;
 pub mod operation;
+pub mod plan;
 pub mod source;
 pub mod state;
 

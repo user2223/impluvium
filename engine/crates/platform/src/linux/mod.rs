@@ -45,13 +45,23 @@ pub use probe::{MountInfo, RootProbe};
 
 const CONTROL_DIR: &str = ".impluvium";
 const LOCK_DIR: &str = "locks";
+const BOOTSTRAP_DIR: &str = "bootstrap";
 const PROBE_PREFIX: &str = ".impluvium-probe-";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum DirectoryScope {
     Payload,
+    LibraryControl,
     Control,
+    Bootstrap,
+    StagedGame,
     Metadata,
+}
+
+impl DirectoryScope {
+    fn protects_locks(self) -> bool {
+        matches!(self, Self::LibraryControl | Self::Control)
+    }
 }
 
 /// A held directory issued by one tree.
@@ -173,24 +183,58 @@ impl RealTree {
     /// with group and other write permissions disabled, on the local root
     /// mount. Links are rejected. Both directories are synchronized.
     pub fn open_control_dir(&self, parent: &Directory) -> Result<Directory, Error> {
-        let parent_dir = self.directory(parent)?;
         if parent.scope != DirectoryScope::Payload {
             return Err(Error::new(ErrorKind::InvalidInput));
         }
-        self.mount.require_local()?;
-        require_owned_dir(parent_dir)?;
-        let control = self.ensure_private_directory(parent_dir, CONTROL_DIR)?;
-        for dir in [&control, parent_dir] {
+        let control = self.game_control_dir(parent, true)?;
+        for dir in [control.handle.as_ref(), parent.handle.as_ref()] {
             sys::fsync(open_directory_io(dir)?).map_err(errno)?;
+        }
+        Ok(control)
+    }
+
+    /// Open game control during bootstrap. Only a direct child of the
+    /// library bootstrap directory may create control here. An installed
+    /// game can be inspected through an existing control directory.
+    pub fn open_bootstrap_game_control_dir(
+        &self,
+        game: &Directory,
+        create: bool,
+    ) -> Result<Directory, Error> {
+        if game.scope != DirectoryScope::StagedGame
+            && (create || game.scope != DirectoryScope::Payload)
+        {
+            return Err(Error::new(ErrorKind::InvalidInput));
+        }
+        self.game_control_dir(game, create)
+    }
+
+    fn game_control_dir(&self, parent: &Directory, create: bool) -> Result<Directory, Error> {
+        let parent_dir = self.directory(parent)?;
+        self.mount.require_local()?;
+        if create {
+            require_owned_dir(parent_dir)?;
+        }
+        let control = self.private_directory(parent_dir, CONTROL_DIR, create)?;
+        if !create {
+            require_owned_dir(parent_dir)?;
         }
         Ok(Directory {
             owner: Arc::clone(&self.root.owner),
             handle: Arc::new(control),
-            scope: DirectoryScope::Control,
+            scope: if Arc::ptr_eq(&parent.handle, &self.root.handle) {
+                DirectoryScope::LibraryControl
+            } else {
+                DirectoryScope::Control
+            },
         })
     }
 
     fn ensure_private_directory(&self, parent: &Dir, name: &str) -> Result<Dir, Error> {
+        self.private_directory(parent, name, true)
+    }
+
+    fn private_directory(&self, parent: &Dir, name: &str, create: bool) -> Result<Dir, Error> {
         let open = || {
             sys::openat(
                 parent,
@@ -201,7 +245,7 @@ impl RealTree {
         };
         let (fd, created) = match open() {
             Ok(fd) => (fd, false),
-            Err(Errno::NOENT) => {
+            Err(Errno::NOENT) if create => {
                 let _guard = lock_namespace(parent)?;
                 let mut builder = DirBuilder::new();
                 builder.mode(0o700);
@@ -332,16 +376,28 @@ impl Tree for RealTree {
         Ok(Directory {
             owner: Arc::clone(&self.root.owner),
             handle: Arc::new(Dir::from_std_file(entry.into_std())),
-            scope: if parent.scope == DirectoryScope::Payload {
-                DirectoryScope::Payload
-            } else {
-                DirectoryScope::Metadata
+            scope: match parent.scope {
+                DirectoryScope::Payload => DirectoryScope::Payload,
+                DirectoryScope::LibraryControl if name.as_os_str() == BOOTSTRAP_DIR => {
+                    DirectoryScope::Bootstrap
+                }
+                DirectoryScope::Bootstrap => DirectoryScope::StagedGame,
+                _ => DirectoryScope::Metadata,
             },
         })
     }
 
     fn create_dir(&self, parent: &Directory, name: &EntryName) -> Result<(), Error> {
-        self.parent(parent, name)?.create_dir(name.as_os_str())?;
+        let dir = self.parent(parent, name)?;
+        if parent.scope == DirectoryScope::Bootstrap
+            || (parent.scope == DirectoryScope::LibraryControl && name.as_os_str() == BOOTSTRAP_DIR)
+        {
+            let mut builder = DirBuilder::new();
+            builder.mode(0o700);
+            dir.create_dir_with(name.as_os_str(), &builder)?;
+        } else {
+            dir.create_dir(name.as_os_str())?;
+        }
         Ok(())
     }
 
@@ -606,7 +662,7 @@ fn metadata_if_present(dir: &Dir, name: &OsStr) -> Result<Option<fs::Metadata>, 
 fn is_reserved_name(scope: DirectoryScope, name: &EntryName) -> bool {
     let bytes = name.as_os_str().as_encoded_bytes();
     bytes.eq_ignore_ascii_case(CONTROL_DIR.as_bytes())
-        || (scope == DirectoryScope::Control && bytes.eq_ignore_ascii_case(LOCK_DIR.as_bytes()))
+        || (scope.protects_locks() && bytes.eq_ignore_ascii_case(LOCK_DIR.as_bytes()))
         || bytes
             .get(..PROBE_PREFIX.len())
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case(PROBE_PREFIX.as_bytes()))
@@ -627,7 +683,7 @@ fn aliases_protected(
     // Filesystem aliases may have spellings that differ from the reserved name.
     let names = [
         Some(CONTROL_DIR),
-        (scope == DirectoryScope::Control).then_some(LOCK_DIR),
+        scope.protects_locks().then_some(LOCK_DIR),
     ];
     for name in names.into_iter().flatten() {
         if let Some(reserved) = metadata_if_present(dir, OsStr::new(name))?

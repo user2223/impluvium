@@ -138,7 +138,11 @@ impl<'a> VerifiedDescriptor<'a> {
         &self.watermark
     }
 
-    fn check_binding(&self, binding: &InstallBinding) -> Result<()> {
+    pub fn check_known(&self, known: Option<&DescriptorWatermark>) -> Result<()> {
+        check_floors(&self.watermark, [known, None])
+    }
+
+    pub(super) fn check_binding(&self, binding: &InstallBinding) -> Result<()> {
         if self.watermark.release != binding.release
             || self.watermark.manifest_id != binding.manifest_id
             || self.watermark.snapshot != binding.descriptor
@@ -184,28 +188,39 @@ impl<T: Tree, L: LibraryLocks> Library<'_, T, L> {
                 return Err(Error::ChangeDeferred);
             }
             self.require_initialized()?;
-            let store = self.store();
-            let names = release_path(&candidate.release)?;
-            let local = match open_dirs(store.tree(), self.control(), &names)? {
-                Some(directory) => read_watermark(store, &directory, &candidate.release)?,
-                None => None,
-            };
-            check_floors(candidate, [known, local.as_ref()])?;
-            checkpoint(cancel)?;
-            lock.check_identity()?;
-            let directory = store.ensure_dirs(self.control(), &names)?;
-            let name = envelope_name(candidate.snapshot.envelope_digest)?;
-            store.write_immutable(
-                &directory,
-                &name,
-                incoming.bytes(),
-                envelope::RELEASE.max_envelope(),
-            )?;
-            checkpoint(cancel)?;
-            lock.check_identity()?;
-            store.write(&directory, &EntryName::new(HIGH_WATER)?, candidate)?;
+            self.accept_descriptor_locked(incoming, known, cancel, lock)?;
             Ok(candidate.clone())
         })
+    }
+
+    pub(super) fn accept_descriptor_locked(
+        &self,
+        incoming: &VerifiedDescriptor<'_>,
+        known: Option<&DescriptorWatermark>,
+        cancel: &CancellationToken,
+        lock: &L::Guard,
+    ) -> Result<()> {
+        let candidate = incoming.watermark();
+        let store = self.store();
+        let names = release_path(&candidate.release)?;
+        let local = match open_dirs(store.tree(), self.control(), &names)? {
+            Some(directory) => read_watermark(store, &directory, &candidate.release)?,
+            None => None,
+        };
+        check_floors(candidate, [known, local.as_ref()])?;
+        checkpoint(cancel)?;
+        lock.check_identity()?;
+        let directory = store.ensure_dirs(self.control(), &names)?;
+        let name = envelope_name(candidate.snapshot.envelope_digest)?;
+        store.write_immutable(
+            &directory,
+            &name,
+            incoming.bytes(),
+            envelope::RELEASE.max_envelope(),
+        )?;
+        checkpoint(cancel)?;
+        lock.check_identity()?;
+        store.write(&directory, &EntryName::new(HIGH_WATER)?, candidate)
     }
 
     pub fn try_descriptor_high_water(

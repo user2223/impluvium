@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: 0BSD
 
 use impluvium_platform::tree::{EntryName, Tree};
+use impluvium_protocol::path::collision_key;
 use serde::{Deserialize, Serialize};
 
 use super::{Counter, Digest, Identifier, LocalRecord, ObjectIdentity, RelativePath, Store};
@@ -100,8 +101,24 @@ pub struct BootstrapAttempt {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "step", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PublicationStep {
-    Bootstrap { attempt: BootstrapAttempt },
-    Installation { generation: Identifier },
+    Bootstrap {
+        attempt: BootstrapAttempt,
+    },
+    Installation {
+        generation: Identifier,
+        /// Destination name directly under the library root.
+        target: RelativePath,
+        status: InstallStatus,
+    },
+}
+
+impl PublicationStep {
+    pub(super) fn validate(&self) -> Result<()> {
+        if let Self::Installation { target, .. } = self {
+            game_target_name(target)?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -117,9 +134,26 @@ pub struct ChangeBinding {
 pub struct ChangeRecord {
     pub binding: ChangeBinding,
     pub before: Epoch,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation_digest: Option<Digest>,
 }
 
-impl LocalRecord for ChangeRecord {}
+impl LocalRecord for ChangeRecord {
+    fn validate(&self) -> Result<()> {
+        self.binding.publication.validate()?;
+        if self.installation_digest.is_some()
+            != matches!(
+                self.binding.publication,
+                PublicationStep::Installation { .. }
+            )
+        {
+            return Err(Error::InvalidMetadata(
+                "invalid change record installation digest",
+            ));
+        }
+        Ok(())
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "phase", rename_all = "snake_case", deny_unknown_fields)]
@@ -144,13 +178,17 @@ pub struct BootstrapIntent {
 
 impl LocalRecord for BootstrapIntent {
     fn validate(&self) -> Result<()> {
-        let target = self.target.as_str();
-        if target.contains('/') || target.eq_ignore_ascii_case(".impluvium") {
-            return Err(Error::InvalidMetadata("invalid bootstrap target"));
-        }
-        EntryName::new(target)?;
+        game_target_name(&self.target)?;
         self.install.descriptor.validate()
     }
+}
+
+pub(crate) fn game_target_name(target: &RelativePath) -> Result<EntryName> {
+    let target = target.as_str();
+    if target.contains('/') || collision_key(target).starts_with(&collision_key(".impluvium")) {
+        return Err(Error::InvalidMetadata("invalid game target"));
+    }
+    Ok(EntryName::new(target)?)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

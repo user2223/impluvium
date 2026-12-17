@@ -299,6 +299,31 @@ impl<T: Tree> Tree for FaultTree<T> {
         })
     }
 
+    fn replace_file(
+        &self,
+        parent: &Self::Dir,
+        source: &EntryName,
+        staged: &Self::File,
+        destination: &EntryName,
+        previous: Option<&Self::File>,
+    ) -> Result<(), Error> {
+        self.mutation_call("replace_file", false, || {
+            self.inner
+                .replace_file(parent, source, staged, destination, previous)
+        })
+    }
+
+    fn remove_file_checked(
+        &self,
+        parent: &Self::Dir,
+        name: &EntryName,
+        file: &Self::File,
+    ) -> Result<(), Error> {
+        self.mutation_call("remove_file_checked", false, || {
+            self.inner.remove_file_checked(parent, name, file)
+        })
+    }
+
     fn remove_dir(&self, parent: &Self::Dir, name: &EntryName) -> Result<(), Error> {
         self.mutation_call("remove_dir", false, || self.inner.remove_dir(parent, name))
     }

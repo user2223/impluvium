@@ -1,7 +1,17 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
-//! Seeded power-loss exploration for a simulated tree.
+//! Power-loss exploration for a simulated tree.
+//!
+//! Names follow a journal. After a crash, a prefix of name changes survives,
+//! at least through the last change confirmed by a Linux directory flush.
+//! The weak Windows profile allows any prefix from the durable starting image.
+//! File flushes confirm data and metadata in call order. Unflushed effects on
+//! a file may be lost or survive in any order, and writes may survive as byte
+//! ranges.
+//!
+//! Filesystems that reorder name changes without a journal, such as FAT and
+//! exFAT, are outside this model.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -15,10 +25,10 @@ use impluvium_platform::{
     tree::{Metadata, Tree},
 };
 
-use crate::sim_tree::{FileChange, Id, Image, NameChange, Object, Operation, ROOT, SimTree, Slot};
+use crate::sim_tree::{FileChange, Id, Image, NameChange, Object, Operation, ROOT, SimTree};
 
 /// Increment when a seed can produce a different set of crash cases.
-pub const MODEL_VERSION: u32 = 3;
+pub const MODEL_VERSION: u32 = 6;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {
@@ -29,25 +39,18 @@ pub enum Profile {
 impl Profile {
     pub const fn assumptions(self) -> &'static str {
         match self {
-            Self::Linux => "file flush confirms data and metadata; directory flush confirms names",
+            Self::Linux => {
+                "names follow a journal prefix at least through the last change confirmed by a \
+                 directory flush. File flushes confirm data and metadata"
+            }
             Self::WindowsWeakNames => {
-                "file flush confirms data and metadata; names may be lost after directory flush"
+                "names follow a journal prefix from the durable starting image regardless of \
+                 directory flushes. File flushes confirm data and metadata"
             }
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Strategy {
-    /// Keep only confirmed effects.
-    Loss,
-    /// Attempt all unconfirmed effects in seeded order.
-    Reorder,
-    /// Attempt a seeded subset in call order, taking ranges of unconfirmed writes.
-    Partial,
-}
-
-const STRATEGIES: [Strategy; 3] = [Strategy::Loss, Strategy::Reorder, Strategy::Partial];
 const EXHAUSTIVE_WRITE_LEN: usize = 16;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -79,15 +82,16 @@ pub struct VisibleEntry {
     pub contents: VisibleContents,
 }
 
-/// The visible result and replay evidence for one crash point and strategy.
+/// The visible result and replay evidence for one outcome at a crash point.
 #[derive(Clone, Eq, PartialEq)]
 pub struct CrashCase {
     pub seed: u64,
     pub profile: Profile,
-    pub strategy: Strategy,
+    /// Number of namespace journal entries preserved beyond the starting image.
+    pub name_prefix: usize,
     pub point: CrashPoint,
     pub operation_order: Vec<String>,
-    /// Applied effects and directory snapshots, including ones later superseded.
+    /// Applied effects, including ones later superseded.
     pub persisted: Vec<Persisted>,
     pub visible: Vec<VisibleEntry>,
     image: Image,
@@ -97,6 +101,31 @@ impl CrashCase {
     /// Start a new tree with the recovered image as its durable baseline.
     pub fn restart(&self) -> SimTree {
         SimTree::from_image(self.image.clone())
+    }
+
+    fn apply_name(&mut self, call: usize, change: &NameChange) {
+        self.image.names.apply(change);
+        self.name_prefix += 1;
+        self.persisted.push(Persisted {
+            call,
+            write_range: None,
+        });
+    }
+
+    fn finish(mut self) -> Result<Self, Error> {
+        // Check before traversal so a cycle cannot disappear with a
+        // disconnected component.
+        if let Err(reason) = check_directory_structure(&self.image) {
+            return Err(Error::from_io(
+                ErrorKind::Io,
+                io::Error::other(format!(
+                    "{reason}\n{self:#?}\nRecovered names: {:#?}",
+                    self.image.names.entries,
+                )),
+            ));
+        }
+        self.visible = visible_entries(&mut self.image);
+        Ok(self)
     }
 }
 
@@ -108,7 +137,7 @@ impl fmt::Debug for CrashCase {
             .field("model_version", &MODEL_VERSION)
             .field("profile", &self.profile)
             .field("assumptions", &self.profile.assumptions())
-            .field("strategy", &self.strategy)
+            .field("name_prefix", &self.name_prefix)
             .field("point", &self.point)
             .field("operation_order", &self.operation_order)
             .field("persisted", &self.persisted)
@@ -138,9 +167,12 @@ impl CrashTrace for SimTree {
     }
 }
 
-/// Explore every recorded mutating call and every interior byte boundary of
-/// writes up to 16 bytes. Longer writes use the first, last and a seeded
-/// interior byte boundary. Execute a fresh sequence before enumerating.
+/// Explore each mutating call and each allowed name prefix paired with every
+/// considered file outcome. Writes of up to 16 bytes explore all interior
+/// interruption points. Longer writes sample boundaries using the seed.
+/// Replay explores every surviving range when up to 16 bytes were accepted
+/// and samples partial ranges for larger writes. At each point, the first
+/// case has the shortest permitted name prefix and only confirmed file effects.
 pub fn enumerate(
     tree: &impl CrashTrace,
     seed: u64,
@@ -160,10 +192,8 @@ pub fn enumerate(
         };
         let history = operations.get(..=call).unwrap_or_default();
         for write_prefix in prefixes.into_iter().map(Some).chain([None]) {
-            for strategy in STRATEGIES {
-                let point = CrashPoint { call, write_prefix };
-                cases.push(replay(&initial, history, seed, profile, strategy, point)?);
-            }
+            let point = CrashPoint { call, write_prefix };
+            Replay::new(&initial, history, seed, profile, point)?.enumerate(&mut cases)?;
         }
     }
     Ok(cases)
@@ -178,12 +208,12 @@ fn write_prefixes(len: usize, seed: u64, call: usize) -> Vec<usize> {
     vec![1, 2 + rng.below(len - 3), len - 1]
 }
 
-/// Simulate power loss directly after the last recorded call.
+/// Simulate power loss after the last recorded call with the shortest permitted
+/// name prefix and only confirmed file effects.
 pub fn crash(
     tree: &impl CrashTrace,
     seed: u64,
     profile: Profile,
-    strategy: Strategy,
 ) -> Result<Option<CrashCase>, Error> {
     let Trace {
         initial,
@@ -196,189 +226,182 @@ pub fn crash(
         call,
         write_prefix: None,
     };
-    replay(&initial, &operations, seed, profile, strategy, point).map(Some)
+    let replay = Replay::new(&initial, &operations, seed, profile, point)?;
+    replay.case.finish().map(Some)
 }
 
-enum Effect<'a> {
-    Name(NameChange),
-    File(Id, &'a FileChange),
-}
-
-struct Pending<'a> {
+struct PendingFileEffect<'a> {
     call: usize,
-    effect: Effect<'a>,
+    id: Id,
+    change: &'a FileChange,
+    ranges: Vec<Option<Range<usize>>>,
 }
 
-fn replay(
-    initial: &Image,
-    operations: &[Operation],
-    seed: u64,
-    profile: Profile,
-    strategy: Strategy,
-    point: CrashPoint,
-) -> Result<CrashCase, Error> {
-    let mut image = initial.clone();
-    let mut file_barriers = BTreeMap::new();
-    let mut dir_barriers = BTreeMap::new();
-    for (call, operation) in operations.iter().enumerate() {
-        match operation.effect() {
-            Some(Operation::Create { id, object, .. }) => {
-                image.objects.insert(*id, object.clone());
-            }
-            Some(Operation::SyncFile(id)) => {
-                file_barriers.insert(*id, call);
-            }
-            Some(Operation::SyncDir { id, .. }) if profile == Profile::Linux => {
-                dir_barriers.insert(*id, call);
-            }
-            _ => {}
-        }
-    }
+struct Replay<'a> {
+    case: CrashCase,
+    remaining_names: Vec<(usize, NameChange)>,
+    pending_files: Vec<Vec<PendingFileEffect<'a>>>,
+}
 
-    let mut persisted = Vec::new();
-    let mut pending = Vec::new();
-    let mut live_names = initial.names.clone();
-    let mut confirmed_objects = BTreeMap::new();
-    for (call, operation) in operations.iter().enumerate() {
-        let effect = match operation.effect() {
-            Some(Operation::SyncDir { id, entries }) if profile == Profile::Linux => {
-                let confirmed =
-                    image
-                        .names
-                        .confirm_directory(*id, entries, &live_names, &image.objects);
-                confirmed_objects.extend(confirmed.into_iter().map(|id| (id, call)));
-                persisted.push(Persisted {
-                    call,
-                    write_range: None,
-                });
-                continue;
-            }
-            Some(Operation::File(id, change))
-                if file_barriers.get(id).is_some_and(|&barrier| barrier > call) =>
-            {
-                persist_file(&mut image, &mut persisted, call, *id, change, None)?;
-                continue;
-            }
-            Some(Operation::Create { slot, id, .. }) => NameChange::Insert(slot.clone(), *id),
-            Some(Operation::Name(change)) => change.clone(),
-            Some(Operation::File(id, change)) => {
-                pending.push(Pending {
-                    call,
-                    effect: Effect::File(*id, change),
-                });
-                continue;
-            }
-            _ => continue,
+impl<'a> Replay<'a> {
+    fn new(
+        initial: &Image,
+        operations: &'a [Operation],
+        seed: u64,
+        profile: Profile,
+        point: CrashPoint,
+    ) -> Result<Self, Error> {
+        let mut case = CrashCase {
+            seed,
+            profile,
+            name_prefix: 0,
+            point,
+            operation_order: operations.iter().map(describe).collect(),
+            persisted: Vec::new(),
+            visible: Vec::new(),
+            image: initial.clone(),
         };
-        if profile == Profile::Linux {
-            live_names.apply(&effect);
-        }
-        if let Some(change) = pending_names(effect, &dir_barriers, call) {
-            pending.push(Pending {
-                call,
-                effect: Effect::Name(change),
-            });
-        }
-    }
-    // A confirmed placement supersedes earlier edits to that object's name,
-    // including the source side that was confirmed with the destination.
-    pending.retain(|entry| match &entry.effect {
-        Effect::Name(change) => confirmed_objects
-            .get(&change.id())
-            .is_none_or(|&confirmed| confirmed < entry.call),
-        Effect::File(..) => true,
-    });
-
-    let mut rng = rng_for_call(seed, point.call);
-    match strategy {
-        Strategy::Loss => pending.clear(),
-        Strategy::Reorder => rng.shuffle(&mut pending),
-        Strategy::Partial => {}
-    }
-    for Pending { call, effect } in pending {
-        let partial = strategy == Strategy::Partial;
-        match effect {
-            Effect::Name(change) => {
-                if (!partial || rng.coin()) && image.names.apply(&change) {
-                    persisted.push(Persisted {
-                        call,
-                        write_range: None,
-                    });
+        let mut file_barriers = BTreeMap::new();
+        let mut journal = Vec::new();
+        let mut last_name_change = BTreeMap::new();
+        let mut name_lower_bound = 0;
+        for (call, operation) in operations.iter().enumerate() {
+            let change = match operation.effect() {
+                Some(Operation::Create { slot, id, object }) => {
+                    case.image.objects.insert(*id, object.clone());
+                    NameChange::Insert(slot.clone(), *id)
                 }
-            }
-            Effect::File(id, change) => {
-                let prefix = if call == point.call {
-                    point.write_prefix
-                } else {
-                    None
-                };
-                let range = match change {
-                    FileChange::Write { data, .. } => {
-                        let len = prefix.unwrap_or(data.len());
-                        if partial && len > 1 {
-                            Some(rng.partial_range(len))
-                        } else if !partial || rng.coin() {
-                            Some(0..len)
-                        } else {
-                            continue;
-                        }
+                Some(Operation::Name(change)) => change.clone(),
+                Some(Operation::SyncFile(id)) => {
+                    file_barriers.insert(*id, call);
+                    continue;
+                }
+                Some(Operation::SyncDir(id)) if profile == Profile::Linux => {
+                    if let Some(&prefix) = last_name_change.get(id) {
+                        name_lower_bound = name_lower_bound.max(prefix);
                     }
-                    _ if !partial || rng.coin() => None,
-                    _ => continue,
-                };
-                persist_file(&mut image, &mut persisted, call, id, change, range)?;
+                    continue;
+                }
+                _ => continue,
+            };
+            for parent in change.parents() {
+                last_name_change.insert(parent, journal.len() + 1);
+            }
+            journal.push((call, change));
+        }
+        let remaining_names = journal.split_off(name_lower_bound);
+        for (call, change) in journal {
+            case.apply_name(call, &change);
+        }
+
+        let mut pending_files = BTreeMap::<_, Vec<_>>::new();
+        for (call, operation) in operations.iter().enumerate() {
+            let Some(Operation::File(id, change)) = operation.effect() else {
+                continue;
+            };
+            if file_barriers.get(id).is_some_and(|&barrier| barrier > call) {
+                persist_file(
+                    &mut case.image,
+                    &mut case.persisted,
+                    call,
+                    *id,
+                    change,
+                    None,
+                )?;
+            } else {
+                let effects = pending_files.entry(*id).or_default();
+                effects.push(PendingFileEffect {
+                    call,
+                    id: *id,
+                    change,
+                    ranges: surviving_ranges(change, seed, call, point),
+                });
             }
         }
+
+        Ok(Self {
+            case,
+            remaining_names,
+            pending_files: pending_files.into_values().collect(),
+        })
     }
 
-    let mut case = CrashCase {
-        seed,
-        profile,
-        strategy,
-        point,
-        operation_order: operations.iter().map(describe).collect(),
-        persisted,
-        visible: Vec::new(),
-        image,
-    };
-    // Check here even in release builds so integration tests using the release
-    // profile also validate the image before following any directory links.
-    if let Err(reason) = check_directory_structure(&case.image) {
-        return Err(Error::from_io(
-            ErrorKind::Io,
-            io::Error::other(format!(
-                "{reason}\n{case:#?}\nRecovered names: {:#?}",
-                case.image.names.entries,
-            )),
-        ));
+    fn enumerate(mut self, cases: &mut Vec<CrashCase>) -> Result<(), Error> {
+        enumerate_contents(&self.case, &self.pending_files, cases)?;
+        for (call, change) in self.remaining_names {
+            self.case.apply_name(call, &change);
+            enumerate_contents(&self.case, &self.pending_files, cases)?;
+        }
+        Ok(())
     }
-    case.visible = visible_entries(&mut case.image);
-    Ok(case)
 }
 
-fn pending_names(
-    change: NameChange,
-    dir_barriers: &BTreeMap<Id, usize>,
+fn surviving_ranges(
+    change: &FileChange,
+    seed: u64,
     call: usize,
-) -> Option<NameChange> {
-    let pending = |slot: &Slot| {
-        dir_barriers
-            .get(&slot.parent)
-            .is_none_or(|&barrier| barrier < call)
+    point: CrashPoint,
+) -> Vec<Option<Range<usize>>> {
+    let FileChange::Write { data, .. } = change else {
+        return vec![None];
     };
-    match change {
-        // A directory snapshot covers edits to its names. An unconfirmed side
-        // is still eligible if no confirmed placement supersedes the move.
-        NameChange::Move { from, to, id } => match (pending(&from), pending(&to)) {
-            (true, true) => Some(NameChange::Move { from, to, id }),
-            (true, false) => Some(NameChange::Remove(from, id)),
-            (false, true) => Some(NameChange::Insert(to, id)),
-            (false, false) => None,
-        },
-        NameChange::Insert(ref slot, _) | NameChange::Remove(ref slot, _) => {
-            pending(slot).then_some(change)
+    let len = if call == point.call {
+        point.write_prefix.unwrap_or(data.len())
+    } else {
+        data.len()
+    };
+    if len == 0 {
+        return vec![Some(0..0)];
+    }
+    if len <= EXHAUSTIVE_WRITE_LEN {
+        return (0..len)
+            .flat_map(|start| (start + 1..=len).map(move |end| Some(start..end)))
+            .collect();
+    }
+    vec![
+        Some(0..len),
+        Some(rng_for_call(seed, call).partial_range(len)),
+    ]
+}
+
+fn enumerate_contents(
+    case: &CrashCase,
+    pending_files: &[Vec<PendingFileEffect<'_>>],
+    cases: &mut Vec<CrashCase>,
+) -> Result<(), Error> {
+    let Some((effects, other_files)) = pending_files.split_first() else {
+        cases.push(case.clone().finish()?);
+        return Ok(());
+    };
+    enumerate_file_orders(case, effects, other_files, cases)
+}
+
+fn enumerate_file_orders(
+    case: &CrashCase,
+    effects: &[PendingFileEffect<'_>],
+    other_files: &[Vec<PendingFileEffect<'_>>],
+    cases: &mut Vec<CrashCase>,
+) -> Result<(), Error> {
+    // End this file's replay here to drop all its remaining effects.
+    enumerate_contents(case, other_files, cases)?;
+    for effect in effects {
+        if case.persisted.iter().any(|kept| kept.call == effect.call) {
+            continue;
+        }
+        for range in &effect.ranges {
+            let mut kept = case.clone();
+            persist_file(
+                &mut kept.image,
+                &mut kept.persisted,
+                effect.call,
+                effect.id,
+                effect.change,
+                range.clone(),
+            )?;
+            enumerate_file_orders(&kept, effects, other_files, cases)?;
         }
     }
+    Ok(())
 }
 
 fn persist_file(
@@ -514,19 +537,9 @@ impl SplitMix64 {
         (self.next() % bound as u64) as usize
     }
 
-    fn coin(&mut self) -> bool {
-        self.next() & 1 == 0
-    }
-
     fn partial_range(&mut self, len: usize) -> Range<usize> {
         let start = self.below(len);
         let end = start + 1 + self.below(len - start - usize::from(start == 0));
         start..end
-    }
-
-    fn shuffle<T>(&mut self, values: &mut [T]) {
-        for end in (1..values.len()).rev() {
-            values.swap(self.below(end + 1), end);
-        }
     }
 }

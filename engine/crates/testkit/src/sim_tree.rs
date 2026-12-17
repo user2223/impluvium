@@ -4,7 +4,7 @@
 //! In-memory tree with held object identities and a durability log.
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     ffi::{OsStr, OsString},
     path::PathBuf,
     sync::{Arc, Mutex},
@@ -67,14 +67,28 @@ impl Slot {
 pub(crate) enum NameChange {
     Insert(Slot, Id),
     Remove(Slot, Id),
-    Move { from: Slot, to: Slot, id: Id },
+    Move {
+        from: Slot,
+        to: Slot,
+        id: Id,
+    },
+    Replace {
+        from: Slot,
+        to: Slot,
+        id: Id,
+        previous: Option<Id>,
+    },
 }
 
 impl NameChange {
-    pub(crate) fn id(&self) -> Id {
-        match self {
-            Self::Insert(_, id) | Self::Remove(_, id) | Self::Move { id, .. } => *id,
-        }
+    pub(crate) fn parents(&self) -> impl Iterator<Item = Id> {
+        let (first, second) = match self {
+            Self::Insert(slot, _) | Self::Remove(slot, _) => (slot.parent, None),
+            Self::Move { from, to, .. } | Self::Replace { from, to, .. } => {
+                (from.parent, Some(to.parent))
+            }
+        };
+        std::iter::once(first).chain(second)
     }
 }
 
@@ -118,101 +132,28 @@ impl Names {
         self.locations.remove(&id);
     }
 
-    fn detach(&mut self, id: Id) {
-        if let Some(slot) = self.locations.get(&id).cloned() {
-            self.remove(&slot, id);
-        }
-    }
-
-    /// Confirm the observed names and reconcile the other sides of their moves.
-    pub(crate) fn confirm_directory(
-        &mut self,
-        dir: Id,
-        entries: &DirectoryEntries,
-        live: &Self,
-        objects: &BTreeMap<Id, Object>,
-    ) -> BTreeSet<Id> {
-        let mut confirmed = BTreeSet::new();
-        let mut pending = Vec::new();
-        if let Some(previous) = self.entries.get(&dir).cloned() {
-            for (name, id) in previous {
-                if entries.get(&name) != Some(&id) {
-                    self.remove(&Slot { parent: dir, name }, id);
-                    // A directory that left this parent by rename must have
-                    // moved to its new location as part of the same step.
-                    if matches!(objects.get(&id), Some(Object::Directory)) {
-                        pending.push(id);
-                    }
-                }
-            }
-        }
-        pending.extend(entries.values().copied());
-
-        while let Some(id) = pending.pop() {
-            if !confirmed.insert(id) {
-                continue;
-            }
-            let target = live.locations.get(&id);
-            if self.locations.get(&id) == target {
-                continue;
-            }
-            self.detach(id);
-            let Some(target) = target else {
-                continue;
-            };
-            if let Some(displaced) = self.get(target) {
-                self.remove(target, displaced);
-                if matches!(objects.get(&displaced), Some(Object::Directory)) {
-                    pending.push(displaced);
-                }
-            }
-            if let Some(stale) = self.stale_cycle_link(target.parent, id, live) {
-                self.detach(stale);
-                pending.push(stale);
-            }
-            self.insert(target, id);
-        }
-        confirmed
-    }
-
-    fn stale_cycle_link(&self, mut parent: Id, id: Id, live: &Self) -> Option<Id> {
-        let mut stale = None;
-        while parent != id {
-            let slot = self.locations.get(&parent)?;
-            // The live tree admits the new link, so any path back to the
-            // moved directory contains a placement superseded by a rename.
-            if live.locations.get(&parent) != Some(slot) {
-                stale = Some(parent);
-            }
-            parent = slot.parent;
-        }
-        stale
-    }
-
-    /// Replay a name change if its affected slots permit it.
-    pub(crate) fn apply(&mut self, change: &NameChange) -> bool {
+    /// Apply a successful namespace mutation in journal order.
+    pub(crate) fn apply(&mut self, change: &NameChange) {
         match change {
-            NameChange::Insert(slot, id)
-                if self.get(slot).is_none()
-                    && !self.linked(*id)
-                    && !self.contains_ancestor(slot.parent, *id) =>
-            {
-                self.insert(slot, *id);
-            }
-            NameChange::Remove(slot, id) if self.get(slot) == Some(*id) => {
-                self.remove(slot, *id);
-            }
-            NameChange::Move { from, to, id }
-                if self.get(from) == Some(*id)
-                    && self.get(to).is_none()
-                    && !self.contains_ancestor(to.parent, *id) =>
-            {
+            NameChange::Insert(slot, id) => self.insert(slot, *id),
+            NameChange::Remove(slot, id) => self.remove(slot, *id),
+            NameChange::Move { from, to, id } => {
                 self.remove(from, *id);
                 self.insert(to, *id);
             }
-            _ => return false,
+            NameChange::Replace {
+                from,
+                to,
+                id,
+                previous,
+            } => {
+                if let Some(previous) = previous {
+                    self.remove(to, *previous);
+                }
+                self.remove(from, *id);
+                self.insert(to, *id);
+            }
         }
-        true
     }
 
     pub(crate) fn retain(&mut self, mut retained: impl FnMut(&Id) -> bool) {
@@ -341,10 +282,7 @@ pub(crate) enum Operation {
     Name(NameChange),
     File(Id, FileChange),
     SyncFile(Id),
-    SyncDir {
-        id: Id,
-        entries: DirectoryEntries,
-    },
+    SyncDir(Id),
     Rejected(&'static str, ErrorKind),
     Injected {
         description: String,
@@ -431,6 +369,7 @@ impl State {
                 touch(*id);
             }
             Operation::Name(NameChange::Remove(slot, _)) => touch(slot.parent),
+            Operation::Name(NameChange::Replace { from, .. }) => touch(from.parent),
             Operation::Name(NameChange::Move { from, to, .. }) => {
                 touch(from.parent);
                 touch(to.parent);
@@ -600,14 +539,25 @@ impl SimTree {
         })
     }
 
-    fn remove(&self, parent: &SimDir, name: &EntryName, directory: bool) -> Result<(), Error> {
-        let method = if directory {
-            "remove_dir"
-        } else {
-            "remove_file"
+    fn remove(
+        &self,
+        parent: &SimDir,
+        name: &EntryName,
+        directory: bool,
+        expected: Option<&SimFile>,
+    ) -> Result<(), Error> {
+        let method = match (directory, expected) {
+            (true, _) => "remove_dir",
+            (false, Some(_)) => "remove_file_checked",
+            (false, None) => "remove_file",
         };
         self.mutate(method, |state| {
             let slot = self.slot(parent, name)?;
+            if let Some(file) = expected
+                && state.live.names.get(&slot) != Some(self.id(&file.0)?)
+            {
+                return Err(Error::new(ErrorKind::IdentityChanged));
+            }
             let id = state.live.lookup(&slot)?;
             let is_dir = matches!(state.live.object(id)?, Object::Directory);
             match (directory, is_dir) {
@@ -624,8 +574,9 @@ impl SimTree {
             {
                 return Err(Error::new(ErrorKind::DirectoryNotEmpty));
             }
-            state.live.names.remove(&slot, id);
-            Ok(((), Operation::Name(NameChange::Remove(slot, id))))
+            let change = NameChange::Remove(slot, id);
+            state.live.names.apply(&change);
+            Ok(((), Operation::Name(change)))
         })
     }
 }
@@ -764,16 +715,8 @@ impl Tree for SimTree {
     }
 
     fn sync_dir(&self, dir: &SimDir) -> Result<(), Error> {
-        self.mutate("sync_dir", |state| {
-            let id = self.id(&dir.0)?;
-            let entries = state
-                .live
-                .names
-                .entries
-                .get(&id)
-                .cloned()
-                .unwrap_or_default();
-            Ok(((), Operation::SyncDir { id, entries }))
+        self.mutate("sync_dir", |_| {
+            Ok(((), Operation::SyncDir(self.id(&dir.0)?)))
         })
     }
 
@@ -817,18 +760,58 @@ impl Tree for SimTree {
             if names.contains_ancestor(to.parent, id) {
                 return Err(Error::new(ErrorKind::InvalidInput));
             }
-            names.remove(&from, id);
-            names.insert(&to, id);
-            Ok(((), Operation::Name(NameChange::Move { from, to, id })))
+            let change = NameChange::Move { from, to, id };
+            names.apply(&change);
+            Ok(((), Operation::Name(change)))
+        })
+    }
+
+    fn replace_file(
+        &self,
+        parent: &SimDir,
+        source: &EntryName,
+        staged: &SimFile,
+        destination: &EntryName,
+        previous: Option<&SimFile>,
+    ) -> Result<(), Error> {
+        self.mutate("replace_file", |state| {
+            let from = self.slot(parent, source)?;
+            let to = self.slot(parent, destination)?;
+            let id = self.id(&staged.0)?;
+            let previous = previous.map(|file| self.id(&file.0)).transpose()?;
+            if from == to || previous == Some(id) {
+                return Err(Error::new(ErrorKind::InvalidInput));
+            }
+            let names = &mut state.live.names;
+            if names.get(&from) != Some(id) || names.get(&to) != previous {
+                return Err(Error::new(ErrorKind::IdentityChanged));
+            }
+            let change = NameChange::Replace {
+                from,
+                to,
+                id,
+                previous,
+            };
+            names.apply(&change);
+            Ok(((), Operation::Name(change)))
         })
     }
 
     fn remove_file(&self, parent: &SimDir, name: &EntryName) -> Result<(), Error> {
-        self.remove(parent, name, false)
+        self.remove(parent, name, false, None)
+    }
+
+    fn remove_file_checked(
+        &self,
+        parent: &SimDir,
+        name: &EntryName,
+        file: &SimFile,
+    ) -> Result<(), Error> {
+        self.remove(parent, name, false, Some(file))
     }
 
     fn remove_dir(&self, parent: &SimDir, name: &EntryName) -> Result<(), Error> {
-        self.remove(parent, name, true)
+        self.remove(parent, name, true, None)
     }
 
     fn free_space(&self, dir: &SimDir) -> Result<u64, Error> {

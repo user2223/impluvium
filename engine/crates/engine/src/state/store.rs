@@ -35,6 +35,17 @@ impl<T: LocalRecord> Record<T> {
         record.data.validate()?;
         Ok(record.data)
     }
+
+    fn encode(data: &T) -> Result<Vec<u8>> {
+        let bytes = encode(&Record {
+            format: FORMAT,
+            data,
+        })?;
+        if bytes.len() > T::MAX_BYTES {
+            return Err(Error::SizeLimit);
+        }
+        Ok(bytes)
+    }
 }
 
 /// Synchronous state I/O. Callers hold the lock covering the affected records
@@ -60,16 +71,16 @@ impl<'a, T: Tree> Store<'a, T> {
     pub fn write<R: LocalRecord>(&self, dir: &T::Dir, name: &EntryName, data: &R) -> Result<()> {
         data.validate()?;
         let previous = self.open_record::<R>(dir, name)?;
-        let bytes = encode(&Record {
-            format: FORMAT,
-            data,
-        })?;
-        if bytes.len() > R::MAX_BYTES {
-            return Err(Error::SizeLimit);
-        }
+        let bytes = Record::<R>::encode(data)?;
         self.publish(dir, name, previous.as_ref().map(|(file, _)| file), |file| {
             write_all(self.tree, file, 0, &bytes)
         })
+    }
+
+    #[cfg(any(target_os = "linux", test))]
+    pub(crate) fn record_size<R: LocalRecord>(&self, data: &R) -> Result<u64> {
+        data.validate()?;
+        Ok(Record::<R>::encode(data)?.len() as u64)
     }
 
     pub(crate) fn confirm<R: LocalRecord>(&self, dir: &T::Dir, name: &EntryName) -> Result<R> {

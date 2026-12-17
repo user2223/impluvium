@@ -3435,6 +3435,7 @@ version = "0.1.0"
 dependencies = [
  "impluvium-platform",
  "impluvium-protocol",
+ "impluvium-testkit",
  "serde",
  "serde_json",
  "tokio",
