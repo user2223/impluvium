@@ -2,20 +2,24 @@
 // SPDX-License-Identifier: 0BSD
 
 use std::{
-    fs,
+    fs, io,
+    num::NonZeroUsize,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
     time::{Duration, UNIX_EPOCH},
 };
 
-use impluvium_builder::{Inventory, Profile, ReadErrorKind, RejectionReason};
+use impluvium_builder::{
+    BuildError, Inventory, Profile, ReadErrorKind, RejectionReason, build_manifest,
+};
 use impluvium_platform::{
     error::{Error, ErrorKind},
     tree::{EntryName, Metadata, ObjectId, RealTree, Tree},
 };
+use impluvium_protocol::fastcdc;
 
-use super::{TestResult, TestRoot, blocked, blocked_result, has_source_change};
+use super::{TestResult, TestRoot, blocked, blocked_result, has_source_change, manifest_build};
 
 enum Mutation {
     MoveDirectory {
@@ -34,6 +38,14 @@ enum Mutation {
     },
     MissingModificationTime {
         during_listing: bool,
+    },
+    ReadOrder {
+        reversed: bool,
+        max_read: usize,
+    },
+    ChangeAtFinish {
+        source: PathBuf,
+        reached_eof: AtomicBool,
     },
 }
 
@@ -85,6 +97,9 @@ impl Tree for TestTree<'_> {
         }
         let mut names = self.tree.read_dir(dir)?.collect::<Result<Vec<_>, _>>()?;
         names.sort_unstable_by(|left, right| left.as_os_str().cmp(right.as_os_str()));
+        if matches!(&self.mutation, Mutation::ReadOrder { reversed: true, .. }) {
+            names.reverse();
+        }
         Ok(Box::new(names.into_iter().map(Ok)))
     }
 
@@ -139,6 +154,15 @@ impl Tree for TestTree<'_> {
     }
 
     fn open_file(&self, parent: &Self::Dir, name: &EntryName) -> Result<Self::File, Error> {
+        if let Mutation::ChangeAtFinish {
+            source,
+            reached_eof,
+        } = &self.mutation
+            && reached_eof.load(Ordering::Relaxed)
+            && self.first_call()
+        {
+            fs::write(source, b"changed and longer")?;
+        }
         self.tree.open_file(parent, name)
     }
 
@@ -163,7 +187,18 @@ impl Tree for TestTree<'_> {
     }
 
     fn read_at(&self, file: &Self::File, offset: u64, buffer: &mut [u8]) -> Result<usize, Error> {
-        self.tree.read_at(file, offset, buffer)
+        let buffer = if let Mutation::ReadOrder { max_read, .. } = &self.mutation {
+            buffer.split_at_mut(buffer.len().min(*max_read)).0
+        } else {
+            buffer
+        };
+        let count = self.tree.read_at(file, offset, buffer)?;
+        if count == 0
+            && let Mutation::ChangeAtFinish { reached_eof, .. } = &self.mutation
+        {
+            reached_eof.store(true, Ordering::Relaxed);
+        }
+        Ok(count)
     }
 
     fn write_at(&self, file: &Self::WriteFile, offset: u64, data: &[u8]) -> Result<usize, Error> {
@@ -296,5 +331,83 @@ fn missing_modification_time_blocks_inventory_and_reads() -> TestResult {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn traversal_order_worker_count_and_short_reads_preserve_payload_and_ids() -> TestResult {
+    let root = TestRoot::new()?;
+    let bytes: Vec<_> = (0..(2 * fastcdc::MAX + 37))
+        .map(|index| (index % 251) as u8)
+        .collect();
+    root.file("z/large", &bytes)?;
+    root.file("a/large", &bytes)?;
+    root.file("a/small", b"small")?;
+    root.file("root", b"root")?;
+    root.file("z/empty", b"")?;
+    let tree = RealTree::open(&root.0)?;
+    let forward = TestTree::new(
+        &tree,
+        Mutation::ReadOrder {
+            reversed: false,
+            max_read: usize::MAX,
+        },
+    );
+    let backward = TestTree::new(
+        &tree,
+        Mutation::ReadOrder {
+            reversed: true,
+            max_read: 8191,
+        },
+    );
+    let forward_payload = build_manifest(
+        &forward,
+        Profile::Base,
+        manifest_build::metadata(),
+        NonZeroUsize::MIN,
+    )?;
+    set_old_modification_time(&root.0.join("z/large"))?;
+    let workers = NonZeroUsize::new(4).ok_or_else(|| io::Error::other("missing workers"))?;
+    let backward_payload = build_manifest(
+        &backward,
+        Profile::Base,
+        manifest_build::metadata(),
+        workers,
+    )?;
+    assert_eq!(forward_payload, backward_payload);
+    let first = manifest_build::decode(&forward_payload)?;
+    let second = manifest_build::decode(&backward_payload)?;
+    assert!(
+        first
+            .chunks
+            .iter()
+            .map(|chunk| &chunk.id)
+            .eq(second.chunks.iter().map(|chunk| &chunk.id))
+    );
+    Ok(())
+}
+
+#[test]
+fn source_change_during_final_verification_blocks_manifest() -> TestResult {
+    let root = TestRoot::new()?;
+    root.file("file", b"payload")?;
+    let tree = RealTree::open(&root.0)?;
+    let wrapped = TestTree::new(
+        &tree,
+        Mutation::ChangeAtFinish {
+            source: root.0.join("file"),
+            reached_eof: AtomicBool::new(false),
+        },
+    );
+    let output = build_manifest(
+        &wrapped,
+        Profile::Base,
+        manifest_build::metadata(),
+        NonZeroUsize::MIN,
+    );
+    assert!(wrapped.fired.load(Ordering::Relaxed));
+    assert!(
+        matches!(output, Err(BuildError::Inventory(report)) if has_source_change(&report, "file"))
+    );
     Ok(())
 }

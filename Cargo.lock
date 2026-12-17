@@ -3385,8 +3385,12 @@ dependencies = [
 name = "impluvium-builder"
 version = "0.1.0"
 dependencies = [
+ "buffa",
+ "hex",
  "impluvium-platform",
  "impluvium-protocol",
+ "serde_json",
+ "sha2 0.11.1",
  "tracing",
 ]
 

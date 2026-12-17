@@ -38,3 +38,27 @@ later changes count as changes after the build.
 Any rejection blocks the version. An inventory failure returns a bounded
 report with root-relative paths, reasons and the count of additional
 rejections. A failed inventory or read never yields a partial version.
+
+## Unsigned manifest
+
+`build_manifest` takes a source tree, a validation profile, stable version
+metadata, and a positive worker count. It streams regular files through
+`InputScan` and limits concurrent file reads to that count. Each worker uses a
+read buffer and holds at most one 1 MiB chunking window. File bodies are
+discarded as they are hashed. The builder assembles, validates, and encodes the
+payload only after `InputScan::finish` verifies the source.
+
+The builder hashes whole files and chunks with SHA-256. An empty file has the
+SHA-256 hash of empty content and no chunk index. A nonempty file up to and
+including 1 MiB gets one chunk whose ID equals its whole-file hash. Larger
+files use FastCDC v2020 at normalization level 1 with a 64 KiB minimum,
+256 KiB target average, and 1 MiB maximum. Chunks stay within file boundaries.
+Consumers use the recorded chunk indexes and sizes to recover those boundaries.
+
+The builder follows the [manifest producer rules](../protocol/spec/manifest.md#8-producer-rules-and-determinism).
+It sorts entries by their original UTF-8 path bytes and records empty
+directories. It sorts the deduplicated chunk table by raw ID bytes before
+assigning file indexes, which remain in file order. The caller supplies
+`created_at` as part of the stable version metadata. Given the same paths,
+file contents, link targets, permission bits, and version metadata, traversal
+order and worker count leave the manifest bytes and chunk IDs identical.

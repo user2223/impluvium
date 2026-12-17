@@ -21,6 +21,18 @@ use impluvium_builder::{
 use impluvium_platform::tree::{RealTree, Tree};
 use impluvium_protocol::decode::Reason;
 
+// Reuse the protocol corpus reader and its checks for pinned recipes.
+#[allow(
+    dead_code,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used
+)]
+#[path = "../../protocol/tests/support/corpus.rs"]
+mod corpus;
+#[path = "support/manifest_build.rs"]
+mod manifest_build;
 #[path = "support/mutations.rs"]
 mod mutations;
 

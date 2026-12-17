@@ -8,7 +8,7 @@
     "impluvium-platform": { "tests": { "exact": 67 }, "docTests": { "exact": 0 } },
     "impluvium-engine": { "tests": { "exact": 27 }, "docTests": { "exact": 0 } },
     "impluvium-launch": { "tests": { "exact": 10 }, "docTests": { "exact": 0 } },
-    "impluvium-builder": { "tests": { "exact": 18 }, "docTests": { "exact": 0 } },
+    "impluvium-builder": { "tests": { "exact": 25 }, "docTests": { "exact": 0 } },
     "impluvium-cli": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
     "impl-log": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
     "impluvium-testkit": { "tests": { "exact": 20 }, "docTests": { "exact": 0 } }
