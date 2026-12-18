@@ -28,6 +28,8 @@ function fixture(t) {
   }
   put(root, 'engine/crates/protocol/Cargo.toml', '[package]\nname = "impluvium-protocol"\n');
   put(root, 'engine/crates/client/Cargo.toml', '[package]\nname = "impluvium-client"\n');
+  put(root, 'engine/crates/engine/Cargo.toml', '[package]\nname = "impluvium-engine"\n');
+  put(root, 'engine/crates/platform/Cargo.toml', '[package]\nname = "impluvium-platform"\n');
   for (const file of ['tools/ci/clippy-baseline.json', 'tools/ci/server-tests.json', 'tools/ci/server-dependencies.json', '.gitea/workflows/ci.yml']) put(root, file, read(file));
   return root;
 }
