@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
+#![allow(
+    clippy::disallowed_macros,
+    reason = "test fixtures report to the test harness"
+)]
+
 use std::{
     collections::HashSet,
     io,

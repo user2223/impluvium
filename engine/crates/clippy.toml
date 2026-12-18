@@ -7,6 +7,20 @@ allow-indexing-slicing-in-tests = true
 allow-panic-in-tests = true
 allow-unwrap-in-tests = true
 
+disallowed-macros = [
+  { path = "std::print", reason = "use tracing for diagnostics" },
+  { path = "std::println", reason = "use tracing for diagnostics" },
+  { path = "std::eprint", reason = "use tracing for diagnostics" },
+  { path = "std::eprintln", reason = "use tracing for diagnostics" },
+  { path = "std::dbg", reason = "use tracing for diagnostics" },
+  { path = "log::log", allow-invalid = true, reason = "use tracing for diagnostics" },
+  { path = "log::trace", allow-invalid = true, reason = "use tracing for diagnostics" },
+  { path = "log::debug", allow-invalid = true, reason = "use tracing for diagnostics" },
+  { path = "log::info", allow-invalid = true, reason = "use tracing for diagnostics" },
+  { path = "log::warn", allow-invalid = true, reason = "use tracing for diagnostics" },
+  { path = "log::error", allow-invalid = true, reason = "use tracing for diagnostics" },
+]
+
 # These Path methods perform I/O through an otherwise lexical path type.
 disallowed-methods = [
   "std::path::Path::canonicalize",
@@ -19,4 +33,13 @@ disallowed-methods = [
   "std::path::Path::read_link",
   "std::path::Path::symlink_metadata",
   "std::path::Path::try_exists",
+  { path = "log::set_logger", allow-invalid = true, reason = "register loggers through impl-log" },
+  { path = "log::set_boxed_logger", allow-invalid = true, reason = "register loggers through impl-log" },
+  { path = "tracing::subscriber::set_global_default", allow-invalid = true, reason = "register subscribers through impl-log" },
+  { path = "tracing::dispatcher::set_global_default", allow-invalid = true, reason = "register subscribers through impl-log" },
+  { path = "tracing_log::LogTracer::init", allow-invalid = true, reason = "register the log bridge through impl-log" },
+  { path = "tracing_log::LogTracer::init_with_filter", allow-invalid = true, reason = "register the log bridge through impl-log" },
+  { path = "tracing_log::log_tracer::Builder::init", allow-invalid = true, reason = "register the log bridge through impl-log" },
+  { path = "tracing_subscriber::util::SubscriberInitExt::init", allow-invalid = true, reason = "register subscribers through impl-log" },
+  { path = "tracing_subscriber::util::SubscriberInitExt::try_init", allow-invalid = true, reason = "register subscribers through impl-log" },
 ]

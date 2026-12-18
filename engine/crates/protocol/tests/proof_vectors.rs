@@ -301,6 +301,10 @@ fn domain(corpus: &Corpus, input: &Value) -> Value {
 }
 
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn proof_payload_and_state_corpus() {
     let corpus = Corpus::new();
     let mut counts: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();

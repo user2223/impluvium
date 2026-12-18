@@ -249,6 +249,10 @@ fn acceptance_model(input: &Value) -> Value {
     json!({"results":results,"generationU64":state.generation.to_string(),"keys":keys})
 }
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn ticket_payload_and_state_corpus() {
     let corpus = Corpus::new();
     let mut counts: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();

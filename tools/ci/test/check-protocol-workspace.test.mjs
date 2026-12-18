@@ -53,6 +53,20 @@ test('complete workspace proof checks the classified engine product source', t =
   });
   assert.match(check(value.options).join('\n'), /engine\/crates\/engine\/src\/lib.rs:1: forbidden panic/);
 });
+test('complete workspace proof rejects a target-specific logging alias in a tools member', t => {
+  const value = fixture(t, ({ root, metadata }) => {
+    const name = 'tool', manifest = path.join(root, 'tools/tool/Cargo.toml');
+    mkdirSync(path.dirname(manifest), { recursive: true });
+    writeFileSync(manifest, '[package]\nname = "tool"\nversion = "1.0.0"\n' +
+      '[target."cfg(windows)".dependencies]\nlegacy.workspace = true\n');
+    metadata.packages.push({ id: name, name, version: '1.0.0', source: null, manifest_path: manifest, features: {},
+      dependencies: [{ name: 'env_logger', rename: 'legacy', target: 'cfg(windows)', kind: null,
+        optional: false, uses_default_features: true, features: [] }] });
+    metadata.workspace_members.push(name);
+    metadata.resolve.nodes.push({ id: name, features: [], dependencies: [], deps: [] });
+  });
+  assert.match(check(value.options).join('\n'), /tools\/tool\/Cargo.toml:5: forbidden logging dependency legacy \(package env_logger\).*cfg\(windows\)/);
+});
 test('same tree with another expected commit rejects workspace evidence and contract writing', t => {
   const value = fixture(t), raw = Buffer.from(value.report.source.commitObject, 'base64');
   const other = gitObject('commit', Buffer.concat([raw, Buffer.from('Different commit message\n')]));

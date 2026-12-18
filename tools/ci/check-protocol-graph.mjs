@@ -6,6 +6,7 @@ import { contract, environmentNames, equal, fail, hash, linux, selection, window
 import { cargoStream, parsePackages, permissionCandidate, testTranscript, toolCalls, unusedTools } from './protocol-evidence.mjs';
 import { workspacePaths } from './protocol-workspace.mjs';
 import { engineDependencyIssues, engineSourceIssues } from './engine-boundaries.mjs';
+import { loggingIssues } from './logging-workspace.mjs';
 import { fileDigest, textLines } from './protocol-io.mjs';
 import { verifySource } from './protocol-source.mjs';
 import { verifyWindows, verifyWindowsVersion } from './protocol-windows.mjs';
@@ -113,6 +114,7 @@ export function checkDiagnostics(options) {
       ...legacyIssues(data, report).map(message => ({ code: 'legacy-policy', file: options.contract, line: 1, message })),
       ...engineDependencyIssues(metadata, root, data.enginePackages),
       ...engineSourceIssues(metadata, root, data.enginePackages, report.source),
+      ...loggingIssues(metadata, root),
     ];
   }
   required(options, 'input');

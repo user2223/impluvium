@@ -216,6 +216,10 @@ fn command_budget(corpus: &Corpus, input: &Value) -> Value {
     }
 }
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn descriptor_and_publication_corpus() {
     let corpus = Corpus::new();
     let mut counts: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();

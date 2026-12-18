@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: 0BSD
 
 #![cfg(test)]
+#![allow(
+    clippy::disallowed_macros,
+    reason = "test fixtures report to the test harness"
+)]
 
 use std::{
     cell::Cell,

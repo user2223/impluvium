@@ -204,6 +204,10 @@ fn evaluate(corpus: &Corpus, operation: &str, input: &Value) -> Value {
 }
 
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn manifest_paths_and_chunking_corpus() {
     let corpus = Corpus::new();
     // Pin numerical assets even though product code uses compiled constants.

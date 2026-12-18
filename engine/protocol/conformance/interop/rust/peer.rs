@@ -32,7 +32,7 @@ use impluvium_protocol::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 
 #[allow(dead_code)]
 #[path = "../../../../crates/protocol/tests/support/corpus.rs"]
@@ -319,5 +319,10 @@ fn main() {
         let requests: Vec<Value> = serde_json::from_slice(&bytes).expect("test requests");
         json!(requests.iter().map(request).collect::<Vec<_>>())
     };
-    println!("{}", serde_json::to_string(&result).unwrap());
+    writeln!(
+        io::stdout().lock(),
+        "{}",
+        serde_json::to_string(&result).unwrap()
+    )
+    .expect("write the response line");
 }

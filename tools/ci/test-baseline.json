@@ -10,7 +10,7 @@
     "impluvium-launch": { "tests": { "exact": 10 }, "docTests": { "exact": 0 } },
     "impluvium-builder": { "tests": { "exact": 58 }, "docTests": { "exact": 0 } },
     "impluvium-cli": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
-    "impl-log": { "tests": { "exact": 0 }, "docTests": { "exact": 0 } },
+    "impl-log": { "tests": { "exact": 26 }, "docTests": { "exact": 0 } },
     "impluvium-testkit": { "tests": { "exact": 42 }, "docTests": { "exact": 0 } }
   }
 }

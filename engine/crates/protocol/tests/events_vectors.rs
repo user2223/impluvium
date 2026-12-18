@@ -449,6 +449,10 @@ fn library(input: &Value) -> Value {
 }
 
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn events_contract_corpus() {
     let corpus = Corpus::new();
     let mut counts = BTreeMap::<(String, String), (usize, usize)>::new();

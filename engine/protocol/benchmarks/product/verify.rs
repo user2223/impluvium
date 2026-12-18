@@ -242,14 +242,15 @@ fn main() -> io::Result<()> {
     .map_err(|error| io::Error::other(format!("invalid benchmark trust: {error:?}")))?;
     let mut fixture = File::open(Path::new(fixture))?;
 
-    println!("ready");
-    io::stdout().flush()?;
+    let mut stdout = io::stdout();
+    writeln!(stdout, "ready")?;
+    stdout.flush()?;
     signal("start\n")?;
     let (batch, cpu) = cpu::observe(interval, || {
         verify_batch(&mut fixture, &trusted, &requested_id, minimum)
     })?;
-    println!("finished");
-    io::stdout().flush()?;
+    writeln!(stdout, "finished")?;
+    stdout.flush()?;
     // Hold the final model until the parent has sampled peak RSS.
     signal("report\n")?;
     std::mem::drop(batch.last);
@@ -260,7 +261,8 @@ fn main() -> io::Result<()> {
         .iter()
         .map(|(verdict, count)| json!({ "outcome": verdict.json(), "count": count }))
         .collect();
-    println!(
+    writeln!(
+        stdout,
         "{}",
         json!({
             "elapsedNs": elapsed_ns,
@@ -271,8 +273,8 @@ fn main() -> io::Result<()> {
             "precheck": precheck.as_ref().map(diagnostic_json),
             "cpu": cpu.json(),
         })
-    );
-    io::stdout().flush()?;
+    )?;
+    stdout.flush()?;
 
     Ok(())
 }

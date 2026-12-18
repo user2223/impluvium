@@ -413,6 +413,10 @@ impl Counts {
         );
         self.0.entry((file.into(), operation.into())).or_default().1 += 1;
     }
+    #[allow(
+        clippy::disallowed_macros,
+        reason = "report conformance results to the test harness"
+    )]
     fn report(&self) {
         for ((file, operation), (executed, skipped)) in &self.0 {
             eprintln!("{file}: {operation}: executed={executed} skipped={skipped}");
@@ -636,6 +640,10 @@ impl Report {
         }
     }
 
+    #[allow(
+        clippy::disallowed_macros,
+        reason = "report conformance results to the test harness"
+    )]
     fn finish(&self, counts: &Counts) {
         counts.report();
         for mismatch in &self.mismatches {

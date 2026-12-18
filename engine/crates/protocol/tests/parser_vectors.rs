@@ -210,6 +210,10 @@ fn evaluate(corpus: &Corpus, operation: &str, input: &Value) -> Result<Value, St
 }
 
 #[test]
+#[allow(
+    clippy::disallowed_macros,
+    reason = "report conformance results to the test harness"
+)]
 fn parser_and_size_corpus() {
     let corpus = Corpus::new();
     let mut counts: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();

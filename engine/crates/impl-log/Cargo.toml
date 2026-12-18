@@ -10,7 +10,12 @@ publish = false
 description = "Shared logging facade for impluvium"
 
 [dependencies]
+regex = "=1.13.1"
+secrecy = "=0.10.3"
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 tracing.workspace = true
+tracing-log = "=0.2.0"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["registry"] }
 
 [lints]
 workspace = true

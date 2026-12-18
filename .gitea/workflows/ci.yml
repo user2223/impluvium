@@ -821,6 +821,8 @@ jobs:
           fi
           node tools/ci/count-tests.mjs --baseline tools/ci/test-baseline.json "${previous[@]}" \
             --metadata "$RUNNER_TEMP/metadata.json" --input "$RUNNER_TEMP/engine-tests.txt" "${engine_reports[@]}"
+      - name: Logging Clippy counterexamples
+        run: node tools/ci/check-logging-clippy.mjs --root .
       - name: Attest product source independently from Git objects
         run: node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/source.json
       - name: Protocol package-feature evidence, contracts and separate ratchets

@@ -38,6 +38,21 @@ multiple-versions = "warn"
 wildcards = "deny"
 # Path dependencies between the workspace members have no version requirement.
 allow-wildcard-paths = true
+deny = [
+  { crate = "env_logger", use-instead = "impl-log" },
+  { crate = "femme", use-instead = "impl-log" },
+  { crate = "fern", use-instead = "impl-log" },
+  { crate = "flexi_logger", use-instead = "impl-log" },
+  { crate = "log4rs", wrappers = ["impluvium"], reason = "remove with the desktop logging migration" },
+  { crate = "logforth", use-instead = "impl-log" },
+  { crate = "pretty_env_logger", use-instead = "impl-log" },
+  { crate = "simple_logger", wrappers = ["torrential"], reason = "remove with the depot logging migration" },
+  { crate = "slog", use-instead = "impl-log" },
+  { crate = "slog-async", use-instead = "impl-log" },
+  { crate = "slog-term", use-instead = "impl-log" },
+  { crate = "stderrlog", use-instead = "impl-log" },
+  { crate = "tracing-appender", use-instead = "impl-log" },
+]
 
 [sources]
 unknown-registry = "deny"
