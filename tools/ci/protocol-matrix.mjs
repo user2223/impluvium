@@ -60,7 +60,9 @@ export async function matrix(options, ops = { capture, check, tests, clippy, rem
         metadata: path.join(folder, 'metadata.json'), input: [path.join(folder, 'tests.txt')] }));
       if (!failures.length && selection.run === 'clippy') failures.push(...ops.clippy({ ...baseline('clippy-baseline.json'),
         metadata: path.join(folder, 'metadata.json'), input: path.join(folder, 'cargo.jsonl'),
-        package: ['impluvium-protocol', ...(['client', 'combined'].includes(selection.profile) ? ['impluvium-client'] : [])] }));
+        package: ['impluvium-protocol', ...(['client', 'combined'].includes(selection.profile) ? ['impluvium-client'] : [])],
+        // The client builds the engine crates; their diagnostics belong to the engine job.
+        exclude: ['client', 'combined'].includes(selection.profile) ? ['impluvium-engine', 'impluvium-platform', 'impluvium-testkit'] : [] }));
     } catch (error) { failures.push(`${folder}:1: ${error.message}`); }
     finally {
       // Keep raw evidence for every outcome; only this selection's build tree
