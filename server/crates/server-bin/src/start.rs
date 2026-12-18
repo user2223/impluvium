@@ -9,7 +9,7 @@
 //! 2. check the built web application directory, when one is configured;
 //! 3. check the data directory and lock it;
 //! 4. check the PostgreSQL version;
-//! 5. run the database start guard (lock, identity checks, backup, migrations, first start);
+//! 5. run the database start guard (lock, identity checks, backup, recovery, migration, first start);
 //! 6. connect the product pool;
 //! 7. build the router, with readiness tied to the database lock;
 //! 8. bind the listener and serve until a signal arrives or the database lock is lost.
@@ -372,7 +372,8 @@ async fn serve_product(
         .and_then(InstanceId::parse);
     options.backup_mode = backup_mode(config);
     options.backup_timeout = Duration::from_secs(u64::from(config.backup_timeout_secs));
-    let started = match start_guard::start(&options).await {
+    let notify_backup = |report: &BackupReport| report_backup(report, console);
+    let started = match start_guard::start_with_backup_report(&options, notify_backup).await {
         Ok(started) => started,
         Err(error) => {
             console.error(&error.to_string());
@@ -395,17 +396,22 @@ fn report_start(started: &Started, console: &Console) {
         started.instance_id.as_str(),
         started.report.applied_migrations.len()
     ));
-    match &started.report.backup {
+    for consequence in &started.report.consequences {
+        console.warn(consequence);
+    }
+}
+
+fn report_backup(report: &BackupReport, console: &Console) {
+    match report {
         BackupReport::NotNeeded => {}
         BackupReport::Skipped => {
             console
                 .warn("no backup was made before the migration: the operator turned backups off");
         }
-        BackupReport::Operator => console.info("the operator backup program made the backup"),
+        BackupReport::Operator { name } => {
+            console.info(&format!("operator backup verified: {name}"));
+        }
         BackupReport::Created { name } => console.info(&format!("backup written: {name}")),
-    }
-    for consequence in &started.report.consequences {
-        console.warn(consequence);
     }
 }
 

@@ -42,8 +42,7 @@ impl fmt::Display for ToolFailure {
     }
 }
 
-/// Why a backup failed. Any error means that no complete backup exists from
-/// this run; sets from earlier runs are untouched.
+/// Why a backup failed. Earlier sets remain available after a failed run.
 #[derive(Debug)]
 pub enum BackupError {
     /// The database URL cannot be handed to the PostgreSQL tools. The text says
@@ -64,6 +63,12 @@ pub enum BackupError {
     EmptyDump,
     /// `pg_restore --list` could not read the table of contents of the dump.
     InvalidDump,
+    /// The set is incomplete or does not bind to the old instance.
+    InvalidSet(&'static str),
+    /// A regular file changed during the copy or the copy differs from the original.
+    StatMismatch,
+    /// The set could not be completed within the backup time limit.
+    TimedOut,
     /// Another backup holds the lock of the backups directory.
     AlreadyRunning,
     /// The operator's backup command failed.
@@ -94,6 +99,11 @@ impl fmt::Display for BackupError {
             Self::InvalidDump => {
                 f.write_str("the dump could not be read back by pg_restore --list")
             }
+            Self::InvalidSet(reason) => write!(f, "invalid backup set: {reason}"),
+            Self::StatMismatch => {
+                f.write_str("file bytes, size or modification time changed in the backup")
+            }
+            Self::TimedOut => f.write_str("the backup did not finish within the time limit"),
             Self::AlreadyRunning => f.write_str("another backup is running"),
             Self::Operator(reason) => write!(f, "the operator backup command {reason}"),
             Self::Io { step, kind } => {

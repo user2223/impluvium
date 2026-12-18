@@ -611,50 +611,32 @@ async fn a_migration_history_this_build_cannot_continue_is_refused() {
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
-async fn a_failed_backup_blocks_the_migration_and_a_failed_migration_is_reported() {
+async fn unknown_schema_and_layout_combinations_are_refused_even_with_backups_off() {
     let db = TestDb::new().await;
     let data = DataDir::new();
     let keys = FakeKeys::absent(material_a());
     initialise(&db, &data, &keys).await;
+    let mut options = options(&db, &data, &keys);
+    options.backup_mode = BackupMode::Off;
 
-    // Make the migration look pending: forget that it was applied.
-    db.run("DELETE FROM _sqlx_migrations").await;
-
-    let mut failing_backup = options(&db, &data, &keys);
-    failing_backup.backup_mode = BackupMode::Command(vec!["false".to_owned()]);
-    match start(&failing_backup).await {
-        Err(StartError::Backup(_)) => {}
-        Err(other) => panic!("unexpected: {other}"),
-        Ok(_) => panic!("the start was accepted"),
-    }
-    assert_eq!(
-        db.number("SELECT count(*) FROM _sqlx_migrations").await,
-        0,
-        "nothing was migrated after a failed backup"
-    );
-
-    // With a backup that works, the migration runs, fails (the tables exist already) and the
-    // start reports that.
-    let mut working_backup = options(&db, &data, &keys);
-    working_backup.backup_mode = BackupMode::Command(vec!["true".to_owned()]);
-    match start(&working_backup).await {
-        Err(StartError::Migrate(_)) => {}
-        Err(other) => panic!("unexpected: {other}"),
-        Ok(_) => panic!("the start was accepted"),
-    }
-    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 0);
-
-    // The lock is free again: a start without pending migrations is possible once the history is
-    // restored by hand.
-    db.run(
-        "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
-         VALUES (1, 'x', true, '\\x00', 0)",
-    )
-    .await;
+    db.run("UPDATE instance_identity SET layout_version = 2")
+        .await;
     assert!(matches!(
-        refused(&db, &data, &keys).await,
-        StartError::Migration(MigrationRefusal::Changed { version: 1 })
+        start(&options).await,
+        Err(StartError::UnsupportedFormat)
     ));
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 1);
+    db.run("UPDATE instance_identity SET layout_version = 1")
+        .await;
+
+    // Infrastructure tables without the matching migration are an unknown format.
+    db.run("DELETE FROM _sqlx_migrations").await;
+    assert!(matches!(
+        start(&options).await,
+        Err(StartError::UnsupportedFormat)
+    ));
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 0);
+    assert!(!options.data_dir.join("backups").exists());
 }
 
 #[tokio::test(flavor = "current_thread")]

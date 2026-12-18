@@ -10,7 +10,10 @@
     "server-db": [
       { "package": "server-domain", "path": "server/crates/server-domain/Cargo.toml" },
       { "package": "sqlx" },
-      { "package": "tokio" }
+      { "package": "tokio" },
+      { "package": "serde" },
+      { "package": "serde_json" },
+      { "package": "sha2" }
     ],
     "server-http": [
       { "package": "server-domain", "path": "server/crates/server-domain/Cargo.toml" },

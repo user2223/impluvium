@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Names of backup sets, UTC time stamps and the manifest text.
+//! Names of backup sets and UTC time stamps.
 
 use std::time::SystemTime;
 
@@ -55,6 +55,47 @@ pub(crate) fn compact_stamp(time: SystemTime) -> String {
 pub(crate) fn iso_stamp(time: SystemTime) -> String {
     let (y, mo, d, h, mi, s) = utc_parts(seconds_since_epoch(time));
     format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
+}
+
+/// Checks the UTC timestamp format used in the manifest, including calendar dates.
+pub(super) fn valid_iso_stamp(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 20
+        || !text.is_ascii()
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+        || bytes[19] != b'Z'
+    {
+        return false;
+    }
+    let fields = [
+        &text[..4],
+        &text[5..7],
+        &text[8..10],
+        &text[11..13],
+        &text[14..16],
+        &text[17..19],
+    ];
+    if !fields
+        .iter()
+        .all(|field| field.bytes().all(|byte| byte.is_ascii_digit()))
+    {
+        return false;
+    }
+    let [year, month, day, hour, minute, second] =
+        fields.map(|field| field.parse::<u32>().expect("at most four ASCII digits"));
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    year > 0 && (1..=days).contains(&day) && hour < 24 && minute < 60 && second < 60
 }
 
 /// Keeps `[0-9A-Za-z_.-]`, replaces everything else with `_` and bounds the length.
@@ -142,22 +183,6 @@ pub(crate) fn parse_name(name: &str) -> Option<ParsedName> {
         });
     }
     None
-}
-
-/// A JSON string literal.
-pub(crate) fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
 }
 
 #[cfg(test)]

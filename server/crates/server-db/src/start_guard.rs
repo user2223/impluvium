@@ -20,13 +20,11 @@
 //! 3. **Decide.** Marker, key and database facts are compared (see [`IdentityRefusal`]). Every
 //!    refusal happens before the first write. The result is one of: normal start, first
 //!    initialisation, resuming an interrupted one, or reattaching an empty database.
-//! 4. **Backup and migrate.** The instance tables are part of the schema, so an empty database is
-//!    migrated *first* and then initialised or reattached; no backup is made for it, there is
-//!    nothing to lose. For a completed instance with pending migrations the backup is made *before*
-//!    the migration and any error blocks the start. An instance whose first initialisation never
-//!    finished holds no data and is migrated without a backup. Migrations run on their own
-//!    connection (not the lock connection); after a migration error that connection is closed and
-//!    nothing is retried on it, because a migration lock may stay with the session until it ends.
+//! 4. **Back up, recover and migrate.** The compatibility directory selects the old format.
+//!    A completed instance with pending migrations is backed up before recovery changes it.
+//!    Recovery uses the selected adapter, including when the operator explicitly turned backups
+//!    off. Then the pending migrations run on a working connection, which is closed on failure.
+//!    An empty database or an interrupted first initialisation is migrated without a backup.
 //! 5. **Initialise or reattach.** See below.
 //! 6. **Confirm.** Instance row, layout, key binding, marker and key are read again and must
 //!    amount to a normal start. Only then [`start`] returns [`Started`].
@@ -58,6 +56,7 @@
 //!
 //! The connections do not use TLS, like the pool.
 
+pub(crate) mod compatibility;
 mod decision;
 
 use std::fmt;
@@ -71,14 +70,15 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::backup::{
-    BackupContext, BackupError, BackupKind, BackupMode, BackupOutcome, ToolPaths,
-    backup_before_migration,
+    BACKUP, BackupContext, BackupError, BackupFacts, BackupKind, BackupMode, BackupOutcome,
+    BackupPort, ToolPaths,
 };
 use crate::error::connect_failure;
 use crate::instance::{
     DataMarker, InstanceId, LAYOUT_VERSION, MarkerError, read_marker, write_marker,
 };
 use crate::{DatabaseUrl, DbError, InitialisationState, MIGRATOR};
+use compatibility::{Format, Recovery};
 use decision::{AppliedMigration, DbFacts, KnownMigration, Plan, classify_migrations, decide};
 
 pub use decision::{IdentityRefusal, InitStep, MigrationRefusal};
@@ -219,6 +219,10 @@ pub enum StartError {
     Identity(IdentityRefusal),
     /// The migration history does not allow a start.
     Migration(MigrationRefusal),
+    /// No compatibility directory entry matches the applied migrations and DATA layout.
+    UnsupportedFormat,
+    /// The format is registered but has no recovery adapter.
+    MissingRecoveryAdapter,
     /// The backup before the migration failed; nothing was migrated.
     Backup(BackupError),
     /// Applying the migrations failed; the migration connection was closed.
@@ -239,7 +243,13 @@ impl fmt::Display for StartError {
             Self::Keys(error) => write!(f, "instance key: {error}"),
             Self::Identity(refusal) => write!(f, "{refusal}"),
             Self::Migration(refusal) => write!(f, "{refusal}"),
-            Self::Backup(error) => write!(f, "backup before the migration failed: {error}"),
+            Self::UnsupportedFormat => f.write_str(
+                "the database migration history and DATA layout are not a supported format",
+            ),
+            Self::MissingRecoveryAdapter => {
+                f.write_str("the database format has no recovery adapter")
+            }
+            Self::Backup(error) => write!(f, "backup failed: {error}"),
             Self::Migrate(error) => write!(f, "migration failed: {error}"),
             Self::OwnershipLost => f.write_str("the database lock was lost during the start"),
             Self::InjectedStop(step) => write!(f, "stopped after {step} (test seam)"),
@@ -295,10 +305,10 @@ pub enum StartKind {
 pub enum BackupReport {
     /// No backup was due.
     NotNeeded,
-    /// The operator chose not to back up. The caller must log this visibly.
+    /// The operator chose not to back up.
     Skipped,
-    /// The operator's program made the backup.
-    Operator,
+    /// The operator's program made a verified set, with this directory name.
+    Operator { name: String },
     /// A set was written, with this directory name.
     Created { name: String },
 }
@@ -479,39 +489,50 @@ async fn connect(
     }
 }
 
-/// Starts the database side of the server. See the module documentation for the order.
-///
-/// On `Err` nothing is held: the lock connection and the working connections are closed.
-pub async fn start(options: &StartOptions<'_>) -> Result<Started, StartError> {
-    options.validate()?;
-    let mut lock = connect(
-        options.database_url,
-        "impluvium-server-owner",
-        Some(Duration::from_secs(10)),
-    )
-    .await?;
+async fn take_lock(url: &DatabaseUrl) -> Result<PgConnection, StartError> {
+    let mut lock = connect(url, "impluvium-server-owner", Some(Duration::from_secs(10))).await?;
     match sqlx::query_scalar::<_, bool>("SELECT pg_try_advisory_lock($1)")
         .bind(INSTANCE_LOCK_KEY)
         .fetch_one(&mut lock)
         .await
     {
-        Ok(true) => {}
+        Ok(true) => Ok(lock),
         Ok(false) => {
             let _ = lock.close().await;
-            return Err(StartError::AnotherServerOwns);
+            Err(StartError::AnotherServerOwns)
         }
         Err(error) => {
             unlock_and_close(lock).await;
-            return Err(query_failed(error));
+            Err(query_failed(error))
         }
     }
-    match run(options).await {
+}
+
+async fn verify_lock(lock: &mut PgConnection) -> Result<(), StartError> {
+    match tokio::time::timeout(CONNECT_LIMIT, holds_lock(lock)).await {
+        Ok(Ok(true)) => Ok(()),
+        _ => Err(StartError::OwnershipLost),
+    }
+}
+
+/// Starts the database side of the server. The caller holds the exclusive DATA lock.
+pub async fn start(options: &StartOptions<'_>) -> Result<Started, StartError> {
+    start_with_backup_report(options, |_| {}).await
+}
+
+/// Runs the guard and reports the pre-migration backup outcome before recovery starts.
+/// On error the guard closes its connections and gives up the database lock.
+pub async fn start_with_backup_report(
+    options: &StartOptions<'_>,
+    notify_backup: impl Fn(&BackupReport) + Sync,
+) -> Result<Started, StartError> {
+    options.validate()?;
+    let mut lock = take_lock(options.database_url).await?;
+    match run(options, &mut lock, &notify_backup).await {
         Ok((instance_id, layout_version, report)) => {
-            // The lock must still be held when the start is declared done.
-            let held = tokio::time::timeout(CONNECT_LIMIT, holds_lock(&mut lock)).await;
-            if !matches!(held, Ok(Ok(true))) {
+            if let Err(error) = verify_lock(&mut lock).await {
                 unlock_and_close(lock).await;
-                return Err(StartError::OwnershipLost);
+                return Err(error);
             }
             Ok(Started {
                 owner: OwnerGuard::spawn(lock, options.monitor_interval, options.monitor_timeout),
@@ -527,10 +548,14 @@ pub async fn start(options: &StartOptions<'_>) -> Result<Started, StartError> {
     }
 }
 
-async fn run(options: &StartOptions<'_>) -> Result<(InstanceId, i32, StartReport), StartError> {
+async fn run(
+    options: &StartOptions<'_>,
+    lock: &mut PgConnection,
+    notify_backup: &(dyn Fn(&BackupReport) + Sync),
+) -> Result<(InstanceId, i32, StartReport), StartError> {
     // No statement timeout: a migration may take long.
     let mut work = connect(options.database_url, "impluvium-server-start", None).await?;
-    let result = run_on(options, &mut work).await;
+    let result = run_on(options, &mut work, lock, notify_backup).await;
     let _ = work.close().await;
     result
 }
@@ -550,12 +575,16 @@ fn known_migrations() -> Vec<KnownMigration> {
 async fn run_on(
     options: &StartOptions<'_>,
     conn: &mut PgConnection,
+    lock: &mut PgConnection,
+    notify_backup: &(dyn Fn(&BackupReport) + Sync),
 ) -> Result<(InstanceId, i32, StartReport), StartError> {
     let marker = read_marker(options.data_dir)?;
     let loaded = options.keys.existing()?;
     let known = known_migrations();
-    let state = classify_migrations(&read_applied_migrations(conn).await?, &known)?;
+    let applied = read_applied_migrations(conn).await?;
+    let state = classify_migrations(&applied, &known)?;
     let facts = read_facts(conn).await?;
+    let format = existing_format(&applied, &facts)?;
     let public = loaded.as_ref().map(|loaded| &loaded.public);
     let plan = decide(
         &facts,
@@ -571,34 +600,48 @@ async fn run_on(
         consequences: Vec::new(),
     };
     if !state.pending.is_empty() {
-        let completed = facts.initialisation == Some(InitialisationState::Completed);
-        if completed && let Some(loaded) = &loaded {
+        let target = known
+            .iter()
+            .map(|row| (row.version, row.checksum.as_slice()));
+        adapter(compatibility::select(target, LAYOUT_VERSION)?)?;
+    }
+    if plan == Plan::Normal {
+        let (id, _) = facts
+            .instance
+            .as_ref()
+            .ok_or(IdentityRefusal::Inconsistent)?;
+        let format = format.ok_or(StartError::UnsupportedFormat)?;
+        let backup = if let Some(to) = state.pending.last() {
+            let key = loaded.as_ref().ok_or(IdentityRefusal::MarkerWithoutKey)?;
+            let from = state.applied_max.ok_or(StartError::UnsupportedFormat)?;
             let context = BackupContext {
                 database_url: options.database_url,
                 data_dir: options.data_dir,
-                instance_key: &loaded.instance_key,
+                instance_key: &key.instance_key,
                 kind: BackupKind::PreMigration {
-                    from: state.applied_max.unwrap_or(0).to_string(),
-                    to: known
-                        .iter()
-                        .map(|known| known.version)
-                        .max()
-                        .unwrap_or(0)
-                        .to_string(),
+                    from: from.to_string(),
+                    to: to.to_string(),
                 },
                 mode: options.backup_mode.clone(),
                 timeout: options.backup_timeout,
                 tools: options.backup_tools.clone(),
             };
-            report.backup = match backup_before_migration(&context)
-                .await
-                .map_err(StartError::Backup)?
-            {
-                BackupOutcome::Skipped => BackupReport::Skipped,
-                BackupOutcome::Operator => BackupReport::Operator,
-                BackupOutcome::Created(set) => BackupReport::Created { name: set.name },
-            };
-        }
+            Some((context, backup_facts(conn, id, format).await?))
+        } else {
+            None
+        };
+        report.backup = recover_existing(
+            format,
+            backup.as_ref().map(|(context, facts)| (context, facts)),
+            BACKUP,
+            notify_backup,
+            async || verify_lock(lock).await,
+            async |recovery| recovery.run(conn).await,
+        )
+        .await?;
+    }
+    if !state.pending.is_empty() {
+        verify_lock(lock).await?;
         // The connection is closed by the caller on every error; nothing is retried on it.
         MIGRATOR
             .run(&mut *conn)
@@ -638,7 +681,11 @@ async fn run_on(
         }
     }
 
-    // Confirm with fresh reads.
+    // Confirm the new migration history, layout and identity from fresh reads.
+    let applied = read_applied_migrations(conn).await?;
+    if !classify_migrations(&applied, &known)?.pending.is_empty() {
+        return Err(StartError::UnsupportedFormat);
+    }
     let marker = read_marker(options.data_dir)?;
     let loaded = options.keys.existing()?;
     let facts = read_facts(conn).await?;
@@ -651,8 +698,115 @@ async fn run_on(
     if plan != Plan::Normal {
         return Err(IdentityRefusal::Unconfirmed.into());
     }
+    let format = existing_format(&applied, &facts)?.ok_or(StartError::UnsupportedFormat)?;
+    adapter(format)?;
     let (id, layout) = facts.instance.ok_or(IdentityRefusal::Unconfirmed)?;
     Ok((id, layout, report))
+}
+
+fn existing_format(
+    applied: &[AppliedMigration],
+    facts: &DbFacts,
+) -> Result<Option<&'static Format>, StartError> {
+    if applied.is_empty() {
+        return if facts.instance_tables {
+            Err(StartError::UnsupportedFormat)
+        } else {
+            Ok(None)
+        };
+    }
+    if !facts.instance_tables {
+        return Err(StartError::UnsupportedFormat);
+    }
+    let layout = facts
+        .instance
+        .as_ref()
+        .map_or(LAYOUT_VERSION, |(_, layout)| *layout);
+    let history = applied
+        .iter()
+        .map(|row| (row.version, row.checksum.as_slice()));
+    compatibility::select(history, layout).map(Some)
+}
+
+fn adapter(format: &Format) -> Result<Recovery, StartError> {
+    format.recovery.ok_or(StartError::MissingRecoveryAdapter)
+}
+
+pub(crate) async fn recover_existing(
+    format: &Format,
+    backup: Option<(&BackupContext<'_>, &BackupFacts<'_>)>,
+    port: &dyn BackupPort,
+    notify_backup: &(dyn Fn(&BackupReport) + Sync),
+    verify_ownership: impl AsyncFnOnce() -> Result<(), StartError>,
+    recover: impl AsyncFnOnce(Recovery) -> Result<(), StartError>,
+) -> Result<BackupReport, StartError> {
+    let recovery = adapter(format)?;
+    let staged = backup
+        .map(|(context, facts)| port.stage(context, facts))
+        .transpose()
+        .map_err(StartError::Backup)?;
+    verify_ownership().await?;
+    let report = match staged {
+        Some(staged) => {
+            let report = match staged.publish().map_err(StartError::Backup)? {
+                BackupOutcome::Skipped => BackupReport::Skipped,
+                BackupOutcome::Operator(set) => BackupReport::Operator { name: set.name },
+                BackupOutcome::Created(set) => BackupReport::Created { name: set.name },
+            };
+            notify_backup(&report);
+            report
+        }
+        None => BackupReport::NotNeeded,
+    };
+    recover(recovery).await?;
+    Ok(report)
+}
+
+async fn backup_facts<'a>(
+    conn: &mut PgConnection,
+    id: &'a InstanceId,
+    format: &'a Format,
+) -> Result<BackupFacts<'a>, StartError> {
+    let version =
+        sqlx::query_scalar::<_, i32>("SELECT current_setting('server_version_num')::int4")
+            .fetch_one(conn)
+            .await
+            .map_err(query_failed)?;
+    let server_version_num = u32::try_from(version).map_err(|_| StartError::Db(DbError::Query))?;
+    Ok(BackupFacts {
+        server_version_num,
+        instance_id: id.as_str(),
+        format,
+    })
+}
+
+/// The independent backup entry points keep the same instance lock and identity checks as start.
+pub(crate) async fn with_backup_instance<S, T>(
+    context: &BackupContext<'_>,
+    keys: &PublicKeys,
+    stage: impl FnOnce(&BackupFacts<'_>) -> Result<S, BackupError>,
+    publish: impl FnOnce(S) -> Result<T, BackupError>,
+) -> Result<T, StartError> {
+    let mut lock = take_lock(context.database_url).await?;
+    let result = async {
+        let applied = read_applied_migrations(&mut lock).await?;
+        classify_migrations(&applied, &known_migrations())?;
+        let facts = read_facts(&mut lock).await?;
+        let format = existing_format(&applied, &facts)?.ok_or(StartError::UnsupportedFormat)?;
+        adapter(format)?;
+        let marker = read_marker(context.data_dir)?;
+        if decide(&facts, marker.as_ref(), Some(keys), None)? != Plan::Normal {
+            return Err(IdentityRefusal::Unconfirmed.into());
+        }
+        let (id, _) = facts.instance.ok_or(IdentityRefusal::Unconfirmed)?;
+        let inputs = backup_facts(&mut lock, &id, format).await?;
+        let staged = stage(&inputs).map_err(StartError::Backup)?;
+        verify_lock(&mut lock).await?;
+        publish(staged).map_err(StartError::Backup)
+    }
+    .await;
+    unlock_and_close(lock).await;
+    result
 }
 
 fn injected(stop_after: Option<InitStep>, step: InitStep) -> Result<(), StartError> {
@@ -877,6 +1031,7 @@ async fn read_facts(conn: &mut PgConnection) -> Result<DbFacts, StartError> {
     .await
     .map_err(query_failed)?;
     Ok(DbFacts {
+        instance_tables: true,
         instance,
         initialisation,
         binding_rows,

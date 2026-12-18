@@ -11,6 +11,11 @@ description = "Database adapters and migrations for the impluvium server"
 
 [dependencies]
 server-domain = { path = "../server-domain", version = "=0.1.0" }
+
+serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
+sha2 = { version = "=0.11.1", default-features = false }
+
 # sqlx is reached only through this crate among the product crates (the development
 # tool server-xtask also uses it). The pool connects without TLS: no TLS feature is
 # enabled, so a database reached over an untrusted network needs a later, explicit

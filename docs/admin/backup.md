@@ -1,7 +1,6 @@
 # Backups
 
-This page covers what the server backs up, how to make a backup, how to restore one and what a backup does
-not contain. The instance key, the one secret outside the database, comes first.
+A backup set keeps the PostgreSQL database and the server-managed files from one stopped instance together.
 
 ## The instance key
 
@@ -46,76 +45,112 @@ it was created with.
 
 ## Backup sets
 
-A backup set is a directory inside `backups/` in the data directory. It is made by the `backup`
-command (a manual set) and by the server before it applies pending migrations (a pre-migration set).
+A backup set is a directory inside `backups/` in DATA.
 
-| Kind | Name | Made by |
+| Kind | Name | When it is made |
 |---|---|---|
-| Manual | `manual-<time>` | `impluvium-server backup` |
-| Pre-migration | `pre-<from>-<to>-<time>` | the server, before it migrates from version `<from>` to `<to>` |
+| Manual | `manual-<time>` | When you run `impluvium-server backup` |
+| Pre-migration | `pre-<from>-<to>-<time>` | Before recovery and migration of an existing instance |
 
-`<time>` is the UTC time as `yyyymmddThhmmssZ`. A second set in the same second gets a `-2`, `-3`, ... suffix.
-Characters other than letters, digits, `_`, `.` and `-` in a version name are replaced by `_`.
+The time is in UTC (`yyyymmddThhmmssZ`). Sets made in the same second get a numeric suffix as needed.
 
-A set holds four files:
+Each set contains `database.dump` (a full PostgreSQL custom archive), `instance.key`,
+`.impluvium-instance`, and the complete DATA trees registered for the source schema and layout.
+The infrastructure schema registers only the key and marker. When a format registers a DATA tree,
+the whole tree is included, including work files and files that have no published database record.
+The database dump includes any database-side state for those files. Back up the external read-only
+library (`IMPLUVIUM_LIBRARY_DIR`) separately, including when it sits under DATA. The backup excludes its own output.
 
-- `database.dump`: the PostgreSQL archive made by `pg_dump --format=custom`. Its table of contents is read back with
-  `pg_restore --list` before the set counts as finished.
-- `instance.key`: a byte-for-byte copy of the instance key. The backup directory holds a secret and is
-  protected like the key itself.
-- `.impluvium-instance`: a copy of the data directory marker, when the data directory has one.
-- `manifest.json`: kind, creation time (UTC), the PostgreSQL server version number, `pg_dump_version`, the names
-  and sizes of the files and, when the database has one, the instance identifier and the layout version.
+The format 2 `manifest.json` records the instance ID, applied migration versions and checksums, DATA
+layout, journal format, and the product version that can open a restore of that state. It records
+relative paths and types, plus the size in bytes, integer `mtime_ns` (nanoseconds since the Unix
+epoch), and SHA-256 for each regular file. A permitted symlink is copied as a link and recorded with
+its relative target and the SHA-256 of the raw target bytes. Links must stay within the same
+registered root. A link may ascend from its own directory before descending into the target.
+External targets are never followed.
 
-The directories are readable by the owner only (mode `0700`) and the files too (`0600`).
-
-A set is written to a hidden `.partial-*` directory first. Every file is flushed to disk, the manifest comes last,
-and only then the directory gets its final name. A directory without `manifest.json`, and every `.partial-*`
-directory, is not a backup. A failed run removes its own working directory and leaves earlier sets alone; the
-next backup removes `.partial-*` directories that a crashed run left behind. A lock file, `backups/.lock`, makes a second backup fail with "another backup is running" while one is in progress.
+Sets use private directories and files (modes `0700` and `0600`). The server reads file size and time
+before and after copying, sets the original modification time on the copy, syncs it, and reads back
+the size, time and hash before publishing. A time-setting error, rounding, or a mismatch aborts the
+set. The server syncs files and directories and publishes the set with an atomic rename. Only use
+finished sets at their final paths with a manifest. A failed run keeps previous sets. The next
+backup removes stale `.partial-*` directories.
 
 ## Making a backup
+
+Stop the server and stop every other writer to its database and DATA. Let outstanding transactions
+finish or roll back. Run the command with the server's environment, account and DATA mount.
 
 ```text
 impluvium-server backup
 ```
 
-For a running container named `impluvium`, execute the command with its existing database configuration and
-DATA mount. The image includes `pg_dump` and `pg_restore`, and the backup files are written as `10001:10001`.
+For a Compose deployment, stop the server service, leave PostgreSQL available, and run a one-off
+container with the server service's configuration. In this example the Compose service is named
+`impluvium`.
 
 ```sh
-docker exec impluvium /usr/local/bin/impluvium-server backup
+docker compose stop impluvium
+docker compose run --rm --no-deps --entrypoint /usr/local/bin/impluvium-server impluvium backup
 ```
 
-Copy the finished backup set to protected storage outside the DATA mount. For rollback, retain the rest of
-DATA from the same backup point as well. See [Upgrades](upgrades.md).
+The command takes the exclusive DATA and database instance locks, checks the instance and its
+format, and uses the built-in backup in every mode. It prints the new set's name and exits non-zero
+on failure. The server image includes both PostgreSQL tools and writes the set as `10001:10001`.
+Copy the finished set to protected storage outside DATA.
 
-The command reads the same environment as the server, uses the built-in `pg_dump` backup whatever
-`IMPLUVIUM_BACKUP_MODE` says, prints the name of the new set and exits with a non-zero status on failure. The error
-messages never contain the database URL or the password. `IMPLUVIUM_BACKUP_TIMEOUT_SECS` (default 3600) bounds the
-whole run; programs that are still running at the deadline are killed.
-
-The PostgreSQL client tools `pg_dump` and `pg_restore` must be installed and found through `PATH`, in a major
-version at least as new as the database server. The backup fails with a clear message if a tool is missing or too old.
-The database URL may use the parameters `sslmode`, `sslrootcert`, `sslcert`, `sslkey`, `host` (a socket directory or a
-host name), `application_name` and `connect_timeout`; other parameters make the backup fail. The URL is passed to
-`pg_dump` through `PG*` environment variables of the child process, never as an argument. Put host, port, user and
-database into the URL: if the URL leaves one of them out while the server's environment sets `PGHOST`, `PGHOSTADDR`,
-`PGPORT`, `PGUSER` or `PGDATABASE`, the backup refuses to run, because the server would use that value and `pg_dump`
-would not.
+The PostgreSQL client tools `pg_dump` and `pg_restore` must be on `PATH`. Use a `pg_dump` major
+version at least as new as the database server and a compatible `pg_restore`. The built-in backup
+checks the archive's table of contents with `pg_restore --list`. The URL can use `sslmode`,
+`sslrootcert`, `sslcert`, `sslkey`, `host`, `application_name`, and `connect_timeout`. Include the
+host, port, user, and database in the URL. The backup refuses a URL that relies on ambient
+`PGHOST`, `PGHOSTADDR`, `PGPORT`, `PGUSER`, or `PGDATABASE` for one of those values. The tools
+receive connection settings through their environment. The backup time limit is
+`IMPLUVIUM_BACKUP_TIMEOUT_SECS` (default 3600 seconds).
 
 ## Backup before a migration
 
-`IMPLUVIUM_BACKUP_MODE` decides how the backup before pending migrations is made:
+| `IMPLUVIUM_BACKUP_MODE` | What happens before recovery |
+|---|---|
+| `auto` (default) | The server writes and verifies a complete set. |
+| `command` | The server runs the configured program directly, appending a fresh, absolute destination path inside the backup directory as its last argument. The server verifies the set after the program exits successfully. |
+| `off` | The server logs that it is skipping the backup. The operator must already have a complete set for this exact state. The startup locks, format checks and recovery still apply. |
 
-| Mode | What happens | Guarantee |
-|---|---|---|
-| `auto` (default) | The server writes a pre-migration set as described above. | A migration runs only after a complete, checked set exists. If the backup fails, the migration does not run. |
-| `command` | The server starts the program in `IMPLUVIUM_BACKUP_COMMAND` (a JSON array, no shell) and waits for it, with the same time limit. | A migration runs only if the program exits with status 0. A non-zero status, a signal, a missing program or a timeout stops the migration. The server writes no set in this mode: the operator's program owns the backup. |
-| `off` | No backup. The server logs this visibly. | None. Use it only when something else guarantees a restorable copy. |
+After publishing a new pre-migration set, the server retains it and the two newest previous
+pre-migration sets. It keeps manual sets.
 
-After a new pre-migration set succeeded, the server deletes older pre-migration sets so that the three newest remain.
-Manual sets are never deleted by the server, and nothing is deleted when a backup fails.
+### Operator command contract
+
+Set `IMPLUVIUM_BACKUP_COMMAND` to a JSON argument array. The server holds both instance locks while
+the program runs. The operator must produce a full custom-format dump of the same database,
+including all schemas and table data. Use `pg_dump --format=custom` with no exclusions. Copy the
+key, marker, and each required DATA root with `cp -a`. Build the set in a sibling temporary
+directory, sync its files and directories, then rename it to the supplied path and sync the parent.
+Exit successfully only after this finishes. The startup guard independently checks the set.
+
+The command writes the same format 2 manifest as a built-in backup.
+
+- Set `format` to `2`, `kind` to `"pre-migration"`, and `from` and `to` to strings with the last
+  applied and last target migration versions.
+- Include `created_utc` in UTC as `yyyy-mm-ddThh:mm:ssZ`, `postgres_server_version_num` as an
+  integer, and `pg_dump_version` as the first line of `pg_dump --version`.
+- Include `instance_id`, integer `layout_version`, integer `journal_format`, and
+  `predecessor_version`. For the current infrastructure format, the layout is `1`, the journal
+  format is `0` (no journal), and the compatible product version is `0.1.0-dev.1`.
+- List `migrations` in version order, using objects with integer `version` and lowercase hex
+  `checksum` from the applied migration history.
+- List every file, directory and permitted symlink under the registered roots, including the roots
+  themselves, and the three files `database.dump`, `instance.key` and `.impluvium-instance`, in
+  `files`. Each entry has a relative `name` and a `type` of `file`, `directory`, or `symlink`.
+  File entries also have integer `size`, integer `mtime_ns`, and lowercase hex `sha256`. Symlink
+  entries have `target` and lowercase hex `sha256`. Encode every byte of names and symlink targets
+  other than ASCII letters, digits, `/`, `.`, `-`, and `_` as uppercase `%HH`.
+
+The guard requires a complete manifest that matches the locked instance, applied migrations,
+and DATA layout. It verifies the listed file hashes and compares the saved sizes and nanosecond
+modification times of managed DATA files with their sources. It uses `pg_restore --list` to
+read the custom archive's table of contents. The guard does not inspect the dump's database
+contents. A successful command exit is required along with these checks.
 
 ## Restoring
 
@@ -123,36 +158,46 @@ Use `pg_restore` 18 or the image's own `pg_restore` for backups made with the im
 server version. The image uses `pg_dump` 18 even against PostgreSQL 16. For other backup sets, read
 `pg_dump_version` in `manifest.json` and use a `pg_restore` from the same major version or a newer one.
 
-1. Stop the server.
-2. Create an empty database and restore the dump into it, giving the connection settings through the environment
-   rather than on the command line:
+For a format 1 set, follow the backup instructions for the binary that wrote it.
 
-   ```text
+1. Stop the server and every writer to the restore targets. Use an empty database and an empty
+   DATA directory on a local filesystem that supports durable file and directory sync, atomic
+   rename, and the saved timestamp precision.
+2. Compare the SHA-256 of `database.dump` with its manifest entry, then restore the database
+   from the chosen set. Set PostgreSQL connection options through the environment and use
+   `--no-owner` unless the original database users exist.
+
+   ```sh
+   sha256sum -- "$set/database.dump"
    createdb impluvium
-   pg_restore --no-owner --dbname=impluvium backups/<set>/database.dump
+   pg_restore --no-owner --dbname=impluvium "$set/database.dump"
    ```
 
-   Use `--no-owner` unless the original database users exist. Set `PGHOST`, `PGUSER` and `PGPASSWORD` as for any
-   other PostgreSQL client.
-   On PostgreSQL 16, a newer `pg_restore` can report one error for `SET transaction_timeout = 0`. Verify the
-   restored data and investigate any other restore error before starting the server.
-3. Copy `instance.key` and `.impluvium-instance` from the set into the data directory, with the account that runs the
-   server as owner and mode `0600`:
+   On PostgreSQL 16, a newer client may report an error for `SET transaction_timeout = 0`. Verify
+   the restored data and investigate any other restore error before starting the server.
+3. Copy the key, marker and each registered DATA root from that same set with `cp -a`. The
+   infrastructure format uses these two files.
 
-   ```text
-   cp -p backups/<set>/instance.key backups/<set>/.impluvium-instance /srv/impluvium/data/
-   chmod 600 /srv/impluvium/data/instance.key /srv/impluvium/data/.impluvium-instance
+   ```sh
+   cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$data/"
+   chmod 600 "$data/instance.key" "$data/.impluvium-instance"
    ```
 
-   The key must belong to the database it was backed up with. The manifest names the instance identifier of the set.
-   For a container, set both files and the writable DATA directory to the ownership that maps to `10001:10001`
-   before starting it. See [Server image](image.md#prepare-the-data-directory).
-4. Point `DATABASE_URL` at the restored database and start the server.
+   Set the restored DATA directory and its contents to the server account's ownership. For a
+   container use the ownership that maps to `10001:10001`.
+4. Check the restored trees, symlink targets and file hashes against the manifest. For each regular
+   file compare size and nanosecond modification time. On Linux, GNU `stat` shows bytes, whole
+   epoch seconds and the timestamp with its fractional part.
 
-## What a set does not contain
+   ```sh
+   stat --format='%n %s %Y %y' -- "$data/instance.key" "$data/.impluvium-instance"
+   sha256sum -- "$data/instance.key" "$data/.impluvium-instance"
+   ```
 
-A set holds the database and the instance key. The game library and, later, object storage are **not** part of
-a set. Back them up separately: they live in the library directory (`IMPLUVIUM_LIBRARY_DIR`, by default `library`
-inside the data directory) and are not restored by `pg_restore`. A restored database refers to library files that
-must still exist.
-
+   Calculate `mtime_ns` as the whole epoch seconds times 1,000,000,000 plus the nine fractional
+   digits of `%y`. Compare it and `%s` exactly, including for every file under a registered root.
+   Stop the restore if a hash, size or timestamp differs. When the checks pass, sync the restored
+   files and directories, for example with `sync -f "$data"` on Linux.
+5. Point the server at the restored database and DATA. Use the compatible binary identified by
+   `predecessor_version` or a build with a matching recovery adapter. Let it resolve open file
+   operations and verify readiness before returning the instance to service.

@@ -1,43 +1,48 @@
 # Upgrades
 
-## There is no way down by migration
+Migrations only go forward. The server refuses applied migration checksums that differ from the
+installed build and schema and DATA layout combinations it cannot recover.
 
-Migrations only go forward. The server has no down migrations, and it never edits a migration after it was
-applied: a database whose applied history differs from the migrations of the installed version is refused.
+## Before upgrading
 
-Rollback requires matching database and DATA backups from before the upgrade. Keep the previous image or binary
-and its configuration. Stop the old server and take the matching backups while its database and DATA have no
-writers. When [switching from the legacy image](image.md#switch-from-the-legacy-image), preserve the legacy
-database and DATA together and provision a separate empty database and DATA directory for the Rust instance.
+Keep the previous binary or image and its configuration. Stop the server and every other writer
+to its database and DATA. Let their transactions finish or roll back. Use
+[`impluvium-server backup`](backup.md#making-a-backup) to keep a complete set before upgrading, or
+retain the complete set the new build publishes before migration in `auto` or `command` mode.
 
-To roll back:
+When [switching from the legacy image](image.md#switch-from-the-legacy-image), preserve the legacy
+database and DATA together and provision a separate empty database and DATA directory for the new
+instance.
 
-1. Stop the new server.
-2. Restore the pre-upgrade database into an empty database and restore DATA from the same backup point. A Rust
-   backup set provides the database dump, `instance.key` and the data directory marker (see
-   [Backups](backup.md#restoring)). Restore other DATA files from the matching DATA backup.
-3. Prepare the restored DATA ownership for the old deployment. Start the previous image or binary with its
-   original settings, pointed at the restored database and restored DATA.
+## What happens during startup
 
-Anything written to the database after the upgrade is lost by this. Game files in the library are not part of a
-backup set; they stay as they are.
+With the exclusive DATA and database locks held, the server checks the instance, its migration
+history, and the DATA layout. When an existing instance has pending migrations, startup uses
+[`IMPLUVIUM_BACKUP_MODE`](backup.md#backup-before-a-migration) before changing old state.
 
-## What happens during an upgrade
+- In `auto`, the server publishes a complete set and logs its name.
+- In `command`, the server appends a fresh destination path to the configured program's arguments.
+  It uses `pg_restore --list` to check that the archive's table of contents is readable. Before
+  publishing, it also verifies the set's binding and file inventory and compares managed file
+  hashes, sizes and exact modification times with their sources. See the
+  [operator command contract](backup.md#operator-command-contract) for what the dump must contain.
+- In `off`, the server logs the skip. Have a complete, verified set for the old state before starting.
 
-When `impluvium-server start` finds pending migrations (see [Starting the server](start.md)), it makes a backup
-first, according to `IMPLUVIUM_BACKUP_MODE`:
+A failed backup stops startup before recovery or migration. Common causes include missing
+PostgreSQL tools, insufficient space, an incomplete operator set, and a backup filesystem that
+rounds modification times. After a successful backup or an explicit skip, the server recovers
+any open operations using the old format and then applies migrations. It checks the resulting
+schema and instance binding before accepting requests. If recovery fails, the completed set
+remains available.
 
-- `auto`: the server writes a pre-migration set (`pre-<from>-<to>-<time>`) with `pg_dump`. The three newest
-  pre-migration sets are kept.
-- `command`: the server runs your backup program (`IMPLUVIUM_BACKUP_COMMAND`) and waits for it.
-- `off`: no backup is made and the server logs that visibly.
+## Rolling back
 
-## What blocks a migration
+1. Stop the new server and every other writer.
+2. [Restore the same pre-upgrade set](backup.md#restoring) into an empty database with `pg_restore`
+   and into empty DATA with `cp -a`.
+3. Compare file hashes, sizes and nanosecond modification times with the manifest using
+   `sha256sum` and `stat`. Check the instance binding and restore DATA ownership and permissions.
+   Sync the targets, then start the compatible previous binary or image on the restored instance.
 
-In modes `auto` and `command` a failed backup stops the migration and the server does not start. The causes
-include a missing or too old `pg_dump` or `pg_restore`, a database URL that the tools cannot use, a data directory
-that cannot be written, a full disk, a dump that does not pass `pg_restore --list`, a program that exits with a
-non-zero status or is killed, and a run that exceeds `IMPLUVIUM_BACKUP_TIMEOUT_SECS`. Nothing is migrated and the
-database stays as it was. Fix the cause and start again.
-
-Make the same kind of backup yourself at any time with `impluvium-server backup`, for example before you upgrade.
+Writes made after the backup point are lost on rollback. Restore any external read-only library
+sources from their corresponding backups when needed.

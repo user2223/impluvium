@@ -3,67 +3,39 @@
 
 //! Database backups: the standalone backup command and the backup that precedes a migration.
 //!
-//! # Sets
+//! Sets live in `<data>/backups/`. Each set contains the PostgreSQL dump, the instance
+//! key and marker, and every DATA root registered for the database's format. The manifest binds
+//! the set to that format and records its contents. Files and directories are synced before
+//! publication under the backup-directory lock.
 //!
-//! A backup set is a directory in `<data>/backups/`, named `manual-<UTC time>` or
-//! `pre-<from>-<to>-<UTC time>` (times as `yyyymmddThhmmssZ`; a second set in the same second
-//! gets a `-<n>` suffix). It holds
-//!
-//! - `database.dump`: the `pg_dump --format=custom` archive,
-//! - `instance.key`: a byte-for-byte copy of the instance key,
-//! - `.impluvium-instance`: a copy of the data directory marker, when the data directory has one,
-//! - `manifest.json`: kind, creation time, versions, file names and sizes and, when the database
-//!   has one, the instance identity.
-//!
-//! Directories are private to the owner (mode 0700), files too (0600). A set is built in a hidden
-//! `.partial-*` directory next to the final one. Every file is flushed, the manifest is written
-//! last, and only then the directory is renamed. A directory without `manifest.json` and any
-//! `.partial-*` directory is never a successful backup. Stale `.partial-*` directories are removed
-//! at the start of the next backup. A failed run removes its own working directory and leaves every
-//! earlier set untouched.
-//!
-//! One backup runs at a time: an exclusive lock on `backups/.lock` is held for the whole run,
-//! including the cleanup of stale directories and retention. A second backup fails with
-//! [`BackupError::AlreadyRunning`].
-//!
-//! After the final rename the directory of the backups is flushed. If that flush fails, the call
-//! returns `Err` although the finished set exists: the migration must stay blocked, because the
-//! backup could not be made durable.
-//!
-//! # Credentials
-//!
-//! The database URL is split into libpq environment variables (`PGHOST`, `PGUSER`, `PGPASSWORD`,
-//! ...) that only the child process sees. The environment of the child is otherwise cleared except
-//! for `PATH` and `LANG=C`. The password is never an argument, and no error or log text contains the
-//! URL, a password or the output of a tool.
-//!
-//! # Contract with the migration guard
-//!
-//! [`backup_before_migration`] returns `Err` when no backup could be made in mode `auto` or
-//! `command`. The startup guard must treat every `Err` as "do not migrate". [`BackupOutcome::Skipped`]
-//! (mode `off`) means that the operator chose to migrate without a backup; the caller must log it
-//! visibly. In mode `command` the operator program owns the backup: no set directory is written, and
-//! a non-zero exit, a signal, a missing program or a timeout is an error.
-//!
-//! The work with child processes blocks the calling thread. Call the functions from a context that
-//! may block (the startup path before the server accepts requests, or a dedicated runtime).
+//! The work with child processes and the filesystem blocks the calling thread. Startup and the
+//! standalone command run it before accepting requests.
 
 mod error;
 mod files;
 mod names;
 mod process;
+mod tree;
 mod url;
 
 use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 pub use error::{BackupError, ToolFailure};
 pub use names::BackupKind;
 
-use crate::{Database, DatabaseUrl, DbError, PoolOptions};
+use crate::DatabaseUrl;
+use crate::instance::read_marker;
+use crate::start_guard::compatibility::{Format, hex};
+use crate::start_guard::{self, PublicKeys, StartError};
 use error::io as io_error;
 use process::Deadline;
+use tree::{BackupFilesystem, LocalFilesystem};
 
 /// File name of the instance key, in the data directory and in a set.
 pub const INSTANCE_KEY_FILE: &str = "instance.key";
@@ -74,12 +46,8 @@ pub const DUMP_FILE: &str = "database.dump";
 /// File name of the manifest in a set.
 pub const MANIFEST_FILE: &str = files::MANIFEST;
 
-/// The marker is opaque here and must stay small.
-const MAX_MARKER_BYTES: u64 = 64 * 1024;
 /// Longest accepted time limit.
 const MAX_TIMEOUT: Duration = Duration::from_secs(24 * 3600);
-/// Longest wait for the connection and the queries that read the server facts.
-const PROBE_LIMIT: Duration = Duration::from_secs(30);
 
 /// How a backup is made.
 #[derive(Clone, Eq, PartialEq)]
@@ -137,7 +105,7 @@ pub struct BackupSet {
     pub path: PathBuf,
     /// Older pre-migration sets that retention removed after this one succeeded.
     pub removed: Vec<String>,
-    /// Removing an old set failed or the directory could not be read. The new set is complete anyway.
+    /// Removing an old set failed or the directory could not be read. The new set is complete.
     pub retention_incomplete: bool,
 }
 
@@ -146,8 +114,8 @@ pub struct BackupSet {
 pub enum BackupOutcome {
     /// Mode `off`: nothing was backed up. The caller must log this.
     Skipped,
-    /// Mode `command`: the operator program finished successfully.
-    Operator,
+    /// Mode `command`: the operator program produced a verified set.
+    Operator(BackupSet),
     /// Mode `auto`: a set was written.
     Created(BackupSet),
 }
@@ -170,12 +138,11 @@ impl BackupContext<'_> {
     }
 }
 
-/// What is needed from the database server besides the dump.
-struct ServerFacts {
-    /// `server_version_num`, for example 180007.
-    server_version_num: u32,
-    /// Instance identifier and layout version, when the identity row exists.
-    instance: Option<(String, i32)>,
+/// The old instance and format verified under the instance lock.
+pub(crate) struct BackupFacts<'a> {
+    pub server_version_num: u32,
+    pub instance_id: &'a str,
+    pub format: &'a Format,
 }
 
 /// Checked inputs of a dump run.
@@ -220,10 +187,6 @@ fn refuse_ambient(
     Ok(())
 }
 
-fn prepare(context: &BackupContext<'_>) -> Result<Prepared, BackupError> {
-    prepare_with(context, &ambient_variable)
-}
-
 /// Reads one of the libpq variables of [`AMBIENT`] from the process environment.
 fn ambient_variable(name: &str) -> Option<OsString> {
     match name {
@@ -236,13 +199,9 @@ fn ambient_variable(name: &str) -> Option<OsString> {
     }
 }
 
-fn prepare_with(
-    context: &BackupContext<'_>,
-    lookup: &dyn Fn(&str) -> Option<OsString>,
-) -> Result<Prepared, BackupError> {
-    context.validate()?;
+fn prepare(context: &BackupContext<'_>) -> Result<Prepared, BackupError> {
     let environment = url::libpq_environment(context.database_url.expose())?;
-    refuse_ambient(&environment, lookup)?;
+    refuse_ambient(&environment, &ambient_variable)?;
     let (pg_dump, pg_restore) = match &context.tools {
         Some(tools) => (tools.pg_dump.clone(), tools.pg_restore.clone()),
         None => (tool_path("pg_dump")?, tool_path("pg_restore")?),
@@ -269,113 +228,148 @@ fn with_connection(
     command
 }
 
-/// Makes a manual backup with the built-in `pg_dump`, whatever `context.mode` says. The kind must
-/// be [`BackupKind::Manual`]. Blocks the calling thread while `pg_dump` runs.
-pub async fn backup_manual(context: &BackupContext<'_>) -> Result<BackupSet, BackupError> {
+/// Makes a manual backup under the database instance lock. The caller must also hold the
+/// exclusive DATA lock and validate the instance key before calling this function.
+pub async fn backup_manual(
+    context: &BackupContext<'_>,
+    public_keys: &PublicKeys,
+) -> Result<BackupSet, StartError> {
     if context.kind != BackupKind::Manual {
-        return Err(BackupError::InvalidInput(
+        return Err(StartError::Backup(BackupError::InvalidInput(
             "a manual backup needs the manual kind",
-        ));
+        )));
     }
-    run_auto(context).await
+    context.validate().map_err(StartError::Backup)?;
+    start_guard::with_backup_instance(
+        context,
+        public_keys,
+        |facts| stage_set(context, facts, SetMode::Automatic, &LocalFilesystem),
+        StagedSet::publish,
+    )
+    .await
 }
 
-/// Makes the backup that must precede a migration, according to `context.mode`. The kind must be
-/// [`BackupKind::PreMigration`]. See the module documentation for the contract: every `Err` must
-/// stop the migration. Blocks the calling thread while a program runs.
+/// Executes the pre-migration backup mode under the database instance lock. The caller must
+/// also hold the exclusive DATA lock. Startup uses the same port under its already-held lock.
 pub async fn backup_before_migration(
     context: &BackupContext<'_>,
-) -> Result<BackupOutcome, BackupError> {
-    if !matches!(context.kind, BackupKind::PreMigration { .. }) {
-        return Err(BackupError::InvalidInput(
-            "a backup before a migration needs the pre-migration kind",
-        ));
-    }
-    context.validate()?;
-    match &context.mode {
-        BackupMode::Off => Ok(BackupOutcome::Skipped),
-        BackupMode::Command(arguments) => {
-            run_operator(arguments, context.timeout)?;
-            Ok(BackupOutcome::Operator)
+    public_keys: &PublicKeys,
+) -> Result<BackupOutcome, StartError> {
+    context.validate().map_err(StartError::Backup)?;
+    start_guard::with_backup_instance(
+        context,
+        public_keys,
+        |facts| BACKUP.stage(context, facts),
+        StagedBackup::publish,
+    )
+    .await
+}
+
+pub(crate) trait BackupPort: Sync {
+    fn stage(
+        &self,
+        context: &BackupContext<'_>,
+        facts: &BackupFacts<'_>,
+    ) -> Result<StagedBackup<'_>, BackupError>;
+}
+
+struct LocalBackup<'a>(&'a dyn BackupFilesystem);
+
+impl BackupPort for LocalBackup<'_> {
+    fn stage(
+        &self,
+        context: &BackupContext<'_>,
+        facts: &BackupFacts<'_>,
+    ) -> Result<StagedBackup<'_>, BackupError> {
+        if !matches!(context.kind, BackupKind::PreMigration { .. }) {
+            return Err(BackupError::InvalidInput(
+                "a backup before a migration needs the pre-migration kind",
+            ));
         }
-        BackupMode::Auto => run_auto(context).await.map(BackupOutcome::Created),
+        context.validate()?;
+        match &context.mode {
+            BackupMode::Off => Ok(StagedBackup::Skipped),
+            BackupMode::Command(arguments) => {
+                stage_set(context, facts, SetMode::Operator(arguments), self.0)
+                    .map(StagedBackup::Operator)
+            }
+            BackupMode::Auto => {
+                stage_set(context, facts, SetMode::Automatic, self.0).map(StagedBackup::Automatic)
+            }
+        }
     }
 }
 
-async fn run_auto(context: &BackupContext<'_>) -> Result<BackupSet, BackupError> {
-    let prepared = prepare(context)?;
-    let facts = read_facts(context).await?;
-    create_set(context, &prepared, &facts)
-}
+pub(crate) static BACKUP: &dyn BackupPort = &LocalBackup(&LocalFilesystem);
 
-/// Reads the server version and the instance identity, then closes the connection again.
-async fn read_facts(context: &BackupContext<'_>) -> Result<ServerFacts, BackupError> {
-    let limit = context.timeout.min(PROBE_LIMIT);
-    let options = PoolOptions {
-        max_connections: 1,
-        min_connections: 0,
-        acquire_timeout: limit,
-        statement_timeout: limit,
-        application_name: "impluvium-backup".to_owned(),
-    };
-    let database = Database::connect(context.database_url, &options).await?;
-    let facts = query_facts(&database).await;
-    database.close().await;
-    facts
-}
-
-async fn query_facts(database: &Database) -> Result<ServerFacts, BackupError> {
-    let query_failed = |error: sqlx::Error| BackupError::Database(DbError::from_query(&error));
-    let text = sqlx::query_scalar::<_, String>("SHOW server_version_num")
-        .fetch_one(database.pool())
-        .await
-        .map_err(query_failed)?;
-    let server_version_num = match text.trim().parse::<u32>() {
-        Ok(number) if number >= 100_000 => number,
-        _ => return Err(BackupError::Database(DbError::Query)),
-    };
-    let has_identity =
-        sqlx::query_scalar::<_, bool>("SELECT to_regclass('public.instance_identity') IS NOT NULL")
-            .fetch_one(database.pool())
-            .await
-            .map_err(query_failed)?;
-    let instance = if has_identity {
-        database
-            .instance_identity()
-            .await?
-            .map(|identity| (identity.instance_id, identity.layout_version))
-    } else {
-        None
-    };
-    Ok(ServerFacts {
-        server_version_num,
-        instance,
-    })
-}
-
-fn run_operator(arguments: &[String], timeout: Duration) -> Result<(), BackupError> {
+fn run_operator(
+    arguments: &[String],
+    target: &Path,
+    deadline: &Deadline,
+) -> Result<(), BackupError> {
     let Some((program, rest)) = arguments.split_first() else {
         return Err(BackupError::InvalidInput(
             "the operator backup command must be a non-empty list of arguments",
         ));
     };
     let mut command = std::process::Command::new(program);
-    command.args(rest).stdin(std::process::Stdio::null());
-    process::run(command, &Deadline::after(timeout)).map_err(BackupError::Operator)
+    command
+        .args(rest)
+        .arg(target)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    process::run(command, deadline).map_err(BackupError::Operator)
 }
 
 fn tool_failure(tool: &'static str) -> impl FnOnce(ToolFailure) -> BackupError {
     move |reason| BackupError::Tool { tool, reason }
 }
 
-/// Builds, checks and publishes one set. Blocks while the tools run.
-fn create_set(
+enum SetMode<'a> {
+    Automatic,
+    Operator(&'a [String]),
+}
+
+pub(crate) enum StagedBackup<'a> {
+    Skipped,
+    Operator(StagedSet<'a>),
+    Automatic(StagedSet<'a>),
+}
+
+impl StagedBackup<'_> {
+    pub(crate) fn publish(self) -> Result<BackupOutcome, BackupError> {
+        match self {
+            Self::Skipped => Ok(BackupOutcome::Skipped),
+            Self::Operator(set) => set.publish().map(BackupOutcome::Operator),
+            Self::Automatic(set) => set.publish().map(BackupOutcome::Created),
+        }
+    }
+}
+
+/// A verified set kept under the backup-directory lock until the instance lock is revalidated.
+pub(crate) struct StagedSet<'a> {
+    filesystem: &'a dyn BackupFilesystem,
+    deadline: Deadline,
+    backups: PathBuf,
+    guard: files::PartialGuard,
+    _lock: fs::File,
+    name: String,
+    pre_migration: bool,
+}
+
+/// Builds or collects a set while its working path remains private.
+fn stage_set<'a>(
     context: &BackupContext<'_>,
-    prepared: &Prepared,
-    facts: &ServerFacts,
-) -> Result<BackupSet, BackupError> {
-    let backups = files::prepare_backups_dir(context.data_dir)?;
-    let _lock = files::acquire_lock(&backups)?;
+    facts: &BackupFacts<'_>,
+    mode: SetMode<'_>,
+    filesystem: &'a dyn BackupFilesystem,
+) -> Result<StagedSet<'a>, BackupError> {
+    let deadline = Deadline::after(context.timeout)?;
+    let backups = files::prepare_backups_dir(context.data_dir)?
+        .canonicalize()
+        .map_err(io_error("resolve the backups directory"))?;
+    let lock = files::acquire_lock(&backups)?;
     files::remove_stale_partials(&backups);
     let now = SystemTime::now();
     let stamp = names::compact_stamp(now);
@@ -383,15 +377,133 @@ fn create_set(
     let base = names::base_name(&context.kind, &stamp);
     let name = files::unique_name(&backups, &base, &stamp, pre_migration)?;
     let partial = files::create_partial(&backups, &name)?;
-    let mut guard = files::PartialGuard::new(partial.clone());
-    let deadline = Deadline::after(context.timeout);
+    let guard = files::PartialGuard::new(partial.clone());
+    let set = partial.join("set");
 
-    // The tool must be at least as new as the server, or the dump may be unusable.
+    match mode {
+        SetMode::Automatic => {
+            let prepared = prepare(context)?;
+            filesystem
+                .create_dir(&set)
+                .map_err(io_error("create the set directory"))?;
+            let version = make_dump(&prepared, facts, &set, &deadline, filesystem)?;
+            let source = tree::inventory(
+                context.data_dir,
+                facts.format.roots,
+                Some((filesystem, &set)),
+                &deadline,
+            )?;
+            check_key(context, &source)?;
+            let copy = tree::inventory(&set, facts.format.roots, None, &deadline)?;
+            if source != copy {
+                return Err(BackupError::StatMismatch);
+            }
+            let entries = with_dump(copy, &set, &deadline)?;
+            let manifest = Manifest::new(context, facts, names::iso_stamp(now), version, entries);
+            let bytes = serde_json::to_vec_pretty(&manifest)
+                .map_err(|_| BackupError::InvalidSet("the manifest could not be written"))?;
+            let mut file = filesystem
+                .create_file(&set.join(MANIFEST_FILE))
+                .map_err(io_error("create the manifest"))?;
+            filesystem
+                .write(&mut file, &bytes)
+                .map_err(io_error("write the manifest"))?;
+            filesystem
+                .sync_file(&file)
+                .map_err(io_error("flush the manifest"))?;
+            tree::check_top_level(&set, facts.format.roots)?;
+            filesystem
+                .sync_dir(&set)
+                .map_err(io_error("flush the set directory"))?;
+        }
+        SetMode::Operator(arguments) => {
+            run_operator(arguments, &set, &deadline)?;
+            check_operator_set(context, facts, &set, &deadline)?;
+            tree::sync_set(filesystem, &set, &deadline)?;
+        }
+    }
+    filesystem
+        .sync_dir(&partial)
+        .map_err(io_error("flush the working directory"))?;
+    filesystem
+        .sync_dir(&backups)
+        .map_err(io_error("flush the backups directory"))?;
+    filesystem
+        .sync_dir(context.data_dir)
+        .map_err(io_error("flush DATA"))?;
+    deadline.check()?;
+
+    Ok(StagedSet {
+        filesystem,
+        deadline,
+        backups,
+        guard,
+        _lock: lock,
+        name,
+        pre_migration,
+    })
+}
+
+impl StagedSet<'_> {
+    fn publish(self) -> Result<BackupSet, BackupError> {
+        self.deadline.check()?;
+        let partial = self.guard.path();
+        let set = partial.join("set");
+        let final_path = self.backups.join(&self.name);
+        self.filesystem
+            .rename(&set, &final_path)
+            .map_err(io_error("publish the set"))?;
+        if let Err(error) = self
+            .filesystem
+            .sync_dir(partial)
+            .and_then(|()| self.filesystem.sync_dir(&self.backups))
+        {
+            // Withdraw a set whose publication could not be made durable.
+            let _ = self.filesystem.rename(&final_path, &set);
+            let _ = self.filesystem.sync_dir(&self.backups);
+            return Err(io_error("flush the published set")(error));
+        }
+
+        let (removed, retention_incomplete) = if self.pre_migration {
+            files::apply_retention(&self.backups, &self.name)
+        } else {
+            (Vec::new(), false)
+        };
+        Ok(BackupSet {
+            name: self.name,
+            path: final_path,
+            removed,
+            retention_incomplete,
+        })
+    }
+}
+
+fn check_key(context: &BackupContext<'_>, entries: &[tree::Entry]) -> Result<(), BackupError> {
+    let digest = hex(&Sha256::digest(context.instance_key));
+    if entries.iter().any(|entry| {
+        entry.name == INSTANCE_KEY_FILE && entry.sha256.as_deref() == Some(digest.as_str())
+    }) {
+        Ok(())
+    } else {
+        Err(BackupError::InvalidSet(
+            "the instance key differs from the validated key",
+        ))
+    }
+}
+
+fn make_dump(
+    prepared: &Prepared,
+    facts: &BackupFacts<'_>,
+    set: &Path,
+    deadline: &Deadline,
+    filesystem: &dyn BackupFilesystem,
+) -> Result<String, BackupError> {
     let mut probe = with_connection(process::tool_command(&prepared.pg_dump), prepared, false);
     probe.arg("--version");
-    let version_text = process::run_capture(probe, &partial.join(".version"), &deadline)
+    let version = process::run_capture(probe, &set.join(".version"), deadline)
         .map_err(tool_failure("pg_dump"))?;
-    let tool_major = process::parse_major(&version_text).ok_or(BackupError::Tool {
+    let version = process::version_line(&version);
+    let tool_major = process::parse_major(&version).ok_or(BackupError::Tool {
         tool: "pg_dump",
         reason: ToolFailure::UnexpectedOutput,
     })?;
@@ -403,131 +515,191 @@ fn create_set(
         });
     }
 
-    let dump_path = partial.join(DUMP_FILE);
+    let dump_path = set.join(DUMP_FILE);
+    // Create the archive with private permissions even while pg_dump is writing to it.
+    drop(
+        filesystem
+            .create_file(&dump_path)
+            .map_err(io_error("create the dump"))?,
+    );
     let mut dump = with_connection(process::tool_command(&prepared.pg_dump), prepared, true);
     dump.arg("--format=custom").arg("--no-password");
     let mut file_argument = OsString::from("--file=");
     file_argument.push(&dump_path);
     dump.arg(file_argument);
-    process::run(dump, &deadline).map_err(tool_failure("pg_dump"))?;
-    let dump_size = match std::fs::metadata(&dump_path) {
-        Ok(meta) => meta.len(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => return Err(io_error("inspect the dump")(error)),
-    };
-    if dump_size == 0 {
-        return Err(BackupError::EmptyDump);
-    }
-    files::seal_file(&dump_path).map_err(io_error("flush the dump"))?;
-
-    // `pg_restore --list` reads only the table of contents of the archive. It catches a dump that
-    // is cut off in or before the table of contents or is not an archive at all, not damage in the
-    // table data; `pg_dump` itself exiting with status 0 is what vouches for the data.
-    let mut list = with_connection(process::tool_command(&prepared.pg_restore), prepared, false);
-    list.arg("--list").arg(&dump_path);
-    match process::run(list, &deadline) {
-        Ok(()) => {}
-        Err(ToolFailure::Exit(_)) => return Err(BackupError::InvalidDump),
-        Err(reason) => {
-            return Err(BackupError::Tool {
-                tool: "pg_restore",
-                reason,
-            });
+    process::run(dump, deadline).map_err(tool_failure("pg_dump"))?;
+    match fs::symlink_metadata(&dump_path) {
+        Ok(meta) if meta.is_file() && meta.len() > 0 => {}
+        Ok(_) => return Err(BackupError::EmptyDump),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(BackupError::EmptyDump);
         }
+        Err(error) => return Err(io_error("inspect the dump")(error)),
     }
+    filesystem
+        .seal_file(&dump_path)
+        .map_err(io_error("flush the dump"))?;
 
-    let marker = files::read_optional_small_file(
-        &context.data_dir.join(DATA_MARKER_FILE),
-        MAX_MARKER_BYTES,
-        "the data directory marker must be a small regular file",
-    )?;
-    files::write_new_file(&partial.join(INSTANCE_KEY_FILE), context.instance_key)
-        .map_err(io_error("copy the instance key"))?;
-    let mut listed: Vec<(&str, u64)> = vec![
-        (DUMP_FILE, dump_size),
-        (INSTANCE_KEY_FILE, context.instance_key.len() as u64),
-    ];
-    if let Some(bytes) = &marker {
-        files::write_new_file(&partial.join(DATA_MARKER_FILE), bytes)
-            .map_err(io_error("copy the data directory marker"))?;
-        listed.push((DATA_MARKER_FILE, bytes.len() as u64));
-    }
-
-    let manifest = render_manifest(
-        context,
-        facts,
-        &names::iso_stamp(now),
-        &process::version_line(&version_text),
-        &listed,
-        marker.is_some(),
-    );
-    files::write_new_file(&partial.join(MANIFEST_FILE), manifest.as_bytes())
-        .map_err(io_error("write the manifest"))?;
-    files::sync_dir(&partial).map_err(io_error("flush the working directory"))?;
-
-    let final_path = backups.join(&name);
-    std::fs::rename(&partial, &final_path).map_err(io_error("publish the set"))?;
-    guard.release();
-    // The set exists from here on. A failing flush still returns an error, so that the migration
-    // stays blocked.
-    files::sync_dir(&backups).map_err(io_error("flush the backups directory"))?;
-
-    let (removed, retention_incomplete) = if pre_migration {
-        files::apply_retention(&backups, &name)
-    } else {
-        (Vec::new(), false)
-    };
-    Ok(BackupSet {
-        name,
-        path: final_path,
-        removed,
-        retention_incomplete,
-    })
+    let list = with_connection(process::tool_command(&prepared.pg_restore), prepared, false);
+    check_archive(list, &dump_path, deadline)?;
+    Ok(version)
 }
 
-fn render_manifest(
+fn check_archive(
+    mut command: std::process::Command,
+    dump: &Path,
+    deadline: &Deadline,
+) -> Result<(), BackupError> {
+    command.args(["--list", "--format=custom"]).arg(dump);
+    match process::run(command, deadline) {
+        Ok(()) => Ok(()),
+        Err(ToolFailure::Exit(_)) => Err(BackupError::InvalidDump),
+        Err(reason) => Err(tool_failure("pg_restore")(reason)),
+    }
+}
+
+fn with_dump(
+    mut entries: Vec<tree::Entry>,
+    set: &Path,
+    deadline: &Deadline,
+) -> Result<Vec<tree::Entry>, BackupError> {
+    let dump = tree::regular(&set.join(DUMP_FILE), Path::new(DUMP_FILE), None, deadline)?;
+    if dump.size == Some(0) {
+        return Err(BackupError::EmptyDump);
+    }
+    entries.push(dump);
+    entries.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(entries)
+}
+
+fn check_operator_set(
     context: &BackupContext<'_>,
-    facts: &ServerFacts,
-    created: &str,
-    dump_version: &str,
-    listed: &[(&str, u64)],
-    marker: bool,
-) -> String {
-    use names::json_string;
-    let mut text = String::from("{\n  \"format\": 1,\n");
-    match &context.kind {
-        BackupKind::Manual => text.push_str("  \"kind\": \"manual\",\n"),
-        BackupKind::PreMigration { from, to } => {
-            text.push_str("  \"kind\": \"pre-migration\",\n");
-            text.push_str(&format!("  \"from\": {},\n", json_string(from)));
-            text.push_str(&format!("  \"to\": {},\n", json_string(to)));
+    facts: &BackupFacts<'_>,
+    set: &Path,
+    deadline: &Deadline,
+) -> Result<(), BackupError> {
+    tree::check_top_level(set, facts.format.roots)?;
+    let path = set.join(MANIFEST_FILE);
+    tree::require_regular(&path)?;
+    let manifest: Manifest = serde_json::from_reader(
+        fs::File::open(&path).map_err(io_error("open the operator manifest"))?,
+    )
+    .map_err(|_| BackupError::InvalidSet("the operator manifest is invalid"))?;
+    if !names::valid_iso_stamp(&manifest.created_utc) {
+        return Err(BackupError::InvalidSet(
+            "the manifest creation time must use yyyy-mm-ddThh:mm:ssZ",
+        ));
+    }
+    let dump_major = process::pg_dump_major(&manifest.pg_dump_version).ok_or(
+        BackupError::InvalidSet("the manifest dump version must be a pg_dump --version line"),
+    )?;
+    let source = tree::inventory(context.data_dir, facts.format.roots, None, deadline)?;
+    check_key(context, &source)?;
+    let copy = tree::inventory(set, facts.format.roots, None, deadline)?;
+    if source != copy {
+        return Err(BackupError::StatMismatch);
+    }
+    let entries = with_dump(copy, set, deadline)?;
+    let expected = Manifest::new(
+        context,
+        facts,
+        manifest.created_utc.clone(),
+        manifest.pg_dump_version.clone(),
+        entries,
+    );
+    let mut manifest = manifest;
+    manifest.files.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    if manifest != expected || dump_major < facts.server_version_num / 10_000 {
+        return Err(BackupError::InvalidSet(
+            "the manifest does not match the instance and its backup files",
+        ));
+    }
+    if !matches!(
+        read_marker(set),
+        Ok(Some(marker))
+            if marker.instance_id.as_str() == facts.instance_id
+                && marker.layout_version == facts.format.layout_version
+    ) {
+        return Err(BackupError::InvalidSet(
+            "the saved DATA marker does not match the locked instance and layout",
+        ));
+    }
+    let restore = match &context.tools {
+        Some(tools) => tools.pg_restore.clone(),
+        None => tool_path("pg_restore")?,
+    };
+    check_archive(
+        process::tool_command(&restore),
+        &set.join(DUMP_FILE),
+        deadline,
+    )
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ManifestMigration {
+    version: i64,
+    checksum: String,
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    format: u32,
+    kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    to: Option<String>,
+    created_utc: String,
+    postgres_server_version_num: u32,
+    pg_dump_version: String,
+    instance_id: String,
+    layout_version: i32,
+    journal_format: u32,
+    predecessor_version: String,
+    migrations: Vec<ManifestMigration>,
+    files: Vec<tree::Entry>,
+}
+
+impl Manifest {
+    fn new(
+        context: &BackupContext<'_>,
+        facts: &BackupFacts<'_>,
+        created_utc: String,
+        pg_dump_version: String,
+        files: Vec<tree::Entry>,
+    ) -> Self {
+        let (kind, from, to) = match &context.kind {
+            BackupKind::Manual => ("manual", None, None),
+            BackupKind::PreMigration { from, to } => {
+                ("pre-migration", Some(from.clone()), Some(to.clone()))
+            }
+        };
+        Self {
+            format: 2,
+            kind: kind.to_owned(),
+            from,
+            to,
+            created_utc,
+            postgres_server_version_num: facts.server_version_num,
+            pg_dump_version,
+            instance_id: facts.instance_id.to_owned(),
+            layout_version: facts.format.layout_version,
+            journal_format: facts.format.journal_format,
+            predecessor_version: facts.format.predecessor_version.to_owned(),
+            migrations: facts
+                .format
+                .migrations
+                .iter()
+                .map(|stamp| ManifestMigration {
+                    version: stamp.version,
+                    checksum: stamp.checksum.to_owned(),
+                })
+                .collect(),
+            files,
         }
     }
-    text.push_str(&format!("  \"created_utc\": {},\n", json_string(created)));
-    text.push_str(&format!(
-        "  \"postgres_server_version_num\": {},\n",
-        facts.server_version_num
-    ));
-    text.push_str(&format!(
-        "  \"pg_dump_version\": {},\n",
-        json_string(dump_version)
-    ));
-    if let Some((instance_id, layout_version)) = &facts.instance {
-        text.push_str(&format!(
-            "  \"instance_id\": {},\n  \"layout_version\": {layout_version},\n",
-            json_string(instance_id)
-        ));
-    }
-    text.push_str(&format!("  \"data_marker\": {marker},\n  \"files\": [\n"));
-    for (index, (name, size)) in listed.iter().enumerate() {
-        let separator = if index + 1 == listed.len() { "" } else { "," };
-        text.push_str(&format!(
-            "    {{\"name\": {}, \"size\": {size}}}{separator}\n",
-            json_string(name)
-        ));
-    }
-    text.push_str("  ]\n}\n");
-    text
 }
 
 #[cfg(all(test, unix))]
@@ -536,8 +708,12 @@ mod tests {
     use std::fs;
     use std::io::{ErrorKind, Write};
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::time::Instant;
+
+    use crate::instance::{DataMarker, InstanceId, write_marker};
+    use crate::start_guard::compatibility::INFRASTRUCTURE;
+    use crate::start_guard::{BackupReport, recover_existing};
 
     const PASSWORD: &str = "pwmarker";
     const KEY: [u8; 32] = [7; 32];
@@ -575,6 +751,15 @@ mod tests {
             ));
             let data = root.join("data");
             fs::create_dir_all(&data).unwrap();
+            fs::write(data.join(INSTANCE_KEY_FILE), KEY).unwrap();
+            write_marker(
+                &data,
+                &DataMarker {
+                    instance_id: InstanceId::parse(INSTANCE_ID).unwrap(),
+                    layout_version: INFRASTRUCTURE.layout_version,
+                },
+            )
+            .unwrap();
             fs::create_dir_all(root.join("tools")).unwrap();
             Self {
                 record: root.join("record.txt"),
@@ -643,16 +828,27 @@ mod tests {
         }
     }
 
-    fn facts(version: u32) -> ServerFacts {
-        ServerFacts {
+    fn facts(version: u32) -> BackupFacts<'static> {
+        BackupFacts {
             server_version_num: version,
-            instance: Some((INSTANCE_ID.to_owned(), 1)),
+            instance_id: INSTANCE_ID,
+            format: &INFRASTRUCTURE,
         }
     }
 
-    fn make(context: &BackupContext<'_>, facts: &ServerFacts) -> Result<BackupSet, BackupError> {
-        let prepared = prepare_with(context, &|_| None)?;
-        create_set(context, &prepared, facts)
+    fn make(
+        context: &BackupContext<'_>,
+        facts: &BackupFacts<'_>,
+    ) -> Result<BackupSet, BackupError> {
+        stage_set(context, facts, SetMode::Automatic, &LocalFilesystem)?.publish()
+    }
+
+    fn run_pre(
+        port: &dyn BackupPort,
+        context: &BackupContext<'_>,
+        facts: &BackupFacts<'_>,
+    ) -> Result<BackupOutcome, BackupError> {
+        port.stage(context, facts)?.publish()
     }
 
     fn entries(directory: &Path) -> Vec<String> {
@@ -712,22 +908,28 @@ mod tests {
             b"PGDMP-data"
         );
 
-        let manifest = fs::read_to_string(set.path.join("manifest.json")).unwrap();
-        let identity = format!("\"instance_id\": \"{INSTANCE_ID}\"");
-        for expected in [
-            "\"kind\": \"manual\"",
-            identity.as_str(),
-            "\"layout_version\": 1",
-            "\"postgres_server_version_num\": 160004",
-            "\"pg_dump_version\": \"pg_dump (PostgreSQL) 18.7\"",
-            "\"data_marker\": true",
-            "{\"name\": \"database.dump\", \"size\": 10}",
-            "{\"name\": \"instance.key\", \"size\": 32}",
-            "{\"name\": \".impluvium-instance\", \"size\": 13}",
-        ] {
-            assert!(manifest.contains(expected), "{expected} in {manifest}");
-        }
+        let manifest = fs::read_to_string(set.path.join(MANIFEST_FILE)).unwrap();
         assert!(!manifest.contains(PASSWORD));
+        let manifest: Manifest = serde_json::from_str(&manifest).unwrap();
+        assert_eq!(manifest.format, 2);
+        assert_eq!(manifest.kind, "manual");
+        assert_eq!(manifest.instance_id, INSTANCE_ID);
+        assert_eq!(manifest.layout_version, INFRASTRUCTURE.layout_version);
+        assert_eq!(manifest.journal_format, INFRASTRUCTURE.journal_format);
+        assert_eq!(manifest.postgres_server_version_num, 160_004);
+        assert_eq!(manifest.pg_dump_version, "pg_dump (PostgreSQL) 18.7");
+        assert_eq!(
+            manifest
+                .files
+                .iter()
+                .map(|file| (file.name.as_str(), file.size))
+                .collect::<Vec<_>>(),
+            [
+                (DATA_MARKER_FILE, Some(13)),
+                (DUMP_FILE, Some(10)),
+                (INSTANCE_KEY_FILE, Some(32))
+            ]
+        );
 
         // The version probe sees the connection settings, but not the password.
         let probe = fs::read_to_string(format!("{}.version", env.record.display())).unwrap();
@@ -782,25 +984,20 @@ mod tests {
     }
 
     #[test]
-    fn without_identity_or_marker_the_manifest_says_so() {
+    fn a_missing_marker_prevents_completion() {
         let env = Env::new();
+        fs::remove_file(env.data.join(DATA_MARKER_FILE)).unwrap();
         let tools = env.tools("18.7", DUMP_OK, 0);
         let context = env.context(pre("0001", "0002"), tools);
-        let facts = ServerFacts {
-            server_version_num: 180_007,
-            instance: None,
-        };
-        let set = make(&context, &facts).unwrap();
-        assert!(set.name.starts_with("pre-0001-0002-"));
-        assert_eq!(
-            entries(&set.path),
-            ["database.dump", "instance.key", "manifest.json"]
-        );
-        let manifest = fs::read_to_string(set.path.join("manifest.json")).unwrap();
-        assert!(manifest.contains("\"kind\": \"pre-migration\""));
-        assert!(manifest.contains("\"from\": \"0001\"") && manifest.contains("\"to\": \"0002\""));
-        assert!(manifest.contains("\"data_marker\": false"));
-        assert!(!manifest.contains("instance_id"));
+        let error = make(&context, &facts(180_007)).unwrap_err();
+        assert!(matches!(
+            error,
+            BackupError::Io {
+                kind: ErrorKind::NotFound,
+                ..
+            }
+        ));
+        assert!(entries(&env.backups()).is_empty());
     }
 
     #[test]
@@ -919,9 +1116,9 @@ mod tests {
         let good = env.tools("18.7", DUMP_OK, 0);
         let first = make(&env.context(BackupKind::Manual, good), &facts(180_007)).unwrap();
         let before = entries(&first.path);
-        // Writes of a set: the key (1), the marker (2) and the manifest (3).
+        // File creation runs for the dump, key, marker, and manifest in order.
         for kind in [ErrorKind::StorageFull, ErrorKind::PermissionDenied] {
-            for number in 1..=3 {
+            for number in 1..=4 {
                 let tools = env.tools("18.7", DUMP_OK, 0);
                 files::test_hook::fail_write(number, kind);
                 let result = make(&env.context(BackupKind::Manual, tools), &facts(180_007));
@@ -998,10 +1195,10 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn command_mode_starts_the_program_without_a_shell() {
+    async fn a_zero_exit_without_a_complete_set_stops_before_recovery() {
         let env = Env::new();
         let program = env.script(&format!(
-            "printf '%s|%s' \"$1\" \"$2\" > '{}'",
+            "printf '%s|%s|%s' \"$1\" \"$2\" \"$3\" > '{}'\nmkdir \"$3\"",
             env.record.display()
         ));
         let literal = "$(touch impluvium-injection-x); `touch impluvium-injection-y`; a b";
@@ -1012,20 +1209,33 @@ mod tests {
             literal.to_owned(),
             "second".to_owned(),
         ]);
-        let outcome = backup_before_migration(&context).await.unwrap();
-        assert_eq!(outcome, BackupOutcome::Operator);
-        assert_eq!(
-            fs::read_to_string(&env.record).unwrap(),
-            format!("{literal}|second")
-        );
+        let facts = facts(180_007);
+        let error = recover_existing(
+            facts.format,
+            Some((&context, &facts)),
+            BACKUP,
+            &|_| unreachable!("an incomplete set is not reported as complete"),
+            async || unreachable!("an incomplete set cannot be published"),
+            async |_| unreachable!("recovery must not start"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            error,
+            StartError::Backup(BackupError::InvalidSet(_))
+        ));
+        let record = fs::read_to_string(&env.record).unwrap();
+        let prefix = format!("{literal}|second|");
+        let target = Path::new(record.strip_prefix(&prefix).unwrap());
+        assert!(target.starts_with(env.backups().canonicalize().unwrap()));
+        assert!(!target.exists());
         assert!(!Path::new("impluvium-injection-x").exists());
         assert!(!Path::new("impluvium-injection-y").exists());
-        // The operator owns the backup: nothing is written to the data directory.
-        assert!(!env.backups().exists());
+        assert!(entries(&env.backups()).is_empty());
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn command_mode_reports_every_kind_of_failure() {
+    #[test]
+    fn command_mode_reports_every_kind_of_failure() {
         let env = Env::new();
         let tools = env.tools("18.7", DUMP_OK, 0);
         let mut context = env.context(pre("1", "2"), tools);
@@ -1041,25 +1251,506 @@ mod tests {
         ];
         for (program, expected) in cases {
             context.mode = BackupMode::Command(vec![program.display().to_string()]);
-            match backup_before_migration(&context).await {
+            match run_pre(BACKUP, &context, &facts(180_007)) {
                 Err(BackupError::Operator(found)) => assert_eq!(found, expected),
                 other => panic!("expected {expected:?}, got {other:?}"),
             }
         }
-        assert!(!env.backups().exists());
+        assert!(entries(&env.backups()).is_empty());
+    }
+
+    fn operator_set<'a>(env: &'a Env, facts: &BackupFacts<'_>) -> (BackupContext<'a>, BackupSet) {
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let mut context = env.context(pre("1", "2"), tools);
+        let supplied = make(&context, facts).unwrap();
+        let program = env.script("set -e\ncp -a -- \"$1\" \"$2.work\"\nmv -- \"$2.work\" \"$2\"");
+        context.mode = BackupMode::Command(vec![
+            program.display().to_string(),
+            supplied.path.display().to_string(),
+        ]);
+        (context, supplied)
+    }
+
+    #[test]
+    fn command_sets_must_match_the_old_instance_and_file_stats() {
+        let env = Env::new();
+        let facts = facts(180_007);
+        let (context, supplied) = operator_set(&env, &facts);
+        let BackupOutcome::Operator(set) = run_pre(BACKUP, &context, &facts).unwrap() else {
+            panic!("expected a verified operator set");
+        };
+        assert_ne!(set.path, supplied.path);
+        assert!(set.path.join(MANIFEST_FILE).is_file());
+
+        let manifest_path = supplied.path.join(MANIFEST_FILE);
+        let original = fs::read_to_string(&manifest_path).unwrap();
+        for (bound, mismatched) in [
+            (INSTANCE_ID, "another-instance"),
+            (facts.format.migrations[0].checksum, "00"),
+        ] {
+            fs::write(&manifest_path, original.replace(bound, mismatched)).unwrap();
+            assert!(matches!(
+                run_pre(BACKUP, &context, &facts),
+                Err(BackupError::InvalidSet(_))
+            ));
+        }
+        fs::write(&manifest_path, original).unwrap();
+
+        fs::File::open(env.data.join(DATA_MARKER_FILE))
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1))
+            .unwrap();
+        assert!(matches!(
+            run_pre(BACKUP, &context, &facts),
+            Err(BackupError::StatMismatch)
+        ));
+        assert_eq!(entries(&env.backups()).len(), 2);
+    }
+
+    #[test]
+    fn command_requires_the_saved_marker_to_match_the_locked_instance_and_layout() {
+        let env = Env::new();
+        let facts = facts(180_007);
+        let (mut context, supplied) = operator_set(&env, &facts);
+        let program = env.script(
+            "set -e\ncp -p -- \"$1/.impluvium-instance\" \"$2/.impluvium-instance\"\n\
+             cp -a -- \"$1\" \"$3.work\"\nmv -- \"$3.work\" \"$3\"",
+        );
+        context.mode = BackupMode::Command(vec![
+            program.display().to_string(),
+            supplied.path.display().to_string(),
+            env.data.display().to_string(),
+        ]);
+        let original = read_marker(&env.data).unwrap().unwrap();
+        let source_path = env.data.join(DATA_MARKER_FILE);
+        let marker_path = supplied.path.join(DATA_MARKER_FILE);
+        let manifest_path = supplied.path.join(MANIFEST_FILE);
+        let mut manifest: Manifest =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        let before = entries(&env.backups());
+
+        for marker in [
+            DataMarker {
+                instance_id: InstanceId::parse("0b3c1e9a-0000-4000-8000-000000000002").unwrap(),
+                ..original.clone()
+            },
+            DataMarker {
+                layout_version: original.layout_version + 1,
+                ..original.clone()
+            },
+        ] {
+            fs::write(&source_path, original.to_text()).unwrap();
+            fs::write(&marker_path, marker.to_text()).unwrap();
+            let entry = manifest
+                .files
+                .iter_mut()
+                .find(|entry| entry.name == DATA_MARKER_FILE)
+                .unwrap();
+            *entry = tree::regular(
+                &marker_path,
+                Path::new(DATA_MARKER_FILE),
+                None,
+                &Deadline::after(context.timeout).unwrap(),
+            )
+            .unwrap();
+            fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+
+            assert!(matches!(
+                run_pre(BACKUP, &context, &facts),
+                Err(BackupError::InvalidSet(
+                    "the saved DATA marker does not match the locked instance and layout"
+                ))
+            ));
+            assert_eq!(read_marker(&env.data).unwrap(), Some(marker));
+            assert_eq!(entries(&env.backups()), before);
+        }
+    }
+
+    #[test]
+    fn command_refuses_a_malformed_manifest_creation_time() {
+        let env = Env::new();
+        let facts = facts(180_007);
+        let (context, supplied) = operator_set(&env, &facts);
+        let path = supplied.path.join(MANIFEST_FILE);
+        let mut manifest: Manifest = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for time in [
+            "2026-02-29T12:00:00Z",
+            "2024-04-31T12:00:00Z",
+            "2024-02-29T24:00:00Z",
+            "2024-02-29T12:00:00+00:00",
+            "2024-02-29T12:00:00",
+        ] {
+            manifest.created_utc = time.to_owned();
+            fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+            assert!(
+                matches!(
+                    run_pre(BACKUP, &context, &facts),
+                    Err(BackupError::InvalidSet(
+                        "the manifest creation time must use yyyy-mm-ddThh:mm:ssZ"
+                    ))
+                ),
+                "{time}"
+            );
+        }
+        assert_eq!(entries(&env.backups()), [supplied.name.as_str()]);
+
+        manifest.created_utc = "2024-02-29T23:59:59Z".to_owned();
+        fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(
+            run_pre(BACKUP, &context, &facts),
+            Ok(BackupOutcome::Operator(_))
+        ));
+    }
+
+    #[test]
+    fn command_refuses_a_malformed_manifest_dump_version() {
+        let env = Env::new();
+        let facts = facts(180_007);
+        let (context, supplied) = operator_set(&env, &facts);
+        let path = supplied.path.join(MANIFEST_FILE);
+        let mut manifest: Manifest = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        for version in [
+            "18.7",
+            "pg_restore (PostgreSQL) 18.7",
+            "pg_dump (PostgreSQL) 18",
+            "pg_dump (PostgreSQL) 18.bad",
+            "pg_dump (PostgreSQL) 18.7 (Debian) extra",
+            "pg_dump (PostgreSQL) 18.7\nsecond line",
+        ] {
+            manifest.pg_dump_version = version.to_owned();
+            fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+            assert!(
+                matches!(
+                    run_pre(BACKUP, &context, &facts),
+                    Err(BackupError::InvalidSet(
+                        "the manifest dump version must be a pg_dump --version line"
+                    ))
+                ),
+                "{version}"
+            );
+        }
+        assert_eq!(entries(&env.backups()), [supplied.name.as_str()]);
+
+        manifest.pg_dump_version = "pg_dump (PostgreSQL) 18.7 (Debian 18.7-1.pgdg13+1)".to_owned();
+        fs::write(&path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(
+            run_pre(BACKUP, &context, &facts),
+            Ok(BackupOutcome::Operator(_))
+        ));
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn mode_off_skips_without_touching_anything() {
+    async fn mode_off_reports_the_skip_before_running_recovery() {
         let env = Env::new();
         let tools = env.tools("18.7", DUMP_OK, 0);
         let mut context = env.context(pre("1", "2"), tools);
         context.mode = BackupMode::Off;
-        assert_eq!(
-            backup_before_migration(&context).await.unwrap(),
-            BackupOutcome::Skipped
-        );
+        let facts = facts(180_007);
+        let events = std::sync::Mutex::new(Vec::new());
+        let report = recover_existing(
+            facts.format,
+            Some((&context, &facts)),
+            BACKUP,
+            &|report| {
+                assert_eq!(*report, BackupReport::Skipped);
+                events.lock().unwrap().push("backup skipped");
+            },
+            async || Ok(()),
+            async |_| {
+                events.lock().unwrap().push("recovered");
+                Ok(())
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(report, BackupReport::Skipped);
+        assert_eq!(*events.lock().unwrap(), ["backup skipped", "recovered"]);
         assert!(!env.backups().exists());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn missing_recovery_registration_stops_even_with_backups_off() {
+        let env = Env::new();
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let mut context = env.context(pre("1", "2"), tools);
+        context.mode = BackupMode::Off;
+        let format = Format {
+            recovery: None,
+            ..INFRASTRUCTURE
+        };
+        let facts = BackupFacts {
+            format: &format,
+            ..facts(180_007)
+        };
+        let error = recover_existing(
+            &format,
+            Some((&context, &facts)),
+            BACKUP,
+            &|_| unreachable!("the adapter must be selected first"),
+            async || unreachable!("the adapter must be selected first"),
+            async |_| unreachable!("recovery must not start"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(error, StartError::MissingRecoveryAdapter));
+        assert!(!env.backups().exists());
+    }
+
+    fn synthetic_tree(env: &Env) -> (Format, SystemTime) {
+        let data = env.data.join("managed");
+        fs::create_dir_all(data.join("pending")).unwrap();
+        let path = data.join("content");
+        fs::write(&path, b"example content").unwrap();
+        let modified = SystemTime::UNIX_EPOCH + Duration::new(1_700_000_000, 123_456_789);
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        std::os::unix::fs::symlink("../content", data.join("pending/reference")).unwrap();
+        (
+            Format {
+                roots: &["managed"],
+                ..INFRASTRUCTURE
+            },
+            modified,
+        )
+    }
+
+    #[test]
+    fn the_registered_tree_is_copied_with_exact_stats_and_confined_links() {
+        let env = Env::new();
+        let (format, modified) = synthetic_tree(&env);
+        fs::create_dir(env.data.join("library")).unwrap();
+        fs::write(env.data.join("library/external"), b"external").unwrap();
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let facts = BackupFacts {
+            format: &format,
+            ..facts(180_007)
+        };
+        let context = env.context(BackupKind::Manual, tools);
+        let set = make(&context, &facts).unwrap();
+        let path = set.path.join("managed/content");
+        assert_eq!(fs::read(&path).unwrap(), b"example content");
+        let stat = fs::metadata(path).unwrap();
+        assert_eq!(stat.len(), 15);
+        assert_eq!(stat.modified().unwrap(), modified);
+        assert_eq!(
+            fs::read_link(set.path.join("managed/pending/reference")).unwrap(),
+            Path::new("../content")
+        );
+        assert!(!set.path.join("library").exists());
+        assert!(!set.path.join("backups").exists());
+        let manifest = fs::read_to_string(set.path.join(MANIFEST_FILE)).unwrap();
+        assert!(manifest.contains("\"mtime_ns\": 1700000000123456789"));
+        let manifest: Manifest = serde_json::from_str(&manifest).unwrap();
+        let content = manifest
+            .files
+            .iter()
+            .find(|file| file.name == "managed/content")
+            .unwrap();
+        assert_eq!(
+            content.sha256.as_deref(),
+            Some("a2dee47ba6268925da97750ab742baf67f02e2fb54ce23d499fb66a5b0222903")
+        );
+
+        std::os::unix::fs::symlink("../../library", env.data.join("managed/pending/external"))
+            .unwrap();
+        assert!(matches!(
+            make(&context, &facts),
+            Err(BackupError::InvalidSet(_))
+        ));
+        assert_eq!(entries(&env.backups()), [set.name.as_str()]);
+    }
+
+    struct FaultyTimes {
+        modified: SystemTime,
+        round: bool,
+        attempted: AtomicBool,
+    }
+
+    impl BackupFilesystem for FaultyTimes {
+        fn set_modified(&self, file: &fs::File, modified: SystemTime) -> std::io::Result<()> {
+            if modified != self.modified {
+                return file.set_modified(modified);
+            }
+            self.attempted.store(true, Ordering::Relaxed);
+            if self.round {
+                file.set_modified(modified - Duration::from_nanos(123_456_789))
+            } else {
+                Err(ErrorKind::Unsupported.into())
+            }
+        }
+
+        fn rename(&self, _: &Path, _: &Path) -> std::io::Result<()> {
+            panic!("a failed file copy must not be published")
+        }
+    }
+
+    async fn backup_stops_at_a_copy_stat_error(round: bool) -> StartError {
+        let env = Env::new();
+        let (format, modified) = synthetic_tree(&env);
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let context = env.context(pre("1", "2"), tools);
+        let facts = BackupFacts {
+            format: &format,
+            ..facts(180_007)
+        };
+        let previous = make(&context, &facts).unwrap();
+        let filesystem = FaultyTimes {
+            modified,
+            round,
+            attempted: AtomicBool::new(false),
+        };
+        let error = recover_existing(
+            &format,
+            Some((&context, &facts)),
+            &LocalBackup(&filesystem),
+            &|_| unreachable!("the backup must not report completion"),
+            async || unreachable!("an unverified copy cannot be published"),
+            async |_| unreachable!("recovery must not run after backup failure"),
+        )
+        .await
+        .expect_err("the migration step may only follow a successful backup and recovery");
+        assert!(filesystem.attempted.load(Ordering::Relaxed));
+        assert_eq!(entries(&env.backups()), [previous.name.as_str()]);
+        assert!(previous.path.join(MANIFEST_FILE).is_file());
+        error
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_time_setting_error_aborts_the_set_before_recovery() {
+        assert!(matches!(
+            backup_stops_at_a_copy_stat_error(false).await,
+            StartError::Backup(BackupError::Io {
+                step: "set the copy modification time",
+                kind: ErrorKind::Unsupported,
+            })
+        ));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_rounded_copy_time_aborts_the_set_before_recovery() {
+        assert!(matches!(
+            backup_stops_at_a_copy_stat_error(true).await,
+            StartError::Backup(BackupError::StatMismatch)
+        ));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn ownership_is_revalidated_before_publication_reporting_and_retention() {
+        let env = Env::new();
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let context = env.context(pre("1", "2"), tools);
+        let facts = facts(180_007);
+        let backups = env.backups();
+        let old_sets: Vec<_> = (1..=3)
+            .map(|day| format!("pre-a-b-2099010{day}T000000Z"))
+            .collect();
+        for name in &old_sets {
+            fs::create_dir_all(backups.join(name)).unwrap();
+            fs::write(backups.join(name).join(MANIFEST_FILE), b"{}").unwrap();
+        }
+        let assert_staged = || {
+            let names = entries(&backups);
+            let mut staged = names
+                .iter()
+                .filter(|name| name.starts_with(files::PARTIAL_PREFIX));
+            let partial = staged.next().expect("a set is still staged");
+            assert!(
+                backups
+                    .join(partial)
+                    .join("set")
+                    .join(MANIFEST_FILE)
+                    .is_file()
+            );
+            assert!(staged.next().is_none());
+            assert_eq!(names.into_iter().skip(1).collect::<Vec<_>>(), old_sets);
+        };
+
+        let error = recover_existing(
+            facts.format,
+            Some((&context, &facts)),
+            BACKUP,
+            &|_| unreachable!("the guard lost ownership before completing the backup"),
+            async || {
+                assert_staged();
+                Err(StartError::OwnershipLost)
+            },
+            async |_| unreachable!("recovery requires ownership"),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(error, StartError::OwnershipLost));
+        assert_eq!(entries(&backups), old_sets);
+
+        let reported = AtomicBool::new(false);
+        let report = recover_existing(
+            facts.format,
+            Some((&context, &facts)),
+            BACKUP,
+            &|report| {
+                let BackupReport::Created { name } = report else {
+                    panic!("expected a completed set");
+                };
+                assert!(backups.join(name).join(MANIFEST_FILE).is_file());
+                assert!(!backups.join(&old_sets[0]).exists(), "retention has run");
+                reported.store(true, Ordering::Relaxed);
+            },
+            async || {
+                assert_staged();
+                assert!(!reported.load(Ordering::Relaxed));
+                Ok(())
+            },
+            async |_| {
+                assert!(reported.load(Ordering::Relaxed));
+                Ok(())
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(report, BackupReport::Created { .. }));
+        assert_eq!(entries(&backups).len(), 3);
+    }
+
+    #[test]
+    fn a_failed_publication_sync_withdraws_the_new_set() {
+        struct FailPublication(AtomicBool);
+
+        impl BackupFilesystem for FailPublication {
+            fn sync_dir(&self, path: &Path) -> std::io::Result<()> {
+                if path.ends_with(files::BACKUPS_DIR) && self.0.swap(false, Ordering::Relaxed) {
+                    return Err(ErrorKind::StorageFull.into());
+                }
+                files::sync_dir(path)
+            }
+
+            fn rename(&self, source: &Path, target: &Path) -> std::io::Result<()> {
+                fs::rename(source, target)?;
+                self.0.store(
+                    target
+                        .parent()
+                        .is_some_and(|path| path.ends_with(files::BACKUPS_DIR)),
+                    Ordering::Relaxed,
+                );
+                Ok(())
+            }
+        }
+
+        let env = Env::new();
+        let tools = env.tools("18.7", DUMP_OK, 0);
+        let context = env.context(pre("1", "2"), tools);
+        let facts = facts(180_007);
+        let previous = make(&context, &facts).unwrap();
+        let filesystem = FailPublication(AtomicBool::new(false));
+        assert!(matches!(
+            run_pre(&LocalBackup(&filesystem), &context, &facts),
+            Err(BackupError::Io {
+                step: "flush the published set",
+                kind: ErrorKind::StorageFull,
+            })
+        ));
+        assert_eq!(entries(&env.backups()), [previous.name.as_str()]);
+        assert!(previous.path.join(MANIFEST_FILE).is_file());
     }
 
     #[tokio::test(flavor = "current_thread")]
@@ -1067,34 +1758,39 @@ mod tests {
         let env = Env::new();
         let tools = env.tools("18.7", DUMP_OK, 0);
         let mut context = env.context(pre("1", "2"), tools.clone());
+        let facts = facts(180_007);
         context.timeout = Duration::ZERO;
         assert!(matches!(
-            backup_before_migration(&context).await,
+            run_pre(BACKUP, &context, &facts),
             Err(BackupError::InvalidInput(_))
         ));
         context.timeout = Duration::from_secs(5);
         context.mode = BackupMode::Command(Vec::new());
         assert!(matches!(
-            backup_before_migration(&context).await,
+            run_pre(BACKUP, &context, &facts),
             Err(BackupError::InvalidInput(_))
         ));
-        // The kind must fit the entry point.
-        context.mode = BackupMode::Off;
+        let mut manual = env.context(BackupKind::Manual, tools.clone());
         assert!(matches!(
-            backup_manual(&context).await,
+            run_pre(BACKUP, &manual, &facts),
             Err(BackupError::InvalidInput(_))
         ));
-        let manual = env.context(BackupKind::Manual, tools.clone());
+        manual.timeout = Duration::MAX;
+        let keys = PublicKeys {
+            content_public_key: [0; 32],
+            content_key_id: [0; 8],
+            ticket_key_id: [0; 8],
+        };
         assert!(matches!(
-            backup_before_migration(&manual).await,
-            Err(BackupError::InvalidInput(_))
+            backup_manual(&manual, &keys).await,
+            Err(StartError::Backup(BackupError::InvalidInput(_)))
         ));
-        // A data directory that is missing fails before anything is started.
+        assert!(!env.backups().exists());
         let missing = PathBuf::from("/nonexistent-impluvium-dir/data");
         let mut context = env.context(BackupKind::Manual, tools);
         context.data_dir = &missing;
         assert!(matches!(
-            make(&context, &facts(180_007)),
+            make(&context, &facts),
             Err(BackupError::Io { .. })
         ));
     }

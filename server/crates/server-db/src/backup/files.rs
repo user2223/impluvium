@@ -5,7 +5,7 @@
 //! retention of old sets.
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -33,15 +33,6 @@ pub(crate) fn create_new_private(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-/// Writes a new private file and flushes it to disk.
-pub(crate) fn write_new_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    #[cfg(test)]
-    test_hook::before_write()?;
-    let mut file = create_new_private(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
-}
-
 /// Creates a directory that only its owner can access. Fails when it exists.
 pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     let mut builder = DirBuilder::new();
@@ -66,38 +57,27 @@ pub(crate) fn sync_dir(path: &Path) -> io::Result<()> {
     }
 }
 
-/// Restricts a file to its owner and flushes it.
-pub(crate) fn seal_file(path: &Path) -> io::Result<()> {
+/// Restricts a file to its owner.
+pub(super) fn restrict_file(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
     }
-    OpenOptions::new().read(true).open(path)?.sync_all()
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
-/// Reads a small regular file, or `None` when it does not exist. Links are refused.
-pub(crate) fn read_optional_small_file(
-    path: &Path,
-    limit: u64,
-    description: &'static str,
-) -> Result<Option<Vec<u8>>, BackupError> {
-    let meta = match fs::symlink_metadata(path) {
-        Ok(meta) => meta,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(io_error("inspect a data file")(error)),
-    };
-    if !meta.file_type().is_file() || meta.len() > limit {
-        return Err(BackupError::InvalidInput(description));
+pub(super) fn restrict_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     }
-    let mut bytes = Vec::new();
-    File::open(path)
-        .and_then(|file| file.take(limit + 1).read_to_end(&mut bytes))
-        .map_err(io_error("read a data file"))?;
-    if bytes.len() as u64 > limit {
-        return Err(BackupError::InvalidInput(description));
-    }
-    Ok(Some(bytes))
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 /// Makes sure `<data>/backups` exists and is private, and returns its path.
@@ -226,27 +206,24 @@ pub(crate) fn unique_name(
     })
 }
 
-/// A directory that is removed with everything in it unless it was released.
+/// A working directory that is removed with everything left in it.
 pub(crate) struct PartialGuard {
     path: PathBuf,
-    armed: bool,
 }
 
 impl PartialGuard {
     pub(crate) fn new(path: PathBuf) -> Self {
-        Self { path, armed: true }
+        Self { path }
     }
 
-    pub(crate) fn release(&mut self) {
-        self.armed = false;
+    pub(super) fn path(&self) -> &Path {
+        &self.path
     }
 }
 
 impl Drop for PartialGuard {
     fn drop(&mut self) {
-        if self.armed {
-            let _ = fs::remove_dir_all(&self.path);
-        }
+        let _ = fs::remove_dir_all(&self.path);
     }
 }
 
@@ -321,7 +298,7 @@ pub(crate) fn acquire_lock(backups: &Path) -> Result<File, BackupError> {
     }
 }
 
-/// Failure injection for tests: the n-th call of [`write_new_file`] on this thread fails.
+/// Failure injection for writes on the current thread.
 #[cfg(test)]
 pub(crate) mod test_hook {
     use std::cell::Cell;
@@ -339,7 +316,7 @@ pub(crate) mod test_hook {
         FAIL.with(|cell| cell.set(None));
     }
 
-    pub(super) fn before_write() -> io::Result<()> {
+    pub(in crate::backup) fn before_write() -> io::Result<()> {
         FAIL.with(|cell| match cell.get() {
             Some((1, kind)) => {
                 cell.set(None);

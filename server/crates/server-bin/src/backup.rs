@@ -12,22 +12,28 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use server_db::DatabaseUrl;
-use server_db::backup::{BackupContext, BackupKind, BackupMode, INSTANCE_KEY_FILE, backup_manual};
+use server_db::backup::{BackupContext, BackupKind, BackupMode, backup_manual};
+use server_db::start_guard::InstanceKeys;
 
 use crate::config::{self, Source};
-use crate::keys::{self, Context};
+use crate::data_dir;
+use crate::instance_keys::FileKeys;
 
 /// Runs the backup for a configuration source and returns the success line.
 fn execute(source: &Source) -> Result<String, String> {
     let config =
         config::load(source).map_err(|error| format!("configuration is invalid\n{error}"))?;
-    let key = keys::load_or_create(&config.data_dir.join(INSTANCE_KEY_FILE), Context::Existing)
-        .map_err(|error| format!("the instance key cannot be used: {error}"))?;
+    let _data_lock =
+        data_dir::open(&config.data_dir).map_err(|error| format!("backup failed: {error}"))?;
+    let key = FileKeys::new(&config.data_dir)
+        .existing()
+        .map_err(|error| format!("the instance key cannot be used: {error}"))?
+        .ok_or_else(|| "the instance key is missing".to_owned())?;
     let url = DatabaseUrl::new(config.database_url.expose());
     let context = BackupContext {
         database_url: &url,
         data_dir: &config.data_dir,
-        instance_key: key.expose_bytes(),
+        instance_key: &key.instance_key,
         kind: BackupKind::Manual,
         mode: BackupMode::Auto,
         timeout: Duration::from_secs(u64::from(config.backup_timeout_secs)),
@@ -37,9 +43,9 @@ fn execute(source: &Source) -> Result<String, String> {
         .enable_all()
         .build()
         .map_err(|_| "the backup could not start its runtime".to_owned())?;
-    match runtime.block_on(backup_manual(&context)) {
+    match runtime.block_on(backup_manual(&context, &key.public)) {
         Ok(set) => Ok(format!("backup written: {}", set.name)),
-        Err(error) => Err(format!("backup failed: {error}")),
+        Err(error) => Err(error.to_string()),
     }
 }
 
@@ -77,10 +83,11 @@ mod tests {
 
     #[test]
     fn a_missing_instance_key_stops_before_any_database_access() {
+        let scratch = crate::scratch::Scratch::new("backup-key-missing");
         let url = format!("postgres://u:{MARKER}@db.example.test:1/x");
         let source = Source::from_pairs(&[
             ("IMPLUVIUM_EXTERNAL_URL", "https://impluvium.example"),
-            ("IMPLUVIUM_DATA_DIR", "/nonexistent-impluvium-dir/data"),
+            ("IMPLUVIUM_DATA_DIR", scratch.path().to_str().unwrap()),
             ("DATABASE_URL", url.as_str()),
         ]);
         let text = execute(&source).unwrap_err();

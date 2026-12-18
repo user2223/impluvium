@@ -9,19 +9,28 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use super::error::ToolFailure;
+use super::error::{BackupError, ToolFailure};
 
 /// How often a running program is checked.
 const POLL: Duration = Duration::from_millis(25);
-/// Output of a version probe is cut at this many bytes.
+/// Upper bound for version probe output.
 const MAX_PROBE_OUTPUT: u64 = 4096;
 
 /// A point in time after which running programs are killed.
 pub(crate) struct Deadline(Instant);
 
 impl Deadline {
-    pub(crate) fn after(limit: Duration) -> Self {
-        Self(Instant::now() + limit)
+    pub(crate) fn after(limit: Duration) -> Result<Self, BackupError> {
+        Instant::now()
+            .checked_add(limit)
+            .map(Self)
+            .ok_or(BackupError::InvalidInput(
+                "the backup time limit is too large",
+            ))
+    }
+
+    pub(crate) fn check(&self) -> Result<(), BackupError> {
+        self.remaining().map(|_| ()).ok_or(BackupError::TimedOut)
     }
 
     fn remaining(&self) -> Option<Duration> {
@@ -116,13 +125,16 @@ pub(crate) fn run_capture(
     let result = run(command, deadline);
     let output = std::fs::File::open(scratch).and_then(|file| {
         let mut text = Vec::new();
-        file.take(MAX_PROBE_OUTPUT).read_to_end(&mut text)?;
+        file.take(MAX_PROBE_OUTPUT + 1).read_to_end(&mut text)?;
         Ok(text)
     });
     let _ = std::fs::remove_file(scratch);
     result?;
     match output {
-        Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(bytes) if bytes.len() as u64 <= MAX_PROBE_OUTPUT => {
+            String::from_utf8(bytes).map_err(|_| ToolFailure::UnexpectedOutput)
+        }
+        Ok(_) => Err(ToolFailure::UnexpectedOutput),
         Err(error) => Err(ToolFailure::CannotStart(error.kind())),
     }
 }
@@ -134,6 +146,44 @@ pub(crate) fn parse_major(output: &str) -> Option<u32> {
         let digits: String = word.chars().take_while(char::is_ascii_digit).collect();
         digits.parse().ok()
     })
+}
+
+/// Validates a manifest's pg_dump version line and returns the PostgreSQL major version.
+pub(super) fn pg_dump_major(line: &str) -> Option<u32> {
+    if line.chars().any(char::is_control) {
+        return None;
+    }
+    let version = line.strip_prefix("pg_dump (PostgreSQL) ")?;
+    let version = if let Some((version, package)) = version.split_once(' ') {
+        let package = package.strip_prefix('(')?.strip_suffix(')')?;
+        if package.trim().is_empty() || package.contains(['(', ')']) {
+            return None;
+        }
+        version
+    } else {
+        version
+    };
+    let (major, suffix) = version.split_at(version.bytes().take_while(u8::is_ascii_digit).count());
+    let decimal = |text: &str| {
+        !text.is_empty()
+            && (text.len() == 1 || !text.starts_with('0'))
+            && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    if !decimal(major) {
+        return None;
+    }
+    let major = major.parse().ok()?;
+    let valid_suffix = if let Some(minor) = suffix.strip_prefix('.') {
+        decimal(minor)
+    } else if let Some(number) = suffix
+        .strip_prefix("beta")
+        .or_else(|| suffix.strip_prefix("rc"))
+    {
+        decimal(number) && number != "0"
+    } else {
+        suffix == "devel"
+    };
+    valid_suffix.then_some(major)
 }
 
 /// The first line of the version output, reduced to printable ASCII and bounded, for the manifest.

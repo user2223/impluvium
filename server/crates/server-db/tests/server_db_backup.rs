@@ -15,6 +15,7 @@
 //! drops them at the end, also when the test fails.
 
 use std::fs;
+use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -22,10 +23,16 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use server_db::backup::{
-    BackupContext, BackupKind, BackupMode, BackupOutcome, ToolFailure, ToolPaths,
+    BackupContext, BackupError, BackupKind, BackupMode, BackupOutcome, ToolFailure, ToolPaths,
     backup_before_migration, backup_manual,
 };
+use server_db::instance::{DataMarker, InstanceId, LAYOUT_VERSION, read_marker, write_marker};
+use server_db::start_guard::{
+    IdentityRefusal, InstanceKeys, KeyError, LoadedKeys, PublicKeys, StartError, StartKind,
+    StartOptions, start,
+};
 use server_db::{Database, DatabaseUrl, PoolOptions};
+use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
 const URL_VARIABLE: &str = "IMPLUVIUM_TEST_DATABASE_URL";
@@ -34,7 +41,44 @@ const URL_VARIABLE: &str = "IMPLUVIUM_TEST_DATABASE_URL";
 /// the content public key and key identifier derived from it.
 const CONTENT_PUBLIC_KEY: &str = "5f5603361a832deb6ae7edfbafa292396c2158650ae6d267fd10416f8eb36e8d";
 const CONTENT_KEY_ID: &str = "e3176bf3bff6f8e7";
+const TICKET_KEY_ID: &str = "417b006e05e6fbee";
 const INSTANCE_ID: &str = "0b3c1e9a-0000-4000-8000-000000000001";
+
+fn unhex<const N: usize>(text: &str) -> [u8; N] {
+    assert_eq!(text.len(), N * 2);
+    std::array::from_fn(|index| u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).unwrap())
+}
+
+fn public_keys() -> PublicKeys {
+    PublicKeys {
+        content_public_key: unhex(CONTENT_PUBLIC_KEY),
+        content_key_id: unhex(CONTENT_KEY_ID),
+        ticket_key_id: unhex(TICKET_KEY_ID),
+    }
+}
+
+struct FixtureKeys<'a>(&'a Path);
+
+impl InstanceKeys for FixtureKeys<'_> {
+    fn existing(&self) -> Result<Option<LoadedKeys>, KeyError> {
+        let bytes = fs::read(self.0.join("instance.key"))
+            .map_err(|_| KeyError::new("the fixture key could not be read"))?;
+        let instance_key = std::array::from_fn(|index| index as u8);
+        if bytes.as_slice() != instance_key.as_slice() {
+            return Err(KeyError::new(
+                "the fixture key differs from the known-answer key",
+            ));
+        }
+        Ok(Some(LoadedKeys {
+            public: public_keys(),
+            instance_key,
+        }))
+    }
+
+    fn create(&self) -> Result<PublicKeys, KeyError> {
+        panic!("this fixture always uses its existing key")
+    }
+}
 
 fn admin_url() -> String {
     match std::env::var("IMPLUVIUM_TEST_DATABASE_URL") {
@@ -166,6 +210,19 @@ impl Instance {
         .execute(db.pool())
         .await
         .expect("the binding is inserted");
+        sqlx::query(
+            "INSERT INTO ticket_key_generation (generation, key_id, switch_at) VALUES (1, $1, now())",
+        )
+        .bind(public_keys().ticket_key_id.to_vec())
+        .execute(db.pool())
+        .await
+        .expect("the ticket binding is inserted");
+        sqlx::query(
+            "INSERT INTO instance_initialisation (state, completed_at) VALUES ('completed', now())",
+        )
+        .execute(db.pool())
+        .await
+        .expect("the instance is marked complete");
         db.close().await;
 
         let data = std::env::temp_dir().join(unique("impluvium-backup-data"));
@@ -175,7 +232,14 @@ impl Instance {
         options.write(true).create_new(true).mode(0o600);
         std::io::Write::write_all(&mut options.open(data.join("instance.key")).unwrap(), &key)
             .unwrap();
-        fs::write(data.join(".impluvium-instance"), INSTANCE_ID).unwrap();
+        write_marker(
+            &data,
+            &DataMarker {
+                instance_id: InstanceId::parse(INSTANCE_ID).unwrap(),
+                layout_version: LAYOUT_VERSION,
+            },
+        )
+        .unwrap();
         Self {
             url,
             data,
@@ -272,10 +336,29 @@ fn restore_outcome_is_acceptable(
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL) and the PostgreSQL client tools"]
-async fn a_manual_backup_restores_into_a_new_database() {
+async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive() {
     let instance = Instance::new().await;
     let owner = instance.context(BackupKind::Manual, &DatabaseUrl::new(&instance.url));
-    let set = backup_manual(&owner.with(&instance, None))
+    let context = owner.with(&instance, None);
+    let public = public_keys();
+    let adapter = FixtureKeys(&instance.data);
+    let running = start(&StartOptions::new(&owner.url, &instance.data, &adapter))
+        .await
+        .expect("the instance starts");
+    assert!(matches!(
+        backup_manual(&context, &public).await,
+        Err(StartError::AnotherServerOwns)
+    ));
+    running.owner.release().await;
+    let mut wrong = public.clone();
+    wrong.content_key_id[0] ^= 1;
+    assert!(matches!(
+        backup_manual(&context, &wrong).await,
+        Err(StartError::Identity(IdentityRefusal::KeyMismatch))
+    ));
+    assert!(!instance.data.join("backups").exists());
+
+    let set = backup_manual(&context, &public)
         .await
         .expect("the backup succeeds");
 
@@ -304,7 +387,7 @@ async fn a_manual_backup_restores_into_a_new_database() {
         "\"kind\": \"manual\"".to_owned(),
         format!("\"instance_id\": \"{INSTANCE_ID}\""),
         "\"layout_version\": 1".to_owned(),
-        "\"data_marker\": true".to_owned(),
+        "\"journal_format\": 0".to_owned(),
         "\"name\": \"database.dump\"".to_owned(),
     ] {
         assert!(manifest.contains(&expected), "{expected} in {manifest}");
@@ -341,12 +424,28 @@ async fn a_manual_backup_restores_into_a_new_database() {
         "pg_restore failed: {}\n{stderr}",
         output.status
     );
-    let marker = fs::read_to_string(set.path.join(".impluvium-instance")).unwrap();
+    let restored_data = instance.data.join("restored-data");
+    fs::create_dir(&restored_data).unwrap();
+    let copy = Command::new("cp")
+        .arg("-a")
+        .arg(set.path.join("instance.key"))
+        .arg(set.path.join(".impluvium-instance"))
+        .arg(&restored_data)
+        .status()
+        .expect("cp starts");
+    assert!(copy.success());
+    for name in ["instance.key", ".impluvium-instance"] {
+        let source = fs::metadata(instance.data.join(name)).unwrap();
+        let target = fs::metadata(restored_data.join(name)).unwrap();
+        assert_eq!(source.len(), target.len());
+        assert_eq!(source.modified().unwrap(), target.modified().unwrap());
+    }
+    let marker = read_marker(&restored_data).unwrap().unwrap();
     let instance_id: String = sqlx::query_scalar("SELECT instance_id::text FROM instance_identity")
         .fetch_one(restored.pool())
         .await
         .expect("the identity was restored");
-    assert_eq!(instance_id, marker);
+    assert_eq!(instance_id, marker.instance_id.as_str());
     let public_key: String =
         sqlx::query_scalar("SELECT encode(public_key, 'hex') FROM content_key_binding")
             .fetch_one(restored.pool())
@@ -360,6 +459,102 @@ async fn a_manual_backup_restores_into_a_new_database() {
     assert_eq!(public_key, CONTENT_PUBLIC_KEY);
     assert_eq!(key_id, CONTENT_KEY_ID);
     restored.close().await;
+    let restored_url = DatabaseUrl::new(restored_url);
+    let adapter = FixtureKeys(&restored_data);
+    let restored = start(&StartOptions::new(&restored_url, &restored_data, &adapter))
+        .await
+        .expect("the restored instance starts");
+    assert_eq!(restored.report.kind, StartKind::Normal);
+    restored.owner.release().await;
+
+    assert_operator_archive_readability(&instance).await;
+}
+
+async fn assert_operator_archive_readability(instance: &Instance) {
+    let url = DatabaseUrl::new(&instance.url);
+    let owner = instance.context(pre("1", "2"), &url);
+    let mut context = owner.with(instance, None);
+    let BackupOutcome::Created(good) = backup_before_migration(&context, &public_keys())
+        .await
+        .expect("an automatic set for the locked instance")
+    else {
+        panic!("expected an automatic set");
+    };
+
+    let fixture = instance.data.join("operator-set");
+    assert!(
+        Command::new("cp")
+            .arg("-a")
+            .arg(&good.path)
+            .arg(&fixture)
+            .status()
+            .expect("cp starts")
+            .success()
+    );
+    let script_path = instance.data.join("operator-backup");
+    let mut script = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o700)
+        .open(&script_path)
+        .unwrap();
+    script
+        .write_all(b"#!/bin/sh\nset -e\ncp -a -- \"$1\" \"$2.work\"\nmv -- \"$2.work\" \"$2\"\n")
+        .unwrap();
+    drop(script);
+    context.mode = BackupMode::Command(vec![
+        script_path.to_str().unwrap().to_owned(),
+        fixture.to_str().unwrap().to_owned(),
+    ]);
+    let verified = backup_before_migration(&context, &public_keys())
+        .await
+        .expect("the valid operator set is accepted");
+    assert!(
+        matches!(verified, BackupOutcome::Operator(_)),
+        "{verified:?}"
+    );
+
+    let backups = instance.data.join("backups");
+    let before = entries(&backups);
+    let archive = fixture.join("database.dump");
+    let full = fs::read(&archive).unwrap();
+    let magic = b"PGDMP";
+    assert!(full.starts_with(magic));
+    for (reason, bytes) in [
+        ("truncated custom archive", &full[..magic.len()]),
+        ("garbage archive", b"not a PostgreSQL archive".as_slice()),
+    ] {
+        fs::write(&archive, bytes).unwrap();
+
+        // Update the manifest so the invalid archive reaches the pg_restore check.
+        let stat = fs::metadata(&archive).unwrap();
+        let mtime_ns = stat.modified().unwrap().duration_since(UNIX_EPOCH).unwrap();
+        let mtime_ns = i64::try_from(mtime_ns.as_nanos()).unwrap();
+        let digest = Sha256::digest(bytes);
+        let hash: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        let manifest_path = fixture.join("manifest.json");
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        let entry = manifest["files"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|entry| entry["name"] == "database.dump")
+            .unwrap();
+        entry["size"] = stat.len().into();
+        entry["mtime_ns"] = mtime_ns.into();
+        entry["sha256"] = hash.into();
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+
+        let error = backup_before_migration(&context, &public_keys())
+            .await
+            .expect_err(reason);
+        assert!(
+            matches!(error, StartError::Backup(BackupError::InvalidDump)),
+            "{reason}: {error}"
+        );
+        assert_eq!(entries(&backups), before);
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -371,6 +566,7 @@ async fn four_pre_migration_backups_keep_the_three_newest_and_every_manual_set()
         &instance
             .context(BackupKind::Manual, &url)
             .with(&instance, None),
+        &public_keys(),
     )
     .await
     .expect("the manual backup succeeds");
@@ -380,7 +576,7 @@ async fn four_pre_migration_backups_keep_the_three_newest_and_every_manual_set()
             pre(&format!("{number:04}"), &format!("{:04}", number + 1)),
             &url,
         );
-        match backup_before_migration(&owner.with(&instance, None))
+        match backup_before_migration(&owner.with(&instance, None), &public_keys())
             .await
             .expect("the backup succeeds")
         {
@@ -404,6 +600,7 @@ async fn a_missing_tool_fails_and_the_previous_set_survives() {
         &instance
             .context(BackupKind::Manual, &url)
             .with(&instance, None),
+        &public_keys(),
     )
     .await
     .expect("the first backup succeeds");
@@ -414,16 +611,16 @@ async fn a_missing_tool_fails_and_the_previous_set_survives() {
         pg_restore: PathBuf::from("/nonexistent-impluvium-dir/pg_restore"),
     };
     let owner = instance.context(BackupKind::Manual, &url);
-    let error = backup_manual(&owner.with(&instance, Some(tools)))
+    let error = backup_manual(&owner.with(&instance, Some(tools)), &public_keys())
         .await
         .expect_err("a missing tool fails the backup");
     assert!(
         matches!(
             error,
-            server_db::backup::BackupError::Tool {
+            StartError::Backup(BackupError::Tool {
                 reason: ToolFailure::Missing,
                 ..
-            }
+            })
         ),
         "{error}"
     );

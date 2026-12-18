@@ -14,6 +14,8 @@ use crate::instance::{DataMarker, InstanceId, LAYOUT_VERSION};
 /// What the database says about the instance.
 #[derive(Clone, Debug, Default)]
 pub(super) struct DbFacts {
+    /// Whether the infrastructure tables exist, including before the identity row is inserted.
+    pub instance_tables: bool,
     /// Identifier and layout version of the instance row.
     pub instance: Option<(InstanceId, i32)>,
     pub initialisation: Option<InitialisationState>,
@@ -176,9 +178,6 @@ pub(super) fn decide(
             }
         };
     };
-    if *layout != LAYOUT_VERSION {
-        return Err(R::UnsupportedLayout);
-    }
     match db.initialisation {
         None => Err(R::Inconsistent),
         Some(InitialisationState::Started) => {
@@ -188,8 +187,8 @@ pub(super) fn decide(
             match (marker, keys) {
                 (None, None) => Ok(Plan::Resume(InitStep::Marker)),
                 (Some(marker), keys) if marker.instance_id == *id => {
-                    if marker.layout_version != LAYOUT_VERSION {
-                        return Err(R::UnsupportedLayout);
+                    if marker.layout_version != *layout {
+                        return Err(R::LayoutMismatch);
                     }
                     Ok(Plan::Resume(if keys.is_some() {
                         InitStep::Bind
@@ -336,6 +335,7 @@ mod tests {
 
     fn completed() -> DbFacts {
         DbFacts {
+            instance_tables: true,
             instance: Some((id(ID), LAYOUT_VERSION)),
             initialisation: Some(InitialisationState::Completed),
             binding_rows: 1,
@@ -385,16 +385,16 @@ mod tests {
     }
 
     #[test]
-    fn a_marker_with_an_unsupported_layout_stops_a_resume_before_any_write() {
+    fn a_marker_with_a_different_layout_stops_a_resume_before_any_write() {
         let mut newer = marker(ID);
         newer.layout_version = LAYOUT_VERSION + 1;
         assert_eq!(
             decide(&started(), Some(&newer), None, None),
-            Err(R::UnsupportedLayout)
+            Err(R::LayoutMismatch)
         );
         assert_eq!(
             decide(&started(), Some(&newer), Some(&keys()), None),
-            Err(R::UnsupportedLayout)
+            Err(R::LayoutMismatch)
         );
     }
 
@@ -511,7 +511,7 @@ mod tests {
         layout.instance = Some((id(ID), LAYOUT_VERSION + 1));
         assert_eq!(
             decide(&layout, Some(&marker), Some(&keys), None),
-            Err(R::UnsupportedLayout)
+            Err(R::LayoutMismatch)
         );
         let mut marker_layout = self::marker(ID);
         marker_layout.layout_version = LAYOUT_VERSION + 1;
