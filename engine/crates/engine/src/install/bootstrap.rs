@@ -609,5 +609,4 @@ fn identity_changed() -> Error {
     PlatformError::new(ErrorKind::IdentityChanged).into()
 }
 
-#[cfg(test)]
 mod tests;

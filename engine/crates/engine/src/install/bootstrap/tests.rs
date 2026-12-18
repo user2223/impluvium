@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: 0BSD
 
+#![cfg(test)]
+
 use std::{cell::Cell, rc::Rc};
 
 use impluvium_protocol::{
