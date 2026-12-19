@@ -7,6 +7,9 @@
 
 pub mod credential;
 pub mod identity;
+pub mod import_conflict;
+pub mod object;
 pub mod permissions;
 pub mod policy;
 pub mod principal;
+pub mod purge;

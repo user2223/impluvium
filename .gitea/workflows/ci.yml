@@ -423,6 +423,8 @@ jobs:
           # A disposable value for a database that exists only for this job and is reachable only from it.
           # It is not a secret: this workflow has none. A service needs its password when it starts.
           POSTGRES_PASSWORD: disposable-ci-password
+          # The service images include this locale. initdb also imports the ICU collations.
+          POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=libc --locale=en_US.utf8"
         options: "--health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12"
     env:
       IMPLUVIUM_TEST_DATABASE_URL: postgres://postgres:disposable-ci-password@postgres:5432/postgres
@@ -525,6 +527,17 @@ jobs:
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-tests.txt")
           test "$passed" = "15"
+      - name: Unicode collation test (must run and pass)
+        run: |
+          set +e
+          cargo test --locked -p server-db --test server_db_unicode -- --ignored --test-threads=1 \
+            > "$RUNNER_TEMP/server-db-unicode-tests.txt" 2>&1
+          test_status=$?
+          set -e
+          cat "$RUNNER_TEMP/server-db-unicode-tests.txt"
+          test "$test_status" -eq 0
+          grep -q '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' \
+            "$RUNNER_TEMP/server-db-unicode-tests.txt"
       - name: Backup tests (real pg_dump and pg_restore against this server, every test must run and pass)
         run: |
           set +e
