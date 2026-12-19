@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) = 1 AS \"has_singleton!\" FROM server_settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "has_singleton!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1ee6bc7b8701f2e7cd933c6cfbaf8989dcc145044f7306f432c290a11c51d952"
+}

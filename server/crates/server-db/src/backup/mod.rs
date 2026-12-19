@@ -712,7 +712,7 @@ mod tests {
     use std::time::Instant;
 
     use crate::instance::{DataMarker, InstanceId, write_marker};
-    use crate::start_guard::compatibility::INFRASTRUCTURE;
+    use crate::start_guard::compatibility::DOMAIN_BASELINE;
     use crate::start_guard::{BackupReport, recover_existing};
 
     const PASSWORD: &str = "pwmarker";
@@ -756,7 +756,7 @@ mod tests {
                 &data,
                 &DataMarker {
                     instance_id: InstanceId::parse(INSTANCE_ID).unwrap(),
-                    layout_version: INFRASTRUCTURE.layout_version,
+                    layout_version: DOMAIN_BASELINE.layout_version,
                 },
             )
             .unwrap();
@@ -832,7 +832,7 @@ mod tests {
         BackupFacts {
             server_version_num: version,
             instance_id: INSTANCE_ID,
-            format: &INFRASTRUCTURE,
+            format: &DOMAIN_BASELINE,
         }
     }
 
@@ -914,8 +914,8 @@ mod tests {
         assert_eq!(manifest.format, 2);
         assert_eq!(manifest.kind, "manual");
         assert_eq!(manifest.instance_id, INSTANCE_ID);
-        assert_eq!(manifest.layout_version, INFRASTRUCTURE.layout_version);
-        assert_eq!(manifest.journal_format, INFRASTRUCTURE.journal_format);
+        assert_eq!(manifest.layout_version, DOMAIN_BASELINE.layout_version);
+        assert_eq!(manifest.journal_format, DOMAIN_BASELINE.journal_format);
         assert_eq!(manifest.postgres_server_version_num, 160_004);
         assert_eq!(manifest.pg_dump_version, "pg_dump (PostgreSQL) 18.7");
         assert_eq!(
@@ -1476,7 +1476,7 @@ mod tests {
         context.mode = BackupMode::Off;
         let format = Format {
             recovery: None,
-            ..INFRASTRUCTURE
+            ..DOMAIN_BASELINE
         };
         let facts = BackupFacts {
             format: &format,
@@ -1510,7 +1510,7 @@ mod tests {
         (
             Format {
                 roots: &["managed"],
-                ..INFRASTRUCTURE
+                ..DOMAIN_BASELINE
             },
             modified,
         )

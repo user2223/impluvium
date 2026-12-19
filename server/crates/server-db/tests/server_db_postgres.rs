@@ -113,6 +113,10 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 impl TestDb {
     async fn new() -> Self {
+        Self::with_pool_options(&options()).await
+    }
+
+    async fn with_pool_options(options: &PoolOptions) -> Self {
         let admin_url = admin_url();
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -135,7 +139,7 @@ impl TestDb {
             name: name.clone(),
         };
         let url = DatabaseUrl::new(with_database(&admin_url, &name));
-        let db = Database::connect(&url, &options())
+        let db = Database::connect(&url, options)
             .await
             .expect("the pool connects to the new database");
         Self { db, _drop: guard }
@@ -190,6 +194,17 @@ impl TestDb {
 const UNIQUE_VIOLATION: &str = "23505";
 const CHECK_VIOLATION: &str = "23514";
 
+const INSERT_SOURCE: &str = "INSERT INTO library_sources (id, name, root_path, updated_at) \
+    VALUES (gen_random_uuid(), 'Library', '/library', now())";
+const INSERT_GAME: &str = "INSERT INTO games \
+    (id, library_source_id, relative_path, name, short_description, description, updated_at) \
+    SELECT gen_random_uuid(), id, 'example', 'Example', '', '', now() FROM library_sources";
+const INSERT_VERSION: &str = "INSERT INTO versions (id, game_id, name, sort_key, updated_at) \
+    SELECT gen_random_uuid(), id, 'First', '1', now() FROM games";
+const INSERT_OBJECT: &str = "INSERT INTO stored_objects \
+    (id, sha256, size, mime, purpose, visibility) \
+    VALUES (gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 1, 'image/png', 'server_logo', 'public')";
+
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn a_fresh_database_migrates() {
@@ -206,6 +221,97 @@ async fn a_fresh_database_migrates() {
     .expect("the history is readable");
     assert_eq!(applied, vec![(1, true)]);
     assert_eq!(MIGRATOR.migrations.len(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
+    let test = TestDb::with_pool_options(&PoolOptions {
+        max_connections: 1,
+        ..options()
+    })
+    .await;
+    // The test uses a single connection sequentially until the migration fails.
+    let old_pid = test.number("SELECT pg_backend_pid()::bigint").await;
+    test.run("CREATE TABLE users (collision boolean)").await;
+    assert!(matches!(
+        test.db.migrate().await,
+        Err(DbError::Migrate(MigrateFailure::Execution))
+    ));
+
+    assert_ne!(
+        test.number("SELECT pg_backend_pid()::bigint").await,
+        old_pid
+    );
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let session_or_lock: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE pid = $1) \
+                      OR EXISTS (SELECT 1 FROM pg_locks WHERE pid = $1 AND locktype = 'advisory')",
+            )
+            .bind(i32::try_from(old_pid).expect("a PostgreSQL PID fits int4"))
+            .fetch_one(test.db.pool())
+            .await
+            .expect("the old session and its locks can be checked");
+            if !session_or_lock {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the failed migration session and its advisory lock are gone");
+
+    test.run("DROP TABLE users").await;
+    test.db.migrate().await.expect("a fresh migration succeeds");
+    assert_eq!(
+        test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
+            .await,
+        1
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn cancelling_a_migration_releases_its_session_lock() {
+    let test = TestDb::migrated().await;
+    let mut observer = test.db.pool().acquire().await.unwrap();
+    let mut barrier = observer.begin().await.unwrap();
+    sqlx::query("LOCK TABLE _sqlx_migrations IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *barrier)
+        .await
+        .unwrap();
+
+    // The table lock holds the migrator in place after it takes its advisory lock.
+    let wait_for_lock = async {
+        loop {
+            let locked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted \
+                 AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))",
+            )
+            .fetch_one(&mut *barrier)
+            .await
+            .unwrap();
+            if locked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    // The select drops the pending migration future before the table lock is released.
+    tokio::select! {
+        biased;
+        observed = tokio::time::timeout(Duration::from_secs(5), wait_for_lock) => {
+            observed.expect("the migration must hold the advisory lock before cancellation");
+        }
+        result = test.db.migrate() => panic!("the migration finished before cancellation: {result:?}"),
+    }
+    barrier.commit().await.unwrap();
+
+    tokio::time::timeout(Duration::from_secs(5), MIGRATOR.run(&mut *observer))
+        .await
+        .expect("an independent session must be able to acquire the advisory lock")
+        .expect("the next migration succeeds");
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -240,79 +346,279 @@ async fn the_schema_has_exactly_the_expected_tables() {
         [
             "_sqlx_migrations",
             "content_key_binding",
+            "games",
             "instance_identity",
             "instance_initialisation",
+            "library_sources",
+            "server_settings",
+            "stored_objects",
             "ticket_key_generation",
+            "users",
+            "versions",
         ]
     );
 }
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
-async fn the_schema_has_exactly_the_expected_constraints() {
+async fn the_product_schema_matches_its_snapshot() {
     let test = TestDb::migrated().await;
-    // Primary key, unique and check constraints; not-null constraints are
-    // catalog entries only on newer servers and are checked by the column tests.
-    let mut found = test
-        .text_column(
-            "SELECT c.conname::text FROM pg_constraint c \
-             JOIN pg_class t ON t.oid = c.conrelid \
-             JOIN pg_namespace n ON n.oid = t.relnamespace \
-             WHERE n.nspname = 'public' AND c.contype IN ('p', 'u', 'c') \
-             AND t.relname NOT LIKE '\\_sqlx%'",
-        )
-        .await;
-    found.sort();
-    let mut expected = vec![
-        "content_key_binding_ck_algorithm",
-        "content_key_binding_ck_key_id",
-        "content_key_binding_ck_public_key",
-        "content_key_binding_ck_retired",
-        "content_key_binding_pk",
-        "content_key_binding_uq_public_key",
-        "instance_identity_ck_layout_version",
-        "instance_identity_ck_singleton",
-        "instance_identity_pk",
-        "instance_initialisation_ck_completed",
-        "instance_initialisation_ck_order",
-        "instance_initialisation_ck_singleton",
-        "instance_initialisation_ck_state",
-        "instance_initialisation_pk",
-        "ticket_key_generation_ck_generation",
-        "ticket_key_generation_ck_key_id",
-        "ticket_key_generation_pk",
-        "ticket_key_generation_uq_switch_at",
-    ];
-    expected.sort();
-    assert_eq!(found, expected);
-
-    let indexes = test
-        .text_column(
-            "SELECT indexname::text FROM pg_indexes \
-             WHERE schemaname = 'public' AND tablename NOT LIKE '\\_sqlx%'",
-        )
-        .await;
+    let actual = test
+        .text_column(include_str!("fixtures/schema/product-catalog.sql"))
+        .await
+        .join("\n");
+    let expected = include_str!("fixtures/schema/product-catalog.txt").trim_end();
     assert!(
-        indexes
-            .iter()
-            .any(|name| name == "content_key_binding_uq_active"),
-        "{indexes:?}"
+        expected == actual,
+        "product schema differs from the checked-in snapshot. Complete actual snapshot:\n{actual}"
     );
+    test.run("ALTER TABLE games ALTER COLUMN name TYPE text COLLATE \"C\"")
+        .await;
+    test.run("ALTER TABLE server_settings DISABLE TRIGGER server_settings_keep_singleton")
+        .await;
+    let changed = test
+        .text_column(include_str!("fixtures/schema/product-catalog.sql"))
+        .await;
+    assert!(changed.iter().any(|entry| {
+        entry.starts_with("column games.name ") && entry.ends_with("collation=pg_catalog.\"C\"")
+    }));
+    assert!(changed.iter().any(|entry| {
+        entry.starts_with("trigger CREATE TRIGGER server_settings_keep_singleton ")
+            && entry.ends_with("enabled=D")
+    }));
+}
 
-    let nullable = test
-        .text_column(
-            "SELECT table_name::text || '.' || column_name::text FROM information_schema.columns \
-             WHERE table_schema = 'public' AND table_name <> '_sqlx_migrations' \
-             AND is_nullable = 'YES' ORDER BY 1",
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn settings_are_seeded_and_only_one_row_is_permitted() {
+    let test = TestDb::migrated().await;
+    assert_eq!(test.number("SELECT count(*) FROM server_settings").await, 1);
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM server_settings WHERE singleton AND logo_object_id IS NULL \
+             AND server_name = 'impluvium' AND metadata_providers = '{}' \
+             AND save_slot_count_limit = 5 AND save_slot_size_limit = 10485760 \
+             AND save_slot_history_limit = 3 AND show_game_panel_text_decoration"
         )
+        .await,
+        1
+    );
+    assert_eq!(
+        test.rejected("INSERT INTO server_settings (updated_at) VALUES (now())")
+            .await,
+        UNIQUE_VIOLATION
+    );
+    assert_eq!(
+        test.rejected("INSERT INTO server_settings (singleton, updated_at) VALUES (false, now())")
+            .await,
+        CHECK_VIOLATION
+    );
+    for sql in ["DELETE FROM server_settings", "TRUNCATE server_settings"] {
+        assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
+    }
+    test.run("UPDATE server_settings SET server_name = 'Example Library'")
         .await;
     assert_eq!(
-        nullable,
-        [
-            "content_key_binding.retired_at",
-            "instance_initialisation.completed_at"
-        ]
+        test.number("SELECT count(*) FROM server_settings WHERE server_name = 'Example Library'")
+            .await,
+        1
     );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn library_keys_include_archived_rows_and_sort_keys_can_repeat() {
+    let test = TestDb::migrated().await;
+    test.run(INSERT_SOURCE).await;
+    test.run(INSERT_GAME).await;
+    test.run(INSERT_VERSION).await;
+    test.run("UPDATE games SET archived_at = now()").await;
+    test.run("UPDATE versions SET archived_at = now()").await;
+    assert_eq!(test.rejected(INSERT_GAME).await, UNIQUE_VIOLATION);
+    assert_eq!(test.rejected(INSERT_VERSION).await, UNIQUE_VIOLATION);
+    test.run(
+        "INSERT INTO versions (id, game_id, name, sort_key, updated_at) \
+         SELECT gen_random_uuid(), id, 'Second', '1', now() FROM games",
+    )
+    .await;
+    test.run(INSERT_SOURCE).await;
+    test.run(
+        "INSERT INTO games \
+         (id, library_source_id, relative_path, name, short_description, description, updated_at) \
+         SELECT gen_random_uuid(), id, 'example', 'Example', '', '', now() FROM library_sources \
+         WHERE id NOT IN (SELECT library_source_id FROM games)",
+    )
+    .await;
+    for sql in [
+        "UPDATE games SET relative_path = '../outside'",
+        "UPDATE games SET relative_path = '/outside'",
+        "UPDATE library_sources SET root_path = 'library'",
+        "UPDATE library_sources SET root_path = '/library/../outside'",
+        "UPDATE library_sources SET root_path = '//'",
+        "UPDATE library_sources SET root_path = '/library//games'",
+        "UPDATE library_sources SET root_path = '/library/'",
+    ] {
+        assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
+    }
+    test.run("UPDATE library_sources SET root_path = '/'").await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn stored_object_generation_and_size_are_positive_and_bounded() {
+    let test = TestDb::migrated().await;
+    test.run(INSERT_OBJECT).await;
+    assert_eq!(
+        test.number("SELECT generation::bigint FROM stored_objects")
+            .await,
+        1
+    );
+    test.run("UPDATE stored_objects SET generation = 18446744073709551615")
+        .await;
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM stored_objects \
+             WHERE generation = 18446744073709551615 AND size = 1"
+        )
+        .await,
+        1
+    );
+    test.run("UPDATE stored_objects SET size = 18446744073709551615")
+        .await;
+    assert_eq!(
+        test.number("SELECT count(*) FROM stored_objects WHERE size = 18446744073709551615")
+            .await,
+        1
+    );
+    for sql in [
+        "UPDATE stored_objects SET generation = 0",
+        "UPDATE stored_objects SET generation = 18446744073709551616",
+        "UPDATE stored_objects SET size = 0",
+        "UPDATE stored_objects SET size = 18446744073709551616",
+        "UPDATE stored_objects SET size = 'NaN'",
+    ] {
+        assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn owner_visible_objects_require_an_owner() {
+    let test = TestDb::migrated().await;
+    test.run(INSERT_OBJECT).await;
+    assert_eq!(
+        test.rejected("UPDATE stored_objects SET visibility = 'owner'")
+            .await,
+        CHECK_VIOLATION
+    );
+    test.run(
+        "INSERT INTO users (id, username, username_normalized, email, display_name, updated_at) \
+         VALUES (gen_random_uuid(), 'example', 'example', 'user@example.test', 'Example', now())",
+    )
+    .await;
+    test.run(
+        "UPDATE stored_objects SET visibility = 'owner', owner_user_id = (SELECT id FROM users)",
+    )
+    .await;
+    assert_eq!(
+        test.rejected("UPDATE stored_objects SET owner_user_id = NULL")
+            .await,
+        CHECK_VIOLATION
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_version_needs_complete_manifest_metadata_to_be_ready() {
+    let test = TestDb::migrated().await;
+    test.run(INSERT_SOURCE).await;
+    test.run(INSERT_GAME).await;
+    test.run(INSERT_VERSION).await;
+    test.run(
+        "INSERT INTO stored_objects (id, sha256, size, mime, purpose, visibility) \
+         VALUES (gen_random_uuid(), decode(repeat('ab', 32), 'hex'), 1, \
+         'application/vnd.impluvium.manifest.v3+protobuf', 'manifest', 'users')",
+    )
+    .await;
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM versions WHERE status = 'pending' AND manifest_id IS NULL"
+        )
+        .await,
+        1
+    );
+    for sql in [
+        "UPDATE versions SET status = 'ready'",
+        "UPDATE versions SET status = 'unknown'",
+        "UPDATE versions SET manifest_id = decode(repeat('ab', 32), 'hex')",
+    ] {
+        assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
+    }
+    test.run(
+        "UPDATE versions SET status = 'ready', manifest_object_id = (SELECT id FROM stored_objects), \
+         manifest_id = decode(repeat('ab', 32), 'hex'), manifest_format = 3, \
+         descriptor_revision = 18446744073709551615, manifest_size = 1, \
+         file_count = 1, total_size = 18446744073709551615, chunk_count = 1",
+    )
+    .await;
+    test.run("UPDATE versions SET manifest_size = 536870912")
+        .await;
+    for sql in [
+        "UPDATE versions SET manifest_format = 2",
+        "UPDATE versions SET descriptor_revision = 0",
+        "UPDATE versions SET descriptor_revision = 18446744073709551616",
+        "UPDATE versions SET manifest_size = 0",
+        "UPDATE versions SET manifest_size = 536870913",
+        "UPDATE versions SET total_size = 18446744073709551616",
+    ] {
+        assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn object_foreign_keys_restrict_deletion() {
+    let test = TestDb::migrated().await;
+    test.run(INSERT_OBJECT).await;
+    test.run("UPDATE server_settings SET logo_object_id = (SELECT id FROM stored_objects)")
+        .await;
+    // PostgreSQL 16 and 17 report foreign_key_violation. PostgreSQL 18 reports restrict_violation.
+    let code = test.rejected("DELETE FROM stored_objects").await;
+    assert!(
+        matches!(code.as_str(), "23503" | "23001"),
+        "unexpected SQLSTATE: {code}"
+    );
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM pg_constraint WHERE contype = 'f' \
+             AND confrelid = 'public.stored_objects'::regclass AND confdeltype <> 'r'"
+        )
+        .await,
+        0
+    );
+    test.run("UPDATE server_settings SET logo_object_id = NULL")
+        .await;
+    test.run("DELETE FROM stored_objects").await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn every_foreign_key_has_a_matching_index_prefix() {
+    let test = TestDb::migrated().await;
+    let missing = test
+        .text_column(
+            "SELECT k.conname::text FROM pg_constraint k \
+             WHERE k.connamespace = 'public'::regnamespace AND k.contype = 'f' \
+               AND NOT EXISTS (SELECT 1 FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid \
+                 JOIN pg_am a ON a.oid = c.relam \
+                 WHERE i.indrelid = k.conrelid AND i.indisvalid AND i.indisready \
+                   AND a.amname = 'btree' AND i.indpred IS NULL \
+                   AND i.indnkeyatts >= cardinality(k.conkey) \
+                   AND ARRAY(SELECT col FROM unnest(i.indkey) WITH ORDINALITY AS key(col, position) \
+                             WHERE position <= cardinality(k.conkey) ORDER BY position) = k.conkey)",
+        )
+        .await;
+    assert!(missing.is_empty(), "unindexed foreign keys: {missing:?}");
 }
 
 #[tokio::test(flavor = "current_thread")]

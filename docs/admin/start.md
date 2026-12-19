@@ -32,9 +32,9 @@ before starting it, including after a restore.
    writing. It keeps the lock as long as it runs. See [DATA ownership](#data-ownership).
 4. **PostgreSQL version.** PostgreSQL 16, 17 and 18 are supported. An older major version is refused; a newer
    one starts with a warning.
-5. **Database start guard.** The server takes the database lock, checks that database, data directory and
-   instance key belong together, makes the backup before pending migrations, applies them and, on the very
-   first start, initialises the instance. See [Upgrades](upgrades.md) and [Backups](backup.md).
+5. **Database start guard.** The server takes the database lock and checks the migration history, collation
+   and instance binding. It makes the backup before pending migrations, applies them and, on the first
+   start, initialises the instance. See [Upgrades](upgrades.md) and [Backups](backup.md).
 6. **Connection pool,** sized by `IMPLUVIUM_DB_POOL_MAX` and `IMPLUVIUM_DB_TIMEOUT_SECS`.
 7. **Listener.** The server binds `IMPLUVIUM_LISTEN` (default `127.0.0.1:8080`; a container needs an address
    other than loopback) and answers requests. `GET /api/health/ready` returns `200` from this point on.
@@ -49,12 +49,31 @@ before starting it, including after a restore.
 | `the data directory is not writable and searchable by its owner` | Give the owner write and search permissions and make the DATA mount writable. |
 | `the data directory can be written by its group or by other users` | Remove those rights, for example `chmod go-w`. |
 | `PostgreSQL N is not supported` | Upgrade PostgreSQL to version 16 or newer. |
+| `the database must use UTF8 and the libc en_US.utf8 locale` | Provision a database with the settings below. |
+| `the database collation version does not match the installed version` | Rebuild affected indexes before refreshing the recorded version. |
+| `development baseline N was replaced` | Create a fresh instance with an empty database and DATA directory. Keep the matching database and DATA of the earlier development instance together. |
 | `foreign database or foreign data directory` and the other identity messages | Database, data directory and instance key do not belong together, for example after restoring only one of them. Nothing was changed. Restore the matching parts. |
 | `empty database with existing data directory` | The database is empty but the data directory has data. If you restored the data directory and want to use a new database with it, see below. |
 | `IMPLUVIUM_SPA_DIR is required to start` | The setting is missing. Point it at the built web application. |
 | `IMPLUVIUM_SPA_DIR: ...` | The web application directory is missing, does not match its manifest, or exceeds a size limit. Rebuild or redeploy it. |
 | `IMPLUVIUM_EMOJI_DIR: ...` | The emoji directory is missing, holds something other than plain `<code point>.svg` files, or exceeds a limit. |
 | `cannot listen on the configured address` | The address in `IMPLUVIUM_LISTEN` is in use or not available on this machine. |
+
+## Database collation
+
+The PostgreSQL host needs the libc locale `en_US.utf8`. The alias `en_US.UTF-8` also works.
+Create the empty database using UTF8 and that locale for both sorting and character classification.
+
+```sh
+createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=en_US.utf8 impluvium
+```
+
+Before changing the provider's library version, plan a maintenance window and check for ordering
+changes. With writers stopped, rebuild the affected indexes before running
+`ALTER DATABASE impluvium REFRESH COLLATION VERSION`. Other glibc versions are accepted with a
+warning that sorting has not been verified against glibc 2.41, and a mismatch between the installed
+and recorded versions stops startup until affected indexes are rebuilt and the recorded version is
+refreshed.
 
 ## DATA ownership
 

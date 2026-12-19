@@ -16,7 +16,8 @@
 //!    The connection goes to the [`OwnerGuard`], which keeps it open and watches it.
 //! 2. **Read.** Marker, instance key, the migration history (`_sqlx_migrations`) and the instance
 //!    tables are read. A history this build cannot continue (an unknown, a changed or a failed
-//!    migration) is refused here, before anything is changed.
+//!    migration) is refused here, before anything is changed. The database collation must use
+//!    the supported locale and agree with the installed provider version.
 //! 3. **Decide.** Marker, key and database facts are compared (see [`IdentityRefusal`]). Every
 //!    refusal happens before the first write. The result is one of: normal start, first
 //!    initialisation, resuming an interrupted one, or reattaching an empty database.
@@ -86,6 +87,9 @@ pub use decision::{IdentityRefusal, InitStep, MigrationRefusal};
 /// The advisory lock that makes a server the owner of a database: the ASCII text `impluv` and the
 /// number 1. Locks are per database, so servers on different databases never meet.
 pub const INSTANCE_LOCK_KEY: i64 = 0x696d_706c_7576_0001;
+
+/// The glibc collation version used to record the sort goldens.
+pub const COLLATION_REFERENCE_VERSION: &str = "2.41";
 
 /// Longest wait for a connection.
 const CONNECT_LIMIT: Duration = Duration::from_secs(30);
@@ -219,8 +223,14 @@ pub enum StartError {
     Identity(IdentityRefusal),
     /// The migration history does not allow a start.
     Migration(MigrationRefusal),
+    /// The database does not use the supported encoding, provider and locale.
+    DatabaseLocale,
+    /// The recorded collation version is missing or differs from the installed version.
+    DatabaseCollationVersion,
     /// No compatibility directory entry matches the applied migrations and DATA layout.
     UnsupportedFormat,
+    /// The database does not contain exactly one server settings row.
+    SettingsSingleton,
     /// The format is registered but has no recovery adapter.
     MissingRecoveryAdapter,
     /// The backup before the migration failed; nothing was migrated.
@@ -243,9 +253,19 @@ impl fmt::Display for StartError {
             Self::Keys(error) => write!(f, "instance key: {error}"),
             Self::Identity(refusal) => write!(f, "{refusal}"),
             Self::Migration(refusal) => write!(f, "{refusal}"),
+            Self::DatabaseLocale => {
+                f.write_str("the database must use UTF8 and the libc en_US.utf8 locale")
+            }
+            Self::DatabaseCollationVersion => f.write_str(
+                "the database collation version does not match the installed version. \
+                 Rebuild affected indexes before refreshing the recorded version",
+            ),
             Self::UnsupportedFormat => f.write_str(
                 "the database migration history and DATA layout are not a supported format",
             ),
+            Self::SettingsSingleton => {
+                f.write_str("expected exactly one server settings row. Restore a complete backup")
+            }
             Self::MissingRecoveryAdapter => {
                 f.write_str("the database format has no recovery adapter")
             }
@@ -313,6 +333,12 @@ pub enum BackupReport {
     Created { name: String },
 }
 
+/// The database uses a collation version other than the one used for the sort goldens.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CollationNotice {
+    pub actual_version: String,
+}
+
 /// What the caller must tell the operator.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StartReport {
@@ -320,6 +346,8 @@ pub struct StartReport {
     /// Versions of the migrations applied by this start, ascending.
     pub applied_migrations: Vec<i64>,
     pub backup: BackupReport,
+    /// Present when sorting has not been verified against the installed collation version.
+    pub collation_notice: Option<CollationNotice>,
     /// Consequences of the start that the operator must know about; empty for a normal start.
     pub consequences: Vec<&'static str>,
 }
@@ -572,6 +600,86 @@ fn known_migrations() -> Vec<KnownMigration> {
         .collect()
 }
 
+async fn verify_database_collation(
+    conn: &mut PgConnection,
+) -> Result<Option<CollationNotice>, StartError> {
+    let collation = sqlx::query!(
+        r#"WITH collation_versions AS MATERIALIZED (
+            SELECT datcollversion, locale_matches,
+                CASE WHEN locale_matches THEN pg_database_collation_actual_version(oid)
+                END AS actual_version
+            FROM (
+                SELECT oid, datcollversion,
+                    pg_encoding_to_char(encoding) = 'UTF8' AND datlocprovider = 'c'
+                        AND datcollate IN ('en_US.utf8', 'en_US.UTF-8')
+                        AND datctype IN ('en_US.utf8', 'en_US.UTF-8') AS locale_matches
+                FROM pg_catalog.pg_database WHERE datname = current_database()
+            ) database_locale
+        )
+        SELECT CASE WHEN locale_matches THEN COALESCE(datcollversion = actual_version, false)
+            END AS "version_matches?", actual_version AS "actual_version?"
+        FROM collation_versions"#
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(query_failed)?;
+    collation_notice(collation.version_matches, collation.actual_version)
+}
+
+fn collation_notice(
+    version_matches: Option<bool>,
+    actual_version: Option<String>,
+) -> Result<Option<CollationNotice>, StartError> {
+    let actual_version = match (version_matches, actual_version) {
+        (Some(true), Some(actual_version)) => actual_version,
+        (Some(_), _) => return Err(StartError::DatabaseCollationVersion),
+        (None, _) => return Err(StartError::DatabaseLocale),
+    };
+    let differs_from_reference = actual_version != COLLATION_REFERENCE_VERSION;
+    Ok(differs_from_reference.then_some(CollationNotice { actual_version }))
+}
+
+async fn verify_settings_singleton(conn: &mut PgConnection) -> Result<(), StartError> {
+    let has_singleton =
+        sqlx::query_scalar!(r#"SELECT count(*) = 1 AS "has_singleton!" FROM server_settings"#)
+            .fetch_one(conn)
+            .await
+            .map_err(query_failed)?;
+    if has_singleton {
+        Ok(())
+    } else {
+        Err(StartError::SettingsSingleton)
+    }
+}
+
+async fn verify_pristine_domain(conn: &mut PgConnection) -> Result<(), StartError> {
+    // The settings seed and the migration history use the same transaction timestamp.
+    let pristine = sqlx::query_scalar!(
+        r#"SELECT (
+            NOT EXISTS (SELECT 1 FROM users)
+            AND NOT EXISTS (SELECT 1 FROM library_sources)
+            AND NOT EXISTS (SELECT 1 FROM games)
+            AND NOT EXISTS (SELECT 1 FROM versions)
+            AND NOT EXISTS (SELECT 1 FROM stored_objects)
+            AND (SELECT count(*) = 1 AND COALESCE(bool_and(
+                singleton AND server_name = 'impluvium' AND metadata_providers = '{}'::text[]
+                AND save_slot_count_limit = 5 AND save_slot_size_limit = 10485760
+                AND save_slot_history_limit = 3 AND show_game_panel_text_decoration
+                AND logo_object_id IS NULL
+                AND updated_at = (SELECT installed_on FROM _sqlx_migrations WHERE version = 1)
+            ), false) FROM server_settings)
+        ) AS "pristine!""#
+    )
+    .fetch_one(conn)
+    .await
+    .map_err(query_failed)?;
+    if pristine {
+        Ok(())
+    } else {
+        Err(IdentityRefusal::UnboundDatabaseNotPristine.into())
+    }
+}
+
 async fn run_on(
     options: &StartOptions<'_>,
     conn: &mut PgConnection,
@@ -583,6 +691,7 @@ async fn run_on(
     let known = known_migrations();
     let applied = read_applied_migrations(conn).await?;
     let state = classify_migrations(&applied, &known)?;
+    let collation_notice = verify_database_collation(conn).await?;
     let facts = read_facts(conn).await?;
     let format = existing_format(&applied, &facts)?;
     let public = loaded.as_ref().map(|loaded| &loaded.public);
@@ -592,11 +701,18 @@ async fn run_on(
         public,
         options.accept_new_database.as_ref(),
     )?;
+    if format.is_some() {
+        verify_settings_singleton(conn).await?;
+        if matches!(plan, Plan::FirstInit | Plan::Reattach) {
+            verify_pristine_domain(conn).await?;
+        }
+    }
 
     let mut report = StartReport {
         kind: StartKind::Normal,
         applied_migrations: Vec::new(),
         backup: BackupReport::NotNeeded,
+        collation_notice,
         consequences: Vec::new(),
     };
     if !state.pending.is_empty() {
@@ -647,6 +763,7 @@ async fn run_on(
             .run(&mut *conn)
             .await
             .map_err(|error| StartError::Migrate(DbError::from(error)))?;
+        verify_settings_singleton(conn).await?;
         report.applied_migrations = state.pending.clone();
     }
 
@@ -1040,4 +1157,35 @@ async fn read_facts(conn: &mut PgConnection) -> Result<DbFacts, StartError> {
         first_ticket_key_id,
         foreign_relations: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_consistent_collation_version_can_differ_from_the_reference() {
+        // The literal pins the reference the sort goldens were recorded on.
+        assert_eq!(COLLATION_REFERENCE_VERSION, "2.41");
+        assert_eq!(
+            collation_notice(Some(true), Some("2.41".to_owned())).unwrap(),
+            None
+        );
+        assert!(matches!(
+            collation_notice(Some(false), Some(COLLATION_REFERENCE_VERSION.to_owned())),
+            Err(StartError::DatabaseCollationVersion)
+        ));
+        for version in ["2.39", "2.43"] {
+            assert_eq!(
+                collation_notice(Some(true), Some(version.to_owned())).unwrap(),
+                Some(CollationNotice {
+                    actual_version: version.to_owned(),
+                })
+            );
+            assert!(matches!(
+                collation_notice(Some(false), Some(version.to_owned())),
+                Err(StartError::DatabaseCollationVersion)
+            ));
+        }
+    }
 }

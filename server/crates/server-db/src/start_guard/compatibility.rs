@@ -28,31 +28,49 @@ pub(crate) struct Format {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Recovery {
-    Infrastructure,
+    NoJournal,
 }
 
 impl Recovery {
     pub(crate) async fn run(self, _conn: &mut PgConnection) -> Result<(), StartError> {
         match self {
             // This schema has no file journal or recoverable file operations.
-            Self::Infrastructure => Ok(()),
+            Self::NoJournal => Ok(()),
         }
     }
 }
 
-pub(crate) const INFRASTRUCTURE: Format = Format {
-    migrations: &[MigrationStamp {
+const REPLACED_BASELINES: &[MigrationStamp] = &[
+    MigrationStamp {
         version: 1,
         checksum: "8c83cd30a0b5696ece31e83094d6cdb67b12f8d285922735814025fcf3261b0f0ea8d109c22f5b08ad5739cf86fc3f45",
+    },
+    MigrationStamp {
+        version: 1,
+        checksum: "0e42c1f571cdc902b12581eec22a9d0bb33f69f4696590a86c90a0854d1436ded15e4ee40d4d897bacd80460d27247ef",
+    },
+];
+
+pub(crate) const DOMAIN_BASELINE: Format = Format {
+    migrations: &[MigrationStamp {
+        version: 1,
+        checksum: "62352bedbfa82934810137513d50c633330ac869839627347204e80737f638faecee5b05bcb4418b462ce6381af5036a",
     }],
     layout_version: 1,
     journal_format: 0,
     predecessor_version: "0.1.0-dev.1",
     roots: &[],
-    recovery: Some(Recovery::Infrastructure),
+    recovery: Some(Recovery::NoJournal),
 };
 
-const FORMATS: &[Format] = &[INFRASTRUCTURE];
+const FORMATS: &[Format] = &[DOMAIN_BASELINE];
+
+pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {
+    let checksum = hex(checksum);
+    REPLACED_BASELINES
+        .iter()
+        .any(|stamp| stamp.version == version && stamp.checksum == checksum)
+}
 
 pub(crate) fn select<'a>(
     migrations: impl ExactSizeIterator<Item = (i64, &'a [u8])> + Clone,
@@ -80,4 +98,38 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         result.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use sha2::{Digest, Sha384};
+
+    use super::*;
+    use crate::MIGRATOR;
+    use crate::instance::LAYOUT_VERSION;
+
+    #[test]
+    fn only_the_current_baseline_is_a_supported_format() {
+        let current = &MIGRATOR.migrations[0];
+        let previous = Sha384::digest(include_bytes!(
+            "../../tests/fixtures/replaced/0001_baseline.sql"
+        ));
+        let format = select(
+            [(current.version, current.checksum.as_ref())].into_iter(),
+            LAYOUT_VERSION,
+        )
+        .expect("the embedded baseline is registered");
+        assert_eq!(
+            format.migrations[0].checksum,
+            hex(current.checksum.as_ref())
+        );
+        assert!(is_replaced_baseline(current.version, &previous[..]));
+        assert!(
+            select(
+                [(current.version, &previous[..])].into_iter(),
+                LAYOUT_VERSION
+            )
+            .is_err()
+        );
+    }
 }

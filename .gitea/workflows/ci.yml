@@ -526,7 +526,7 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-tests.txt")
-          test "$passed" = "15"
+          test "$passed" = "24"
       - name: Unicode collation test (must run and pass)
         run: |
           set +e
@@ -563,7 +563,7 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-guard-tests.txt")
-          test "$passed" = "14"
+          test "$passed" = "20"
       - name: Legacy schema parity (inherited chain and plain-SQL fixture, every test must run and pass)
         run: |
           set +e

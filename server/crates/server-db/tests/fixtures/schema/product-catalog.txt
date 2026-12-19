@@ -1,0 +1,195 @@
+column content_key_binding.algorithm rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column content_key_binding.binding_id rank=1 type=bigint notnull=true default= identity=a generated=
+column content_key_binding.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
+column content_key_binding.key_id rank=2 type=bytea notnull=true default= identity= generated=
+column content_key_binding.public_key rank=3 type=bytea notnull=true default= identity= generated=
+column content_key_binding.retired_at rank=6 type=timestamp with time zone notnull=false default= identity= generated=
+column games.archived_at rank=16 type=timestamp with time zone notnull=false default= identity= generated=
+column games.banner_object_id rank=13 type=uuid notnull=false default= identity= generated=
+column games.cover_object_id rank=14 type=uuid notnull=false default= identity= generated=
+column games.created_at rank=17 type=timestamp with time zone notnull=true default=now() identity= generated=
+column games.description rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column games.entry_version rank=15 type=numeric(20,0) notnull=true default=0 identity= generated=
+column games.featured rank=11 type=boolean notnull=true default=false identity= generated=
+column games.icon_object_id rank=12 type=uuid notnull=false default= identity= generated=
+column games.id rank=1 type=uuid notnull=true default= identity= generated=
+column games.kind rank=4 type=text notnull=true default='game'::text identity= generated= collation=pg_catalog."default"
+column games.library_source_id rank=2 type=uuid notnull=true default= identity= generated=
+column games.metadata_id rank=10 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column games.metadata_source rank=9 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column games.name rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column games.relative_path rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column games.released_at rank=8 type=timestamp with time zone notnull=false default= identity= generated=
+column games.short_description rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column games.updated_at rank=18 type=timestamp with time zone notnull=true default= identity= generated=
+column instance_identity.created_at rank=4 type=timestamp with time zone notnull=true default=now() identity= generated=
+column instance_identity.instance_id rank=2 type=uuid notnull=true default=gen_random_uuid() identity= generated=
+column instance_identity.layout_version rank=3 type=integer notnull=true default= identity= generated=
+column instance_identity.singleton rank=1 type=boolean notnull=true default=true identity= generated=
+column instance_initialisation.completed_at rank=4 type=timestamp with time zone notnull=false default= identity= generated=
+column instance_initialisation.singleton rank=1 type=boolean notnull=true default=true identity= generated=
+column instance_initialisation.started_at rank=3 type=timestamp with time zone notnull=true default=now() identity= generated=
+column instance_initialisation.state rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column library_sources.archived_at rank=4 type=timestamp with time zone notnull=false default= identity= generated=
+column library_sources.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
+column library_sources.id rank=1 type=uuid notnull=true default= identity= generated=
+column library_sources.name rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column library_sources.root_path rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column library_sources.updated_at rank=6 type=timestamp with time zone notnull=true default= identity= generated=
+column server_settings.logo_object_id rank=8 type=uuid notnull=false default= identity= generated=
+column server_settings.metadata_providers rank=3 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column server_settings.save_slot_count_limit rank=4 type=integer notnull=true default=5 identity= generated=
+column server_settings.save_slot_history_limit rank=6 type=integer notnull=true default=3 identity= generated=
+column server_settings.save_slot_size_limit rank=5 type=numeric(20,0) notnull=true default=10485760 identity= generated=
+column server_settings.server_name rank=2 type=text notnull=true default='impluvium'::text identity= generated= collation=pg_catalog."default"
+column server_settings.show_game_panel_text_decoration rank=7 type=boolean notnull=true default=true identity= generated=
+column server_settings.singleton rank=1 type=boolean notnull=true default=true identity= generated=
+column server_settings.updated_at rank=9 type=timestamp with time zone notnull=true default= identity= generated=
+column stored_objects.created_at rank=9 type=timestamp with time zone notnull=true default=now() identity= generated=
+column stored_objects.generation rank=2 type=numeric(20,0) notnull=true default=1 identity= generated=
+column stored_objects.id rank=1 type=uuid notnull=true default= identity= generated=
+column stored_objects.mime rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column stored_objects.owner_user_id rank=8 type=uuid notnull=false default= identity= generated=
+column stored_objects.purpose rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column stored_objects.sha256 rank=3 type=bytea notnull=true default= identity= generated=
+column stored_objects.size rank=4 type=numeric(20,0) notnull=true default= identity= generated=
+column stored_objects.visibility rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column ticket_key_generation.created_at rank=4 type=timestamp with time zone notnull=true default=now() identity= generated=
+column ticket_key_generation.generation rank=1 type=bigint notnull=true default= identity= generated=
+column ticket_key_generation.key_id rank=2 type=bytea notnull=true default= identity= generated=
+column ticket_key_generation.switch_at rank=3 type=timestamp with time zone notnull=true default= identity= generated=
+column users.admin rank=6 type=boolean notnull=true default=false identity= generated=
+column users.avatar_object_id rank=8 type=uuid notnull=false default= identity= generated=
+column users.created_at rank=10 type=timestamp with time zone notnull=true default=now() identity= generated=
+column users.disabled_at rank=7 type=timestamp with time zone notnull=false default= identity= generated=
+column users.display_name rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column users.email rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column users.id rank=1 type=uuid notnull=true default= identity= generated=
+column users.revocation_version rank=9 type=numeric(20,0) notnull=true default=0 identity= generated=
+column users.updated_at rank=11 type=timestamp with time zone notnull=true default= identity= generated=
+column users.username rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column users.username_normalized rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column versions.archived_at rank=15 type=timestamp with time zone notnull=false default= identity= generated=
+column versions.chunk_count rank=14 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.created_at rank=16 type=timestamp with time zone notnull=true default=now() identity= generated=
+column versions.descriptor_revision rank=9 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.file_count rank=12 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column versions.id rank=1 type=uuid notnull=true default= identity= generated=
+column versions.kind rank=5 type=text notnull=true default='game'::text identity= generated= collation=pg_catalog."default"
+column versions.manifest_format rank=8 type=integer notnull=false default= identity= generated=
+column versions.manifest_id rank=7 type=bytea notnull=false default= identity= generated=
+column versions.manifest_object_id rank=6 type=uuid notnull=false default= identity= generated=
+column versions.manifest_size rank=11 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.name rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column versions.sort_key rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column versions.status rank=10 type=text notnull=true default='pending'::text identity= generated= collation=pg_catalog."default"
+column versions.total_size rank=13 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.updated_at rank=17 type=timestamp with time zone notnull=true default= identity= generated=
+constraint content_key_binding.content_key_binding_ck_algorithm type=c validated=true CHECK ((algorithm = 'ed25519'::text))
+constraint content_key_binding.content_key_binding_ck_key_id type=c validated=true CHECK ((octet_length(key_id) = 8))
+constraint content_key_binding.content_key_binding_ck_public_key type=c validated=true CHECK ((octet_length(public_key) = 32))
+constraint content_key_binding.content_key_binding_ck_retired type=c validated=true CHECK (((retired_at IS NULL) OR (retired_at >= created_at)))
+constraint content_key_binding.content_key_binding_pk type=p validated=true PRIMARY KEY (binding_id)
+constraint content_key_binding.content_key_binding_uq_public_key type=u validated=true UNIQUE (public_key)
+constraint games.games_ck_entry_version type=c validated=true CHECK (((entry_version >= (0)::numeric) AND (entry_version <= '18446744073709551615'::numeric)))
+constraint games.games_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['game'::text, 'emulator'::text, 'dependency'::text])))
+constraint games.games_ck_metadata type=c validated=true CHECK (((metadata_source IS NULL) = (metadata_id IS NULL)))
+constraint games.games_ck_relative_path type=c validated=true CHECK (((relative_path <> ''::text) AND (relative_path !~ '(^|/)[.]{1,2}(/|$)|^/|/$|//'::text)))
+constraint games.games_fk_banner type=f validated=true FOREIGN KEY (banner_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint games.games_fk_cover type=f validated=true FOREIGN KEY (cover_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint games.games_fk_icon type=f validated=true FOREIGN KEY (icon_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint games.games_fk_library_source type=f validated=true FOREIGN KEY (library_source_id) REFERENCES library_sources(id) ON DELETE RESTRICT
+constraint games.games_pk type=p validated=true PRIMARY KEY (id)
+constraint games.games_uq_source_path type=u validated=true UNIQUE (library_source_id, relative_path)
+constraint instance_identity.instance_identity_ck_layout_version type=c validated=true CHECK ((layout_version >= 1))
+constraint instance_identity.instance_identity_ck_singleton type=c validated=true CHECK (singleton)
+constraint instance_identity.instance_identity_pk type=p validated=true PRIMARY KEY (singleton)
+constraint instance_initialisation.instance_initialisation_ck_completed type=c validated=true CHECK (((state = 'completed'::text) = (completed_at IS NOT NULL)))
+constraint instance_initialisation.instance_initialisation_ck_order type=c validated=true CHECK (((completed_at IS NULL) OR (completed_at >= started_at)))
+constraint instance_initialisation.instance_initialisation_ck_singleton type=c validated=true CHECK (singleton)
+constraint instance_initialisation.instance_initialisation_ck_state type=c validated=true CHECK ((state = ANY (ARRAY['started'::text, 'completed'::text])))
+constraint instance_initialisation.instance_initialisation_pk type=p validated=true PRIMARY KEY (singleton)
+constraint library_sources.library_sources_ck_root_path type=c validated=true CHECK ((("left"(root_path, 1) = '/'::text) AND (root_path !~ '(^|/)[.]{1,2}(/|$)|//|[^/]/$'::text)))
+constraint library_sources.library_sources_pk type=p validated=true PRIMARY KEY (id)
+constraint server_settings.server_settings_ck_save_slot_count_limit type=c validated=true CHECK ((save_slot_count_limit >= 0))
+constraint server_settings.server_settings_ck_save_slot_history_limit type=c validated=true CHECK ((save_slot_history_limit >= 0))
+constraint server_settings.server_settings_ck_save_slot_size_limit type=c validated=true CHECK (((save_slot_size_limit >= (0)::numeric) AND (save_slot_size_limit <= '18446744073709551615'::numeric)))
+constraint server_settings.server_settings_ck_singleton type=c validated=true CHECK (singleton)
+constraint server_settings.server_settings_fk_logo type=f validated=true FOREIGN KEY (logo_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint server_settings.server_settings_pk type=p validated=true PRIMARY KEY (singleton)
+constraint stored_objects.stored_objects_ck_generation type=c validated=true CHECK (((generation >= (1)::numeric) AND (generation <= '18446744073709551615'::numeric)))
+constraint stored_objects.stored_objects_ck_owner_visibility type=c validated=true CHECK (((visibility <> 'owner'::text) OR (owner_user_id IS NOT NULL)))
+constraint stored_objects.stored_objects_ck_purpose type=c validated=true CHECK ((purpose = ANY (ARRAY['avatar'::text, 'company_image'::text, 'game_image'::text, 'article_image'::text, 'server_logo'::text, 'screenshot'::text, 'save_revision'::text, 'manifest'::text])))
+constraint stored_objects.stored_objects_ck_sha256 type=c validated=true CHECK ((octet_length(sha256) = 32))
+constraint stored_objects.stored_objects_ck_size type=c validated=true CHECK (((size >= (1)::numeric) AND (size <= '18446744073709551615'::numeric)))
+constraint stored_objects.stored_objects_ck_visibility type=c validated=true CHECK ((visibility = ANY (ARRAY['public'::text, 'users'::text, 'owner'::text])))
+constraint stored_objects.stored_objects_fk_owner type=f validated=true FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint stored_objects.stored_objects_pk type=p validated=true PRIMARY KEY (id)
+constraint ticket_key_generation.ticket_key_generation_ck_generation type=c validated=true CHECK (((generation >= 1) AND (generation <= '4294967295'::bigint)))
+constraint ticket_key_generation.ticket_key_generation_ck_key_id type=c validated=true CHECK ((octet_length(key_id) = 8))
+constraint ticket_key_generation.ticket_key_generation_pk type=p validated=true PRIMARY KEY (generation)
+constraint ticket_key_generation.ticket_key_generation_uq_switch_at type=u validated=true UNIQUE (switch_at)
+constraint users.users_ck_revocation_version type=c validated=true CHECK (((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)))
+constraint users.users_fk_avatar type=f validated=true FOREIGN KEY (avatar_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint users.users_pk type=p validated=true PRIMARY KEY (id)
+constraint users.users_uq_username_normalized type=u validated=true UNIQUE (username_normalized)
+constraint versions.versions_ck_chunk_count type=c validated=true CHECK (((chunk_count >= (0)::numeric) AND (chunk_count <= '18446744073709551615'::numeric)))
+constraint versions.versions_ck_descriptor_revision type=c validated=true CHECK (((descriptor_revision >= (1)::numeric) AND (descriptor_revision <= '18446744073709551615'::numeric)))
+constraint versions.versions_ck_file_count type=c validated=true CHECK (((file_count >= (0)::numeric) AND (file_count <= '18446744073709551615'::numeric)))
+constraint versions.versions_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['game'::text, 'setup_only'::text])))
+constraint versions.versions_ck_manifest_binding type=c validated=true CHECK ((num_nonnulls(manifest_object_id, manifest_id, manifest_format, descriptor_revision, manifest_size, file_count, total_size, chunk_count) = ANY (ARRAY[0, 8])))
+constraint versions.versions_ck_manifest_format type=c validated=true CHECK ((manifest_format = 3))
+constraint versions.versions_ck_manifest_id type=c validated=true CHECK ((octet_length(manifest_id) = 32))
+constraint versions.versions_ck_manifest_size type=c validated=true CHECK (((manifest_size >= (1)::numeric) AND (manifest_size <= (536870912)::numeric)))
+constraint versions.versions_ck_published_manifest type=c validated=true CHECK (((status <> ALL (ARRAY['ready'::text, 'drifted'::text])) OR (manifest_object_id IS NOT NULL)))
+constraint versions.versions_ck_status type=c validated=true CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'failed'::text, 'drifted'::text])))
+constraint versions.versions_ck_total_size type=c validated=true CHECK (((total_size >= (0)::numeric) AND (total_size <= '18446744073709551615'::numeric)))
+constraint versions.versions_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint versions.versions_fk_manifest type=f validated=true FOREIGN KEY (manifest_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint versions.versions_pk type=p validated=true PRIMARY KEY (id)
+constraint versions.versions_uq_game_name type=u validated=true UNIQUE (game_id, name)
+function CREATE OR REPLACE FUNCTION public.prevent_server_settings_removal()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'the server settings row cannot be removed' USING ERRCODE = 'check_violation';
+END;
+$function$
+index content_key_binding CREATE UNIQUE INDEX content_key_binding_pk ON public.content_key_binding USING btree (binding_id)
+index content_key_binding CREATE UNIQUE INDEX content_key_binding_uq_active ON public.content_key_binding USING btree ((true)) WHERE (retired_at IS NULL)
+index content_key_binding CREATE UNIQUE INDEX content_key_binding_uq_public_key ON public.content_key_binding USING btree (public_key)
+index games CREATE INDEX games_ix_banner ON public.games USING btree (banner_object_id)
+index games CREATE INDEX games_ix_cover ON public.games USING btree (cover_object_id)
+index games CREATE INDEX games_ix_icon ON public.games USING btree (icon_object_id)
+index games CREATE UNIQUE INDEX games_pk ON public.games USING btree (id)
+index games CREATE UNIQUE INDEX games_uq_source_path ON public.games USING btree (library_source_id, relative_path)
+index instance_identity CREATE UNIQUE INDEX instance_identity_pk ON public.instance_identity USING btree (singleton)
+index instance_initialisation CREATE UNIQUE INDEX instance_initialisation_pk ON public.instance_initialisation USING btree (singleton)
+index library_sources CREATE UNIQUE INDEX library_sources_pk ON public.library_sources USING btree (id)
+index server_settings CREATE INDEX server_settings_ix_logo ON public.server_settings USING btree (logo_object_id)
+index server_settings CREATE UNIQUE INDEX server_settings_pk ON public.server_settings USING btree (singleton)
+index stored_objects CREATE INDEX stored_objects_ix_owner ON public.stored_objects USING btree (owner_user_id)
+index stored_objects CREATE UNIQUE INDEX stored_objects_pk ON public.stored_objects USING btree (id)
+index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_pk ON public.ticket_key_generation USING btree (generation)
+index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_uq_switch_at ON public.ticket_key_generation USING btree (switch_at)
+index users CREATE INDEX users_ix_avatar ON public.users USING btree (avatar_object_id)
+index users CREATE UNIQUE INDEX users_pk ON public.users USING btree (id)
+index users CREATE UNIQUE INDEX users_uq_username_normalized ON public.users USING btree (username_normalized)
+index versions CREATE INDEX versions_ix_manifest ON public.versions USING btree (manifest_object_id)
+index versions CREATE UNIQUE INDEX versions_pk ON public.versions USING btree (id)
+index versions CREATE UNIQUE INDEX versions_uq_game_name ON public.versions USING btree (game_id, name)
+relation S content_key_binding_binding_id_seq persistence=p rls=false options=
+relation r content_key_binding persistence=p rls=false options=
+relation r games persistence=p rls=false options=
+relation r instance_identity persistence=p rls=false options=
+relation r instance_initialisation persistence=p rls=false options=
+relation r library_sources persistence=p rls=false options=
+relation r server_settings persistence=p rls=false options=
+relation r stored_objects persistence=p rls=false options=
+relation r ticket_key_generation persistence=p rls=false options=
+relation r users persistence=p rls=false options=
+relation r versions persistence=p rls=false options=
+sequence content_key_binding_binding_id_seq type=bigint start=1 increment=1 min=1 max=9223372036854775807 cycle=false
+trigger CREATE TRIGGER server_settings_keep_singleton BEFORE DELETE OR TRUNCATE ON public.server_settings FOR EACH STATEMENT EXECUTE FUNCTION prevent_server_settings_removal() enabled=O

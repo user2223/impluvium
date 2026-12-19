@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH collation_versions AS MATERIALIZED (\n            SELECT datcollversion, locale_matches,\n                CASE WHEN locale_matches THEN pg_database_collation_actual_version(oid)\n                END AS actual_version\n            FROM (\n                SELECT oid, datcollversion,\n                    pg_encoding_to_char(encoding) = 'UTF8' AND datlocprovider = 'c'\n                        AND datcollate IN ('en_US.utf8', 'en_US.UTF-8')\n                        AND datctype IN ('en_US.utf8', 'en_US.UTF-8') AS locale_matches\n                FROM pg_catalog.pg_database WHERE datname = current_database()\n            ) database_locale\n        )\n        SELECT CASE WHEN locale_matches THEN COALESCE(datcollversion = actual_version, false)\n            END AS \"version_matches?\", actual_version AS \"actual_version?\"\n        FROM collation_versions",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version_matches?",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "actual_version?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "3ec3edbafbf4b979e5ca5ce9f46d2bc376706d36987933b0cdc66d02d5d8d359"
+}

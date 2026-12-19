@@ -34,7 +34,8 @@ use serde_json::Map;
 use server_db::backup::BackupMode as DbBackupMode;
 use server_db::instance::InstanceId;
 use server_db::start_guard::{
-    self, BackupReport, LossReason, OwnerGuard, StartKind, StartOptions, Started,
+    self, BackupReport, COLLATION_REFERENCE_VERSION, LossReason, OwnerGuard, StartKind,
+    StartOptions, Started,
 };
 use server_db::{
     Database, DatabaseUrl, NEWEST_TESTED_MAJOR, OLDEST_SUPPORTED_MAJOR, PoolOptions,
@@ -380,11 +381,10 @@ async fn serve_product(
             return Exit::Failed;
         }
     };
-    report_start(&started, console);
     run_owned(config, spa, emoji, console, &url, started).await
 }
 
-fn report_start(started: &Started, console: &Console) {
+fn report_start(started: &Started, readiness: &Readiness, console: &Console) {
     let kind = match &started.report.kind {
         StartKind::Normal => "normal start".to_owned(),
         StartKind::FirstInitialisation => "first initialisation".to_owned(),
@@ -396,6 +396,14 @@ fn report_start(started: &Started, console: &Console) {
         started.instance_id.as_str(),
         started.report.applied_migrations.len()
     ));
+    if let Some(notice) = readiness.collation_notice() {
+        let actual_version = &notice.actual_version;
+        console.warn(&format!(
+            "database collation version {actual_version} differs from reference glibc \
+             {COLLATION_REFERENCE_VERSION}. Sorting has not been verified against the \
+             reference version"
+        ));
+    }
     for consequence in &started.report.consequences {
         console.warn(consequence);
     }
@@ -425,6 +433,11 @@ async fn run_owned(
     url: &DatabaseUrl,
     started: Started,
 ) -> Exit {
+    let readiness = Arc::new(Readiness::new(
+        started.owner.subscribe(),
+        started.report.collation_notice.clone(),
+    ));
+    report_start(&started, &readiness, console);
     let owner = started.owner;
     let pool_options = PoolOptions {
         max_connections: config.db_pool_max,
@@ -440,7 +453,7 @@ async fn run_owned(
             return Exit::Failed;
         }
     };
-    let exit = serve_owned(config, spa, emoji, console, &owner).await;
+    let exit = serve_owned(config, spa, emoji, console, &owner, readiness).await;
     // Do not wait long for connections that an abandoned request still holds.
     let _ = tokio::time::timeout(Duration::from_secs(5), database.close()).await;
     if exit == Exit::OwnershipLost {
@@ -458,6 +471,7 @@ async fn serve_owned(
     emoji: Arc<EmojiFiles>,
     console: &Console,
     owner: &OwnerGuard,
+    readiness: Arc<Readiness>,
 ) -> Exit {
     let (Ok(origin), Ok(proxies)) = (
         external_origin(&config.external_url),
@@ -466,7 +480,6 @@ async fn serve_owned(
         console.error("IMPLUVIUM_EXTERNAL_URL or IMPLUVIUM_TRUSTED_PROXIES cannot be used");
         return Exit::Failed;
     };
-    let readiness = Arc::new(Readiness::new(owner.subscribe()));
     let app_options = AppOptions {
         log_sink: console.request_sink(),
         script_hashes: spa.script_hashes,

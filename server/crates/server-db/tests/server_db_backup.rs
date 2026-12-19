@@ -458,6 +458,23 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
             .expect("the binding was restored");
     assert_eq!(public_key, CONTENT_PUBLIC_KEY);
     assert_eq!(key_id, CONTENT_KEY_ID);
+    let settings: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM server_settings WHERE server_name = 'impluvium'")
+            .fetch_one(restored.pool())
+            .await
+            .expect("the settings seed was restored");
+    assert_eq!(settings, 1);
+    let removal = sqlx::query("TRUNCATE server_settings")
+        .execute(restored.pool())
+        .await
+        .expect_err("the restored settings trigger protects the singleton");
+    assert_eq!(
+        removal
+            .as_database_error()
+            .and_then(|error| error.code())
+            .as_deref(),
+        Some("23514")
+    );
     restored.close().await;
     let restored_url = DatabaseUrl::new(restored_url);
     let adapter = FixtureKeys(&restored_data);

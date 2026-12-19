@@ -26,6 +26,7 @@ const aptPins = {
   },
   'server-db': { 'postgresql-client-18': 'NOBLE_POSTGRESQL_18_VERSION' },
   [smokeScript]: {
+    locales: 'NOBLE_LOCALES_VERSION',
     'postgresql-common': 'NOBLE_POSTGRESQL_COMMON_VERSION', 'postgresql-client-common': 'NOBLE_POSTGRESQL_COMMON_VERSION',
     libpq5: 'NOBLE_POSTGRESQL_18_VERSION',
     ...Object.fromEntries([16, 17, 18].flatMap(major =>

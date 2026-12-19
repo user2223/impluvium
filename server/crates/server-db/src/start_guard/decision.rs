@@ -8,6 +8,7 @@
 use std::fmt;
 
 use super::PublicKeys;
+use super::compatibility::is_replaced_baseline;
 use crate::InitialisationState;
 use crate::instance::{DataMarker, InstanceId, LAYOUT_VERSION};
 
@@ -86,6 +87,8 @@ pub enum IdentityRefusal {
     EmptyDatabaseWithData,
     /// The database has no instance tables but is not empty: it belongs to something else.
     NotEmpty,
+    /// An unbound database has domain data or its settings seed has changed.
+    UnboundDatabaseNotPristine,
     /// Reattaching was requested but the data directory has no marker.
     ReattachWithoutMarker,
     /// An instance key exists although the data directory has no marker and the database no
@@ -122,6 +125,10 @@ impl fmt::Display for IdentityRefusal {
                  data directory"
             }
             Self::NotEmpty => "the database is not empty and is not an impluvium database",
+            Self::UnboundDatabaseNotPristine => {
+                "the unbound database contains domain data or differs from the settings seed. \
+                 Use an empty database or restore a complete backup"
+            }
             Self::ReattachWithoutMarker => {
                 "accepting a new database needs a data directory that has an instance marker"
             }
@@ -244,6 +251,8 @@ pub enum MigrationRefusal {
     Downgrade { version: i64 },
     /// An applied migration differs from the one in this build.
     Changed { version: i64 },
+    /// An applied development baseline was replaced before release.
+    ReplacedDevelopmentBaseline { version: i64 },
     /// A migration failed earlier.
     Failed { version: i64 },
 }
@@ -257,6 +266,11 @@ impl fmt::Display for MigrationRefusal {
                  here); downgrade refused"
             ),
             Self::Changed { version } => write!(f, "migration {version} was changed"),
+            Self::ReplacedDevelopmentBaseline { version } => write!(
+                f,
+                "development baseline {version} was replaced. Create a fresh instance with an \
+                 empty database and DATA directory"
+            ),
             Self::Failed { version } => write!(f, "migration {version} failed earlier"),
         }
     }
@@ -285,6 +299,11 @@ pub(super) fn classify_migrations(
             });
         };
         if expected.checksum != row.checksum {
+            if is_replaced_baseline(row.version, &row.checksum) {
+                return Err(MigrationRefusal::ReplacedDevelopmentBaseline {
+                    version: row.version,
+                });
+            }
             return Err(MigrationRefusal::Changed {
                 version: row.version,
             });

@@ -56,8 +56,8 @@ The time is in UTC (`yyyymmddThhmmssZ`). Sets made in the same second get a nume
 
 Each set contains `database.dump` (a full PostgreSQL custom archive), `instance.key`,
 `.impluvium-instance`, and the complete DATA trees registered for the source schema and layout.
-The infrastructure schema registers only the key and marker. When a format registers a DATA tree,
-the whole tree is included, including work files and files that have no published database record.
+The current development baseline registers only the key and marker. When a format registers a DATA
+tree, the whole tree is included, including work files and files that have no published database record.
 The database dump includes any database-side state for those files. Back up the external read-only
 library (`IMPLUVIUM_LIBRARY_DIR`) separately, including when it sits under DATA. The backup excludes its own output.
 
@@ -135,8 +135,9 @@ The command writes the same format 2 manifest as a built-in backup.
 - Include `created_utc` in UTC as `yyyy-mm-ddThh:mm:ssZ`, `postgres_server_version_num` as an
   integer, and `pg_dump_version` as the first line of `pg_dump --version`.
 - Include `instance_id`, integer `layout_version`, integer `journal_format`, and
-  `predecessor_version`. For the current infrastructure format, the layout is `1`, the journal
-  format is `0` (no journal), and the compatible product version is `0.1.0-dev.1`.
+  `predecessor_version`. For the current development baseline, the layout is `1`, the journal
+  format is `0` (no journal), and the compatible product version is `0.1.0-dev.1`. The migration
+  checksum identifies the database schema.
 - List `migrations` in version order, using objects with integer `version` and lowercase hex
   `checksum` from the applied migration history.
 - List every file, directory and permitted symlink under the registered roots, including the roots
@@ -164,19 +165,20 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    DATA directory on a local filesystem that supports durable file and directory sync, atomic
    rename, and the saved timestamp precision.
 2. Compare the SHA-256 of `database.dump` with its manifest entry, then restore the database
-   from the chosen set. Set PostgreSQL connection options through the environment and use
+   from the chosen set. Use the [database collation required at startup](start.md#database-collation)
+   when creating the restore target. Set PostgreSQL connection options through the environment and use
    `--no-owner` unless the original database users exist.
 
    ```sh
    sha256sum -- "$set/database.dump"
-   createdb impluvium
+   createdb --template=template0 --encoding=UTF8 --locale-provider=libc --locale=en_US.utf8 impluvium
    pg_restore --no-owner --dbname=impluvium "$set/database.dump"
    ```
 
    On PostgreSQL 16, a newer client may report an error for `SET transaction_timeout = 0`. Verify
    the restored data and investigate any other restore error before starting the server.
 3. Copy the key, marker and each registered DATA root from that same set with `cp -a`. The
-   infrastructure format uses these two files.
+   current development baseline uses these two files.
 
    ```sh
    cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$data/"

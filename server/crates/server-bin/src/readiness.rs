@@ -10,25 +10,34 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use server_db::start_guard::Ownership;
+use server_db::start_guard::{CollationNotice, Ownership};
 use server_domain::credential::BoxFuture;
 use server_http::health::ReadinessPort;
 use tokio::sync::watch;
 
-/// The readiness state shared by the probe and the lifecycle code.
+/// The readiness state and startup notice held for the life of the server.
 #[derive(Debug)]
 pub(crate) struct Readiness {
     serving: AtomicBool,
     ownership: watch::Receiver<Ownership>,
+    collation_notice: Option<CollationNotice>,
 }
 
 impl Readiness {
     /// Not ready yet; ready after [`Readiness::open`] while `ownership` stays `Held`.
-    pub(crate) fn new(ownership: watch::Receiver<Ownership>) -> Self {
+    pub(crate) fn new(
+        ownership: watch::Receiver<Ownership>,
+        collation_notice: Option<CollationNotice>,
+    ) -> Self {
         Self {
             serving: AtomicBool::new(false),
             ownership,
+            collation_notice,
         }
+    }
+
+    pub(crate) fn collation_notice(&self) -> Option<&CollationNotice> {
+        self.collation_notice.as_ref()
     }
 
     /// The startup is complete and the listener is bound.
@@ -61,7 +70,7 @@ mod tests {
     #[test]
     fn not_ready_then_ready_then_lost_gives_503() {
         let (state, receiver) = watch::channel(Ownership::Held);
-        let readiness = Readiness::new(receiver);
+        let readiness = Readiness::new(receiver, None);
         assert!(!readiness.is_ready(), "ownership alone is not enough");
         readiness.open();
         assert!(readiness.is_ready());
@@ -72,7 +81,7 @@ mod tests {
     #[test]
     fn closing_and_releasing_also_turn_the_probe_off() {
         let (state, receiver) = watch::channel(Ownership::Held);
-        let readiness = Readiness::new(receiver);
+        let readiness = Readiness::new(receiver, None);
         readiness.open();
         readiness.close();
         assert!(!readiness.is_ready());
@@ -85,7 +94,10 @@ mod tests {
     #[test]
     fn the_probe_port_reports_the_same_state() {
         let (state, receiver) = watch::channel(Ownership::Held);
-        let readiness = Readiness::new(receiver);
+        let notice = CollationNotice {
+            actual_version: "2.39".to_owned(),
+        };
+        let readiness = Readiness::new(receiver, Some(notice.clone()));
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
@@ -94,5 +106,6 @@ mod tests {
         assert!(runtime.block_on(readiness.ready()));
         state.send_replace(Ownership::Lost(LossReason::Timeout));
         assert!(!runtime.block_on(readiness.ready()));
+        assert_eq!(readiness.collation_notice(), Some(&notice));
     }
 }

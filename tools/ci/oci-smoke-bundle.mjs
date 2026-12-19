@@ -111,7 +111,7 @@ export function usePrivateProc(spec) {
   }
 }
 
-export async function smokeWorker({ layout, workspace, migrations, binary, uidRanges, jobProcess }) {
+export async function smokeWorker({ layout, workspace, migrations, replacedBaselineChecksum, binary, uidRanges, jobProcess }) {
   const signal = cancellation(process.stdin);
   const input = createInterface({ input: process.stdin, terminal: false });
   const loopback = (await lookup('localhost', { family: 4 })).address;
@@ -269,6 +269,24 @@ export async function smokeWorker({ layout, workspace, migrations, binary, uidRa
     }
   }
 
+  async function refuseMigrationHistory(base, data, database, changeHistory, diagnostic) {
+    // Clone the migrated schema and clear the instance binding for an isolated start attempt.
+    await client('postgres', `CREATE DATABASE ${database} TEMPLATE ${sourceDB}`);
+    await client(database, 'TRUNCATE instance_identity, instance_initialisation, content_key_binding, ticket_key_generation');
+    await client(database, changeHistory);
+    const historySql = 'SELECT row_to_json(m)::text FROM _sqlx_migrations m ORDER BY version';
+    const history = await client(database, historySql);
+
+    await expectFailure({ base, data, database }, database, log => diagnostic.test(log), 1);
+
+    assert.equal(await client(database, historySql), history, 'refused start changed migration history');
+    assert.equal(await client(database, `SELECT (SELECT count(*) FROM instance_identity)
+      + (SELECT count(*) FROM instance_initialisation) + (SELECT count(*) FROM content_key_binding)
+      + (SELECT count(*) FROM ticket_key_generation)`), '0', 'refused start wrote instance rows');
+    const files = await readdir(data);
+    assert.ok(identityFiles.every(name => !files.includes(name)), 'refused start wrote identity files');
+  }
+
   async function matrixCase(base, badSpec, major) {
     const testDir = join(workspace, 'pg' + major);
     await mkdir(testDir);
@@ -320,6 +338,16 @@ export async function smokeWorker({ layout, workspace, migrations, binary, uidRa
     });
     await serving(base, restored, restoreDB, () => persisted(restoreDB, restored));
 
+    assert.match(replacedBaselineChecksum, /^[0-9a-f]{96}$/);
+    await refuseMigrationHistory(base, await dataDirectory(join(testDir, 'replaced-baseline')), 'smoke_replaced_baseline',
+      `UPDATE _sqlx_migrations SET checksum = decode('${replacedBaselineChecksum}', 'hex') WHERE version = 1`,
+      /development baseline 1 was replaced\. Create a fresh instance/);
+    const newerMigration = migrations.at(-1) + 1;
+    await refuseMigrationHistory(base, await dataDirectory(join(testDir, 'unknown-migration')), 'smoke_unknown_migration',
+      `INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+       VALUES (${newerMigration}, 'newer migration', true, decode(repeat('00', 48), 'hex'), 0)`,
+      /migration \d+ is unknown here\); downgrade refused/);
+
     await expectFailure({ base, data: unwritable, dataMode: 'ro', database: sourceDB }, 'unwritable DATA',
       log => /IMPLUVIUM_DATA_DIR/.test(log) && /read.only|permission denied/i.test(log)
         && /mount|own(?:er|ed)|chmod|uid 10001/i.test(log), 1);
@@ -329,7 +357,8 @@ export async function smokeWorker({ layout, workspace, migrations, binary, uidRa
       destination: broken, base: badSpec, data, database: restoreDB, args: [tools + '/pg_restore', '--version'],
     }, 'missing runtime library', log => /error while loading shared libraries: libpq\.so\.5:/.test(log), 127);
     return { major, postgresVersion: version, pgDumpVersion: backup.pg_dump_version, migrations, proof, readiness: true,
-      restart: true, restore: true, unwritableData: true, invalidDatabase: true, missingLibrary: true };
+      restart: true, restore: true, replacedBaselineRefused: true, unknownMigrationRefused: true,
+      unwritableData: true, invalidDatabase: true, missingLibrary: true };
   }
 
   try {

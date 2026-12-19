@@ -21,13 +21,14 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use server_db::DatabaseUrl;
 use server_db::backup::BackupMode;
 use server_db::instance::{DataMarker, InstanceId, LAYOUT_VERSION, read_marker};
 use server_db::start_guard::{
-    BackupReport, IdentityRefusal, InitStep, InstanceKeys, KeyError, LoadedKeys, LossReason,
-    MigrationRefusal, Ownership, PublicKeys, StartError, StartKind, StartOptions, Started, start,
+    BackupReport, COLLATION_REFERENCE_VERSION, IdentityRefusal, InitStep, InstanceKeys, KeyError,
+    LoadedKeys, LossReason, MigrationRefusal, Ownership, PublicKeys, StartError, StartKind,
+    StartOptions, Started, start,
 };
+use server_db::{DatabaseUrl, MIGRATOR};
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
 const URL_VARIABLE: &str = "IMPLUVIUM_TEST_DATABASE_URL";
@@ -180,15 +181,29 @@ struct TestDb {
 
 impl TestDb {
     async fn new() -> Self {
+        Self::with_create_options("").await
+    }
+
+    async fn migrated() -> Self {
+        let db = Self::new().await;
+        let mut connection = db.connection().await;
+        MIGRATOR.run(&mut connection).await.unwrap();
+        connection.close().await.unwrap();
+        db
+    }
+
+    async fn with_create_options(create_options: &'static str) -> Self {
         let admin_url = admin_url();
         let name = unique("impluvium_test_guard");
         let mut connection = PgConnection::connect(&admin_url)
             .await
             .expect("the maintenance database accepts the test connection");
-        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE \"{name}\"")))
-            .execute(&mut connection)
-            .await
-            .expect("the test user may create databases");
+        sqlx::query(AssertSqlSafe(format!(
+            "CREATE DATABASE \"{name}\"{create_options}"
+        )))
+        .execute(&mut connection)
+        .await
+        .expect("the test user may create databases");
         let _ = connection.close().await;
         let url_text = with_database(&admin_url, &name);
         Self {
@@ -382,12 +397,33 @@ async fn a_fresh_start_initialises_and_the_second_start_is_normal() {
     let db = TestDb::new().await;
     let data = DataDir::new();
     let keys = FakeKeys::absent(material_a());
+    let actual_version = db
+        .text(
+            "SELECT pg_database_collation_actual_version(oid) \
+             FROM pg_catalog.pg_database WHERE datname = current_database()",
+        )
+        .await;
+    let expected_notice =
+        (actual_version != COLLATION_REFERENCE_VERSION).then_some(actual_version.as_str());
 
     let first = started(&db, &data, &keys).await;
     assert_eq!(first.report.kind, StartKind::FirstInitialisation);
     assert_eq!(first.report.applied_migrations, [1]);
     assert_eq!(first.report.backup, BackupReport::NotNeeded);
+    assert_eq!(
+        first
+            .report
+            .collation_notice
+            .as_ref()
+            .map(|notice| notice.actual_version.as_str()),
+        expected_notice
+    );
     assert!(first.report.consequences.is_empty());
+    assert_eq!(
+        db.number("SELECT count(*) FROM server_settings WHERE logo_object_id IS NULL")
+            .await,
+        1
+    );
     assert_eq!(first.layout_version, LAYOUT_VERSION);
     assert_eq!(
         data.marker(),
@@ -427,13 +463,197 @@ async fn a_fresh_start_initialises_and_the_second_start_is_normal() {
     ));
     let id = first.instance_id.clone();
     first.owner.release().await;
+    db.run("UPDATE server_settings SET server_name = 'Example Library'")
+        .await;
 
     let second = started(&db, &data, &keys).await;
     assert_eq!(second.report.kind, StartKind::Normal);
     assert!(second.report.applied_migrations.is_empty());
+    assert_eq!(
+        second.report.collation_notice,
+        first.report.collation_notice
+    );
     assert_eq!(second.instance_id, id);
     assert_eq!(keys.creations(), 1);
+    assert_eq!(
+        db.text("SELECT server_name FROM server_settings").await,
+        "Example Library"
+    );
     second.owner.release().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_bound_database_without_settings_is_refused_without_writes() {
+    let db = TestDb::new().await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    initialise(&db, &data, &keys).await;
+    // Simulate a restore that omitted the settings data but restored the trigger.
+    db.run_script(
+        "ALTER TABLE server_settings DISABLE TRIGGER server_settings_keep_singleton; \
+         DELETE FROM server_settings; \
+         ALTER TABLE server_settings ENABLE TRIGGER server_settings_keep_singleton;",
+    )
+    .await;
+
+    let state_sql = "SELECT json_build_array( \
+        (SELECT json_agg(m ORDER BY m.version) FROM _sqlx_migrations m), \
+        (SELECT row_to_json(i) FROM instance_identity i), \
+        (SELECT row_to_json(s) FROM instance_initialisation s), \
+        (SELECT row_to_json(c) FROM content_key_binding c), \
+        (SELECT row_to_json(t) FROM ticket_key_generation t))::text";
+    let state = db.text(state_sql).await;
+    let marker = data.marker();
+
+    assert!(matches!(
+        refused(&db, &data, &keys).await,
+        StartError::SettingsSingleton
+    ));
+    assert_eq!(db.text(state_sql).await, state);
+    assert_eq!(db.number("SELECT count(*) FROM server_settings").await, 0);
+    assert_eq!(data.marker(), marker);
+    assert_eq!(keys.creations(), 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_migrated_database_requires_the_original_settings_seed_for_first_start() {
+    let db = TestDb::migrated().await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    db.run("UPDATE server_settings SET server_name = 'Example Library'")
+        .await;
+
+    assert!(matches!(
+        refused(&db, &data, &keys).await,
+        StartError::Identity(IdentityRefusal::UnboundDatabaseNotPristine)
+    ));
+    assert_no_instance_rows(&db).await;
+    assert!(data.marker().is_none());
+    assert!(!keys.exists());
+    assert_eq!(
+        db.text("SELECT server_name FROM server_settings").await,
+        "Example Library"
+    );
+
+    db.run("UPDATE server_settings SET server_name = 'impluvium'")
+        .await;
+    let first = started(&db, &data, &keys).await;
+    assert_eq!(first.report.kind, StartKind::FirstInitialisation);
+    assert!(first.report.applied_migrations.is_empty());
+    first.owner.release().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_populated_partial_restore_cannot_be_initialised_or_reattached() {
+    let db = TestDb::migrated().await;
+    db.run(
+        "INSERT INTO library_sources (id, name, root_path, updated_at) \
+         VALUES (gen_random_uuid(), 'Restored Library', '/library', now())",
+    )
+    .await;
+    let history_sql = "SELECT row_to_json(m)::text FROM _sqlx_migrations m";
+    let history = db.text(history_sql).await;
+    let fresh_data = DataDir::new();
+    let fresh_keys = FakeKeys::absent(material_a());
+
+    assert!(matches!(
+        refused(&db, &fresh_data, &fresh_keys).await,
+        StartError::Identity(IdentityRefusal::UnboundDatabaseNotPristine)
+    ));
+    assert_no_instance_rows(&db).await;
+    assert!(fresh_data.marker().is_none());
+    assert_eq!(fresh_keys.creations(), 0);
+
+    let old_db = TestDb::new().await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_b());
+    let id = initialise(&old_db, &data, &keys).await;
+    let marker = data.marker();
+    let mut reattach = options(&db, &data, &keys);
+    reattach.accept_new_database = Some(id);
+    assert!(matches!(
+        start(&reattach).await,
+        Err(StartError::Identity(
+            IdentityRefusal::UnboundDatabaseNotPristine
+        ))
+    ));
+    assert_no_instance_rows(&db).await;
+    assert_eq!(data.marker(), marker);
+    assert_eq!(keys.creations(), 1);
+    assert_eq!(db.text(history_sql).await, history);
+    assert_eq!(
+        db.text("SELECT name FROM library_sources").await,
+        "Restored Library"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn the_replaced_development_baseline_requires_a_fresh_instance() {
+    let db = TestDb::new().await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    let mut connection = db.connection().await;
+    sqlx::migrate!("tests/fixtures/replaced")
+        .run(&mut connection)
+        .await
+        .expect("the previous baseline applies");
+    connection
+        .close()
+        .await
+        .expect("close the fixture connection");
+    // Even the instance table reads would fail if startup tried them.
+    db.run("ALTER TABLE instance_identity DROP COLUMN layout_version")
+        .await;
+
+    let error = refused(&db, &data, &keys).await;
+    assert!(matches!(
+        error,
+        StartError::Migration(MigrationRefusal::ReplacedDevelopmentBaseline { version: 1 })
+    ));
+    assert!(error.to_string().contains("Create a fresh instance"));
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 1);
+    assert_eq!(
+        db.number("SELECT count(*) FROM pg_tables WHERE tablename = 'server_settings'")
+            .await,
+        0
+    );
+    assert!(data.marker().is_none());
+    assert_eq!(keys.creations(), 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn an_incompatible_locale_is_refused_before_migration() {
+    let db =
+        TestDb::with_create_options(" TEMPLATE template0 LOCALE_PROVIDER libc LOCALE 'C'").await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    for _ in 0..2 {
+        assert!(matches!(
+            refused(&db, &data, &keys).await,
+            StartError::DatabaseLocale
+        ));
+        assert_instance_uninitialised(&db, &data, &keys).await;
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_stale_recorded_collation_version_is_refused_before_migration() {
+    let db = TestDb::with_create_options(" COLLATION_VERSION 'stale-test-version'").await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    for _ in 0..2 {
+        assert!(matches!(
+            refused(&db, &data, &keys).await,
+            StartError::DatabaseCollationVersion
+        ));
+        assert_instance_uninitialised(&db, &data, &keys).await;
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -792,6 +1012,10 @@ async fn assert_nothing_adopted(db: &TestDb, data: &DataDir, keys: &FakeKeys) {
         StartError::Identity(IdentityRefusal::NotEmpty) => {}
         other => panic!("unexpected: {other}"),
     }
+    assert_instance_uninitialised(db, data, keys).await;
+}
+
+async fn assert_instance_uninitialised(db: &TestDb, data: &DataDir, keys: &FakeKeys) {
     assert_eq!(
         db.number("SELECT count(*) FROM pg_tables WHERE tablename = '_sqlx_migrations'")
             .await,
@@ -805,6 +1029,19 @@ async fn assert_nothing_adopted(db: &TestDb, data: &DataDir, keys: &FakeKeys) {
     );
     assert_eq!(data.marker(), None);
     assert!(!keys.exists());
+}
+
+async fn assert_no_instance_rows(db: &TestDb) {
+    assert_eq!(
+        db.number(
+            "SELECT (SELECT count(*) FROM instance_identity) \
+             + (SELECT count(*) FROM content_key_binding) \
+             + (SELECT count(*) FROM ticket_key_generation) \
+             + (SELECT count(*) FROM instance_initialisation)"
+        )
+        .await,
+        0
+    );
 }
 
 #[tokio::test(flavor = "current_thread")]

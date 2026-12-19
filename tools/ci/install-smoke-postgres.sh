@@ -16,8 +16,10 @@ printf '%s\n' \
 # Disable the package postinst's default cluster before installing any server.
 apt-get update -qq
 apt-get install -y --no-install-recommends \
+  "locales=${NOBLE_LOCALES_VERSION}" \
   "postgresql-common=${NOBLE_POSTGRESQL_COMMON_VERSION}" "postgresql-client-common=${NOBLE_POSTGRESQL_COMMON_VERSION}" \
   "libpq5=${NOBLE_POSTGRESQL_18_VERSION}"
+localedef -i en_US -f UTF-8 en_US.utf8
 echo 'create_main_cluster = false' >> /etc/postgresql-common/createcluster.conf
 apt-get install -y --no-install-recommends \
   "postgresql-16=${NOBLE_POSTGRESQL_16_VERSION}" "postgresql-client-16=${NOBLE_POSTGRESQL_16_VERSION}" \

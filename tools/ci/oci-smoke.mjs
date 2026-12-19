@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { createWriteStream } from 'node:fs';
 import { chmod, chown, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -72,8 +73,8 @@ async function postgres(major, dir, signal, use) {
   await mkdir(database, { mode: 0o700 });
   await chown(database, Number(uid), Number(gid));
   const address = (await lookup('localhost', { family: 4 })).address;
-  await run('runuser', [...args('initdb'), '-D', database, '--auth=trust', '--encoding=UTF8', '--no-locale'],
-    { env, ms: 45_000, signal });
+  await run('runuser', [...args('initdb'), '-D', database, '--auth=trust', '--encoding=UTF8',
+    '--locale-provider=libc', '--locale=en_US.utf8'], { env, ms: 45_000, signal });
   // The container and fixture client use a disposable role over loopback.
   // Only the job-side administrator can reach the private Unix socket.
   await writeFile(join(database, 'pg_hba.conf'), 'local all postgres trust\nhost all image_smoke samehost trust\n');
@@ -184,7 +185,7 @@ async function verifySupervisor(signal) {
   }
 }
 
-async function executeSmoke(dir, layout, migrations, binary, evidence, signal, scope, boundary) {
+async function executeSmoke(dir, layout, migrations, replacedBaselineChecksum, binary, evidence, signal, scope, boundary) {
   const workspace = join(dir, 'worker');
   const { uid, gid } = scope;
   await mkdir(workspace, { mode: 0o700 });
@@ -197,7 +198,7 @@ async function executeSmoke(dir, layout, migrations, binary, evidence, signal, s
     'rootlesskit', '--net=host', '--copy-up=/etc', '--copy-up=/run',
     '--state-dir=' + join(workspace, 'rootlesskit'),
     process.execPath, fileURLToPath(import.meta.url),
-    '--worker', JSON.stringify({ layout, workspace, migrations, binary, uidRanges: scope.ranges, jobProcess }),
+    '--worker', JSON.stringify({ layout, workspace, migrations, replacedBaselineChecksum, binary, uidRanges: scope.ranges, jobProcess }),
   ]);
   boundary.reaped = false;
   task.child.stdin.on('error', () => {}); // The result channel reports an early worker exit.
@@ -281,6 +282,8 @@ async function smoke({ archive, output, report, canary, version, revision, root 
       .filter(name => /^[0-9]+_.+\.sql$/.test(name) && !name.endsWith('.down.sql'))
       .map(name => Number(name.split('_', 1)[0])).sort((a, b) => a - b);
     assert.ok(versions.length > 0 && versions.every(Number.isSafeInteger) && new Set(versions).size === versions.length);
+    const replacedBaseline = await readFile(join(root, 'server/crates/server-db/tests/fixtures/replaced/0001_baseline.sql'));
+    const replacedBaselineChecksum = createHash('sha384').update(replacedBaseline).digest('hex');
     evidence.umoci = await run('umoci', ['--version'], { signal });
     evidence.runc = (await run('buildkit-runc', ['--version'], { signal })).split('\n')[0];
     await publishAfterSmoke(async () => {
@@ -288,7 +291,7 @@ async function smoke({ archive, output, report, canary, version, revision, root 
       await verifySupervisor(signal);
       evidence.stage = 'rootless bundle setup';
       const scope = await builderScope(signal);
-      await executeSmoke(scratch, selected, versions, image.digests.binary, evidence, signal, scope, boundary);
+      await executeSmoke(scratch, selected, versions, replacedBaselineChecksum, image.digests.binary, evidence, signal, scope, boundary);
     }, async () => {
       evidence.stage = 'digest recheck';
       signal.throwIfAborted();
