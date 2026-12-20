@@ -12,6 +12,9 @@ Exit: 0 passed, 1 diagnostic mismatch, 2 input or execution error.`, { root: str
   const temp = mkdtempSync(path.join(tmpdir(), 'logging-clippy-'));
   try {
     for (const file of ['Cargo.toml', 'fixture.rs']) copyFileSync(path.join(fixture, file), path.join(temp, file));
+    // Resolve against the workspace lock file. Offline resolution without a lock file refuses yanked versions
+    // that the workspace still locks; cargo drops the entries the fixture does not use.
+    copyFileSync(path.join(root, 'Cargo.lock'), path.join(temp, 'Cargo.lock'));
     const text = readFileSync(path.join(temp, 'fixture.rs'), 'utf8');
     const expected = new Map(text.split('\n').flatMap((line, index) => {
       const match = /\/\/ (disallowed_(?:macros|methods)) (\S+)$/.exec(line);
