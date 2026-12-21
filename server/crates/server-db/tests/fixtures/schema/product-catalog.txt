@@ -1,15 +1,108 @@
+column api_tokens.created_at rank=8 type=timestamp with time zone notnull=true default=now() identity= generated=
+column api_tokens.display_prefix rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column api_tokens.expires_at rank=9 type=timestamp with time zone notnull=true default= identity= generated=
+column api_tokens.id rank=1 type=uuid notnull=true default= identity= generated=
+column api_tokens.kind rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column api_tokens.last_used_at rank=10 type=timestamp with time zone notnull=false default= identity= generated=
+column api_tokens.name rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column api_tokens.permissions rank=7 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column api_tokens.revoked_at rank=11 type=timestamp with time zone notnull=false default= identity= generated=
+column api_tokens.token_hash rank=2 type=bytea notnull=true default= identity= generated=
+column api_tokens.user_id rank=5 type=uuid notnull=true default= identity= generated=
+column article_tag_links.article_id rank=1 type=uuid notnull=true default= identity= generated=
+column article_tag_links.tag_id rank=2 type=uuid notnull=true default= identity= generated=
+column articles.author_id rank=7 type=uuid notnull=false default= identity= generated=
+column articles.content rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column articles.description rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column articles.id rank=1 type=uuid notnull=true default= identity= generated=
+column articles.image_object_id rank=5 type=uuid notnull=false default= identity= generated=
+column articles.published_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
+column articles.title rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column auth_throttles.failures rank=2 type=integer notnull=true default=0 identity= generated=
+column auth_throttles.key_hash rank=1 type=bytea notnull=true default= identity= generated=
+column auth_throttles.locked_until rank=3 type=timestamp with time zone notnull=false default= identity= generated=
+column banned_age_ratings.group_id rank=2 type=uuid notnull=true default= identity= generated=
+column banned_age_ratings.id rank=1 type=uuid notnull=true default= identity= generated=
+column banned_age_ratings.organization rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column banned_age_ratings.rating rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column collection_entries.collection_id rank=1 type=uuid notnull=true default= identity= generated=
+column collection_entries.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column collections.id rank=1 type=uuid notnull=true default= identity= generated=
+column collections.kind rank=4 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column collections.name rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column collections.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column companies.banner_object_id rank=9 type=uuid notnull=false default= identity= generated=
+column companies.description rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.id rank=1 type=uuid notnull=true default= identity= generated=
+column companies.logo_object_id rank=8 type=uuid notnull=false default= identity= generated=
+column companies.metadata_id rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.metadata_original_query rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.metadata_source rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.name rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.short_description rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column companies.website rank=10 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column content_key_binding.algorithm rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column content_key_binding.binding_id rank=1 type=bigint notnull=true default= identity=a generated=
 column content_key_binding.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
 column content_key_binding.key_id rank=2 type=bytea notnull=true default= identity= generated=
 column content_key_binding.public_key rank=3 type=bytea notnull=true default= identity= generated=
 column content_key_binding.retired_at rank=6 type=timestamp with time zone notnull=false default= identity= generated=
+column device_access_tokens.capabilities rank=5 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column device_access_tokens.created_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
+column device_access_tokens.device_id rank=2 type=uuid notnull=true default= identity= generated=
+column device_access_tokens.expires_at rank=7 type=timestamp with time zone notnull=true default= identity= generated=
+column device_access_tokens.revocation_version rank=4 type=numeric notnull=true default= identity= generated=
+column device_access_tokens.token_hash rank=1 type=bytea notnull=true default= identity= generated=
+column device_access_tokens.user_id rank=3 type=uuid notnull=true default= identity= generated=
+column device_challenges.challenge_hash rank=1 type=bytea notnull=true default= identity= generated=
+column device_challenges.consumed_at rank=5 type=timestamp with time zone notnull=false default= identity= generated=
+column device_challenges.device_id rank=2 type=uuid notnull=true default= identity= generated=
+column device_challenges.expires_at rank=4 type=timestamp with time zone notnull=true default= identity= generated=
+column device_challenges.issued_at rank=3 type=timestamp with time zone notnull=true default= identity= generated=
+column devices.arch rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column devices.client_version rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column devices.created_at rank=9 type=timestamp with time zone notnull=true default=now() identity= generated=
+column devices.id rank=1 type=uuid notnull=true default= identity= generated=
+column devices.last_seen_at rank=10 type=timestamp with time zone notnull=false default= identity= generated=
+column devices.name rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column devices.platform rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column devices.profile_version rank=8 type=numeric notnull=true default=1 identity= generated=
+column devices.public_key rank=3 type=bytea notnull=true default= identity= generated=
+column devices.revoked_at rank=11 type=timestamp with time zone notnull=false default= identity= generated=
+column devices.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column external_identities.issuer rank=1 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column external_identities.subject rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column external_identities.user_id rank=3 type=uuid notnull=true default= identity= generated=
+column game_age_ratings.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column game_age_ratings.id rank=1 type=uuid notnull=true default= identity= generated=
+column game_age_ratings.organization rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_age_ratings.rating rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_age_ratings.rating_cover_url rank=5 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column game_companies.company_id rank=2 type=uuid notnull=true default= identity= generated=
+column game_companies.game_id rank=1 type=uuid notnull=true default= identity= generated=
+column game_companies.role rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_images.game_id rank=1 type=uuid notnull=true default= identity= generated=
+column game_images.object_id rank=2 type=uuid notnull=true default= identity= generated=
+column game_images.position rank=4 type=integer notnull=true default= identity= generated=
+column game_images.role rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_ratings.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
+column game_ratings.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column game_ratings.id rank=1 type=uuid notnull=true default= identity= generated=
+column game_ratings.metadata_id rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_ratings.metadata_source rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column game_ratings.review_count rank=6 type=integer notnull=true default= identity= generated=
+column game_ratings.review_href rank=8 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column game_ratings.review_rating rank=7 type=double precision notnull=true default= identity= generated=
+column game_tag_links.game_id rank=1 type=uuid notnull=true default= identity= generated=
+column game_tag_links.tag_id rank=2 type=uuid notnull=true default= identity= generated=
+column game_tags.id rank=1 type=uuid notnull=true default= identity= generated=
+column game_tags.name rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column games.archived_at rank=16 type=timestamp with time zone notnull=false default= identity= generated=
 column games.banner_object_id rank=13 type=uuid notnull=false default= identity= generated=
 column games.cover_object_id rank=14 type=uuid notnull=false default= identity= generated=
 column games.created_at rank=17 type=timestamp with time zone notnull=true default=now() identity= generated=
 column games.description rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
-column games.entry_version rank=15 type=numeric(20,0) notnull=true default=0 identity= generated=
+column games.entry_version rank=15 type=numeric notnull=true default=0 identity= generated=
 column games.featured rank=11 type=boolean notnull=true default=false identity= generated=
 column games.icon_object_id rank=12 type=uuid notnull=false default= identity= generated=
 column games.id rank=1 type=uuid notnull=true default= identity= generated=
@@ -30,69 +123,316 @@ column instance_initialisation.completed_at rank=4 type=timestamp with time zone
 column instance_initialisation.singleton rank=1 type=boolean notnull=true default=true identity= generated=
 column instance_initialisation.started_at rank=3 type=timestamp with time zone notnull=true default=now() identity= generated=
 column instance_initialisation.state rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column invitations.admin rank=3 type=boolean notnull=true default=false identity= generated=
+column invitations.code_hash rank=2 type=bytea notnull=true default= identity= generated=
+column invitations.consumed_at rank=8 type=timestamp with time zone notnull=false default= identity= generated=
+column invitations.created_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
+column invitations.email rank=5 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column invitations.expires_at rank=7 type=timestamp with time zone notnull=true default= identity= generated=
+column invitations.id rank=1 type=uuid notnull=true default= identity= generated=
+column invitations.username rank=4 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column launch_keys.game_id rank=1 type=uuid notnull=true default= identity= generated=
+column launch_keys.launch_key rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column launch_keys.platform rank=2 type=integer notnull=true default= identity= generated=
+column launch_options.args rank=9 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column launch_options.emulator_game_id rank=13 type=uuid notnull=false default= identity= generated=
+column launch_options.emulator_launch_key rank=14 type=text notnull=false default= identity= generated= collation=pg_catalog."C"
+column launch_options.emulator_suggestions rank=16 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column launch_options.emulator_target_version_id rank=19 type=uuid notnull=false default= identity= generated=
+column launch_options.emulator_version_id rank=15 type=uuid notnull=false default= identity= generated=
+column launch_options.env rank=11 type=jsonb notnull=true default='{}'::jsonb identity= generated=
+column launch_options.executable rank=8 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column launch_options.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column launch_options.hints rank=12 type=jsonb notnull=true default='{}'::jsonb identity= generated=
+column launch_options.launch_key rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column launch_options.legacy_command rank=17 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column launch_options.legacy_emulator_suggestions rank=20 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column launch_options.legacy_launch_id rank=18 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column launch_options.name rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column launch_options.platform rank=4 type=integer notnull=true default= identity= generated=
+column launch_options.position rank=6 type=integer notnull=true default= identity= generated=
+column launch_options.version_id rank=1 type=uuid notnull=true default= identity= generated=
+column launch_options.version_kind rank=3 type=text notnull=true default='game'::text identity= generated= collation=pg_catalog."default"
+column launch_options.working_dir rank=10 type=text notnull=true default=''::text identity= generated= collation=pg_catalog."default"
 column library_sources.archived_at rank=4 type=timestamp with time zone notnull=false default= identity= generated=
 column library_sources.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
 column library_sources.id rank=1 type=uuid notnull=true default= identity= generated=
 column library_sources.name rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column library_sources.root_path rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column library_sources.updated_at rank=6 type=timestamp with time zone notnull=true default= identity= generated=
+column library_tombstones.entry_version rank=4 type=numeric notnull=true default= identity= generated=
+column library_tombstones.epoch rank=3 type=uuid notnull=true default= identity= generated=
+column library_tombstones.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column library_tombstones.user_id rank=1 type=uuid notnull=true default= identity= generated=
+column news_tags.id rank=1 type=uuid notnull=true default= identity= generated=
+column news_tags.name rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column oidc_auth_flows.browser_hash rank=3 type=bytea notnull=true default= identity= generated=
+column oidc_auth_flows.consumed_at rank=17 type=timestamp with time zone notnull=false default= identity= generated=
+column oidc_auth_flows.created_at rank=15 type=timestamp with time zone notnull=true default=now() identity= generated=
+column oidc_auth_flows.credential_version rank=8 type=numeric notnull=false default= identity= generated=
+column oidc_auth_flows.encryption_algorithm rank=12 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column oidc_auth_flows.encryption_version rank=11 type=integer notnull=true default= identity= generated=
+column oidc_auth_flows.expires_at rank=16 type=timestamp with time zone notnull=true default= identity= generated=
+column oidc_auth_flows.issuer rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column oidc_auth_flows.mfa_version rank=9 type=numeric notnull=false default= identity= generated=
+column oidc_auth_flows.nonce_hash rank=2 type=bytea notnull=true default= identity= generated=
+column oidc_auth_flows.purpose rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column oidc_auth_flows.revocation_version rank=10 type=numeric notnull=false default= identity= generated=
+column oidc_auth_flows.session_hash rank=7 type=bytea notnull=false default= identity= generated=
+column oidc_auth_flows.state_hash rank=1 type=bytea notnull=true default= identity= generated=
+column oidc_auth_flows.user_id rank=6 type=uuid notnull=false default= identity= generated=
+column oidc_auth_flows.verifier_ciphertext rank=14 type=bytea notnull=true default= identity= generated=
+column oidc_auth_flows.verifier_nonce rank=13 type=bytea notnull=true default= identity= generated=
+column pairing_requests.arch rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column pairing_requests.client_version rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column pairing_requests.completed_at rank=16 type=timestamp with time zone notnull=false default= identity= generated=
+column pairing_requests.created_at rank=14 type=timestamp with time zone notnull=true default=now() identity= generated=
+column pairing_requests.credential_version rank=10 type=numeric notnull=false default= identity= generated=
+column pairing_requests.device_id rank=13 type=uuid notnull=false default= identity= generated=
+column pairing_requests.expires_at rank=15 type=timestamp with time zone notnull=true default= identity= generated=
+column pairing_requests.mfa_version rank=11 type=numeric notnull=false default= identity= generated=
+column pairing_requests.name rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column pairing_requests.pairing_hash rank=1 type=bytea notnull=true default= identity= generated=
+column pairing_requests.platform rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column pairing_requests.public_key rank=3 type=bytea notnull=true default= identity= generated=
+column pairing_requests.revocation_version rank=12 type=numeric notnull=false default= identity= generated=
+column pairing_requests.state rank=8 type=text notnull=true default='pending'::text identity= generated= collation=pg_catalog."default"
+column pairing_requests.user_code_hash rank=2 type=bytea notnull=true default= identity= generated=
+column pairing_requests.user_id rank=9 type=uuid notnull=false default= identity= generated=
+column passkey_credentials.created_at rank=8 type=timestamp with time zone notnull=true default=now() identity= generated=
+column passkey_credentials.credential_id rank=1 type=bytea notnull=true default= identity= generated=
+column passkey_credentials.name rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column passkey_credentials.public_key rank=5 type=bytea notnull=true default= identity= generated=
+column passkey_credentials.revision rank=7 type=numeric notnull=true default=1 identity= generated=
+column passkey_credentials.rp_id rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column passkey_credentials.sign_count rank=6 type=bigint notnull=true default= identity= generated=
+column passkey_credentials.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column password_credentials.hash_algorithm rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column password_credentials.password_hash rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column password_credentials.revision rank=4 type=numeric notnull=true default=1 identity= generated=
+column password_credentials.user_id rank=1 type=uuid notnull=true default= identity= generated=
+column playtime.created_at rank=5 type=timestamp with time zone notnull=true default=now() identity= generated=
+column playtime.game_id rank=1 type=uuid notnull=true default= identity= generated=
+column playtime.revision rank=4 type=numeric notnull=true default=0 identity= generated=
+column playtime.seconds rank=3 type=numeric notnull=true default= identity= generated=
+column playtime.updated_at rank=6 type=timestamp with time zone notnull=true default= identity= generated=
+column playtime.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column save_slot_revisions.checksum rank=5 type=bytea notnull=true default= identity= generated=
+column save_slot_revisions.object_id rank=4 type=uuid notnull=true default= identity= generated=
+column save_slot_revisions.seq rank=2 type=numeric notnull=true default= identity= generated=
+column save_slot_revisions.slot_id rank=1 type=uuid notnull=true default= identity= generated=
+column save_slot_revisions.user_id rank=3 type=uuid notnull=true default= identity= generated=
+column save_slots.created_at rank=7 type=timestamp with time zone notnull=true default=now() identity= generated=
+column save_slots.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column save_slots.id rank=1 type=uuid notnull=true default= identity= generated=
+column save_slots.last_used_device_id rank=6 type=uuid notnull=false default= identity= generated=
+column save_slots.legacy_client_id rank=8 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column save_slots.playtime_hours rank=5 type=double precision notnull=true default=0 identity= generated=
+column save_slots.slot_index rank=4 type=integer notnull=true default= identity= generated=
+column save_slots.user_id rank=3 type=uuid notnull=true default= identity= generated=
+column screenshots.created_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
+column screenshots.game_id rank=2 type=uuid notnull=true default= identity= generated=
+column screenshots.id rank=1 type=uuid notnull=true default= identity= generated=
+column screenshots.object_id rank=4 type=uuid notnull=true default= identity= generated=
+column screenshots.object_purpose rank=7 type=text notnull=true default='screenshot'::text identity= generated=s collation=pg_catalog."default"
+column screenshots.object_visibility rank=8 type=text notnull=true default='owner'::text identity= generated= collation=pg_catalog."default"
+column screenshots.private rank=5 type=boolean notnull=true default= identity= generated=
+column screenshots.user_id rank=3 type=uuid notnull=true default= identity= generated=
 column server_settings.logo_object_id rank=8 type=uuid notnull=false default= identity= generated=
 column server_settings.metadata_providers rank=3 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
 column server_settings.save_slot_count_limit rank=4 type=integer notnull=true default=5 identity= generated=
 column server_settings.save_slot_history_limit rank=6 type=integer notnull=true default=3 identity= generated=
-column server_settings.save_slot_size_limit rank=5 type=numeric(20,0) notnull=true default=10485760 identity= generated=
+column server_settings.save_slot_size_limit rank=5 type=numeric notnull=true default=10485760 identity= generated=
 column server_settings.server_name rank=2 type=text notnull=true default='impluvium'::text identity= generated= collation=pg_catalog."default"
 column server_settings.show_game_panel_text_decoration rank=7 type=boolean notnull=true default=true identity= generated=
 column server_settings.singleton rank=1 type=boolean notnull=true default=true identity= generated=
 column server_settings.updated_at rank=9 type=timestamp with time zone notnull=true default= identity= generated=
+column sessions.created_at rank=14 type=timestamp with time zone notnull=true default=now() identity= generated=
+column sessions.credential_version rank=11 type=numeric notnull=true default= identity= generated=
+column sessions.device_id rank=3 type=uuid notnull=false default= identity= generated=
+column sessions.expires_at rank=16 type=timestamp with time zone notnull=true default= identity= generated=
+column sessions.identity_issuer rank=4 type=text notnull=false default= identity= generated= collation=pg_catalog."C"
+column sessions.identity_subject rank=5 type=text notnull=false default= identity= generated= collation=pg_catalog."C"
+column sessions.idle_expires_at rank=15 type=timestamp with time zone notnull=true default= identity= generated=
+column sessions.kind rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column sessions.mfa_version rank=12 type=numeric notnull=true default= identity= generated=
+column sessions.origin rank=8 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column sessions.password_change_required rank=9 type=boolean notnull=true default=false identity= generated=
+column sessions.recent_auth_at rank=10 type=timestamp with time zone notnull=false default= identity= generated=
+column sessions.revocation_version rank=13 type=numeric notnull=true default= identity= generated=
+column sessions.revoked_at rank=17 type=timestamp with time zone notnull=false default= identity= generated=
+column sessions.stage rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column sessions.token_hash rank=1 type=bytea notnull=true default= identity= generated=
+column sessions.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column setup_steps.args rank=6 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column setup_steps.env rank=8 type=jsonb notnull=true default='{}'::jsonb identity= generated=
+column setup_steps.executable rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column setup_steps.idempotent rank=9 type=boolean notnull=true default=false identity= generated=
+column setup_steps.legacy_command rank=10 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column setup_steps.legacy_setup_id rank=11 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column setup_steps.platform rank=4 type=integer notnull=true default= identity= generated=
+column setup_steps.position rank=3 type=integer notnull=true default= identity= generated=
+column setup_steps.step_id rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column setup_steps.version_id rank=1 type=uuid notnull=true default= identity= generated=
+column setup_steps.working_dir rank=7 type=text notnull=true default=''::text identity= generated= collation=pg_catalog."default"
 column stored_objects.created_at rank=9 type=timestamp with time zone notnull=true default=now() identity= generated=
-column stored_objects.generation rank=2 type=numeric(20,0) notnull=true default=1 identity= generated=
+column stored_objects.generation rank=2 type=numeric notnull=true default=1 identity= generated=
 column stored_objects.id rank=1 type=uuid notnull=true default= identity= generated=
 column stored_objects.mime rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column stored_objects.owner_user_id rank=8 type=uuid notnull=false default= identity= generated=
 column stored_objects.purpose rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column stored_objects.sha256 rank=3 type=bytea notnull=true default= identity= generated=
-column stored_objects.size rank=4 type=numeric(20,0) notnull=true default= identity= generated=
+column stored_objects.size rank=4 type=numeric notnull=true default= identity= generated=
 column stored_objects.visibility rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column ticket_key_generation.created_at rank=4 type=timestamp with time zone notnull=true default=now() identity= generated=
 column ticket_key_generation.generation rank=1 type=bigint notnull=true default= identity= generated=
 column ticket_key_generation.key_id rank=2 type=bytea notnull=true default= identity= generated=
 column ticket_key_generation.switch_at rank=3 type=timestamp with time zone notnull=true default= identity= generated=
+column totp_credentials.ciphertext rank=5 type=bytea notnull=true default= identity= generated=
+column totp_credentials.encryption_algorithm rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column totp_credentials.encryption_version rank=2 type=integer notnull=true default= identity= generated=
+column totp_credentials.last_step rank=6 type=numeric notnull=false default= identity= generated=
+column totp_credentials.nonce rank=4 type=bytea notnull=true default= identity= generated=
+column totp_credentials.revision rank=7 type=numeric notnull=true default=1 identity= generated=
+column totp_credentials.user_id rank=1 type=uuid notnull=true default= identity= generated=
+column totp_recovery_codes.code_hash rank=2 type=bytea notnull=true default= identity= generated=
+column totp_recovery_codes.consumed_at rank=3 type=timestamp with time zone notnull=false default= identity= generated=
+column totp_recovery_codes.user_id rank=1 type=uuid notnull=true default= identity= generated=
+column user_group_memberships.group_id rank=1 type=uuid notnull=true default= identity= generated=
+column user_group_memberships.user_id rank=2 type=uuid notnull=true default= identity= generated=
+column user_groups.created_at rank=4 type=timestamp with time zone notnull=true default= identity= generated=
+column user_groups.description rank=3 type=text notnull=true default=''::text identity= generated= collation=pg_catalog."default"
+column user_groups.id rank=1 type=uuid notnull=true default= identity= generated=
+column user_groups.name rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column user_groups.updated_at rank=5 type=timestamp with time zone notnull=true default= identity= generated=
 column users.admin rank=6 type=boolean notnull=true default=false identity= generated=
 column users.avatar_object_id rank=8 type=uuid notnull=false default= identity= generated=
 column users.created_at rank=10 type=timestamp with time zone notnull=true default=now() identity= generated=
+column users.credential_version rank=12 type=numeric notnull=true default=0 identity= generated=
 column users.disabled_at rank=7 type=timestamp with time zone notnull=false default= identity= generated=
 column users.display_name rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column users.email rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column users.id rank=1 type=uuid notnull=true default= identity= generated=
-column users.revocation_version rank=9 type=numeric(20,0) notnull=true default=0 identity= generated=
+column users.mfa_version rank=13 type=numeric notnull=true default=0 identity= generated=
+column users.revocation_version rank=9 type=numeric notnull=true default=0 identity= generated=
 column users.updated_at rank=11 type=timestamp with time zone notnull=true default= identity= generated=
 column users.username rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column users.username_normalized rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column version_dependencies.position rank=3 type=integer notnull=true default= identity= generated=
+column version_dependencies.required_version_id rank=2 type=uuid notnull=true default= identity= generated=
+column version_dependencies.version_id rank=1 type=uuid notnull=true default= identity= generated=
+column version_source_files.manifest_path rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column version_source_files.manifest_path_hash rank=7 type=bytea notnull=true default= identity= generated=
+column version_source_files.mtime_ns rank=6 type=numeric notnull=true default= identity= generated=
+column version_source_files.size rank=5 type=numeric notnull=true default= identity= generated=
+column version_source_files.source_path rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column version_source_files.source_position rank=3 type=integer notnull=true default= identity= generated=
+column version_source_files.version_id rank=1 type=uuid notnull=true default= identity= generated=
+column version_sources.library_source_id rank=3 type=uuid notnull=false default= identity= generated=
+column version_sources.position rank=2 type=integer notnull=true default= identity= generated=
+column version_sources.root_relative_path rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
+column version_sources.version_id rank=1 type=uuid notnull=true default= identity= generated=
 column versions.archived_at rank=15 type=timestamp with time zone notnull=false default= identity= generated=
-column versions.chunk_count rank=14 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.chunk_count rank=14 type=numeric notnull=false default= identity= generated=
 column versions.created_at rank=16 type=timestamp with time zone notnull=true default=now() identity= generated=
-column versions.descriptor_revision rank=9 type=numeric(20,0) notnull=false default= identity= generated=
-column versions.file_count rank=12 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.descriptor_required_features rank=18 type=text[] notnull=true default='{}'::text[] identity= generated= collation=pg_catalog."default"
+column versions.descriptor_revision rank=9 type=numeric notnull=false default= identity= generated=
+column versions.file_count rank=12 type=numeric notnull=false default= identity= generated=
 column versions.game_id rank=2 type=uuid notnull=true default= identity= generated=
 column versions.id rank=1 type=uuid notnull=true default= identity= generated=
 column versions.kind rank=5 type=text notnull=true default='game'::text identity= generated= collation=pg_catalog."default"
 column versions.manifest_format rank=8 type=integer notnull=false default= identity= generated=
 column versions.manifest_id rank=7 type=bytea notnull=false default= identity= generated=
 column versions.manifest_object_id rank=6 type=uuid notnull=false default= identity= generated=
-column versions.manifest_size rank=11 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.manifest_size rank=11 type=numeric notnull=false default= identity= generated=
 column versions.name rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column versions.sort_key rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column versions.status rank=10 type=text notnull=true default='pending'::text identity= generated= collation=pg_catalog."default"
-column versions.total_size rank=13 type=numeric(20,0) notnull=false default= identity= generated=
+column versions.total_size rank=13 type=numeric notnull=false default= identity= generated=
 column versions.updated_at rank=17 type=timestamp with time zone notnull=true default= identity= generated=
+constraint api_tokens.api_tokens_ck_hash type=c validated=true CHECK ((octet_length(token_hash) = 32))
+constraint api_tokens.api_tokens_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['pat'::text, 'svc'::text])))
+constraint api_tokens.api_tokens_ck_prefix type=c validated=true CHECK ((octet_length(display_prefix) = 8))
+constraint api_tokens.api_tokens_ck_times type=c validated=true CHECK (((expires_at > created_at) AND (expires_at <= (created_at + '8784:00:00'::interval)) AND ((last_used_at IS NULL) OR (last_used_at >= created_at)) AND ((revoked_at IS NULL) OR (revoked_at >= created_at))))
+constraint api_tokens.api_tokens_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint api_tokens.api_tokens_pk type=p validated=true PRIMARY KEY (id)
+constraint api_tokens.api_tokens_uq_hash type=u validated=true UNIQUE (token_hash)
+constraint article_tag_links.article_tag_links_fk_article type=f validated=true FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE RESTRICT
+constraint article_tag_links.article_tag_links_fk_tag type=f validated=true FOREIGN KEY (tag_id) REFERENCES news_tags(id) ON DELETE RESTRICT
+constraint article_tag_links.article_tag_links_pk type=p validated=true PRIMARY KEY (article_id, tag_id)
+constraint articles.articles_fk_author type=f validated=true FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint articles.articles_fk_image type=f validated=true FOREIGN KEY (image_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint articles.articles_pk type=p validated=true PRIMARY KEY (id)
+constraint auth_throttles.auth_throttles_ck_failures type=c validated=true CHECK ((failures >= 0))
+constraint auth_throttles.auth_throttles_ck_hash type=c validated=true CHECK ((octet_length(key_hash) = 32))
+constraint auth_throttles.auth_throttles_pk type=p validated=true PRIMARY KEY (key_hash)
+constraint banned_age_ratings.banned_age_ratings_ck_organization type=c validated=true CHECK ((organization = ANY (ARRAY['ESRB'::text, 'PEGI'::text, 'CERO'::text, 'USK'::text, 'GRAC'::text, 'ClassInd'::text, 'ACB'::text])))
+constraint banned_age_ratings.banned_age_ratings_fk_group type=f validated=true FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE RESTRICT
+constraint banned_age_ratings.banned_age_ratings_pk type=p validated=true PRIMARY KEY (id)
+constraint banned_age_ratings.banned_age_ratings_uq_rating type=u validated=true UNIQUE (group_id, organization, rating)
+constraint collection_entries.collection_entries_fk_collection type=f validated=true FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE RESTRICT
+constraint collection_entries.collection_entries_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint collection_entries.collection_entries_pk type=p validated=true PRIMARY KEY (collection_id, game_id)
+constraint collections.collections_ck_kind type=c validated=true CHECK ((kind = 'library'::text))
+constraint collections.collections_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint collections.collections_pk type=p validated=true PRIMARY KEY (id)
+constraint collections.collections_uq_user_kind type=u validated=true UNIQUE (user_id, kind)
+constraint companies.companies_fk_banner type=f validated=true FOREIGN KEY (banner_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint companies.companies_fk_logo type=f validated=true FOREIGN KEY (logo_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint companies.companies_pk type=p validated=true PRIMARY KEY (id)
+constraint companies.companies_uq_metadata type=u validated=true UNIQUE (metadata_source, metadata_id)
 constraint content_key_binding.content_key_binding_ck_algorithm type=c validated=true CHECK ((algorithm = 'ed25519'::text))
 constraint content_key_binding.content_key_binding_ck_key_id type=c validated=true CHECK ((octet_length(key_id) = 8))
 constraint content_key_binding.content_key_binding_ck_public_key type=c validated=true CHECK ((octet_length(public_key) = 32))
 constraint content_key_binding.content_key_binding_ck_retired type=c validated=true CHECK (((retired_at IS NULL) OR (retired_at >= created_at)))
 constraint content_key_binding.content_key_binding_pk type=p validated=true PRIMARY KEY (binding_id)
 constraint content_key_binding.content_key_binding_uq_public_key type=u validated=true UNIQUE (public_key)
-constraint games.games_ck_entry_version type=c validated=true CHECK (((entry_version >= (0)::numeric) AND (entry_version <= '18446744073709551615'::numeric)))
+constraint device_access_tokens.device_access_tokens_ck_hash type=c validated=true CHECK ((octet_length(token_hash) = 32))
+constraint device_access_tokens.device_access_tokens_ck_times type=c validated=true CHECK ((expires_at > created_at))
+constraint device_access_tokens.device_access_tokens_ck_version type=c validated=true CHECK ((((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)) AND (revocation_version = trunc(revocation_version))))
+constraint device_access_tokens.device_access_tokens_fk_device type=f validated=true FOREIGN KEY (device_id, user_id) REFERENCES devices(id, user_id) ON DELETE RESTRICT
+constraint device_access_tokens.device_access_tokens_pk type=p validated=true PRIMARY KEY (token_hash)
+constraint device_challenges.device_challenges_ck_hash type=c validated=true CHECK ((octet_length(challenge_hash) = 32))
+constraint device_challenges.device_challenges_ck_times type=c validated=true CHECK (((expires_at = (issued_at + '00:01:00'::interval)) AND ((consumed_at IS NULL) OR ((consumed_at >= issued_at) AND (consumed_at < expires_at)))))
+constraint device_challenges.device_challenges_fk_device type=f validated=true FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE RESTRICT
+constraint device_challenges.device_challenges_pk type=p validated=true PRIMARY KEY (challenge_hash)
+constraint devices.devices_ck_profile type=c validated=true CHECK ((((octet_length(name) >= 1) AND (octet_length(name) <= 128)) AND ((octet_length(platform) >= 1) AND (octet_length(platform) <= 32)) AND ((octet_length(arch) >= 1) AND (octet_length(arch) <= 32)) AND ((octet_length(client_version) >= 1) AND (octet_length(client_version) <= 64))))
+constraint devices.devices_ck_profile_version type=c validated=true CHECK ((((profile_version >= (1)::numeric) AND (profile_version <= '18446744073709551615'::numeric)) AND (profile_version = trunc(profile_version))))
+constraint devices.devices_ck_public_key type=c validated=true CHECK ((octet_length(public_key) = 32))
+constraint devices.devices_ck_times type=c validated=true CHECK ((((last_seen_at IS NULL) OR (last_seen_at >= created_at)) AND ((revoked_at IS NULL) OR (revoked_at >= created_at))))
+constraint devices.devices_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint devices.devices_pk type=p validated=true PRIMARY KEY (id)
+constraint devices.devices_uq_identity type=u validated=true UNIQUE (id, user_id, public_key)
+constraint devices.devices_uq_public_key type=u validated=true UNIQUE (public_key)
+constraint devices.devices_uq_user type=u validated=true UNIQUE (id, user_id)
+constraint external_identities.external_identities_ck_key type=c validated=true CHECK (((issuer <> ''::text) AND (subject <> ''::text)))
+constraint external_identities.external_identities_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint external_identities.external_identities_pk type=p validated=true PRIMARY KEY (issuer, subject)
+constraint external_identities.external_identities_uq_user type=u validated=true UNIQUE (issuer, subject, user_id)
+constraint game_age_ratings.game_age_ratings_ck_organization type=c validated=true CHECK ((organization = ANY (ARRAY['ESRB'::text, 'PEGI'::text, 'CERO'::text, 'USK'::text, 'GRAC'::text, 'ClassInd'::text, 'ACB'::text])))
+constraint game_age_ratings.game_age_ratings_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint game_age_ratings.game_age_ratings_pk type=p validated=true PRIMARY KEY (id)
+constraint game_age_ratings.game_age_ratings_uq_organization type=u validated=true UNIQUE (game_id, organization)
+constraint game_companies.game_companies_ck_role type=c validated=true CHECK ((role = ANY (ARRAY['developer'::text, 'publisher'::text])))
+constraint game_companies.game_companies_fk_company type=f validated=true FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE RESTRICT
+constraint game_companies.game_companies_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint game_companies.game_companies_pk type=p validated=true PRIMARY KEY (game_id, company_id, role)
+constraint game_images.game_images_ck_position type=c validated=true CHECK (("position" >= 0))
+constraint game_images.game_images_ck_role type=c validated=true CHECK ((role = ANY (ARRAY['carousel'::text, 'library'::text])))
+constraint game_images.game_images_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint game_images.game_images_fk_object type=f validated=true FOREIGN KEY (object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
+constraint game_images.game_images_pk type=p validated=true PRIMARY KEY (game_id, role, "position")
+constraint game_ratings.game_ratings_ck_count type=c validated=true CHECK ((review_count >= 0))
+constraint game_ratings.game_ratings_ck_rating type=c validated=true CHECK (((review_rating >= (0)::double precision) AND (review_rating <= (1)::double precision)))
+constraint game_ratings.game_ratings_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint game_ratings.game_ratings_pk type=p validated=true PRIMARY KEY (id)
+constraint game_ratings.game_ratings_uq_metadata type=u validated=true UNIQUE (metadata_source, metadata_id)
+constraint game_tag_links.game_tag_links_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint game_tag_links.game_tag_links_fk_tag type=f validated=true FOREIGN KEY (tag_id) REFERENCES game_tags(id) ON DELETE RESTRICT
+constraint game_tag_links.game_tag_links_pk type=p validated=true PRIMARY KEY (game_id, tag_id)
+constraint game_tags.game_tags_pk type=p validated=true PRIMARY KEY (id)
+constraint game_tags.game_tags_uq_name type=u validated=true UNIQUE (name)
+constraint games.games_ck_entry_version type=c validated=true CHECK ((((entry_version >= (0)::numeric) AND (entry_version <= '18446744073709551615'::numeric)) AND (entry_version = trunc(entry_version))))
 constraint games.games_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['game'::text, 'emulator'::text, 'dependency'::text])))
 constraint games.games_ck_metadata type=c validated=true CHECK (((metadata_source IS NULL) = (metadata_id IS NULL)))
 constraint games.games_ck_relative_path type=c validated=true CHECK (((relative_path <> ''::text) AND (relative_path !~ '(^|/)[.]{1,2}(/|$)|^/|/$|//'::text)))
@@ -110,56 +450,305 @@ constraint instance_initialisation.instance_initialisation_ck_order type=c valid
 constraint instance_initialisation.instance_initialisation_ck_singleton type=c validated=true CHECK (singleton)
 constraint instance_initialisation.instance_initialisation_ck_state type=c validated=true CHECK ((state = ANY (ARRAY['started'::text, 'completed'::text])))
 constraint instance_initialisation.instance_initialisation_pk type=p validated=true PRIMARY KEY (singleton)
+constraint invitations.invitations_ck_hash type=c validated=true CHECK ((octet_length(code_hash) = 32))
+constraint invitations.invitations_ck_times type=c validated=true CHECK (((expires_at > created_at) AND ((consumed_at IS NULL) OR ((consumed_at >= created_at) AND (consumed_at < expires_at)))))
+constraint invitations.invitations_pk type=p validated=true PRIMARY KEY (id)
+constraint invitations.invitations_uq_hash type=u validated=true UNIQUE (code_hash)
+constraint launch_keys.launch_keys_ck_key type=c validated=true CHECK (((octet_length(launch_key) >= 1) AND (octet_length(launch_key) <= 128)))
+constraint launch_keys.launch_keys_ck_platform type=c validated=true CHECK ((platform <> 0))
+constraint launch_keys.launch_keys_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint launch_keys.launch_keys_pk type=p validated=true PRIMARY KEY (game_id, platform, launch_key)
+constraint launch_options.launch_options_ck_command type=c validated=true CHECK (((executable <> ''::text) AND (cardinality(args) <= 256) AND (jsonb_typeof(env) = 'object'::text) AND (jsonb_typeof(hints) = 'object'::text)))
+constraint launch_options.launch_options_ck_emulator type=c validated=true CHECK (((num_nonnulls(emulator_game_id, emulator_launch_key, emulator_target_version_id) = ANY (ARRAY[0, 3])) AND ((emulator_game_id IS NOT NULL) OR (cardinality(emulator_suggestions) = 0)) AND ((emulator_version_id IS NULL) OR ((emulator_target_version_id IS NOT NULL) AND (emulator_version_id = emulator_target_version_id))) AND (cardinality(emulator_suggestions) <= 32)))
+constraint launch_options.launch_options_ck_emulator_game type=c validated=true CHECK ((emulator_game_id <> game_id))
+constraint launch_options.launch_options_ck_name type=c validated=true CHECK (((octet_length(name) >= 1) AND (octet_length(name) <= 128)))
+constraint launch_options.launch_options_ck_position type=c validated=true CHECK ((("position" >= 0) AND ("position" <= 127)))
+constraint launch_options.launch_options_ck_version_kind type=c validated=true CHECK ((version_kind = 'game'::text))
+constraint launch_options.launch_options_fk_emulator type=f validated=true FOREIGN KEY (emulator_target_version_id, emulator_game_id, platform, emulator_launch_key) REFERENCES launch_options(version_id, game_id, platform, launch_key) ON DELETE RESTRICT
+constraint launch_options.launch_options_fk_key type=f validated=true FOREIGN KEY (game_id, platform, launch_key) REFERENCES launch_keys(game_id, platform, launch_key) ON DELETE RESTRICT
+constraint launch_options.launch_options_fk_version type=f validated=true FOREIGN KEY (version_id, game_id, version_kind) REFERENCES versions(id, game_id, kind) ON DELETE RESTRICT
+constraint launch_options.launch_options_pk type=p validated=true PRIMARY KEY (version_id, platform, launch_key)
+constraint launch_options.launch_options_uq_position type=u validated=true UNIQUE (version_id, "position") DEFERRABLE
+constraint launch_options.launch_options_uq_version_key type=u validated=true UNIQUE (version_id, game_id, platform, launch_key)
 constraint library_sources.library_sources_ck_root_path type=c validated=true CHECK ((("left"(root_path, 1) = '/'::text) AND (root_path !~ '(^|/)[.]{1,2}(/|$)|//|[^/]/$'::text)))
 constraint library_sources.library_sources_pk type=p validated=true PRIMARY KEY (id)
+constraint library_tombstones.library_tombstones_ck_version type=c validated=true CHECK ((((entry_version >= (1)::numeric) AND (entry_version <= '18446744073709551615'::numeric)) AND (entry_version = trunc(entry_version))))
+constraint library_tombstones.library_tombstones_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint library_tombstones.library_tombstones_pk type=p validated=true PRIMARY KEY (user_id, game_id)
+constraint news_tags.news_tags_pk type=p validated=true PRIMARY KEY (id)
+constraint news_tags.news_tags_uq_name type=u validated=true UNIQUE (name)
+constraint oidc_auth_flows.oidc_auth_flows_ck_binding type=c validated=true CHECK (((num_nonnulls(user_id, session_hash, credential_version, mfa_version, revocation_version) = ANY (ARRAY[0, 5])) AND ((purpose = 'sign_in'::text) = (user_id IS NULL))))
+constraint oidc_auth_flows.oidc_auth_flows_ck_format type=c validated=true CHECK (((encryption_version = 1) AND (encryption_algorithm = 'aes-256-gcm'::text) AND (octet_length(verifier_nonce) = 12) AND (octet_length(verifier_ciphertext) > 16)))
+constraint oidc_auth_flows.oidc_auth_flows_ck_hashes type=c validated=true CHECK (((octet_length(state_hash) = 32) AND (octet_length(nonce_hash) = 32) AND (octet_length(browser_hash) = 32)))
+constraint oidc_auth_flows.oidc_auth_flows_ck_issuer type=c validated=true CHECK ((issuer <> ''::text))
+constraint oidc_auth_flows.oidc_auth_flows_ck_purpose type=c validated=true CHECK ((purpose = ANY (ARRAY['sign_in'::text, 'link'::text, 'reauth'::text])))
+constraint oidc_auth_flows.oidc_auth_flows_ck_times type=c validated=true CHECK (((expires_at = (created_at + '00:10:00'::interval)) AND ((consumed_at IS NULL) OR ((consumed_at >= created_at) AND (consumed_at < expires_at)))))
+constraint oidc_auth_flows.oidc_auth_flows_ck_versions type=c validated=true CHECK ((((credential_version >= (0)::numeric) AND (credential_version <= '18446744073709551615'::numeric)) AND (credential_version = trunc(credential_version)) AND ((mfa_version >= (0)::numeric) AND (mfa_version <= '18446744073709551615'::numeric)) AND (mfa_version = trunc(mfa_version)) AND ((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)) AND (revocation_version = trunc(revocation_version))))
+constraint oidc_auth_flows.oidc_auth_flows_fk_session type=f validated=true FOREIGN KEY (session_hash, user_id) REFERENCES sessions(token_hash, user_id) ON DELETE RESTRICT
+constraint oidc_auth_flows.oidc_auth_flows_pk type=p validated=true PRIMARY KEY (state_hash)
+constraint pairing_requests.pairing_requests_ck_approval type=c validated=true CHECK (((num_nonnulls(user_id, credential_version, mfa_version, revocation_version) = ANY (ARRAY[0, 4])) AND ((state = ANY (ARRAY['approved'::text, 'completed'::text])) = (user_id IS NOT NULL)) AND ((state = 'completed'::text) = (device_id IS NOT NULL)) AND ((device_id IS NULL) = (completed_at IS NULL))))
+constraint pairing_requests.pairing_requests_ck_hashes type=c validated=true CHECK (((octet_length(pairing_hash) = 32) AND (octet_length(user_code_hash) = 32)))
+constraint pairing_requests.pairing_requests_ck_key type=c validated=true CHECK ((octet_length(public_key) = 32))
+constraint pairing_requests.pairing_requests_ck_profile type=c validated=true CHECK ((((octet_length(name) >= 1) AND (octet_length(name) <= 128)) AND ((octet_length(platform) >= 1) AND (octet_length(platform) <= 32)) AND ((octet_length(arch) >= 1) AND (octet_length(arch) <= 32)) AND ((octet_length(client_version) >= 1) AND (octet_length(client_version) <= 64))))
+constraint pairing_requests.pairing_requests_ck_state type=c validated=true CHECK ((state = ANY (ARRAY['pending'::text, 'approved'::text, 'denied'::text, 'completed'::text])))
+constraint pairing_requests.pairing_requests_ck_times type=c validated=true CHECK (((expires_at = (created_at + '00:10:00'::interval)) AND ((completed_at IS NULL) OR ((completed_at >= created_at) AND (completed_at < expires_at)))))
+constraint pairing_requests.pairing_requests_ck_versions type=c validated=true CHECK ((((credential_version >= (0)::numeric) AND (credential_version <= '18446744073709551615'::numeric)) AND (credential_version = trunc(credential_version)) AND ((mfa_version >= (0)::numeric) AND (mfa_version <= '18446744073709551615'::numeric)) AND (mfa_version = trunc(mfa_version)) AND ((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)) AND (revocation_version = trunc(revocation_version))))
+constraint pairing_requests.pairing_requests_fk_device type=f validated=true FOREIGN KEY (device_id, user_id, public_key) REFERENCES devices(id, user_id, public_key) ON DELETE RESTRICT
+constraint pairing_requests.pairing_requests_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint pairing_requests.pairing_requests_pk type=p validated=true PRIMARY KEY (pairing_hash)
+constraint pairing_requests.pairing_requests_uq_user_code type=u validated=true UNIQUE (user_code_hash)
+constraint passkey_credentials.passkey_credentials_ck_count type=c validated=true CHECK (((sign_count >= 0) AND (sign_count <= '4294967295'::bigint)))
+constraint passkey_credentials.passkey_credentials_ck_id type=c validated=true CHECK (((octet_length(credential_id) >= 1) AND (octet_length(credential_id) <= 1023)))
+constraint passkey_credentials.passkey_credentials_ck_key type=c validated=true CHECK ((octet_length(public_key) > 0))
+constraint passkey_credentials.passkey_credentials_ck_revision type=c validated=true CHECK ((((revision >= (1)::numeric) AND (revision <= '18446744073709551615'::numeric)) AND (revision = trunc(revision))))
+constraint passkey_credentials.passkey_credentials_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint passkey_credentials.passkey_credentials_pk type=p validated=true PRIMARY KEY (credential_id)
+constraint password_credentials.password_credentials_ck_algorithm type=c validated=true CHECK ((hash_algorithm = ANY (ARRAY['argon2id'::text, 'argon2i'::text, 'argon2d'::text, 'bcrypt'::text])))
+constraint password_credentials.password_credentials_ck_hash type=c validated=true CHECK ((password_hash <> ''::text))
+constraint password_credentials.password_credentials_ck_revision type=c validated=true CHECK ((((revision >= (1)::numeric) AND (revision <= '18446744073709551615'::numeric)) AND (revision = trunc(revision))))
+constraint password_credentials.password_credentials_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint password_credentials.password_credentials_pk type=p validated=true PRIMARY KEY (user_id)
+constraint playtime.playtime_ck_revision type=c validated=true CHECK ((((revision >= (0)::numeric) AND (revision <= '18446744073709551615'::numeric)) AND (revision = trunc(revision))))
+constraint playtime.playtime_ck_seconds type=c validated=true CHECK ((((seconds >= (0)::numeric) AND (seconds <= '18446744073709551615'::numeric)) AND (seconds = trunc(seconds))))
+constraint playtime.playtime_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint playtime.playtime_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint playtime.playtime_pk type=p validated=true PRIMARY KEY (game_id, user_id)
+constraint save_slot_revisions.save_slot_revisions_ck_checksum type=c validated=true CHECK ((octet_length(checksum) = 32))
+constraint save_slot_revisions.save_slot_revisions_ck_seq type=c validated=true CHECK ((((seq >= (0)::numeric) AND (seq <= '18446744073709551615'::numeric)) AND (seq = trunc(seq))))
+constraint save_slot_revisions.save_slot_revisions_fk_object type=f validated=true FOREIGN KEY (object_id, user_id, checksum) REFERENCES stored_objects(id, owner_user_id, sha256) ON DELETE RESTRICT
+constraint save_slot_revisions.save_slot_revisions_fk_slot type=f validated=true FOREIGN KEY (slot_id, user_id) REFERENCES save_slots(id, user_id) ON DELETE RESTRICT
+constraint save_slot_revisions.save_slot_revisions_pk type=p validated=true PRIMARY KEY (slot_id, seq)
+constraint save_slots.save_slots_ck_index type=c validated=true CHECK ((slot_index >= 0))
+constraint save_slots.save_slots_ck_playtime type=c validated=true CHECK (((playtime_hours >= (0)::double precision) AND (playtime_hours < 'Infinity'::double precision)))
+constraint save_slots.save_slots_fk_device type=f validated=true FOREIGN KEY (last_used_device_id, user_id) REFERENCES devices(id, user_id) ON DELETE RESTRICT
+constraint save_slots.save_slots_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint save_slots.save_slots_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint save_slots.save_slots_pk type=p validated=true PRIMARY KEY (id)
+constraint save_slots.save_slots_uq_game_user_index type=u validated=true UNIQUE (game_id, user_id, slot_index)
+constraint save_slots.save_slots_uq_owner type=u validated=true UNIQUE (id, user_id)
+constraint screenshots.screenshots_ck_private type=c validated=true CHECK (((NOT private) OR (object_visibility = 'owner'::text)))
+constraint screenshots.screenshots_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
+constraint screenshots.screenshots_fk_object type=f validated=true FOREIGN KEY (object_id, user_id, object_purpose, object_visibility) REFERENCES stored_objects(id, owner_user_id, purpose, visibility) ON DELETE RESTRICT
+constraint screenshots.screenshots_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint screenshots.screenshots_pk type=p validated=true PRIMARY KEY (id)
 constraint server_settings.server_settings_ck_save_slot_count_limit type=c validated=true CHECK ((save_slot_count_limit >= 0))
 constraint server_settings.server_settings_ck_save_slot_history_limit type=c validated=true CHECK ((save_slot_history_limit >= 0))
-constraint server_settings.server_settings_ck_save_slot_size_limit type=c validated=true CHECK (((save_slot_size_limit >= (0)::numeric) AND (save_slot_size_limit <= '18446744073709551615'::numeric)))
+constraint server_settings.server_settings_ck_save_slot_size_limit type=c validated=true CHECK ((((save_slot_size_limit >= (0)::numeric) AND (save_slot_size_limit <= '18446744073709551615'::numeric)) AND (save_slot_size_limit = trunc(save_slot_size_limit))))
 constraint server_settings.server_settings_ck_singleton type=c validated=true CHECK (singleton)
 constraint server_settings.server_settings_fk_logo type=f validated=true FOREIGN KEY (logo_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
 constraint server_settings.server_settings_pk type=p validated=true PRIMARY KEY (singleton)
-constraint stored_objects.stored_objects_ck_generation type=c validated=true CHECK (((generation >= (1)::numeric) AND (generation <= '18446744073709551615'::numeric)))
+constraint sessions.sessions_ck_hash type=c validated=true CHECK ((octet_length(token_hash) = 32))
+constraint sessions.sessions_ck_identity type=c validated=true CHECK (((identity_issuer IS NULL) = (identity_subject IS NULL)))
+constraint sessions.sessions_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['browser'::text, 'store'::text])))
+constraint sessions.sessions_ck_origin type=c validated=true CHECK ((origin <> ''::text))
+constraint sessions.sessions_ck_stage type=c validated=true CHECK ((stage = ANY (ARRAY['mfa_pending'::text, 'authenticated'::text])))
+constraint sessions.sessions_ck_store type=c validated=true CHECK ((((kind = 'store'::text) = (device_id IS NOT NULL)) AND ((kind <> 'store'::text) OR ((stage = 'authenticated'::text) AND (recent_auth_at IS NULL) AND (NOT password_change_required))) AND ((recent_auth_at IS NULL) OR (stage = 'authenticated'::text))))
+constraint sessions.sessions_ck_times type=c validated=true CHECK (((created_at < idle_expires_at) AND (idle_expires_at <= expires_at) AND ((recent_auth_at IS NULL) OR (recent_auth_at >= created_at)) AND ((revoked_at IS NULL) OR (revoked_at >= created_at))))
+constraint sessions.sessions_ck_versions type=c validated=true CHECK ((((credential_version >= (0)::numeric) AND (credential_version <= '18446744073709551615'::numeric)) AND (credential_version = trunc(credential_version)) AND ((mfa_version >= (0)::numeric) AND (mfa_version <= '18446744073709551615'::numeric)) AND (mfa_version = trunc(mfa_version)) AND ((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)) AND (revocation_version = trunc(revocation_version))))
+constraint sessions.sessions_fk_device type=f validated=true FOREIGN KEY (device_id, user_id) REFERENCES devices(id, user_id) ON DELETE RESTRICT
+constraint sessions.sessions_fk_identity type=f validated=true FOREIGN KEY (identity_issuer, identity_subject, user_id) REFERENCES external_identities(issuer, subject, user_id) ON DELETE RESTRICT
+constraint sessions.sessions_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint sessions.sessions_pk type=p validated=true PRIMARY KEY (token_hash)
+constraint sessions.sessions_uq_user type=u validated=true UNIQUE (token_hash, user_id)
+constraint setup_steps.setup_steps_ck_command type=c validated=true CHECK (((executable <> ''::text) AND (cardinality(args) <= 256) AND (jsonb_typeof(env) = 'object'::text)))
+constraint setup_steps.setup_steps_ck_platform type=c validated=true CHECK ((platform <> 0))
+constraint setup_steps.setup_steps_ck_position type=c validated=true CHECK ((("position" >= 0) AND ("position" <= 127)))
+constraint setup_steps.setup_steps_ck_step_id type=c validated=true CHECK (((octet_length(step_id) >= 1) AND (octet_length(step_id) <= 128)))
+constraint setup_steps.setup_steps_fk_version type=f validated=true FOREIGN KEY (version_id) REFERENCES versions(id) ON DELETE RESTRICT
+constraint setup_steps.setup_steps_pk type=p validated=true PRIMARY KEY (version_id, step_id)
+constraint setup_steps.setup_steps_uq_position type=u validated=true UNIQUE (version_id, "position") DEFERRABLE
+constraint stored_objects.stored_objects_ck_generation type=c validated=true CHECK ((((generation >= (1)::numeric) AND (generation <= '18446744073709551615'::numeric)) AND (generation = trunc(generation))))
 constraint stored_objects.stored_objects_ck_owner_visibility type=c validated=true CHECK (((visibility <> 'owner'::text) OR (owner_user_id IS NOT NULL)))
 constraint stored_objects.stored_objects_ck_purpose type=c validated=true CHECK ((purpose = ANY (ARRAY['avatar'::text, 'company_image'::text, 'game_image'::text, 'article_image'::text, 'server_logo'::text, 'screenshot'::text, 'save_revision'::text, 'manifest'::text])))
 constraint stored_objects.stored_objects_ck_sha256 type=c validated=true CHECK ((octet_length(sha256) = 32))
-constraint stored_objects.stored_objects_ck_size type=c validated=true CHECK (((size >= (1)::numeric) AND (size <= '18446744073709551615'::numeric)))
+constraint stored_objects.stored_objects_ck_size type=c validated=true CHECK ((((size >= (1)::numeric) AND (size <= '18446744073709551615'::numeric)) AND (size = trunc(size))))
 constraint stored_objects.stored_objects_ck_visibility type=c validated=true CHECK ((visibility = ANY (ARRAY['public'::text, 'users'::text, 'owner'::text])))
 constraint stored_objects.stored_objects_fk_owner type=f validated=true FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE RESTRICT
 constraint stored_objects.stored_objects_pk type=p validated=true PRIMARY KEY (id)
+constraint stored_objects.stored_objects_uq_owner_digest type=u validated=true UNIQUE (id, owner_user_id, sha256)
+constraint stored_objects.stored_objects_uq_screenshot_binding type=u validated=true UNIQUE (id, owner_user_id, purpose, visibility)
 constraint ticket_key_generation.ticket_key_generation_ck_generation type=c validated=true CHECK (((generation >= 1) AND (generation <= '4294967295'::bigint)))
 constraint ticket_key_generation.ticket_key_generation_ck_key_id type=c validated=true CHECK ((octet_length(key_id) = 8))
 constraint ticket_key_generation.ticket_key_generation_pk type=p validated=true PRIMARY KEY (generation)
 constraint ticket_key_generation.ticket_key_generation_uq_switch_at type=u validated=true UNIQUE (switch_at)
-constraint users.users_ck_revocation_version type=c validated=true CHECK (((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)))
+constraint totp_credentials.totp_credentials_ck_format type=c validated=true CHECK (((encryption_version = 1) AND (encryption_algorithm = 'aes-256-gcm'::text) AND (octet_length(nonce) = 12) AND (octet_length(ciphertext) > 16)))
+constraint totp_credentials.totp_credentials_ck_revision type=c validated=true CHECK ((((revision >= (1)::numeric) AND (revision <= '18446744073709551615'::numeric)) AND (revision = trunc(revision))))
+constraint totp_credentials.totp_credentials_ck_step type=c validated=true CHECK ((((last_step >= (0)::numeric) AND (last_step <= '18446744073709551615'::numeric)) AND (last_step = trunc(last_step))))
+constraint totp_credentials.totp_credentials_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint totp_credentials.totp_credentials_pk type=p validated=true PRIMARY KEY (user_id)
+constraint totp_recovery_codes.totp_recovery_codes_ck_hash type=c validated=true CHECK ((octet_length(code_hash) = 32))
+constraint totp_recovery_codes.totp_recovery_codes_fk_factor type=f validated=true FOREIGN KEY (user_id) REFERENCES totp_credentials(user_id) ON DELETE RESTRICT
+constraint totp_recovery_codes.totp_recovery_codes_pk type=p validated=true PRIMARY KEY (user_id, code_hash)
+constraint user_group_memberships.user_group_memberships_fk_group type=f validated=true FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE RESTRICT
+constraint user_group_memberships.user_group_memberships_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+constraint user_group_memberships.user_group_memberships_pk type=p validated=true PRIMARY KEY (group_id, user_id)
+constraint user_groups.user_groups_pk type=p validated=true PRIMARY KEY (id)
+constraint user_groups.user_groups_uq_name type=u validated=true UNIQUE (name)
+constraint users.users_ck_credential_version type=c validated=true CHECK ((((credential_version >= (0)::numeric) AND (credential_version <= '18446744073709551615'::numeric)) AND (credential_version = trunc(credential_version))))
+constraint users.users_ck_mfa_version type=c validated=true CHECK ((((mfa_version >= (0)::numeric) AND (mfa_version <= '18446744073709551615'::numeric)) AND (mfa_version = trunc(mfa_version))))
+constraint users.users_ck_revocation_version type=c validated=true CHECK ((((revocation_version >= (0)::numeric) AND (revocation_version <= '18446744073709551615'::numeric)) AND (revocation_version = trunc(revocation_version))))
 constraint users.users_fk_avatar type=f validated=true FOREIGN KEY (avatar_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
 constraint users.users_pk type=p validated=true PRIMARY KEY (id)
 constraint users.users_uq_username_normalized type=u validated=true UNIQUE (username_normalized)
-constraint versions.versions_ck_chunk_count type=c validated=true CHECK (((chunk_count >= (0)::numeric) AND (chunk_count <= '18446744073709551615'::numeric)))
-constraint versions.versions_ck_descriptor_revision type=c validated=true CHECK (((descriptor_revision >= (1)::numeric) AND (descriptor_revision <= '18446744073709551615'::numeric)))
-constraint versions.versions_ck_file_count type=c validated=true CHECK (((file_count >= (0)::numeric) AND (file_count <= '18446744073709551615'::numeric)))
+constraint version_dependencies.version_dependencies_ck_position type=c validated=true CHECK ((("position" >= 0) AND ("position" <= 7)))
+constraint version_dependencies.version_dependencies_ck_self type=c validated=true CHECK ((version_id <> required_version_id))
+constraint version_dependencies.version_dependencies_fk_required type=f validated=true FOREIGN KEY (required_version_id) REFERENCES versions(id) ON DELETE RESTRICT
+constraint version_dependencies.version_dependencies_fk_version type=f validated=true FOREIGN KEY (version_id) REFERENCES versions(id) ON DELETE RESTRICT
+constraint version_dependencies.version_dependencies_pk type=p validated=true PRIMARY KEY (version_id, required_version_id)
+constraint version_dependencies.version_dependencies_uq_position type=u validated=true UNIQUE (version_id, "position")
+constraint version_source_files.version_source_files_ck_manifest_hash type=c validated=true CHECK ((manifest_path_hash = sha256(convert_to(manifest_path, 'UTF8'::name))))
+constraint version_source_files.version_source_files_ck_manifest_path type=c validated=true CHECK ((((octet_length(manifest_path) >= 1) AND (octet_length(manifest_path) <= 4096)) AND (manifest_path !~ '(^|/)[.]{1,2}(/|$)|^/|/$|//'::text)))
+constraint version_source_files.version_source_files_ck_mtime type=c validated=true CHECK ((((mtime_ns >= '-170141183460469231731687303715884105728'::numeric) AND (mtime_ns <= '170141183460469231731687303715884105727'::numeric)) AND (mtime_ns = trunc(mtime_ns))))
+constraint version_source_files.version_source_files_ck_size type=c validated=true CHECK ((((size >= (0)::numeric) AND (size <= '18446744073709551615'::numeric)) AND (size = trunc(size))))
+constraint version_source_files.version_source_files_ck_source_path type=c validated=true CHECK (((source_path <> ''::text) AND (source_path !~ '(^|/)[.]{1,2}(/|$)|^/|/$|//'::text)))
+constraint version_source_files.version_source_files_fk_source type=f validated=true FOREIGN KEY (version_id, source_position) REFERENCES version_sources(version_id, "position") ON DELETE RESTRICT
+constraint version_source_files.version_source_files_pk type=p validated=true PRIMARY KEY (version_id, manifest_path_hash)
+constraint version_sources.version_sources_ck_position type=c validated=true CHECK (("position" >= 0))
+constraint version_sources.version_sources_ck_root type=c validated=true CHECK ((((root_relative_path <> ''::text) OR (library_source_id IS NOT NULL)) AND (root_relative_path !~ '(^|/)[.]{1,2}(/|$)|^/|/$|//'::text)))
+constraint version_sources.version_sources_fk_library type=f validated=true FOREIGN KEY (library_source_id) REFERENCES library_sources(id) ON DELETE RESTRICT
+constraint version_sources.version_sources_fk_version type=f validated=true FOREIGN KEY (version_id) REFERENCES versions(id) ON DELETE RESTRICT
+constraint version_sources.version_sources_pk type=p validated=true PRIMARY KEY (version_id, "position")
+constraint versions.versions_ck_chunk_count type=c validated=true CHECK ((((chunk_count >= (0)::numeric) AND (chunk_count <= '18446744073709551615'::numeric)) AND (chunk_count = trunc(chunk_count))))
+constraint versions.versions_ck_descriptor_features type=c validated=true CHECK ((cardinality(descriptor_required_features) <= 64))
+constraint versions.versions_ck_descriptor_revision type=c validated=true CHECK ((((descriptor_revision >= (1)::numeric) AND (descriptor_revision <= '18446744073709551615'::numeric)) AND (descriptor_revision = trunc(descriptor_revision))))
+constraint versions.versions_ck_file_count type=c validated=true CHECK ((((file_count >= (0)::numeric) AND (file_count <= '18446744073709551615'::numeric)) AND (file_count = trunc(file_count))))
 constraint versions.versions_ck_kind type=c validated=true CHECK ((kind = ANY (ARRAY['game'::text, 'setup_only'::text])))
 constraint versions.versions_ck_manifest_binding type=c validated=true CHECK ((num_nonnulls(manifest_object_id, manifest_id, manifest_format, descriptor_revision, manifest_size, file_count, total_size, chunk_count) = ANY (ARRAY[0, 8])))
 constraint versions.versions_ck_manifest_format type=c validated=true CHECK ((manifest_format = 3))
 constraint versions.versions_ck_manifest_id type=c validated=true CHECK ((octet_length(manifest_id) = 32))
-constraint versions.versions_ck_manifest_size type=c validated=true CHECK (((manifest_size >= (1)::numeric) AND (manifest_size <= (536870912)::numeric)))
+constraint versions.versions_ck_manifest_size type=c validated=true CHECK ((((manifest_size >= (1)::numeric) AND (manifest_size <= (536870912)::numeric)) AND (manifest_size = trunc(manifest_size))))
 constraint versions.versions_ck_published_manifest type=c validated=true CHECK (((status <> ALL (ARRAY['ready'::text, 'drifted'::text])) OR (manifest_object_id IS NOT NULL)))
 constraint versions.versions_ck_status type=c validated=true CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'failed'::text, 'drifted'::text])))
-constraint versions.versions_ck_total_size type=c validated=true CHECK (((total_size >= (0)::numeric) AND (total_size <= '18446744073709551615'::numeric)))
+constraint versions.versions_ck_total_size type=c validated=true CHECK ((((total_size >= (0)::numeric) AND (total_size <= '18446744073709551615'::numeric)) AND (total_size = trunc(total_size))))
 constraint versions.versions_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
 constraint versions.versions_fk_manifest type=f validated=true FOREIGN KEY (manifest_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
 constraint versions.versions_pk type=p validated=true PRIMARY KEY (id)
+constraint versions.versions_uq_game_kind type=u validated=true UNIQUE (id, game_id, kind)
 constraint versions.versions_uq_game_name type=u validated=true UNIQUE (game_id, name)
+function CREATE OR REPLACE FUNCTION public.consume_device_challenge(expected_device uuid, expected_hash bytea)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    checked_at timestamptz;
+BEGIN
+    PERFORM 1 FROM device_challenges
+        WHERE challenge_hash = expected_hash AND device_id = expected_device
+        FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    checked_at := clock_timestamp();
+    UPDATE device_challenges SET consumed_at = checked_at
+        WHERE challenge_hash = expected_hash AND device_id = expected_device
+            AND consumed_at IS NULL AND issued_at <= checked_at AND expires_at > checked_at;
+    RETURN FOUND;
+END;
+$function$
+function CREATE OR REPLACE FUNCTION public.prevent_save_slot_revision_update()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+    RAISE EXCEPTION 'a save slot revision cannot be updated' USING ERRCODE = 'check_violation';
+END;
+$function$
 function CREATE OR REPLACE FUNCTION public.prevent_server_settings_removal()
  RETURNS trigger
  LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
 AS $function$
 BEGIN
     RAISE EXCEPTION 'the server settings row cannot be removed' USING ERRCODE = 'check_violation';
 END;
 $function$
+function CREATE OR REPLACE FUNCTION public.protect_pairing_request()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.state IS DISTINCT FROM 'pending' THEN
+            RAISE EXCEPTION 'a new pairing request must be pending' USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF NEW.pairing_hash <> OLD.pairing_hash
+        OR NEW.user_code_hash <> OLD.user_code_hash
+        OR NEW.public_key <> OLD.public_key
+        OR ROW(NEW.name, NEW.platform, NEW.arch, NEW.client_version)
+            IS DISTINCT FROM ROW(OLD.name, OLD.platform, OLD.arch, OLD.client_version)
+        OR NEW.created_at <> OLD.created_at
+        OR NEW.expires_at <> OLD.expires_at
+        OR OLD.state IN ('denied', 'completed')
+        OR (NEW.state = 'completed' AND OLD.state <> 'approved')
+        OR (OLD.state = 'approved' AND NEW.state NOT IN ('approved', 'completed', 'denied'))
+        OR (OLD.state = 'approved' AND NEW.state IN ('approved', 'completed')
+            AND ROW(NEW.user_id, NEW.credential_version, NEW.mfa_version, NEW.revocation_version)
+                IS DISTINCT FROM ROW(OLD.user_id, OLD.credential_version, OLD.mfa_version, OLD.revocation_version))
+    THEN
+        RAISE EXCEPTION 'the pairing request cannot be changed in this way' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NEW.state = 'completed' THEN
+        NEW.completed_at := clock_timestamp();
+        IF NEW.completed_at >= OLD.expires_at THEN
+            RAISE EXCEPTION 'the pairing request has expired' USING ERRCODE = 'check_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$function$
+index api_tokens CREATE INDEX api_tokens_ix_user ON public.api_tokens USING btree (user_id)
+index api_tokens CREATE UNIQUE INDEX api_tokens_pk ON public.api_tokens USING btree (id)
+index api_tokens CREATE UNIQUE INDEX api_tokens_uq_hash ON public.api_tokens USING btree (token_hash)
+index article_tag_links CREATE INDEX article_tag_links_ix_tag ON public.article_tag_links USING btree (tag_id)
+index article_tag_links CREATE UNIQUE INDEX article_tag_links_pk ON public.article_tag_links USING btree (article_id, tag_id)
+index articles CREATE INDEX articles_ix_author ON public.articles USING btree (author_id)
+index articles CREATE INDEX articles_ix_image ON public.articles USING btree (image_object_id)
+index articles CREATE UNIQUE INDEX articles_pk ON public.articles USING btree (id)
+index auth_throttles CREATE UNIQUE INDEX auth_throttles_pk ON public.auth_throttles USING btree (key_hash)
+index banned_age_ratings CREATE UNIQUE INDEX banned_age_ratings_pk ON public.banned_age_ratings USING btree (id)
+index banned_age_ratings CREATE UNIQUE INDEX banned_age_ratings_uq_rating ON public.banned_age_ratings USING btree (group_id, organization, rating)
+index collection_entries CREATE INDEX collection_entries_ix_game ON public.collection_entries USING btree (game_id)
+index collection_entries CREATE UNIQUE INDEX collection_entries_pk ON public.collection_entries USING btree (collection_id, game_id)
+index collections CREATE UNIQUE INDEX collections_pk ON public.collections USING btree (id)
+index collections CREATE UNIQUE INDEX collections_uq_user_kind ON public.collections USING btree (user_id, kind)
+index companies CREATE INDEX companies_ix_banner ON public.companies USING btree (banner_object_id)
+index companies CREATE INDEX companies_ix_logo ON public.companies USING btree (logo_object_id)
+index companies CREATE UNIQUE INDEX companies_pk ON public.companies USING btree (id)
+index companies CREATE UNIQUE INDEX companies_uq_metadata ON public.companies USING btree (metadata_source, metadata_id)
 index content_key_binding CREATE UNIQUE INDEX content_key_binding_pk ON public.content_key_binding USING btree (binding_id)
 index content_key_binding CREATE UNIQUE INDEX content_key_binding_uq_active ON public.content_key_binding USING btree ((true)) WHERE (retired_at IS NULL)
 index content_key_binding CREATE UNIQUE INDEX content_key_binding_uq_public_key ON public.content_key_binding USING btree (public_key)
+index device_access_tokens CREATE INDEX device_access_tokens_ix_device ON public.device_access_tokens USING btree (device_id, user_id)
+index device_access_tokens CREATE UNIQUE INDEX device_access_tokens_pk ON public.device_access_tokens USING btree (token_hash)
+index device_challenges CREATE INDEX device_challenges_ix_device ON public.device_challenges USING btree (device_id)
+index device_challenges CREATE UNIQUE INDEX device_challenges_pk ON public.device_challenges USING btree (challenge_hash)
+index devices CREATE INDEX devices_ix_user ON public.devices USING btree (user_id)
+index devices CREATE UNIQUE INDEX devices_pk ON public.devices USING btree (id)
+index devices CREATE UNIQUE INDEX devices_uq_identity ON public.devices USING btree (id, user_id, public_key)
+index devices CREATE UNIQUE INDEX devices_uq_public_key ON public.devices USING btree (public_key)
+index devices CREATE UNIQUE INDEX devices_uq_user ON public.devices USING btree (id, user_id)
+index external_identities CREATE INDEX external_identities_ix_user ON public.external_identities USING btree (user_id)
+index external_identities CREATE UNIQUE INDEX external_identities_pk ON public.external_identities USING btree (issuer, subject)
+index external_identities CREATE UNIQUE INDEX external_identities_uq_user ON public.external_identities USING btree (issuer, subject, user_id)
+index game_age_ratings CREATE UNIQUE INDEX game_age_ratings_pk ON public.game_age_ratings USING btree (id)
+index game_age_ratings CREATE UNIQUE INDEX game_age_ratings_uq_organization ON public.game_age_ratings USING btree (game_id, organization)
+index game_companies CREATE INDEX game_companies_ix_company ON public.game_companies USING btree (company_id)
+index game_companies CREATE UNIQUE INDEX game_companies_pk ON public.game_companies USING btree (game_id, company_id, role)
+index game_images CREATE INDEX game_images_ix_object ON public.game_images USING btree (object_id)
+index game_images CREATE UNIQUE INDEX game_images_pk ON public.game_images USING btree (game_id, role, "position")
+index game_ratings CREATE INDEX game_ratings_ix_game ON public.game_ratings USING btree (game_id)
+index game_ratings CREATE UNIQUE INDEX game_ratings_pk ON public.game_ratings USING btree (id)
+index game_ratings CREATE UNIQUE INDEX game_ratings_uq_metadata ON public.game_ratings USING btree (metadata_source, metadata_id)
+index game_tag_links CREATE INDEX game_tag_links_ix_tag ON public.game_tag_links USING btree (tag_id)
+index game_tag_links CREATE UNIQUE INDEX game_tag_links_pk ON public.game_tag_links USING btree (game_id, tag_id)
+index game_tags CREATE UNIQUE INDEX game_tags_pk ON public.game_tags USING btree (id)
+index game_tags CREATE UNIQUE INDEX game_tags_uq_name ON public.game_tags USING btree (name)
 index games CREATE INDEX games_ix_banner ON public.games USING btree (banner_object_id)
 index games CREATE INDEX games_ix_cover ON public.games USING btree (cover_object_id)
 index games CREATE INDEX games_ix_icon ON public.games USING btree (icon_object_id)
@@ -167,29 +756,129 @@ index games CREATE UNIQUE INDEX games_pk ON public.games USING btree (id)
 index games CREATE UNIQUE INDEX games_uq_source_path ON public.games USING btree (library_source_id, relative_path)
 index instance_identity CREATE UNIQUE INDEX instance_identity_pk ON public.instance_identity USING btree (singleton)
 index instance_initialisation CREATE UNIQUE INDEX instance_initialisation_pk ON public.instance_initialisation USING btree (singleton)
+index invitations CREATE UNIQUE INDEX invitations_pk ON public.invitations USING btree (id)
+index invitations CREATE UNIQUE INDEX invitations_uq_hash ON public.invitations USING btree (code_hash)
+index launch_keys CREATE UNIQUE INDEX launch_keys_pk ON public.launch_keys USING btree (game_id, platform, launch_key)
+index launch_options CREATE INDEX launch_options_ix_emulator ON public.launch_options USING btree (emulator_target_version_id, emulator_game_id, platform, emulator_launch_key)
+index launch_options CREATE INDEX launch_options_ix_key ON public.launch_options USING btree (game_id, platform, launch_key)
+index launch_options CREATE INDEX launch_options_ix_version ON public.launch_options USING btree (version_id, game_id, version_kind)
+index launch_options CREATE UNIQUE INDEX launch_options_pk ON public.launch_options USING btree (version_id, platform, launch_key)
+index launch_options CREATE UNIQUE INDEX launch_options_uq_position ON public.launch_options USING btree (version_id, "position")
+index launch_options CREATE UNIQUE INDEX launch_options_uq_version_key ON public.launch_options USING btree (version_id, game_id, platform, launch_key)
 index library_sources CREATE UNIQUE INDEX library_sources_pk ON public.library_sources USING btree (id)
+index library_tombstones CREATE UNIQUE INDEX library_tombstones_pk ON public.library_tombstones USING btree (user_id, game_id)
+index news_tags CREATE UNIQUE INDEX news_tags_pk ON public.news_tags USING btree (id)
+index news_tags CREATE UNIQUE INDEX news_tags_uq_name ON public.news_tags USING btree (name)
+index oidc_auth_flows CREATE INDEX oidc_auth_flows_ix_session ON public.oidc_auth_flows USING btree (session_hash, user_id)
+index oidc_auth_flows CREATE UNIQUE INDEX oidc_auth_flows_pk ON public.oidc_auth_flows USING btree (state_hash)
+index pairing_requests CREATE INDEX pairing_requests_ix_device ON public.pairing_requests USING btree (device_id, user_id, public_key)
+index pairing_requests CREATE INDEX pairing_requests_ix_user ON public.pairing_requests USING btree (user_id)
+index pairing_requests CREATE UNIQUE INDEX pairing_requests_pk ON public.pairing_requests USING btree (pairing_hash)
+index pairing_requests CREATE UNIQUE INDEX pairing_requests_uq_user_code ON public.pairing_requests USING btree (user_code_hash)
+index passkey_credentials CREATE INDEX passkey_credentials_ix_user ON public.passkey_credentials USING btree (user_id)
+index passkey_credentials CREATE UNIQUE INDEX passkey_credentials_pk ON public.passkey_credentials USING btree (credential_id)
+index password_credentials CREATE UNIQUE INDEX password_credentials_pk ON public.password_credentials USING btree (user_id)
+index playtime CREATE INDEX playtime_ix_user ON public.playtime USING btree (user_id)
+index playtime CREATE UNIQUE INDEX playtime_pk ON public.playtime USING btree (game_id, user_id)
+index save_slot_revisions CREATE INDEX save_slot_revisions_ix_object ON public.save_slot_revisions USING btree (object_id, user_id, checksum)
+index save_slot_revisions CREATE INDEX save_slot_revisions_ix_slot ON public.save_slot_revisions USING btree (slot_id, user_id)
+index save_slot_revisions CREATE UNIQUE INDEX save_slot_revisions_pk ON public.save_slot_revisions USING btree (slot_id, seq)
+index save_slots CREATE INDEX save_slots_ix_device ON public.save_slots USING btree (last_used_device_id, user_id)
+index save_slots CREATE INDEX save_slots_ix_user ON public.save_slots USING btree (user_id)
+index save_slots CREATE UNIQUE INDEX save_slots_pk ON public.save_slots USING btree (id)
+index save_slots CREATE UNIQUE INDEX save_slots_uq_game_user_index ON public.save_slots USING btree (game_id, user_id, slot_index)
+index save_slots CREATE UNIQUE INDEX save_slots_uq_owner ON public.save_slots USING btree (id, user_id)
+index screenshots CREATE INDEX screenshots_ix_game_user ON public.screenshots USING btree (game_id, user_id)
+index screenshots CREATE INDEX screenshots_ix_object ON public.screenshots USING btree (object_id, user_id, object_purpose, object_visibility)
+index screenshots CREATE INDEX screenshots_ix_user ON public.screenshots USING btree (user_id)
+index screenshots CREATE UNIQUE INDEX screenshots_pk ON public.screenshots USING btree (id)
 index server_settings CREATE INDEX server_settings_ix_logo ON public.server_settings USING btree (logo_object_id)
 index server_settings CREATE UNIQUE INDEX server_settings_pk ON public.server_settings USING btree (singleton)
+index sessions CREATE INDEX sessions_ix_device ON public.sessions USING btree (device_id, user_id)
+index sessions CREATE INDEX sessions_ix_identity ON public.sessions USING btree (identity_issuer, identity_subject, user_id)
+index sessions CREATE INDEX sessions_ix_user ON public.sessions USING btree (user_id)
+index sessions CREATE UNIQUE INDEX sessions_pk ON public.sessions USING btree (token_hash)
+index sessions CREATE UNIQUE INDEX sessions_uq_user ON public.sessions USING btree (token_hash, user_id)
+index setup_steps CREATE UNIQUE INDEX setup_steps_pk ON public.setup_steps USING btree (version_id, step_id)
+index setup_steps CREATE UNIQUE INDEX setup_steps_uq_position ON public.setup_steps USING btree (version_id, "position")
 index stored_objects CREATE INDEX stored_objects_ix_owner ON public.stored_objects USING btree (owner_user_id)
 index stored_objects CREATE UNIQUE INDEX stored_objects_pk ON public.stored_objects USING btree (id)
+index stored_objects CREATE UNIQUE INDEX stored_objects_uq_owner_digest ON public.stored_objects USING btree (id, owner_user_id, sha256)
+index stored_objects CREATE UNIQUE INDEX stored_objects_uq_screenshot_binding ON public.stored_objects USING btree (id, owner_user_id, purpose, visibility)
 index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_pk ON public.ticket_key_generation USING btree (generation)
 index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_uq_switch_at ON public.ticket_key_generation USING btree (switch_at)
+index totp_credentials CREATE UNIQUE INDEX totp_credentials_pk ON public.totp_credentials USING btree (user_id)
+index totp_recovery_codes CREATE UNIQUE INDEX totp_recovery_codes_pk ON public.totp_recovery_codes USING btree (user_id, code_hash)
+index user_group_memberships CREATE INDEX user_group_memberships_ix_user ON public.user_group_memberships USING btree (user_id)
+index user_group_memberships CREATE UNIQUE INDEX user_group_memberships_pk ON public.user_group_memberships USING btree (group_id, user_id)
+index user_groups CREATE UNIQUE INDEX user_groups_pk ON public.user_groups USING btree (id)
+index user_groups CREATE UNIQUE INDEX user_groups_uq_name ON public.user_groups USING btree (name)
 index users CREATE INDEX users_ix_avatar ON public.users USING btree (avatar_object_id)
 index users CREATE UNIQUE INDEX users_pk ON public.users USING btree (id)
 index users CREATE UNIQUE INDEX users_uq_username_normalized ON public.users USING btree (username_normalized)
+index version_dependencies CREATE INDEX version_dependencies_ix_required ON public.version_dependencies USING btree (required_version_id)
+index version_dependencies CREATE UNIQUE INDEX version_dependencies_pk ON public.version_dependencies USING btree (version_id, required_version_id)
+index version_dependencies CREATE UNIQUE INDEX version_dependencies_uq_position ON public.version_dependencies USING btree (version_id, "position")
+index version_source_files CREATE INDEX version_source_files_ix_source ON public.version_source_files USING btree (version_id, source_position)
+index version_source_files CREATE UNIQUE INDEX version_source_files_pk ON public.version_source_files USING btree (version_id, manifest_path_hash)
+index version_sources CREATE INDEX version_sources_ix_library ON public.version_sources USING btree (library_source_id)
+index version_sources CREATE UNIQUE INDEX version_sources_pk ON public.version_sources USING btree (version_id, "position")
 index versions CREATE INDEX versions_ix_manifest ON public.versions USING btree (manifest_object_id)
 index versions CREATE UNIQUE INDEX versions_pk ON public.versions USING btree (id)
+index versions CREATE UNIQUE INDEX versions_uq_game_kind ON public.versions USING btree (id, game_id, kind)
 index versions CREATE UNIQUE INDEX versions_uq_game_name ON public.versions USING btree (game_id, name)
 relation S content_key_binding_binding_id_seq persistence=p rls=false options=
+relation r api_tokens persistence=p rls=false options=
+relation r article_tag_links persistence=p rls=false options=
+relation r articles persistence=p rls=false options=
+relation r auth_throttles persistence=p rls=false options=
+relation r banned_age_ratings persistence=p rls=false options=
+relation r collection_entries persistence=p rls=false options=
+relation r collections persistence=p rls=false options=
+relation r companies persistence=p rls=false options=
 relation r content_key_binding persistence=p rls=false options=
+relation r device_access_tokens persistence=p rls=false options=
+relation r device_challenges persistence=p rls=false options=
+relation r devices persistence=p rls=false options=
+relation r external_identities persistence=p rls=false options=
+relation r game_age_ratings persistence=p rls=false options=
+relation r game_companies persistence=p rls=false options=
+relation r game_images persistence=p rls=false options=
+relation r game_ratings persistence=p rls=false options=
+relation r game_tag_links persistence=p rls=false options=
+relation r game_tags persistence=p rls=false options=
 relation r games persistence=p rls=false options=
 relation r instance_identity persistence=p rls=false options=
 relation r instance_initialisation persistence=p rls=false options=
+relation r invitations persistence=p rls=false options=
+relation r launch_keys persistence=p rls=false options=
+relation r launch_options persistence=p rls=false options=
 relation r library_sources persistence=p rls=false options=
+relation r library_tombstones persistence=p rls=false options=
+relation r news_tags persistence=p rls=false options=
+relation r oidc_auth_flows persistence=p rls=false options=
+relation r pairing_requests persistence=p rls=false options=
+relation r passkey_credentials persistence=p rls=false options=
+relation r password_credentials persistence=p rls=false options=
+relation r playtime persistence=p rls=false options=
+relation r save_slot_revisions persistence=p rls=false options=
+relation r save_slots persistence=p rls=false options=
+relation r screenshots persistence=p rls=false options=
 relation r server_settings persistence=p rls=false options=
+relation r sessions persistence=p rls=false options=
+relation r setup_steps persistence=p rls=false options=
 relation r stored_objects persistence=p rls=false options=
 relation r ticket_key_generation persistence=p rls=false options=
+relation r totp_credentials persistence=p rls=false options=
+relation r totp_recovery_codes persistence=p rls=false options=
+relation r user_group_memberships persistence=p rls=false options=
+relation r user_groups persistence=p rls=false options=
 relation r users persistence=p rls=false options=
+relation r version_dependencies persistence=p rls=false options=
+relation r version_source_files persistence=p rls=false options=
+relation r version_sources persistence=p rls=false options=
 relation r versions persistence=p rls=false options=
 sequence content_key_binding_binding_id_seq type=bigint start=1 increment=1 min=1 max=9223372036854775807 cycle=false
+trigger CREATE TRIGGER pairing_requests_protect_binding BEFORE INSERT OR UPDATE ON public.pairing_requests FOR EACH ROW EXECUTE FUNCTION protect_pairing_request() enabled=O
+trigger CREATE TRIGGER save_slot_revisions_immutable BEFORE UPDATE ON public.save_slot_revisions FOR EACH ROW EXECUTE FUNCTION prevent_save_slot_revision_update() enabled=O
 trigger CREATE TRIGGER server_settings_keep_singleton BEFORE DELETE OR TRUNCATE ON public.server_settings FOR EACH STATEMENT EXECUTE FUNCTION prevent_server_settings_removal() enabled=O

@@ -6,6 +6,7 @@
 //! This layer is independent of HTTP and database frameworks.
 
 pub mod credential;
+pub mod data_model;
 pub mod identity;
 pub mod import_conflict;
 pub mod object;

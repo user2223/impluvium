@@ -49,16 +49,21 @@ const REPLACED_BASELINES: &[MigrationStamp] = &[
         version: 1,
         checksum: "0e42c1f571cdc902b12581eec22a9d0bb33f69f4696590a86c90a0854d1436ded15e4ee40d4d897bacd80460d27247ef",
     },
+    MigrationStamp {
+        version: 1,
+        checksum: "62352bedbfa82934810137513d50c633330ac869839627347204e80737f638faecee5b05bcb4418b462ce6381af5036a",
+    },
 ];
 
 pub(crate) const DOMAIN_BASELINE: Format = Format {
     migrations: &[MigrationStamp {
         version: 1,
-        checksum: "62352bedbfa82934810137513d50c633330ac869839627347204e80737f638faecee5b05bcb4418b462ce6381af5036a",
+        checksum: "7c069c56048c23079521bd296d87ba8f07bde13b97805948a60935ca2792711218a6511937faa3e399eea7e505b943f0",
     }],
     layout_version: 1,
     journal_format: 0,
     predecessor_version: "0.1.0-dev.1",
+    // Managed content trees must be registered before their first use.
     roots: &[],
     recovery: Some(Recovery::NoJournal),
 };
@@ -111,9 +116,6 @@ mod tests {
     #[test]
     fn only_the_current_baseline_is_a_supported_format() {
         let current = &MIGRATOR.migrations[0];
-        let previous = Sha384::digest(include_bytes!(
-            "../../tests/fixtures/replaced/0001_baseline.sql"
-        ));
         let format = select(
             [(current.version, current.checksum.as_ref())].into_iter(),
             LAYOUT_VERSION,
@@ -123,13 +125,19 @@ mod tests {
             format.migrations[0].checksum,
             hex(current.checksum.as_ref())
         );
-        assert!(is_replaced_baseline(current.version, &previous[..]));
-        assert!(
-            select(
-                [(current.version, &previous[..])].into_iter(),
-                LAYOUT_VERSION
-            )
-            .is_err()
-        );
+        for baseline in [
+            &include_bytes!("../../tests/fixtures/replaced/0001_baseline.sql")[..],
+            &include_bytes!("../../tests/fixtures/replaced/domain/0001_baseline.sql")[..],
+        ] {
+            let previous = Sha384::digest(baseline);
+            assert!(is_replaced_baseline(current.version, &previous[..]));
+            assert!(
+                select(
+                    [(current.version, &previous[..])].into_iter(),
+                    LAYOUT_VERSION
+                )
+                .is_err()
+            );
+        }
     }
 }

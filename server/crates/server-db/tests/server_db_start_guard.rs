@@ -549,9 +549,18 @@ async fn a_migrated_database_requires_the_original_settings_seed_for_first_start
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn a_populated_partial_restore_cannot_be_initialised_or_reattached() {
     let db = TestDb::migrated().await;
-    db.run(
-        "INSERT INTO library_sources (id, name, root_path, updated_at) \
-         VALUES (gen_random_uuid(), 'Restored Library', '/library', now())",
+    // Restore a dependent row without its parents or validated foreign keys.
+    db.run_script(
+        "ALTER TABLE save_slot_revisions
+             DROP CONSTRAINT save_slot_revisions_fk_slot,
+             DROP CONSTRAINT save_slot_revisions_fk_object;
+         INSERT INTO save_slot_revisions
+             VALUES (gen_random_uuid(), 0, gen_random_uuid(), gen_random_uuid(), sha256('save'::bytea));
+         ALTER TABLE save_slot_revisions
+             ADD CONSTRAINT save_slot_revisions_fk_slot FOREIGN KEY (slot_id, user_id)
+                 REFERENCES save_slots (id, user_id) ON DELETE RESTRICT NOT VALID,
+             ADD CONSTRAINT save_slot_revisions_fk_object FOREIGN KEY (object_id, user_id, checksum)
+                 REFERENCES stored_objects (id, owner_user_id, sha256) ON DELETE RESTRICT NOT VALID;",
     )
     .await;
     let history_sql = "SELECT row_to_json(m)::text FROM _sqlx_migrations m";
@@ -566,6 +575,7 @@ async fn a_populated_partial_restore_cannot_be_initialised_or_reattached() {
     assert_no_instance_rows(&db).await;
     assert!(fresh_data.marker().is_none());
     assert_eq!(fresh_keys.creations(), 0);
+    assert!(!fresh_keys.exists());
 
     let old_db = TestDb::new().await;
     let data = DataDir::new();
@@ -585,44 +595,51 @@ async fn a_populated_partial_restore_cannot_be_initialised_or_reattached() {
     assert_eq!(keys.creations(), 1);
     assert_eq!(db.text(history_sql).await, history);
     assert_eq!(
-        db.text("SELECT name FROM library_sources").await,
-        "Restored Library"
+        db.number("SELECT count(*) FROM save_slot_revisions").await,
+        1
     );
 }
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
-async fn the_replaced_development_baseline_requires_a_fresh_instance() {
-    let db = TestDb::new().await;
-    let data = DataDir::new();
-    let keys = FakeKeys::absent(material_a());
-    let mut connection = db.connection().await;
-    sqlx::migrate!("tests/fixtures/replaced")
-        .run(&mut connection)
-        .await
-        .expect("the previous baseline applies");
-    connection
-        .close()
-        .await
-        .expect("close the fixture connection");
-    // Even the instance table reads would fail if startup tried them.
-    db.run("ALTER TABLE instance_identity DROP COLUMN layout_version")
-        .await;
+async fn replaced_development_baselines_require_a_fresh_instance() {
+    for (migrator, settings_tables) in [
+        (sqlx::migrate!("tests/fixtures/replaced"), 0),
+        (sqlx::migrate!("tests/fixtures/replaced/domain"), 1),
+    ] {
+        let db = TestDb::new().await;
+        let data = DataDir::new();
+        let keys = FakeKeys::absent(material_a());
+        let mut connection = db.connection().await;
+        migrator
+            .run(&mut connection)
+            .await
+            .expect("the previous baseline applies");
+        connection
+            .close()
+            .await
+            .expect("close the fixture connection");
+        // Even the instance table reads would fail if startup tried them.
+        db.run("ALTER TABLE instance_identity DROP COLUMN layout_version")
+            .await;
+        let history_sql = "SELECT row_to_json(m)::text FROM _sqlx_migrations m";
+        let history = db.text(history_sql).await;
 
-    let error = refused(&db, &data, &keys).await;
-    assert!(matches!(
-        error,
-        StartError::Migration(MigrationRefusal::ReplacedDevelopmentBaseline { version: 1 })
-    ));
-    assert!(error.to_string().contains("Create a fresh instance"));
-    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 1);
-    assert_eq!(
-        db.number("SELECT count(*) FROM pg_tables WHERE tablename = 'server_settings'")
-            .await,
-        0
-    );
-    assert!(data.marker().is_none());
-    assert_eq!(keys.creations(), 0);
+        let error = refused(&db, &data, &keys).await;
+        assert!(matches!(
+            error,
+            StartError::Migration(MigrationRefusal::ReplacedDevelopmentBaseline { version: 1 })
+        ));
+        assert!(error.to_string().contains("Create a fresh instance"));
+        assert_eq!(db.text(history_sql).await, history);
+        assert_eq!(
+            db.number("SELECT count(*) FROM pg_tables WHERE tablename = 'server_settings'")
+                .await,
+            settings_tables
+        );
+        assert!(data.marker().is_none());
+        assert_eq!(keys.creations(), 0);
+    }
 }
 
 #[tokio::test(flavor = "current_thread")]

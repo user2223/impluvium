@@ -97,7 +97,9 @@ impl Drop for DropDatabase {
                         .await;
                 }
             };
-            let _ = runtime.block_on(tokio::time::timeout(Duration::from_secs(10), cleanup));
+            // The timer needs the runtime context, so the timeout is created inside it.
+            let _ = runtime
+                .block_on(async { tokio::time::timeout(Duration::from_secs(10), cleanup).await });
         })
         .join();
     }
@@ -345,15 +347,55 @@ async fn the_schema_has_exactly_the_expected_tables() {
         tables,
         [
             "_sqlx_migrations",
+            "api_tokens",
+            "article_tag_links",
+            "articles",
+            "auth_throttles",
+            "banned_age_ratings",
+            "collection_entries",
+            "collections",
+            "companies",
             "content_key_binding",
+            "device_access_tokens",
+            "device_challenges",
+            "devices",
+            "external_identities",
+            "game_age_ratings",
+            "game_companies",
+            "game_images",
+            "game_ratings",
+            "game_tag_links",
+            "game_tags",
             "games",
             "instance_identity",
             "instance_initialisation",
+            "invitations",
+            "launch_keys",
+            "launch_options",
             "library_sources",
+            "library_tombstones",
+            "news_tags",
+            "oidc_auth_flows",
+            "pairing_requests",
+            "passkey_credentials",
+            "password_credentials",
+            "playtime",
+            "save_slot_revisions",
+            "save_slots",
+            "screenshots",
             "server_settings",
+            "sessions",
+            "setup_steps",
             "stored_objects",
             "ticket_key_generation",
+            "totp_credentials",
+            "totp_recovery_codes",
+            "user_group_memberships",
+            "user_groups",
             "users",
+            "version_dependencies",
+            "version_source_files",
+            "version_sources",
             "versions",
         ]
     );
@@ -492,10 +534,13 @@ async fn stored_object_generation_and_size_are_positive_and_bounded() {
     );
     for sql in [
         "UPDATE stored_objects SET generation = 0",
+        "UPDATE stored_objects SET generation = 1.1",
         "UPDATE stored_objects SET generation = 18446744073709551616",
         "UPDATE stored_objects SET size = 0",
+        "UPDATE stored_objects SET size = 1.1",
         "UPDATE stored_objects SET size = 18446744073709551616",
         "UPDATE stored_objects SET size = 'NaN'",
+        "UPDATE server_settings SET save_slot_size_limit = -0.1",
     ] {
         assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
     }
@@ -942,4 +987,630 @@ async fn the_initialisation_state_is_read() {
     let completed = test.db.initialisation().await.unwrap().expect("a row");
     assert_eq!(completed.state, InitialisationState::Completed);
     assert!(completed.completed_at_micros.unwrap() >= completed.started_at_micros);
+}
+
+const RELATIONSHIPS: &str = include_str!("fixtures/model/relationships.sql");
+
+async fn run_model_fixture(test: &TestDb, fixture: &'static str) {
+    sqlx::raw_sql(fixture)
+        .execute(test.db.pool())
+        .await
+        .expect("the model fixture and its assertions succeed");
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn original_relationships_and_list_positions_are_representable() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    let images = test
+        .text_column(
+            "SELECT role || ':' || position || ':' || right(object_id::text, 1) \
+             FROM game_images ORDER BY role, position",
+        )
+        .await;
+    assert_eq!(
+        images,
+        [
+            "carousel:0:1",
+            "carousel:1:2",
+            "carousel:2:1",
+            "library:0:2"
+        ]
+    );
+    let saves = test
+        .text_column(
+            "SELECT slot_index || ':' || seq || ':' || right(object_id::text, 1) \
+             FROM save_slot_revisions JOIN save_slots ON save_slots.id = slot_id ORDER BY seq",
+        )
+        .await;
+    assert_eq!(saves, ["0:0:3", "0:1:4"]);
+    assert_eq!(
+        test.text_column(
+            "SELECT legacy_client_id FROM save_slots \
+             WHERE legacy_client_id IS NOT NULL AND last_used_device_id IS NULL"
+        )
+        .await,
+        ["legacy-device"]
+    );
+    assert_eq!(
+        test.text_column("SELECT seconds || ':' || (updated_at > created_at)::text FROM playtime")
+            .await,
+        ["1800:true"]
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT platform || ':' || launch_key || ':' || coalesce(emulator_launch_key, '') \
+             FROM launch_options WHERE launch_key = 'Play' ORDER BY position",
+        )
+        .await,
+        ["1:Play:Run", "2:Play:"]
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT unnest(legacy_emulator_suggestions) FROM launch_options \
+             WHERE launch_key = 'Run' AND emulator_game_id IS NULL"
+        )
+        .await,
+        ["zip", "rom", "zip"]
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT manifest_path || ':' || source_path || ':' || (library_source_id IS NULL)::text \
+             FROM version_source_files JOIN version_sources USING (version_id) \
+             WHERE position = source_position ORDER BY position",
+        )
+        .await,
+        ["play.exe:original.exe:false", "play:play:true"]
+    );
+    assert_eq!(
+        test.text_column("SELECT role FROM game_companies ORDER BY role")
+            .await,
+        ["developer", "publisher"]
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT organization || ':' || rating FROM banned_age_ratings ORDER BY rating"
+        )
+        .await,
+        ["PEGI:16", "PEGI:18"]
+    );
+    assert_eq!(
+        test.number("SELECT count(*) FROM collections WHERE kind IS NULL")
+            .await,
+        2
+    );
+    assert_eq!(
+        test.number("SELECT count(*) FROM collections WHERE kind = 'library'")
+            .await,
+        2
+    );
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM users u WHERE NOT EXISTS \
+             (SELECT 1 FROM password_credentials p WHERE p.user_id = u.id)"
+        )
+        .await,
+        2
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn relationships_reject_wrong_parents_positions_and_keys() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    run_model_fixture(
+        &test,
+        include_str!("fixtures/model/relationship-rejections.sql"),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn direct_deletion_of_referenced_game_data_is_refused() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    // The descriptor relation protects its concrete target even when it
+    // carries no imported version identifier.
+    test.run(
+        "UPDATE launch_options SET emulator_version_id = NULL WHERE emulator_launch_key = 'Run'",
+    )
+    .await;
+    for sql in [
+        "DELETE FROM stored_objects WHERE purpose = 'save_revision'",
+        "DELETE FROM stored_objects WHERE purpose = 'screenshot'",
+        "DELETE FROM games WHERE kind = 'game'",
+        "DELETE FROM launch_keys WHERE launch_key = 'Run'",
+        "DELETE FROM launch_options WHERE launch_key = 'Run'",
+        "DELETE FROM versions WHERE kind = 'setup_only'",
+        "DELETE FROM version_sources WHERE position = 1",
+    ] {
+        let code = test.rejected(sql).await;
+        assert!(matches!(code.as_str(), "23503" | "23001"), "{sql}: {code}");
+    }
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM pg_constraint WHERE contype = 'f' \
+             AND connamespace = 'public'::regnamespace AND confdeltype <> 'r'"
+        )
+        .await,
+        0
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn full_descriptor_reorders_retained_keys_without_breaking_emulator_references() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    run_model_fixture(&test, include_str!("fixtures/model/descriptor-reorder.sql")).await;
+    for sql in [
+        "SELECT count(*) FROM launch_options JOIN versions ON version_id = versions.id \
+         WHERE versions.name = 'Emulator'",
+        "SELECT count(*) FROM setup_steps JOIN versions ON version_id = versions.id \
+         WHERE versions.name = 'Emulator'",
+    ] {
+        assert_eq!(test.number(sql).await, 128);
+    }
+
+    let swaps = [
+        (
+            "UPDATE launch_options SET position = $1 WHERE launch_key = $2 \
+             AND version_id = (SELECT id FROM versions WHERE name = 'Emulator')",
+            "launch_options_uq_position",
+            ["Run", "Extra 1"],
+        ),
+        (
+            "UPDATE setup_steps SET position = $1 WHERE step_id = $2 \
+             AND version_id = (SELECT id FROM versions WHERE name = 'Emulator')",
+            "setup_steps_uq_position",
+            ["Step 0", "Step 1"],
+        ),
+    ];
+    for &(sql, constraint, [first, _]) in &swaps {
+        let mut transaction = test.db.pool().begin().await.expect("begin immediate swap");
+        let error = sqlx::query(sql)
+            .bind(1)
+            .bind(first)
+            .execute(&mut *transaction)
+            .await
+            .expect_err("the first update conflicts with the occupied position");
+        let error = error.as_database_error().expect("a PostgreSQL error");
+        assert_eq!(error.code().as_deref(), Some(UNIQUE_VIOLATION));
+        assert_eq!(error.constraint(), Some(constraint));
+        transaction
+            .rollback()
+            .await
+            .expect("discard the failed edit");
+    }
+
+    let mut transaction = test.db.pool().begin().await.expect("begin descriptor edit");
+    sqlx::query("SET CONSTRAINTS launch_options_uq_position, setup_steps_uq_position DEFERRED")
+        .execute(&mut *transaction)
+        .await
+        .expect("defer position uniqueness for this edit");
+    for (sql, _, [first, second]) in swaps {
+        for (position, key) in [(1, first), (0, second)] {
+            let result = sqlx::query(sql)
+                .bind(position)
+                .bind(key)
+                .execute(&mut *transaction)
+                .await
+                .expect("move a retained key into its new position");
+            assert_eq!(result.rows_affected(), 1);
+        }
+    }
+    sqlx::query(
+        "UPDATE versions SET descriptor_revision = descriptor_revision + 1, updated_at = now() \
+         WHERE name = 'Emulator'",
+    )
+    .execute(&mut *transaction)
+    .await
+    .expect("advance the descriptor revision with the reordering");
+    transaction
+        .commit()
+        .await
+        .expect("commit the reordered descriptor");
+
+    assert_eq!(
+        test.text_column(
+            "SELECT caller.launch_key || ':' || target.launch_key || ':' || target.position \
+             FROM launch_options caller JOIN launch_options target \
+             ON (caller.emulator_target_version_id, caller.emulator_game_id, caller.platform, caller.emulator_launch_key) \
+                 = (target.version_id, target.game_id, target.platform, target.launch_key) \
+             ORDER BY caller.launch_key"
+        )
+        .await,
+        ["Play:Run:1", "Play alternate:Extra 1:0"]
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT step_id FROM setup_steps JOIN versions ON version_id = versions.id \
+             WHERE versions.name = 'Emulator' AND position IN (0, 1) ORDER BY position"
+        )
+        .await,
+        ["Step 1", "Step 0"]
+    );
+    assert_eq!(
+        test.number("SELECT descriptor_revision::bigint FROM versions WHERE name = 'Emulator'")
+            .await,
+        2
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn unverified_import_material_cannot_bind_to_product_rows() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    run_model_fixture(&test, include_str!("fixtures/model/import-conflicts.sql")).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn long_manifest_paths_and_wide_timestamps_round_trip() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    let path: String = sqlx::query_scalar(
+        "SELECT string_agg(component, '/' ORDER BY part) FROM (\
+             SELECT part, left(string_agg(encode(sha256((part::text || ':' || segment::text)::bytea), 'hex'), \
+                 '' ORDER BY segment), 255) AS component \
+             FROM generate_series(1, 16) AS part CROSS JOIN generate_series(1, 4) AS segment \
+             GROUP BY part\
+         ) AS path_parts",
+    )
+    .fetch_one(test.db.pool())
+    .await
+    .expect("generate a poorly compressible portable path");
+    assert_eq!(path.len(), 4095);
+
+    let insert = "INSERT INTO version_source_files \
+        (version_id, manifest_path, source_position, source_path, size, mtime_ns, manifest_path_hash) \
+        VALUES ('40000000-0000-0000-0000-000000000001', $1, $2, 'file', 18446744073709551615, \
+            170141183460469231731687303715884105727, sha256(convert_to($1, 'UTF8'))) \
+        RETURNING manifest_path, size::text, mtime_ns::text";
+    let saved: (String, String, String) = sqlx::query_as(insert)
+        .bind(&path)
+        .bind(0)
+        .fetch_one(test.db.pool())
+        .await
+        .expect("the exact path and wide integers fit");
+    assert_eq!(saved.0, path);
+    assert_eq!(saved.1, u64::MAX.to_string());
+    assert_eq!(saved.2, i128::MAX.to_string());
+    assert_eq!(
+        test.text_column(
+            "SELECT mtime_ns::text FROM version_source_files WHERE manifest_path = 'play'"
+        )
+        .await,
+        ["-987654321"]
+    );
+    let error = sqlx::query_as::<_, (String, String, String)>(insert)
+        .bind(&path)
+        .bind(1)
+        .fetch_one(test.db.pool())
+        .await
+        .expect_err("the same long path cannot point to another layer");
+    let error = error.as_database_error().expect("a PostgreSQL error");
+    assert_eq!(error.code().as_deref(), Some(UNIQUE_VIOLATION));
+    assert_eq!(error.constraint(), Some("version_source_files_pk"));
+    assert_eq!(
+        test.rejected("UPDATE version_source_files SET mtime_ns = -0.1")
+            .await,
+        CHECK_VIOLATION
+    );
+    assert_eq!(
+        test.rejected(
+            "UPDATE version_source_files SET manifest_path_hash = sha256('wrong'::bytea)"
+        )
+        .await,
+        CHECK_VIOLATION
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn imported_password_algorithms_and_identity_text_follow_the_contract() {
+    const ARGON2I: &str = "$argon2i$v=19$m=65536,t=3,p=4$c3ludGhldGljLXNhbHQ$YWJjZA";
+    const ARGON2D: &str = "$argon2d$v=19$m=65536,t=3,p=4$c3ludGhldGljLXNhbHQ$ZWZnaA";
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    sqlx::query(
+        "INSERT INTO password_credentials (user_id, hash_algorithm, password_hash) \
+         VALUES ('10000000-0000-0000-0000-000000000001', 'argon2i', $1), \
+                ('10000000-0000-0000-0000-000000000002', 'argon2d', $2)",
+    )
+    .bind(ARGON2I)
+    .bind(ARGON2D)
+    .execute(test.db.pool())
+    .await
+    .expect("the imported PHC strings are representable");
+    assert_eq!(
+        test.text_column(
+            "SELECT hash_algorithm || ':' || password_hash FROM password_credentials ORDER BY user_id"
+        )
+        .await,
+        [format!("argon2i:{ARGON2I}"), format!("argon2d:{ARGON2D}")]
+    );
+    assert_eq!(
+        test.rejected(
+            "INSERT INTO sessions (token_hash, user_id, kind, stage, origin, credential_version, \
+                mfa_version, revocation_version, idle_expires_at, expires_at) \
+             VALUES (sha256('session'::bytea), '10000000-0000-0000-0000-000000000001', \
+                'browser', 'authenticated', '', 0, 0, 0, now() + interval '1 minute', now() + interval '1 minute')"
+        )
+        .await,
+        CHECK_VIOLATION
+    );
+    assert_eq!(
+        test.rejected(
+            "INSERT INTO oidc_auth_flows (state_hash, nonce_hash, browser_hash, issuer, purpose, \
+                encryption_version, encryption_algorithm, verifier_nonce, verifier_ciphertext, expires_at) \
+             VALUES (sha256('state'::bytea), sha256('nonce'::bytea), sha256('browser'::bytea), '', \
+                'sign_in', 1, 'aes-256-gcm', decode(repeat('00', 12), 'hex'), \
+                decode(repeat('00', 17), 'hex'), now() + interval '10 minutes')"
+        )
+        .await,
+        CHECK_VIOLATION
+    );
+    assert_eq!(
+        test.text_column(
+            "SELECT collation_name::text FROM information_schema.columns \
+             WHERE table_schema = 'public' AND table_name = 'oidc_auth_flows' AND column_name = 'issuer'"
+        )
+        .await,
+        ["C"]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn api_token_lifetime_uses_elapsed_time_in_every_session_timezone() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, RELATIONSHIPS).await;
+    // The endpoints are 8,784 elapsed hours apart. In New York they are
+    // 01:30 standard time and 02:30 daylight time, a different calendar span.
+    for zone in ["UTC", "America/New_York"] {
+        let mut transaction = test.db.pool().begin().await.expect("begin token test");
+        sqlx::query("SELECT set_config('TimeZone', $1, true)")
+            .bind(zone)
+            .execute(&mut *transaction)
+            .await
+            .expect("set the transaction timezone");
+        sqlx::query(
+            "INSERT INTO api_tokens (id, token_hash, display_prefix, kind, user_id, name, created_at, expires_at) \
+             VALUES (gen_random_uuid(), sha256('token'::bytea), 'example0', 'pat', \
+                 '10000000-0000-0000-0000-000000000001', 'Example', \
+                 '2024-03-10 06:30:00+00', '2025-03-11 06:30:00+00')",
+        )
+        .execute(&mut *transaction)
+        .await
+        .expect("the fixed lifetime boundary is accepted");
+        let error =
+            sqlx::query("UPDATE api_tokens SET expires_at = expires_at + interval '1 second'")
+                .execute(&mut *transaction)
+                .await
+                .expect_err("an extra second exceeds the lifetime bound");
+        let error = error.as_database_error().expect("a PostgreSQL error");
+        assert_eq!(error.code().as_deref(), Some(CHECK_VIOLATION));
+        assert_eq!(error.constraint(), Some("api_tokens_ck_times"));
+        transaction
+            .rollback()
+            .await
+            .expect("discard the test token");
+    }
+}
+
+async fn wait_for_row_lock(blocker: &mut PgConnection, waiter_pid: i32) {
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let waiting: bool =
+                sqlx::query_scalar("SELECT pg_backend_pid() = ANY(pg_blocking_pids($1))")
+                    .bind(waiter_pid)
+                    .fetch_one(&mut *blocker)
+                    .await
+                    .expect("inspect the waiting backend");
+            if waiting {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the second connection must wait on the first");
+}
+
+const OPEN_CHALLENGE: &str = "SELECT consume_device_challenge(\
+    'd0000000-0000-0000-0000-000000000001', sha256('open'::bytea))";
+const DEADLINE_CHALLENGE: &str = "SELECT consume_device_challenge(\
+    'd0000000-0000-0000-0000-000000000001', sha256('deadline'::bytea))";
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn device_state_rejects_invalid_transitions_and_waiting_challenges_recheck_state() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, include_str!("fixtures/model/devices.sql")).await;
+
+    let mut first = test
+        .db
+        .pool()
+        .begin()
+        .await
+        .expect("begin first consumption");
+    let mut second = test
+        .db
+        .pool()
+        .begin()
+        .await
+        .expect("begin second consumption");
+    let waiter_pid = sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()")
+        .fetch_one(&mut *second)
+        .await
+        .expect("identify the second connection");
+    sqlx::query("CREATE TEMP TABLE device_challenges (dummy integer) ON COMMIT DROP")
+        .execute(&mut *first)
+        .await
+        .expect("create a table that could shadow an unqualified challenge table");
+    assert!(
+        sqlx::query_scalar::<_, bool>(OPEN_CHALLENGE)
+            .fetch_one(&mut *first)
+            .await
+            .expect("consume the open challenge")
+    );
+    let (replay, ()) = tokio::join!(
+        sqlx::query_scalar::<_, bool>(OPEN_CHALLENGE).fetch_one(&mut *second),
+        async {
+            wait_for_row_lock(&mut first, waiter_pid).await;
+            first.commit().await.expect("commit the first consumption");
+        },
+    );
+    assert!(!replay.expect("the waiting attempt sees the consumption"));
+    second.commit().await.expect("end the replay transaction");
+
+    test.run(
+        "WITH deadline AS (SELECT clock_timestamp() + interval '5 seconds' AS expires_at) \
+         INSERT INTO device_challenges (challenge_hash, device_id, issued_at, expires_at) \
+         SELECT sha256('deadline'::bytea), 'd0000000-0000-0000-0000-000000000001', \
+            expires_at - interval '60 seconds', expires_at FROM deadline",
+    )
+    .await;
+    let mut first = test.db.pool().begin().await.expect("begin challenge lock");
+    sqlx::query(
+        "SELECT 1 FROM device_challenges WHERE challenge_hash = sha256('deadline'::bytea) FOR UPDATE",
+    )
+    .execute(&mut *first)
+    .await
+    .expect("lock the challenge before the deadline");
+    let mut second = test
+        .db
+        .pool()
+        .begin()
+        .await
+        .expect("begin a waiting consumption");
+    let (waiter_pid, started_before): (i32, bool) = sqlx::query_as(
+        "SELECT pg_backend_pid(), clock_timestamp() < expires_at FROM device_challenges \
+         WHERE challenge_hash = sha256('deadline'::bytea)",
+    )
+    .fetch_one(&mut *second)
+    .await
+    .expect("identify the waiter and check the challenge is open");
+    assert!(started_before);
+    let (expired, ()) = tokio::join!(
+        sqlx::query_scalar::<_, bool>(DEADLINE_CHALLENGE).fetch_one(&mut *second),
+        async {
+            wait_for_row_lock(&mut first, waiter_pid).await;
+            assert!(
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT clock_timestamp() < expires_at FROM device_challenges \
+                     WHERE challenge_hash = sha256('deadline'::bytea)",
+                )
+                .fetch_one(&mut *first)
+                .await
+                .expect("check that the blocked consumption is waiting across the deadline")
+            );
+            sqlx::query(
+                "SELECT pg_sleep(GREATEST(0, extract(epoch FROM expires_at - clock_timestamp()))::double precision + 0.01) \
+                 FROM device_challenges WHERE challenge_hash = sha256('deadline'::bytea)",
+            )
+            .execute(&mut *first)
+            .await
+            .expect("hold the challenge lock through expiry");
+            first.commit().await.expect("release the challenge lock");
+        },
+    );
+    assert!(!expired.expect("the waiting attempt sees the expired challenge"));
+    second.commit().await.expect("end the expiry transaction");
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM device_challenges \
+             WHERE challenge_hash = sha256('deadline'::bytea) AND consumed_at IS NULL"
+        )
+        .await,
+        1
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn pairing_completion_uses_wall_time_after_the_row_lock() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, include_str!("fixtures/model/devices.sql")).await;
+    run_model_fixture(
+        &test,
+        "WITH deadline AS (SELECT clock_timestamp() - interval '9 minutes 55 seconds' AS created_at) \
+         INSERT INTO pairing_requests (pairing_hash, user_code_hash, public_key, name, platform, arch, \
+            client_version, created_at, expires_at) \
+         SELECT sha256('deadline'::bytea), sha256('deadline code'::bytea), sha256('second public key'::bytea), \
+            'Second device', 'linux', 'x86_64', '1', created_at, created_at + interval '10 minutes' FROM deadline;
+         UPDATE pairing_requests SET state = 'approved', user_id = '10000000-0000-0000-0000-000000000001', \
+            credential_version = 0, mfa_version = 0, revocation_version = 0 \
+            WHERE pairing_hash = sha256('deadline'::bytea);",
+    )
+    .await;
+    let mut first = test.db.pool().begin().await.expect("begin pairing lock");
+    sqlx::query(
+        "SELECT 1 FROM pairing_requests WHERE pairing_hash = sha256('deadline'::bytea) FOR UPDATE",
+    )
+    .execute(&mut *first)
+    .await
+    .expect("lock the approved request before expiry");
+    let mut second = test
+        .db
+        .pool()
+        .begin()
+        .await
+        .expect("begin pairing completion");
+    let (waiter_pid, started_before): (i32, bool) = sqlx::query_as(
+        "SELECT pg_backend_pid(), now() < expires_at FROM pairing_requests \
+         WHERE pairing_hash = sha256('deadline'::bytea)",
+    )
+    .fetch_one(&mut *second)
+    .await
+    .expect("identify the waiter and check its transaction started before expiry");
+    assert!(started_before);
+    let (completed, ()) = tokio::join!(
+        sqlx::query(
+            "UPDATE pairing_requests SET state = 'completed', completed_at = now(), \
+                device_id = 'd0000000-0000-0000-0000-000000000002' \
+             WHERE pairing_hash = sha256('deadline'::bytea)",
+        )
+        .execute(&mut *second),
+        async {
+            wait_for_row_lock(&mut first, waiter_pid).await;
+            assert!(
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT clock_timestamp() < expires_at FROM pairing_requests \
+                     WHERE pairing_hash = sha256('deadline'::bytea)",
+                )
+                .fetch_one(&mut *first)
+                .await
+                .expect("check that the blocked completion is waiting across the deadline")
+            );
+            sqlx::query(
+                "SELECT pg_sleep(GREATEST(0, extract(epoch FROM expires_at - clock_timestamp()))::double precision + 0.01) \
+                 FROM pairing_requests WHERE pairing_hash = sha256('deadline'::bytea)",
+            )
+            .execute(&mut *first)
+            .await
+            .expect("hold the pairing request lock through expiry");
+            first
+                .commit()
+                .await
+                .expect("release the pairing request lock");
+        },
+    );
+    let error = completed.expect_err("the request expired while waiting");
+    let error = error.as_database_error().expect("a PostgreSQL error");
+    assert_eq!(error.code().as_deref(), Some(CHECK_VIOLATION));
+    second.rollback().await.expect("end the failed transaction");
+    assert_eq!(
+        test.number(
+            "SELECT count(*) FROM pairing_requests WHERE pairing_hash = sha256('deadline'::bytea) \
+             AND state = 'approved' AND completed_at IS NULL AND device_id IS NULL"
+        )
+        .await,
+        1
+    );
 }

@@ -56,10 +56,14 @@ The time is in UTC (`yyyymmddThhmmssZ`). Sets made in the same second get a nume
 
 Each set contains `database.dump` (a full PostgreSQL custom archive), `instance.key`,
 `.impluvium-instance`, and the complete DATA trees registered for the source schema and layout.
-The current development baseline registers only the key and marker. When a format registers a DATA
-tree, the whole tree is included, including work files and files that have no published database record.
-The database dump includes any database-side state for those files. Back up the external read-only
-library (`IMPLUVIUM_LIBRARY_DIR`) separately, including when it sits under DATA. The backup excludes its own output.
+The current development baseline includes the key, marker, and database, including physical source
+and file mappings. Before any managed content is written, its DATA root must be registered for the
+format. This applies to stored objects, server-managed physical version sources, work and trash
+files, and protected import files with their mapping data. The full backup set includes each
+registered tree in its entirety, including files without published database records. The database
+dump includes file journals and persistent import state when those features are present.
+Back up every external read-only library source separately, including when it sits under DATA.
+The backup excludes its own output.
 
 The format 2 `manifest.json` records the instance ID, applied migration versions and checksums, DATA
 layout, journal format, and the product version that can open a restore of that state. It records
