@@ -78,7 +78,10 @@ async function postgres(major, dir, signal, use) {
   // The container and fixture client use a disposable role over loopback.
   // Only the job-side administrator can reach the private Unix socket.
   await writeFile(join(database, 'pg_hba.conf'), 'local all postgres trust\nhost all image_smoke samehost trust\n');
+  // The cluster is discarded after the test. Without fsync its shutdown does
+  // not depend on how fast the disk of the runner syncs every database file.
   const task = launch('setpriv', ['--reuid', uid, '--regid', gid, '--init-groups', bin + 'postgres', '-D', database,
+    '-c', 'fsync=off',
     '-c', 'listen_addresses=' + address, '-p', String(postgresPort), '-c', 'unix_socket_directories=' + database], { env });
   try {
     const connect = ['-XAt', '-v', 'ON_ERROR_STOP=1', '-p', String(postgresPort), '-d', 'postgres'];
