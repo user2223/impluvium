@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT true AS \"found!\" FROM library_sources WHERE id = $1::text::uuid FOR NO KEY UPDATE",
+  "query": "SELECT true AS \"found!\" FROM library_sources WHERE id = $1::text::uuid FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "0de8aa2a7cc55c89e5f03b1eed1b448bd0352e4c4aa49645bfbd3c5e547b8874"
+  "hash": "78f79f7428c893e17c5f4198c3b1c593cc476ed876afd41bb248063bc389cd11"
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE library_sources SET\n            archived_at = CASE WHEN $2::boolean THEN clock_timestamp() END, updated_at = clock_timestamp()\n        WHERE id = $1::text::uuid AND (archived_at IS NOT NULL) <> $2::boolean",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a071b53e0f4ca8cd2a394343ac68250ec803cd058a29e9104a74e128f4132cfe"
+}

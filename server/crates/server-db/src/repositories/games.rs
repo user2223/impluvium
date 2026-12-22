@@ -466,6 +466,25 @@ pub(super) async fn insert(
     stored(GameId::parse(&id))
 }
 
+/// Restores the archived game with this source and path, if there is one.
+pub(super) async fn restore_at(
+    connection: &mut PgConnection,
+    source: LibrarySourceId,
+    relative_path: &str,
+) -> Result<Option<GameId>, StoreError> {
+    let id = sqlx::query_scalar!(
+        r#"UPDATE games SET archived_at = NULL, entry_version = entry_version + 1, updated_at = clock_timestamp()
+        WHERE library_source_id = $1::text::uuid AND relative_path = $2 AND archived_at IS NOT NULL
+        RETURNING id::text AS "id!""#,
+        source.to_string(),
+        relative_path,
+    )
+    .fetch_optional(connection)
+    .await
+    .map_err(failure)?;
+    id.map(|id| stored(GameId::parse(&id))).transpose()
+}
+
 /// Locks the row against other changes. `false` when there is no such game.
 async fn lock(connection: &mut PgConnection, id: &str) -> Result<bool, StoreError> {
     let found = sqlx::query_scalar!(
@@ -518,6 +537,29 @@ pub(super) async fn update(
         metadata.map(|metadata| metadata.source.as_str()),
         metadata.map(|metadata| metadata.id.as_str()),
         fields.featured,
+    )
+    .execute(connection)
+    .await
+    .map_err(failure)?;
+    Ok(change(updated.rows_affected()))
+}
+
+pub(super) async fn set_archived(
+    connection: &mut PgConnection,
+    id: GameId,
+    archived: bool,
+) -> Result<Change, StoreError> {
+    let id = id.to_string();
+    if !lock(connection, &id).await? {
+        return Ok(Change::NotFound);
+    }
+    let updated = sqlx::query!(
+        "UPDATE games SET
+            archived_at = CASE WHEN $2::boolean THEN clock_timestamp() END,
+            entry_version = entry_version + 1, updated_at = clock_timestamp()
+        WHERE id = $1::text::uuid AND (archived_at IS NOT NULL) <> $2::boolean",
+        id,
+        archived,
     )
     .execute(connection)
     .await

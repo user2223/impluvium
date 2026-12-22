@@ -15,16 +15,18 @@
 mod games;
 mod objects;
 mod sources;
+mod users;
 mod versions;
 
 use server_domain::credential::BoxFuture;
 use server_domain::ports::library::{
-    Archived, Change, GameDetails, GameFields, GameFilter, GameImages, GameList, GameScope,
-    GameSort, LibraryReader, LibrarySource, LibrarySourceFields, LibraryTransaction, LibraryWriter,
-    ListWindow, NewGame, NewVersion, ObjectMetadata, SortDirection, Version, VersionDetails,
+    AddedGame, ArchivableRecord, Archived, Change, GameDetails, GameFields, GameFilter, GameImages,
+    GameList, GameScope, GameSort, LibraryReader, LibrarySource, LibrarySourceFields,
+    LibraryTransaction, LibraryWriter, ListWindow, NewGame, NewVersion, ObjectMetadata,
+    SortDirection, Version, VersionDetails,
 };
 use server_domain::ports::{StoreError, UnixMicros};
-use server_domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId};
+use server_domain::record_id::{GameId, LibrarySourceId, ObjectId, UserId, VersionId};
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use crate::pool::Database;
@@ -255,6 +257,20 @@ impl LibraryWriter for Database {
     }
 }
 
+/// Runs one step. After an error, or when the caller stops waiting for the
+/// step, the transaction stays unusable.
+macro_rules! step {
+    ($transaction:expr, |$connection:ident| $operation:expr) => {
+        async move {
+            let transaction = $transaction;
+            let $connection = transaction.start_step()?;
+            let result = $operation.await?;
+            transaction.usable = true;
+            Ok(result)
+        }
+    };
+}
+
 /// A transaction that changes library records while holding write access.
 pub struct WriteTransaction {
     transaction: Transaction<'static, Postgres>,
@@ -272,6 +288,21 @@ impl WriteTransaction {
             return Err(StoreError::Failed);
         }
         Ok(&mut self.transaction)
+    }
+
+    /// Disables an account and ends its access. Its sessions and API tokens are
+    /// revoked, and the raised revocation version invalidates everything else
+    /// that was issued under the old one, such as device tokens. Its data stays.
+    ///
+    /// Access that is issued at the same time is covered if the issuer locks
+    /// the account first and then checks that it is enabled.
+    pub async fn disable_user(&mut self, id: UserId) -> Result<Change, StoreError> {
+        step!(self, |connection| users::disable(connection, id)).await
+    }
+
+    /// Lets an account sign in again. What was revoked stays revoked.
+    pub async fn enable_user(&mut self, id: UserId) -> Result<Change, StoreError> {
+        step!(self, |connection| users::enable(connection, id)).await
     }
 
     /// Makes all changes permanent.
@@ -297,18 +328,30 @@ impl WriteTransaction {
     }
 }
 
-/// Runs one step. After an error, or when the caller stops waiting for the
-/// step, the transaction stays unusable.
-macro_rules! step {
-    ($transaction:expr, |$connection:ident| $operation:expr) => {
-        async move {
-            let transaction = $transaction;
-            let $connection = transaction.start_step()?;
-            let result = $operation.await?;
-            transaction.usable = true;
-            Ok(result)
+/// Restores the archived game at the same place or adds a new one. When
+/// another writer does either first, the key is taken and this fails.
+async fn add_game(connection: &mut PgConnection, game: &NewGame) -> Result<AddedGame, StoreError> {
+    let restored =
+        games::restore_at(connection, game.library_source_id, &game.relative_path).await?;
+    if let Some(id) = restored {
+        return Ok(AddedGame::Restored(id));
+    }
+    let created = games::insert(connection, Origin::default(), game).await?;
+    Ok(AddedGame::Created(created))
+}
+
+async fn set_archived(
+    connection: &mut PgConnection,
+    record: ArchivableRecord,
+    archived: bool,
+) -> Result<Change, StoreError> {
+    match record {
+        ArchivableRecord::LibrarySource(id) => {
+            sources::set_archived(connection, id, archived).await
         }
-    };
+        ArchivableRecord::Game(id) => games::set_archived(connection, id, archived).await,
+        ArchivableRecord::Version(id) => versions::set_archived(connection, id, archived).await,
+    }
 }
 
 impl LibraryTransaction for WriteTransaction {
@@ -336,12 +379,8 @@ impl LibraryTransaction for WriteTransaction {
     fn create_game<'a>(
         &'a mut self,
         game: &'a NewGame,
-    ) -> BoxFuture<'a, Result<GameId, StoreError>> {
-        Box::pin(step!(self, |connection| games::insert(
-            connection,
-            Origin::default(),
-            game
-        )))
+    ) -> BoxFuture<'a, Result<AddedGame, StoreError>> {
+        Box::pin(step!(self, |connection| add_game(connection, game)))
     }
 
     fn update_game<'a>(
@@ -382,6 +421,18 @@ impl LibraryTransaction for WriteTransaction {
     ) -> BoxFuture<'a, Result<Change, StoreError>> {
         Box::pin(step!(self, |connection| versions::set_sort_key(
             connection, id, sort_key
+        )))
+    }
+
+    fn archive(&mut self, record: ArchivableRecord) -> BoxFuture<'_, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| set_archived(
+            connection, record, true
+        )))
+    }
+
+    fn restore(&mut self, record: ArchivableRecord) -> BoxFuture<'_, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| set_archived(
+            connection, record, false
         )))
     }
 

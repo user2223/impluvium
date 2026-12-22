@@ -134,7 +134,8 @@ pub struct Game {
     pub relative_path: String,
     pub fields: GameFields,
     pub images: GameImages,
-    /// Rises with every change to the game's fields or images.
+    /// Rises with every change to the game's fields or images, and whenever the
+    /// game or its library source is archived or restored.
     pub entry_version: u64,
     /// When the game itself was archived.
     pub archived_at: Option<UnixMicros>,
@@ -416,6 +417,30 @@ pub enum Change {
     Changed,
 }
 
+/// A record that can be archived.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchivableRecord {
+    LibrarySource(LibrarySourceId),
+    Game(GameId),
+    Version(VersionId),
+}
+
+/// How a game was added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddedGame {
+    Created(GameId),
+    /// An archived game had the same source and path and is back.
+    Restored(GameId),
+}
+
+impl AddedGame {
+    pub const fn id(self) -> GameId {
+        match self {
+            Self::Created(id) | Self::Restored(id) => id,
+        }
+    }
+}
+
 /// Starts changes to library records.
 pub trait LibraryWriter: Send + Sync {
     /// Waits for write access and begins a transaction. A task holds at most
@@ -441,10 +466,14 @@ pub trait LibraryTransaction: Send {
         fields: &'a LibrarySourceFields,
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
 
+    /// Adds a game. An archived game with the same source and path is restored
+    /// instead: it keeps its id, its fields and everything that belongs to it,
+    /// and the new fields are not used. A game that is not archived there
+    /// makes this a [`StoreError::Duplicate`].
     fn create_game<'a>(
         &'a mut self,
         game: &'a NewGame,
-    ) -> BoxFuture<'a, Result<GameId, StoreError>>;
+    ) -> BoxFuture<'a, Result<AddedGame, StoreError>>;
 
     fn update_game<'a>(
         &'a mut self,
@@ -460,6 +489,7 @@ pub trait LibraryTransaction: Send {
         images: &'a GameImages,
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
 
+    /// Adds a version. An archived version still owns its name.
     fn create_version<'a>(
         &'a mut self,
         version: &'a NewVersion,
@@ -470,6 +500,16 @@ pub trait LibraryTransaction: Send {
         id: VersionId,
         sort_key: &'a str,
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
+
+    /// Archives a record, which hides it and everything below it. Nothing is
+    /// deleted, neither files nor what users have stored for a game. A record
+    /// that is already archived keeps its time of archiving.
+    fn archive(&mut self, record: ArchivableRecord) -> BoxFuture<'_, Result<Change, StoreError>>;
+
+    /// Takes a record out of the archive. Records below it that were archived
+    /// on their own stay archived. The record itself stays hidden for as long
+    /// as one above it is archived.
+    fn restore(&mut self, record: ArchivableRecord) -> BoxFuture<'_, Result<Change, StoreError>>;
 
     fn commit(self: Box<Self>) -> BoxFuture<'static, Result<(), StoreError>>;
 }

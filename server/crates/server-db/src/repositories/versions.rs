@@ -272,20 +272,25 @@ pub(super) async fn insert(
     stored(VersionId::parse(&id))
 }
 
+/// Locks the row against other changes. `false` when there is no such version.
+async fn lock(connection: &mut PgConnection, id: &str) -> Result<bool, StoreError> {
+    let found = sqlx::query_scalar!(
+        r#"SELECT true AS "found!" FROM versions WHERE id = $1::text::uuid FOR NO KEY UPDATE"#,
+        id,
+    )
+    .fetch_optional(connection)
+    .await
+    .map_err(failure)?;
+    Ok(found.is_some())
+}
+
 pub(super) async fn set_sort_key(
     connection: &mut PgConnection,
     id: VersionId,
     sort_key: &str,
 ) -> Result<Change, StoreError> {
     let id = id.to_string();
-    let found = sqlx::query_scalar!(
-        r#"SELECT true AS "found!" FROM versions WHERE id = $1::text::uuid FOR NO KEY UPDATE"#,
-        id,
-    )
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(failure)?;
-    if found.is_none() {
+    if !lock(connection, &id).await? {
         return Ok(Change::NotFound);
     }
     let updated = sqlx::query!(
@@ -293,6 +298,28 @@ pub(super) async fn set_sort_key(
         WHERE id = $1::text::uuid AND sort_key <> $2",
         id,
         sort_key,
+    )
+    .execute(connection)
+    .await
+    .map_err(failure)?;
+    Ok(change(updated.rows_affected()))
+}
+
+pub(super) async fn set_archived(
+    connection: &mut PgConnection,
+    id: VersionId,
+    archived: bool,
+) -> Result<Change, StoreError> {
+    let id = id.to_string();
+    if !lock(connection, &id).await? {
+        return Ok(Change::NotFound);
+    }
+    let updated = sqlx::query!(
+        "UPDATE versions SET
+            archived_at = CASE WHEN $2::boolean THEN clock_timestamp() END, updated_at = clock_timestamp()
+        WHERE id = $1::text::uuid AND (archived_at IS NOT NULL) <> $2::boolean",
+        id,
+        archived,
     )
     .execute(connection)
     .await

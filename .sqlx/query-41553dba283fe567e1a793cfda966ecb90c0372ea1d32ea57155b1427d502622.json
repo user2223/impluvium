@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET revoked_at = greatest(clock_timestamp(), created_at)\n        WHERE user_id = $1::text::uuid AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "41553dba283fe567e1a793cfda966ecb90c0372ea1d32ea57155b1427d502622"
+}

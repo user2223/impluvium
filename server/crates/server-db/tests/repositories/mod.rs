@@ -11,13 +11,14 @@ use server_db::domain::data_model::{AgeRatingOrganization, GameKind, VersionKind
 use server_db::domain::object::{ObjectPurpose, ObjectVisibility};
 use server_db::domain::ports::StoreError;
 use server_db::domain::ports::library::{
-    Archived, Change, GameFields, GameImages, LibraryReader, LibrarySourceFields,
+    ArchivableRecord, Archived, Change, GameFields, GameImages, LibraryReader, LibrarySourceFields,
     LibraryTransaction, LibraryWriter, MetadataReference, NewGame, NewVersion, ReviewSummary,
 };
 use server_db::domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId};
 
 use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
+mod archive;
 mod lists;
 
 const SOURCE: &str = "20000000-0000-0000-0000-000000000001";
@@ -73,6 +74,32 @@ async fn begin(test: &TestDb) -> Box<dyn LibraryTransaction> {
         .expect("write access and a transaction")
 }
 
+fn source_record() -> ArchivableRecord {
+    ArchivableRecord::LibrarySource(source(SOURCE))
+}
+
+fn game_record() -> ArchivableRecord {
+    ArchivableRecord::Game(game(GAME))
+}
+
+fn version_record() -> ArchivableRecord {
+    ArchivableRecord::Version(version(VERSION))
+}
+
+async fn archive(test: &TestDb, record: ArchivableRecord) -> Change {
+    let mut transaction = begin(test).await;
+    let change = transaction.archive(record).await.expect("archive");
+    transaction.commit().await.expect("commit");
+    change
+}
+
+async fn restore(test: &TestDb, record: ArchivableRecord) -> Change {
+    let mut transaction = begin(test).await;
+    let change = transaction.restore(record).await.expect("restore");
+    transaction.commit().await.expect("commit");
+    change
+}
+
 async fn with_relationships() -> TestDb {
     let test = TestDb::migrated().await;
     run_model_fixture(&test, RELATIONSHIPS).await;
@@ -91,11 +118,13 @@ async fn new_records_receive_ids_times_and_defaults() {
     let game_id = transaction
         .create_game(&new_game(source_id, "example"))
         .await
-        .expect("create a game");
+        .expect("create a game")
+        .id();
     let second_id = transaction
         .create_game(&new_game(source_id, "second"))
         .await
-        .expect("create a second game");
+        .expect("create a second game")
+        .id();
     let version_id = transaction
         .create_version(&NewVersion {
             game_id,
@@ -457,15 +486,12 @@ async fn related_records_are_complete_and_ordered() {
 async fn archived_records_stay_hidden_below_every_parent() {
     let test = with_relationships().await;
     let reader: &dyn LibraryReader = &test.db;
-    for (table, id, source_hidden, game_hidden) in [
-        ("versions", VERSION, false, false),
-        ("games", GAME, false, true),
-        ("library_sources", SOURCE, true, true),
+    for (table, record, source_hidden, game_hidden) in [
+        ("versions", version_record(), false, false),
+        ("games", game_record(), false, true),
+        ("library_sources", source_record(), true, true),
     ] {
-        test.run(&format!(
-            "UPDATE {table} SET archived_at = '2001-01-01Z' WHERE id = '{id}'"
-        ))
-        .await;
+        assert_eq!(archive(&test, record).await, Change::Changed);
         let hidden = Archived::Hidden;
         let source_row = reader.library_source(source(SOURCE), hidden).await;
         assert_eq!(
@@ -525,10 +551,7 @@ async fn archived_records_stay_hidden_below_every_parent() {
             .expect("a game");
         assert_eq!(list.len(), 2);
 
-        test.run(&format!(
-            "UPDATE {table} SET archived_at = NULL WHERE id = '{id}'"
-        ))
-        .await;
+        assert_eq!(restore(&test, record).await, Change::Changed);
     }
 
     for archived in [Archived::Hidden, Archived::Included] {

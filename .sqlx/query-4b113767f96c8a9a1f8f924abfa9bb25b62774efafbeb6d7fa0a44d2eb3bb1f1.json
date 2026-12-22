@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE games SET entry_version = entry_version + 1 WHERE library_source_id = $1::text::uuid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b113767f96c8a9a1f8f924abfa9bb25b62774efafbeb6d7fa0a44d2eb3bb1f1"
+}
