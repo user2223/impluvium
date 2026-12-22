@@ -11,6 +11,7 @@ use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::error::{DbError, connect_failure};
+use crate::write_access::WriteAccess;
 
 /// A PostgreSQL connection URL. It usually carries the password, so neither
 /// `Debug` nor `Display` shows anything of it.
@@ -97,6 +98,7 @@ impl PoolOptions {
 #[derive(Clone)]
 pub struct Database {
     pool: PgPool,
+    write_access: WriteAccess,
 }
 
 impl fmt::Debug for Database {
@@ -126,7 +128,10 @@ impl Database {
             .connect_with(connect)
             .await
             .map_err(|error| DbError::Connect(connect_failure(&error)))?;
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            write_access: WriteAccess::default(),
+        })
     }
 
     /// The pool, for the adapters in this crate and for tests.
@@ -135,6 +140,11 @@ impl Database {
     /// `Debug` output includes the password.
     pub fn pool(&self) -> &PgPool {
         &self.pool
+    }
+
+    /// Shared by all clones of this handle.
+    pub(crate) fn write_access(&self) -> &WriteAccess {
+        &self.write_access
     }
 
     /// Applies the embedded migrations that are not applied yet.

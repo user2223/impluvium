@@ -526,7 +526,7 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-tests.txt")
-          test "$passed" = "34"
+          test "$passed" = "45"
       - name: Unicode collation test (must run and pass)
         run: |
           set +e

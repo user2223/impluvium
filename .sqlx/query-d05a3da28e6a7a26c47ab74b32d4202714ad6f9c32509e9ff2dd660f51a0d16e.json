@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO library_sources (id, name, root_path, created_at, updated_at)\n        VALUES (\n            coalesce($1::text::uuid, gen_random_uuid()), $2, $3,\n            coalesce(timestamptz 'epoch' + $4::bigint * interval '1 microsecond', now()),\n            coalesce(timestamptz 'epoch' + $5::bigint * interval '1 microsecond', now())\n        )\n        RETURNING id::text AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d05a3da28e6a7a26c47ab74b32d4202714ad6f9c32509e9ff2dd660f51a0d16e"
+}

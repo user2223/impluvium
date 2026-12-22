@@ -1,0 +1,460 @@
+// SPDX-FileCopyrightText: 2026 the impluvium contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! The library records: the adapters behind the ports of the domain.
+//!
+//! Every query is checked against the schema when the crate is built. Rows are
+//! turned into domain records here and never leave this crate. Ids and 64-bit
+//! unsigned numbers cross the driver as text; times are microseconds since the
+//! Unix epoch, converted by the database.
+//!
+//! An update first locks its row and then takes the current time instead of
+//! the start of the transaction, so waiting for another writer does not leave
+//! an earlier time than that writer recorded.
+
+mod games;
+mod objects;
+mod sources;
+mod versions;
+
+use server_domain::credential::BoxFuture;
+use server_domain::ports::library::{
+    Archived, Change, GameDetails, GameFields, GameImages, LibraryReader, LibrarySource,
+    LibrarySourceFields, LibraryTransaction, LibraryWriter, NewGame, NewVersion, ObjectMetadata,
+    Version, VersionDetails,
+};
+use server_domain::ports::{StoreError, UnixMicros};
+use server_domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId};
+use sqlx::{PgConnection, Postgres, Transaction};
+
+use crate::pool::Database;
+use crate::write_access::WritePermit;
+
+/// Classifies a failed statement without passing on the driver's message.
+fn failure(error: sqlx::Error) -> StoreError {
+    match &error {
+        sqlx::Error::PoolTimedOut
+        | sqlx::Error::Io(_)
+        | sqlx::Error::PoolClosed
+        | sqlx::Error::WorkerCrashed => StoreError::Unavailable,
+        sqlx::Error::Database(database) => database
+            .code()
+            .map_or(StoreError::Failed, |code| sqlstate_failure(&code)),
+        _ => StoreError::Failed,
+    }
+}
+
+fn sqlstate_failure(code: &str) -> StoreError {
+    match code {
+        // unique_violation
+        "23505" => StoreError::Duplicate,
+        // foreign_key_violation
+        "23503" => StoreError::MissingReference,
+        // not_null_violation, check_violation
+        "23502" | "23514" => StoreError::InvalidValue,
+        // serialization_failure, deadlock_detected
+        "40001" | "40P01" => StoreError::Conflict,
+        // query_canceled, which is how the statement timeout reports itself, and
+        // statement_completion_unknown
+        "57014" | "40003" => StoreError::Unavailable,
+        // data exceptions, such as a character that text cannot hold
+        _ if code.starts_with("22") => StoreError::InvalidValue,
+        // lost connections, exhausted resources, a server that shuts down
+        _ if code.starts_with("08") || code.starts_with("53") || code.starts_with("57P") => {
+            StoreError::Unavailable
+        }
+        _ => StoreError::Failed,
+    }
+}
+
+/// A commit that the server refused has been rolled back. Without a clear
+/// refusal nobody can tell.
+fn commit_failure(error: sqlx::Error) -> StoreError {
+    if !matches!(error, sqlx::Error::Database(_)) {
+        return StoreError::OutcomeUnknown;
+    }
+    match failure(error) {
+        StoreError::Unavailable => StoreError::OutcomeUnknown,
+        refused => refused,
+    }
+}
+
+/// Reads an id that the database returned as text.
+fn stored<T>(value: Option<T>) -> Result<T, StoreError> {
+    value.ok_or(StoreError::Failed)
+}
+
+fn stored_u64(text: &str) -> Result<u64, StoreError> {
+    stored(text.parse().ok())
+}
+
+fn stored_digest(bytes: &[u8]) -> Result<[u8; 32], StoreError> {
+    stored(bytes.try_into().ok())
+}
+
+/// The effect of an update on a record that exists.
+fn change(rows_affected: u64) -> Change {
+    if rows_affected == 0 {
+        Change::Unchanged
+    } else {
+        Change::Changed
+    }
+}
+
+/// The id and times of a new record. Without values the database assigns them.
+#[derive(Default)]
+struct Origin {
+    id: Option<String>,
+    created_at: Option<UnixMicros>,
+    updated_at: Option<UnixMicros>,
+}
+
+impl Database {
+    /// A transaction in which every query sees the same state of the database.
+    async fn snapshot(&self) -> Result<Transaction<'static, Postgres>, StoreError> {
+        self.pool()
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            .await
+            .map_err(failure)
+    }
+
+    /// Waits for shared write access and begins a transaction.
+    pub async fn begin_write(&self) -> Result<WriteTransaction, StoreError> {
+        let permit = self.write_access().shared().await;
+        self.write_transaction(permit).await
+    }
+
+    /// Waits until no other write transaction runs and begins one that keeps
+    /// all others out until it ends. Meant for permanent deletion.
+    pub async fn begin_exclusive_write(&self) -> Result<WriteTransaction, StoreError> {
+        let permit = self.write_access().exclusive().await;
+        self.write_transaction(permit).await
+    }
+
+    async fn write_transaction(&self, permit: WritePermit) -> Result<WriteTransaction, StoreError> {
+        Ok(WriteTransaction {
+            transaction: self.pool().begin().await.map_err(failure)?,
+            usable: true,
+            _permit: permit,
+        })
+    }
+
+    /// Begins a transaction that adds records with their existing ids and times.
+    ///
+    /// This is for taking over an existing library. It is not part of the
+    /// domain ports, so request handlers cannot reach it.
+    pub async fn begin_import(&self) -> Result<ImportTransaction, StoreError> {
+        Ok(ImportTransaction(self.begin_write().await?))
+    }
+}
+
+impl LibraryReader for Database {
+    fn library_source(
+        &self,
+        id: LibrarySourceId,
+        archived: Archived,
+    ) -> BoxFuture<'_, Result<Option<LibrarySource>, StoreError>> {
+        Box::pin(sources::read(self.pool(), id, archived))
+    }
+
+    fn game(
+        &self,
+        id: GameId,
+        archived: Archived,
+    ) -> BoxFuture<'_, Result<Option<GameDetails>, StoreError>> {
+        Box::pin(async move {
+            let mut snapshot = self.snapshot().await?;
+            let game = games::read(&mut snapshot, id, archived).await?;
+            snapshot.commit().await.map_err(failure)?;
+            Ok(game)
+        })
+    }
+
+    fn game_versions(
+        &self,
+        id: GameId,
+        archived: Archived,
+    ) -> BoxFuture<'_, Result<Option<Vec<Version>>, StoreError>> {
+        Box::pin(async move {
+            let mut snapshot = self.snapshot().await?;
+            let versions = if games::is_visible(&mut snapshot, id, archived).await? {
+                Some(versions::read_all(&mut snapshot, id, archived).await?)
+            } else {
+                None
+            };
+            snapshot.commit().await.map_err(failure)?;
+            Ok(versions)
+        })
+    }
+
+    fn version(
+        &self,
+        id: VersionId,
+        archived: Archived,
+    ) -> BoxFuture<'_, Result<Option<VersionDetails>, StoreError>> {
+        Box::pin(async move {
+            let mut snapshot = self.snapshot().await?;
+            let version = versions::read(&mut snapshot, id, archived).await?;
+            snapshot.commit().await.map_err(failure)?;
+            Ok(version)
+        })
+    }
+
+    fn object_metadata(
+        &self,
+        id: ObjectId,
+    ) -> BoxFuture<'_, Result<Option<ObjectMetadata>, StoreError>> {
+        Box::pin(objects::read(self.pool(), id))
+    }
+}
+
+impl LibraryWriter for Database {
+    fn begin(&self) -> BoxFuture<'_, Result<Box<dyn LibraryTransaction>, StoreError>> {
+        Box::pin(async move {
+            let transaction: Box<dyn LibraryTransaction> = Box::new(self.begin_write().await?);
+            Ok(transaction)
+        })
+    }
+}
+
+/// A transaction that changes library records while holding write access.
+pub struct WriteTransaction {
+    transaction: Transaction<'static, Postgres>,
+    /// Cleared while a step runs and set again when it succeeds. PostgreSQL
+    /// answers the commit of a failed transaction with success and rolls it
+    /// back, so the failure has to be remembered here.
+    usable: bool,
+    _permit: WritePermit,
+}
+
+impl WriteTransaction {
+    /// The connection for one step.
+    fn start_step(&mut self) -> Result<&mut PgConnection, StoreError> {
+        if !std::mem::replace(&mut self.usable, false) {
+            return Err(StoreError::Failed);
+        }
+        Ok(&mut self.transaction)
+    }
+
+    /// Makes all changes permanent.
+    ///
+    /// A commit that has begun runs to its end, also when the caller stops
+    /// waiting for it. Until then it keeps its write access.
+    pub async fn commit(self) -> Result<(), StoreError> {
+        if !self.usable {
+            return Err(StoreError::Failed);
+        }
+        let commit = tokio::spawn(async move {
+            let Self {
+                transaction,
+                _permit,
+                ..
+            } = self;
+            transaction.commit().await
+        });
+        match commit.await {
+            Ok(result) => result.map_err(commit_failure),
+            Err(_) => Err(StoreError::OutcomeUnknown),
+        }
+    }
+}
+
+/// Runs one step. After an error, or when the caller stops waiting for the
+/// step, the transaction stays unusable.
+macro_rules! step {
+    ($transaction:expr, |$connection:ident| $operation:expr) => {
+        async move {
+            let transaction = $transaction;
+            let $connection = transaction.start_step()?;
+            let result = $operation.await?;
+            transaction.usable = true;
+            Ok(result)
+        }
+    };
+}
+
+impl LibraryTransaction for WriteTransaction {
+    fn create_library_source<'a>(
+        &'a mut self,
+        fields: &'a LibrarySourceFields,
+    ) -> BoxFuture<'a, Result<LibrarySourceId, StoreError>> {
+        Box::pin(step!(self, |connection| sources::insert(
+            connection,
+            Origin::default(),
+            fields
+        )))
+    }
+
+    fn update_library_source<'a>(
+        &'a mut self,
+        id: LibrarySourceId,
+        fields: &'a LibrarySourceFields,
+    ) -> BoxFuture<'a, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| sources::update(
+            connection, id, fields
+        )))
+    }
+
+    fn create_game<'a>(
+        &'a mut self,
+        game: &'a NewGame,
+    ) -> BoxFuture<'a, Result<GameId, StoreError>> {
+        Box::pin(step!(self, |connection| games::insert(
+            connection,
+            Origin::default(),
+            game
+        )))
+    }
+
+    fn update_game<'a>(
+        &'a mut self,
+        id: GameId,
+        fields: &'a GameFields,
+    ) -> BoxFuture<'a, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| games::update(
+            connection, id, fields
+        )))
+    }
+
+    fn set_game_images<'a>(
+        &'a mut self,
+        id: GameId,
+        images: &'a GameImages,
+    ) -> BoxFuture<'a, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| games::set_images(
+            connection, id, images
+        )))
+    }
+
+    fn create_version<'a>(
+        &'a mut self,
+        version: &'a NewVersion,
+    ) -> BoxFuture<'a, Result<VersionId, StoreError>> {
+        Box::pin(step!(self, |connection| versions::insert(
+            connection,
+            Origin::default(),
+            version
+        )))
+    }
+
+    fn set_version_sort_key<'a>(
+        &'a mut self,
+        id: VersionId,
+        sort_key: &'a str,
+    ) -> BoxFuture<'a, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| versions::set_sort_key(
+            connection, id, sort_key
+        )))
+    }
+
+    fn commit(self: Box<Self>) -> BoxFuture<'static, Result<(), StoreError>> {
+        Box::pin(WriteTransaction::commit(*self))
+    }
+}
+
+/// The id and times that an imported record keeps.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ImportedIdentity<I> {
+    pub id: I,
+    pub created_at: UnixMicros,
+    pub updated_at: UnixMicros,
+}
+
+impl<I: ToString> ImportedIdentity<I> {
+    fn origin(&self) -> Origin {
+        Origin {
+            id: Some(self.id.to_string()),
+            created_at: Some(self.created_at),
+            updated_at: Some(self.updated_at),
+        }
+    }
+}
+
+/// Adds existing records unchanged. See [`Database::begin_import`].
+pub struct ImportTransaction(WriteTransaction);
+
+impl ImportTransaction {
+    pub async fn library_source(
+        &mut self,
+        identity: ImportedIdentity<LibrarySourceId>,
+        fields: &LibrarySourceFields,
+    ) -> Result<(), StoreError> {
+        step!(&mut self.0, |connection| sources::insert(
+            connection,
+            identity.origin(),
+            fields
+        ))
+        .await
+        .map(|_: LibrarySourceId| ())
+    }
+
+    pub async fn game(
+        &mut self,
+        identity: ImportedIdentity<GameId>,
+        game: &NewGame,
+    ) -> Result<(), StoreError> {
+        step!(&mut self.0, |connection| games::insert(
+            connection,
+            identity.origin(),
+            game
+        ))
+        .await
+        .map(|_: GameId| ())
+    }
+
+    pub async fn version(
+        &mut self,
+        identity: ImportedIdentity<VersionId>,
+        version: &NewVersion,
+    ) -> Result<(), StoreError> {
+        step!(&mut self.0, |connection| versions::insert(
+            connection,
+            identity.origin(),
+            version
+        ))
+        .await
+        .map(|_: VersionId| ())
+    }
+
+    /// Makes all records permanent.
+    pub async fn commit(self) -> Result<(), StoreError> {
+        self.0.commit().await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sqlstates_map_to_what_a_caller_can_do() {
+        for (code, expected) in [
+            ("23505", StoreError::Duplicate),
+            ("23503", StoreError::MissingReference),
+            ("23514", StoreError::InvalidValue),
+            ("22021", StoreError::InvalidValue),
+            ("40001", StoreError::Conflict),
+            ("40P01", StoreError::Conflict),
+            ("57014", StoreError::Unavailable),
+            ("40003", StoreError::Unavailable),
+            ("57P01", StoreError::Unavailable),
+            ("08006", StoreError::Unavailable),
+            ("53300", StoreError::Unavailable),
+            ("42P01", StoreError::Failed),
+            ("25P02", StoreError::Failed),
+        ] {
+            assert_eq!(sqlstate_failure(code), expected, "{code}");
+        }
+    }
+
+    #[test]
+    fn a_commit_without_an_answer_has_an_unknown_outcome() {
+        let lost = || sqlx::Error::Io(std::io::ErrorKind::ConnectionReset.into());
+        assert_eq!(failure(lost()), StoreError::Unavailable);
+        assert_eq!(commit_failure(lost()), StoreError::OutcomeUnknown);
+        assert_eq!(
+            commit_failure(sqlx::Error::Protocol("garbled answer".into())),
+            StoreError::OutcomeUnknown
+        );
+    }
+}

@@ -14,6 +14,8 @@
 //! require password authentication. Each test creates its own database and
 //! drops it at the end, also when the test fails.
 
+mod repositories;
+
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 

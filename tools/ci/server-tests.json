@@ -2,8 +2,8 @@
   "version": 1,
   "packages": {
     "server-api-types": { "tests": { "exact": 119 }, "docTests": { "exact": 0 } },
-    "server-domain": { "tests": { "exact": 35 }, "docTests": { "exact": 0 } },
-    "server-db": { "tests": { "exact": 63 }, "docTests": { "exact": 0 } },
+    "server-domain": { "tests": { "exact": 38 }, "docTests": { "exact": 0 } },
+    "server-db": { "tests": { "exact": 66 }, "docTests": { "exact": 0 } },
     "server-http": { "tests": { "exact": 233 }, "docTests": { "exact": 11 } },
     "server-bin": { "tests": { "exact": 145 }, "docTests": { "exact": 0 } }
   }

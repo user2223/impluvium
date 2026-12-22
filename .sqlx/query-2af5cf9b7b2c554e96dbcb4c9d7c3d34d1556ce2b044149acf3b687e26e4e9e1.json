@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT target.platform AS \"platform!\"\n        FROM versions v CROSS JOIN LATERAL (\n            SELECT platform FROM launch_options WHERE version_id = v.id\n            UNION ALL\n            SELECT platform FROM setup_steps WHERE version_id = v.id\n        ) AS target\n        WHERE v.game_id = $1::text::uuid AND ($2::boolean OR v.archived_at IS NULL)\n        ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "platform!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2af5cf9b7b2c554e96dbcb4c9d7c3d34d1556ce2b044149acf3b687e26e4e9e1"
+}

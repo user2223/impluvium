@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO game_images (game_id, object_id, role, position)\n                SELECT $1::text::uuid, image.object_id::uuid, $2, (image.ordinal - 1)::integer\n                FROM unnest($3::text[]) WITH ORDINALITY AS image (object_id, ordinal)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f62f96af477cffe4217cc180ac60323e571d8a3f4534775d16e3c13dd8bbb59d"
+}

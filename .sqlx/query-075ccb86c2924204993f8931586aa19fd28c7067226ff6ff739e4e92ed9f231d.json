@@ -1,0 +1,173 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT v.id::text AS \"id!\", v.game_id::text AS \"game_id!\", v.name, v.sort_key, v.kind, v.status,\n                v.manifest_object_id::text AS \"manifest_object_id?\", v.manifest_id, v.manifest_format,\n                trunc(v.descriptor_revision)::text AS \"descriptor_revision?\",\n                trunc(v.manifest_size)::text AS \"manifest_size?\",\n                trunc(v.file_count)::text AS \"file_count?\",\n                trunc(v.total_size)::text AS \"total_size?\",\n                trunc(v.chunk_count)::text AS \"chunk_count?\",\n                (extract(epoch FROM v.archived_at) * 1000000)::bigint AS \"archived_at?\",\n                (g.archived_at IS NOT NULL OR s.archived_at IS NOT NULL) AS \"parent_archived!\",\n                (extract(epoch FROM v.created_at) * 1000000)::bigint AS \"created_at!\",\n                (extract(epoch FROM v.updated_at) * 1000000)::bigint AS \"updated_at!\"\n            FROM versions v\n                JOIN games g ON g.id = v.game_id\n                JOIN library_sources s ON s.id = g.library_source_id\n            WHERE ($2::boolean\n                OR (v.archived_at IS NULL AND g.archived_at IS NULL AND s.archived_at IS NULL))\n                AND v.game_id = $1::text::uuid ORDER BY v.sort_key, v.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "game_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sort_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "sort_key"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "manifest_object_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "manifest_id",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "manifest_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "manifest_format",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "versions",
+            "name": "manifest_format"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "descriptor_revision?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "manifest_size?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "file_count?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "total_size?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "chunk_count?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "archived_at?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "parent_archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "updated_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "075ccb86c2924204993f8931586aa19fd28c7067226ff6ff739e4e92ed9f231d"
+}

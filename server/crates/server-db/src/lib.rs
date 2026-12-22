@@ -12,6 +12,9 @@
 //! The [`start_guard`] module is the database part of the server start: one owner per database,
 //! the identity of database, data directory and instance key, and the migration.
 //!
+//! The library records are read and changed through the ports in [`domain::ports::library`],
+//! which [`Database`] implements.
+//!
 //! The pool connects without TLS. Reaching a database over an untrusted network
 //! needs a later, explicit decision about TLS support.
 
@@ -20,13 +23,16 @@ mod error;
 pub mod instance;
 mod migrations;
 mod pool;
+mod repositories;
 mod repository;
 pub mod start_guard;
 mod version;
+mod write_access;
 
 pub use error::{ConnectFailure, DbError, MigrateFailure};
 pub use migrations::{MIGRATOR, migrate};
 pub use pool::{Database, DatabaseUrl, PoolOptions};
+pub use repositories::{ImportTransaction, ImportedIdentity, WriteTransaction};
 pub use repository::{
     ContentKeyBinding, Initialisation, InitialisationState, InstanceIdentity, TicketKeyGeneration,
 };

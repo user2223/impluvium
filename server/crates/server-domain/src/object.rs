@@ -18,25 +18,23 @@ pub type ObjectGeneration = NonZeroU64;
 /// The generation assigned on first publication.
 pub const INITIAL_OBJECT_GENERATION: ObjectGeneration = NonZeroU64::MIN;
 
-/// The audience of an object, subject to the associated resource's access policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ObjectVisibility {
-    Public,
-    Users,
-    Owner,
+stored_values! {
+    /// The audience of an object, subject to the associated resource's access policy.
+    ObjectVisibility { Public => "public", Users => "users", Owner => "owner" }
 }
 
-/// The resource for which the object's bytes were published.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ObjectPurpose {
-    Avatar,
-    CompanyImage,
-    GameImage,
-    ArticleImage,
-    ServerLogo,
-    Screenshot,
-    SaveRevision,
-    Manifest,
+stored_values! {
+    /// The resource for which the object's bytes were published.
+    ObjectPurpose {
+        Avatar => "avatar",
+        CompanyImage => "company_image",
+        GameImage => "game_image",
+        ArticleImage => "article_image",
+        ServerLogo => "server_logo",
+        Screenshot => "screenshot",
+        SaveRevision => "save_revision",
+        Manifest => "manifest",
+    }
 }
 
 /// The format established by inspecting the bytes or generating a protocol document.

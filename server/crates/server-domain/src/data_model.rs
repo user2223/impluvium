@@ -3,28 +3,6 @@
 
 //! Closed values used for persisted game, account and device relationships.
 
-macro_rules! stored_values {
-    ($(#[$meta:meta])* $name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum $name {
-            $($variant),+
-        }
-
-        impl $name {
-            /// The spelling used in the database.
-            pub const fn as_str(self) -> &'static str {
-                match self {
-                    $(Self::$variant => $value),+
-                }
-            }
-
-            #[cfg(test)]
-            const ALL: &'static [Self] = &[$(Self::$variant),+];
-        }
-    };
-}
-
 stored_values! {
     /// The ordered list in which a game image appears.
     GameImageRole { Carousel => "carousel", Library => "library" }
@@ -111,6 +89,7 @@ stored_values! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::object::{ObjectPurpose, ObjectVisibility};
 
     const BASELINE: &str = include_str!("../../../migrations/0001_baseline.sql");
 
@@ -140,6 +119,18 @@ mod tests {
         check_values!(ApiTokenKind, "api_tokens_ck_kind");
         check_values!(OidcFlowPurpose, "oidc_auth_flows_ck_purpose");
         check_values!(PairingState, "pairing_requests_ck_state");
+        check_values!(ObjectPurpose, "stored_objects_ck_purpose");
+        check_values!(ObjectVisibility, "stored_objects_ck_visibility");
+    }
+
+    #[test]
+    fn stored_text_reads_back_only_in_its_exact_spelling() {
+        for kind in GameKind::ALL {
+            assert_eq!(GameKind::from_stored(kind.as_str()), Some(*kind));
+        }
+        for unknown in ["", "Game", "game ", "setup_only"] {
+            assert_eq!(GameKind::from_stored(unknown), None);
+        }
     }
 
     fn assert_values(constraint: &str, expected: &[&str]) {
@@ -147,10 +138,7 @@ mod tests {
         let clause = BASELINE
             .split_once(declaration.as_str())
             .expect("a check constraint for the stored values")
-            .1
-            .lines()
-            .next()
-            .expect("the check constraint has a value list");
+            .1;
         let values = clause
             .split_once(" IN (")
             .expect("an explicit list of allowed values")

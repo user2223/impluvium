@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE games g SET\n            kind = new.kind, name = new.name, short_description = new.short_description,\n            description = new.description, released_at = new.released_at,\n            metadata_source = new.metadata_source, metadata_id = new.metadata_id,\n            featured = new.featured, entry_version = g.entry_version + 1, updated_at = clock_timestamp()\n        FROM (\n            SELECT $2::text, $3::text, $4::text, $5::text,\n                timestamptz 'epoch' + $6::bigint * interval '1 microsecond',\n                $7::text, $8::text, $9::boolean\n        ) AS new (\n            kind, name, short_description, description, released_at, metadata_source, metadata_id,\n            featured\n        )\n        WHERE g.id = $1::text::uuid AND (\n            new.kind, new.name, new.short_description, new.description, new.released_at,\n            new.metadata_source, new.metadata_id, new.featured\n        ) IS DISTINCT FROM (\n            g.kind, g.name, g.short_description, g.description, g.released_at,\n            g.metadata_source, g.metadata_id, g.featured\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e3a243ed828c8e03ac4d925fe79e340dfdaf30b3a19afb1f59105635d55bea6"
+}

@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT platform, launch_key, name, executable, args, working_dir, env::text AS \"env!\",\n            hints::text AS \"hints!\", emulator_game_id::text AS \"emulator_game_id?\",\n            emulator_launch_key, emulator_target_version_id::text AS \"emulator_version_id?\",\n            emulator_suggestions\n        FROM launch_options WHERE version_id = $1::text::uuid ORDER BY position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "platform",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "platform"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "launch_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "launch_key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "executable",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "executable"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "args",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "args"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "working_dir",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "working_dir"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "env!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "hints!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "emulator_game_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "emulator_launch_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "emulator_launch_key"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "emulator_version_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "emulator_suggestions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "launch_options",
+            "name": "emulator_suggestions"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "00e2590a29968e0622b540b35aaf5977653cdf2a45a7c52c1aa3bbf8d65c1332"
+}

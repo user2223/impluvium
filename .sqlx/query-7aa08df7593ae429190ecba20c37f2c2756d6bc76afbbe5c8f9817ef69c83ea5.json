@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE library_sources SET name = $2, root_path = $3, updated_at = clock_timestamp()\n        WHERE id = $1::text::uuid AND (name, root_path) IS DISTINCT FROM ($2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7aa08df7593ae429190ecba20c37f2c2756d6bc76afbbe5c8f9817ef69c83ea5"
+}
