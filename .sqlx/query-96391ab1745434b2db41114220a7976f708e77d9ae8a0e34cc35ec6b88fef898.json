@@ -1,16 +1,22 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT g.library_source_id::text AS \"library_source_id!\", g.relative_path, g.kind, g.name,\n            g.short_description, g.description,\n            (extract(epoch FROM g.released_at) * 1000000)::bigint AS \"released_at?\",\n            g.metadata_source, g.metadata_id, g.featured,\n            g.icon_object_id::text AS \"icon?\", g.banner_object_id::text AS \"banner?\",\n            g.cover_object_id::text AS \"cover?\", trunc(g.entry_version)::text AS \"entry_version!\",\n            (extract(epoch FROM g.archived_at) * 1000000)::bigint AS \"archived_at?\",\n            s.archived_at IS NOT NULL AS \"source_archived!\",\n            (extract(epoch FROM g.created_at) * 1000000)::bigint AS \"created_at!\",\n            (extract(epoch FROM g.updated_at) * 1000000)::bigint AS \"updated_at!\"\n        FROM games g JOIN library_sources s ON s.id = g.library_source_id\n        WHERE g.id = $1::text::uuid\n            AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))",
+  "query": "SELECT g.id::text AS \"id!\", g.library_source_id::text AS \"library_source_id!\",\n                g.relative_path, g.kind, g.name, g.short_description, g.description,\n                (extract(epoch FROM g.released_at) * 1000000)::bigint AS \"released_at?\",\n                g.metadata_source, g.metadata_id, g.featured,\n                g.icon_object_id::text AS \"icon?\", g.banner_object_id::text AS \"banner?\",\n                g.cover_object_id::text AS \"cover?\",\n                ARRAY (SELECT i.object_id::text FROM game_images i\n                    WHERE i.game_id = g.id AND i.role = 'carousel' ORDER BY i.position) AS \"carousel!\",\n                ARRAY (SELECT i.object_id::text FROM game_images i\n                    WHERE i.game_id = g.id AND i.role = 'library' ORDER BY i.position) AS \"library!\",\n                trunc(g.entry_version)::text AS \"entry_version!\",\n                (extract(epoch FROM g.archived_at) * 1000000)::bigint AS \"archived_at?\",\n                s.archived_at IS NOT NULL AS \"source_archived!\",\n                (extract(epoch FROM g.created_at) * 1000000)::bigint AS \"created_at!\",\n                (extract(epoch FROM g.updated_at) * 1000000)::bigint AS \"updated_at!\"\n            FROM games g JOIN library_sources s ON s.id = g.library_source_id\n            WHERE g.id = ANY ($1::text[]::uuid[]) ORDER BY array_position($1::text[], g.id::text)",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "library_source_id!",
+        "name": "id!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
         "ordinal": 1,
+        "name": "library_source_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
         "name": "relative_path",
         "type_info": "Text",
         "origin": {
@@ -21,7 +27,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -32,7 +38,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -43,7 +49,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "short_description",
         "type_info": "Text",
         "origin": {
@@ -54,7 +60,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -65,13 +71,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "released_at?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "metadata_source",
         "type_info": "Text",
         "origin": {
@@ -82,7 +88,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "metadata_id",
         "type_info": "Text",
         "origin": {
@@ -93,7 +99,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "featured",
         "type_info": "Bool",
         "origin": {
@@ -104,49 +110,61 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "icon?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "banner?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "cover?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
+        "name": "carousel!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "library!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
         "name": "entry_version!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 17,
         "name": "archived_at?",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 15,
+        "ordinal": 18,
         "name": "source_archived!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 19,
         "name": "created_at!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 17,
+        "ordinal": 20,
         "name": "updated_at!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -154,12 +172,12 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Bool"
+        "TextArray"
       ]
     },
     "nullable": [
       null,
+      null,
       false,
       false,
       false,
@@ -169,6 +187,8 @@
       true,
       true,
       false,
+      null,
+      null,
       null,
       null,
       null,
@@ -179,5 +199,5 @@
       null
     ]
   },
-  "hash": "d5ff9ef08bdb56660a48ce6845a9bba1f0cec78d03d8aaf18905f9eff87bccd3"
+  "hash": "96391ab1745434b2db41114220a7976f708e77d9ae8a0e34cc35ec6b88fef898"
 }

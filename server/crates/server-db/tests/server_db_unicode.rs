@@ -39,18 +39,6 @@ fn catalog() -> Vec<CatalogRow> {
         .collect()
 }
 
-fn literal_pattern(needle: &str) -> String {
-    let mut pattern = String::from("%");
-    for character in needle.chars() {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
-    pattern.push('%');
-    pattern
-}
-
 async fn assert_database_collation(connection: &mut PgConnection) {
     let (encoding, provider, collate, ctype, version) =
         sqlx::query_as::<_, (String, String, String, String, Option<String>)>(
@@ -116,9 +104,9 @@ async fn assert_literal_search(connection: &mut PgConnection) {
                 .collect()
         };
         let actual = sqlx::query_scalar::<_, i32>(
-            r"SELECT id FROM unicode_catalog WHERE name ILIKE $1 ESCAPE E'\\' ORDER BY id",
+            "SELECT id FROM unicode_catalog WHERE strpos(lower(name), lower($1)) > 0 ORDER BY id",
         )
-        .bind(literal_pattern(needle))
+        .bind(needle)
         .fetch_all(&mut *connection)
         .await
         .expect("the literal substring query succeeds");

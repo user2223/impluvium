@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH matching AS (\n            SELECT g.id, g.name, g.released_at, g.created_at\n            FROM games g JOIN library_sources s ON s.id = g.library_source_id\n            WHERE ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))\n                AND ($2::text IS NULL OR NOT EXISTS (\n                        SELECT 1 FROM user_group_memberships m\n                            JOIN banned_age_ratings b ON b.group_id = m.group_id\n                        WHERE m.user_id = $2::text::uuid\n                    )\n                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM game_age_ratings r\n                                JOIN banned_age_ratings b\n                                    ON b.organization = r.organization AND b.rating = r.rating\n                                JOIN user_group_memberships m ON m.group_id = b.group_id\n                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid\n                        )))\n                AND ($3::text IS NULL OR g.kind = $3)\n                AND ($4::text[] IS NULL OR EXISTS (\n                    SELECT 1 FROM game_tag_links l\n                    WHERE l.game_id = g.id AND l.tag_id = ANY ($4::text[]::uuid[])\n                ))\n                AND ($5::integer[] IS NULL OR EXISTS (\n                    SELECT 1 FROM versions v\n                    WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL) AND (\n                        EXISTS (SELECT 1 FROM launch_options o\n                            WHERE o.version_id = v.id AND o.platform = ANY ($5::integer[]))\n                        OR EXISTS (SELECT 1 FROM setup_steps t\n                            WHERE t.version_id = v.id AND t.platform = ANY ($5::integer[]))\n                    )\n                ))\n                AND ($6::text IS NULL OR EXISTS (\n                    SELECT 1 FROM game_companies c\n                    WHERE c.game_id = g.id AND c.company_id = $6::text::uuid\n                        AND c.role = ANY ($7::text[])\n                ))\n                AND ($8::text IS NULL OR strpos(lower(g.name), lower($8)) > 0)\n                AND (NOT $9::boolean OR g.featured)\n                AND (NOT $10::boolean OR g.description = '')\n                AND (NOT $11::boolean OR NOT EXISTS (\n                    SELECT 1 FROM game_images i WHERE i.game_id = g.id AND i.role = 'carousel'\n                ))\n                AND (NOT $12::boolean OR NOT EXISTS (\n                    SELECT 1 FROM versions v\n                    WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL)\n                ))\n        )\n        SELECT count(*) AS \"total!\", ARRAY (\n            SELECT id::text FROM matching\n            ORDER BY\n                CASE WHEN $13::text = 'released' AND NOT $14::boolean THEN released_at END,\n                CASE WHEN $13::text = 'released' AND $14::boolean THEN released_at END DESC NULLS LAST,\n                CASE WHEN $13::text = 'added' AND NOT $14::boolean THEN created_at END,\n                CASE WHEN $13::text = 'added' AND $14::boolean THEN created_at END DESC NULLS LAST,\n                CASE WHEN $13::text = 'name' AND NOT $14::boolean THEN name END,\n                CASE WHEN $13::text = 'name' AND $14::boolean THEN name END DESC NULLS LAST,\n                id\n            LIMIT $15::bigint OFFSET $16::bigint\n        ) AS \"ids!\"\n        FROM matching",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ids!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Text",
+        "TextArray",
+        "Int4Array",
+        "Text",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "232609b31fcd86b24522cdd4560646b78ae5ee2908a5ddc19fc9020f1b7f254e"
+}

@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
-use crate::data_model::{AgeRatingOrganization, GameKind, VersionKind, VersionStatus};
+use crate::data_model::{
+    AgeRatingOrganization, GameCompanyRole, GameKind, VersionKind, VersionStatus,
+};
 use crate::object::{ObjectGeneration, ObjectPurpose, ObjectVisibility};
 use crate::record_id::{
     AgeRatingId, CompanyId, GameId, LibrarySourceId, ObjectId, TagId, UserId, VersionId,
@@ -124,9 +126,9 @@ pub struct ReviewSummary {
     pub count: Option<u64>,
 }
 
-/// A game with its related records, all read from the same state of the database.
-#[derive(Debug, Clone, PartialEq)]
-pub struct GameDetails {
+/// A game with its own fields and images.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Game {
     pub id: GameId,
     pub library_source_id: LibrarySourceId,
     pub relative_path: String,
@@ -140,6 +142,12 @@ pub struct GameDetails {
     pub source_archived: bool,
     pub created_at: UnixMicros,
     pub updated_at: UnixMicros,
+}
+
+/// A game with its related records, all read from the same state of the database.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GameDetails {
+    pub game: Game,
     /// By name.
     pub developers: Vec<CompanySummary>,
     /// By name.
@@ -151,6 +159,101 @@ pub struct GameDetails {
     pub reviews: ReviewSummary,
     /// The distinct platform numbers of all launch options and setup steps, ascending.
     pub platforms: Vec<i32>,
+}
+
+/// Which games a list may contain at all.
+///
+/// The server decides this from the caller's rights. It must never be taken
+/// from a request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameScope {
+    pub archived: Archived,
+    /// Applies the age ratings that are banned for this account. As soon as
+    /// one of its groups bans a rating, games without any rating are left out
+    /// as well. `None` applies no restriction.
+    pub restricted_for: Option<UserId>,
+}
+
+/// Games of one company.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompanyFilter {
+    pub company: CompanyId,
+    /// The company has at least one of these roles.
+    pub roles: Vec<GameCompanyRole>,
+}
+
+/// The filters of a game list. A game has to match all that are set. The
+/// default matches every game.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GameFilter {
+    pub kind: Option<GameKind>,
+    /// At least one of these tags. An empty list matches nothing.
+    pub tags: Option<Vec<TagId>>,
+    /// A launch option or setup step for at least one of these platform
+    /// numbers. An empty list matches nothing.
+    pub platforms: Option<Vec<i32>>,
+    pub company: Option<CompanyFilter>,
+    /// Text contained in the name, in any letter case. Every character stands
+    /// for itself.
+    pub name_contains: Option<String>,
+    pub only_featured: bool,
+    pub without_description: bool,
+    pub without_carousel: bool,
+    pub without_versions: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameSort {
+    /// Games without a release date come last in either direction.
+    Released,
+    Added,
+    Name,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortDirection {
+    Ascending,
+    Descending,
+}
+
+/// The part of a list to return.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListWindow {
+    skip: u32,
+    take: u32,
+}
+
+impl ListWindow {
+    /// The largest number of records in one answer.
+    pub const MAX_TAKE: u32 = 50;
+
+    /// A larger `take` is cut to [`MAX_TAKE`](Self::MAX_TAKE).
+    pub const fn new(skip: u32, take: u32) -> Self {
+        Self {
+            skip,
+            take: if take > Self::MAX_TAKE {
+                Self::MAX_TAKE
+            } else {
+                take
+            },
+        }
+    }
+
+    pub const fn skip(self) -> u32 {
+        self.skip
+    }
+
+    pub const fn take(self) -> u32 {
+        self.take
+    }
+}
+
+/// One part of a game list and the size of the whole list, both from the same
+/// state of the database. Games that sort alike are ordered by id.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameList {
+    pub games: Vec<Game>,
+    pub total: u64,
 }
 
 /// A version to be added. It starts without a manifest, in the pending state.
@@ -260,8 +363,8 @@ pub struct ObjectMetadata {
     pub created_at: UnixMicros,
 }
 
-/// Reads single records. A record that does not exist and one hidden by
-/// [`Archived::Hidden`] both give `None`.
+/// Reads library records. A single record that does not exist and one hidden
+/// by [`Archived::Hidden`] both give `None`.
 pub trait LibraryReader: Send + Sync {
     fn library_source(
         &self,
@@ -274,6 +377,15 @@ pub trait LibraryReader: Send + Sync {
         id: GameId,
         archived: Archived,
     ) -> BoxFuture<'_, Result<Option<GameDetails>, StoreError>>;
+
+    fn games<'a>(
+        &'a self,
+        scope: GameScope,
+        filter: &'a GameFilter,
+        sort: GameSort,
+        direction: SortDirection,
+        window: ListWindow,
+    ) -> BoxFuture<'a, Result<GameList, StoreError>>;
 
     /// The versions of a game by sort key, or `None` when the game is missing or hidden.
     fn game_versions(
@@ -360,4 +472,17 @@ pub trait LibraryTransaction: Send {
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
 
     fn commit(self: Box<Self>) -> BoxFuture<'static, Result<(), StoreError>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_is_cut_to_the_largest_answer() {
+        for (take, expected) in [(0, 0), (1, 1), (50, 50), (51, 50), (u32::MAX, 50)] {
+            let window = ListWindow::new(u32::MAX, take);
+            assert_eq!((window.skip(), window.take()), (u32::MAX, expected));
+        }
+    }
 }

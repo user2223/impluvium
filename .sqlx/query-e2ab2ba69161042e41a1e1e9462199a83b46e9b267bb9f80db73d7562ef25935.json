@@ -1,0 +1,204 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.id::text AS \"id!\", g.library_source_id::text AS \"library_source_id!\",\n                g.relative_path, g.kind, g.name, g.short_description, g.description,\n                (extract(epoch FROM g.released_at) * 1000000)::bigint AS \"released_at?\",\n                g.metadata_source, g.metadata_id, g.featured,\n                g.icon_object_id::text AS \"icon?\", g.banner_object_id::text AS \"banner?\",\n                g.cover_object_id::text AS \"cover?\",\n                ARRAY (SELECT i.object_id::text FROM game_images i\n                    WHERE i.game_id = g.id AND i.role = 'carousel' ORDER BY i.position) AS \"carousel!\",\n                ARRAY (SELECT i.object_id::text FROM game_images i\n                    WHERE i.game_id = g.id AND i.role = 'library' ORDER BY i.position) AS \"library!\",\n                trunc(g.entry_version)::text AS \"entry_version!\",\n                (extract(epoch FROM g.archived_at) * 1000000)::bigint AS \"archived_at?\",\n                s.archived_at IS NOT NULL AS \"source_archived!\",\n                (extract(epoch FROM g.created_at) * 1000000)::bigint AS \"created_at!\",\n                (extract(epoch FROM g.updated_at) * 1000000)::bigint AS \"updated_at!\"\n            FROM games g JOIN library_sources s ON s.id = g.library_source_id\n            WHERE g.id = $1::text::uuid AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "library_source_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "relative_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "relative_path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "short_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "short_description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "released_at?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "metadata_source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "metadata_source"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "metadata_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "metadata_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "featured",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "featured"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "icon?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "banner?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "cover?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "carousel!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "library!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "entry_version!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "archived_at?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "source_archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 20,
+        "name": "updated_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e2ab2ba69161042e41a1e1e9462199a83b46e9b267bb9f80db73d7562ef25935"
+}

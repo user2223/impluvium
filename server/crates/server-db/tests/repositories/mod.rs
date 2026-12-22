@@ -18,6 +18,8 @@ use server_db::domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId}
 
 use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
+mod lists;
+
 const SOURCE: &str = "20000000-0000-0000-0000-000000000001";
 const GAME: &str = "30000000-0000-0000-0000-000000000001";
 const EMULATOR: &str = "30000000-0000-0000-0000-000000000002";
@@ -129,13 +131,16 @@ async fn new_records_receive_ids_times_and_defaults() {
         .await
         .expect("read the game")
         .expect("the game exists");
-    assert_eq!(stored.library_source_id, source_id);
-    assert_eq!(stored.relative_path, "example");
-    assert_eq!(stored.fields, GameFields::named("Example"));
-    assert_eq!(stored.images, GameImages::default());
-    assert_eq!(stored.entry_version, 0);
-    assert_eq!(stored.created_at, stored.updated_at);
-    assert_eq!((stored.archived_at, stored.source_archived), (None, false));
+    assert_eq!(stored.game.library_source_id, source_id);
+    assert_eq!(stored.game.relative_path, "example");
+    assert_eq!(stored.game.fields, GameFields::named("Example"));
+    assert_eq!(stored.game.images, GameImages::default());
+    assert_eq!(stored.game.entry_version, 0);
+    assert_eq!(stored.game.created_at, stored.game.updated_at);
+    assert_eq!(
+        (stored.game.archived_at, stored.game.source_archived),
+        (None, false)
+    );
     assert!(stored.developers.is_empty() && stored.publishers.is_empty());
     assert!(stored.tags.is_empty() && stored.age_ratings.is_empty());
     assert!(stored.platforms.is_empty());
@@ -219,17 +224,17 @@ async fn every_change_advances_the_time_and_the_entry_version() {
             .await
             .expect("read the game")
             .expect("the game exists");
-        assert_eq!(stored.entry_version, entry_version, "{step}");
-        assert_eq!(stored.created_at, PAST, "{step}");
+        assert_eq!(stored.game.entry_version, entry_version, "{step}");
+        assert_eq!(stored.game.created_at, PAST, "{step}");
         assert_eq!(
-            stored.updated_at > PAST,
+            stored.game.updated_at > PAST,
             expected == Change::Changed,
             "{step}"
         );
-        assert_eq!(stored.fields, fields);
+        assert_eq!(stored.game.fields, fields);
         match step {
-            "images" => assert_eq!(stored.images, images),
-            "reordered" => assert_eq!(stored.images, reordered),
+            "images" => assert_eq!(stored.game.images, images),
+            "reordered" => assert_eq!(stored.game.images, reordered),
             _ => {}
         }
     }
@@ -336,8 +341,8 @@ async fn related_records_are_complete_and_ordered() {
         .expect("read the game")
         .expect("the game exists");
     let (first, second) = (object(FIRST_IMAGE), object(SECOND_IMAGE));
-    assert_eq!(stored.images.carousel, [first, second, first]);
-    assert_eq!(stored.images.library, [second]);
+    assert_eq!(stored.game.images.carousel, [first, second, first]);
+    assert_eq!(stored.game.images.library, [second]);
     let names: Vec<_> = stored.tags.iter().map(|tag| tag.name.as_str()).collect();
     assert_eq!(names, ["Arcade", "Co-op", "Zen"]);
     let developers: Vec<_> = stored
@@ -503,8 +508,8 @@ async fn archived_records_stay_hidden_below_every_parent() {
             .await
             .expect("read")
             .expect("a game");
-        assert_eq!(row.archived_at.is_some(), table == "games");
-        assert_eq!(row.source_archived, table == "library_sources");
+        assert_eq!(row.game.archived_at.is_some(), table == "games");
+        assert_eq!(row.game.source_archived, table == "library_sources");
         assert_eq!(row.platforms, [1, 2]);
         let row = reader
             .version(version(VERSION), included)
@@ -629,7 +634,7 @@ async fn numbers_keep_the_whole_unsigned_range() {
         .expect("read the game")
         .expect("the game exists");
     assert_eq!(
-        (stored.entry_version, stored.fields.name.as_str()),
+        (stored.game.entry_version, stored.game.fields.name.as_str()),
         (u64::MAX, "Game")
     );
 }
@@ -699,10 +704,10 @@ async fn imported_records_keep_their_ids_and_times() {
         .expect("read the game")
         .expect("the game keeps its id");
     assert_eq!(
-        (stored.created_at, stored.updated_at),
+        (stored.game.created_at, stored.game.updated_at),
         (created_at, updated_at)
     );
-    assert_eq!(stored.fields, record.fields);
+    assert_eq!(stored.game.fields, record.fields);
     let stored = test
         .db
         .version(version(VERSION), Archived::Hidden)
@@ -872,7 +877,7 @@ async fn the_later_of_two_writers_records_the_later_time() {
         .expect("the second change");
     early.commit().await.expect("commit the second change");
     let second = read().await.expect("read").expect("a game");
-    assert_eq!(second.fields.name, "Second");
-    assert_eq!(second.entry_version, first.entry_version + 1);
-    assert!(second.updated_at > first.updated_at);
+    assert_eq!(second.game.fields.name, "Second");
+    assert_eq!(second.game.entry_version, first.game.entry_version + 1);
+    assert!(second.game.updated_at > first.game.updated_at);
 }

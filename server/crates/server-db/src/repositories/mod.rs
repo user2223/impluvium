@@ -19,9 +19,9 @@ mod versions;
 
 use server_domain::credential::BoxFuture;
 use server_domain::ports::library::{
-    Archived, Change, GameDetails, GameFields, GameImages, LibraryReader, LibrarySource,
-    LibrarySourceFields, LibraryTransaction, LibraryWriter, NewGame, NewVersion, ObjectMetadata,
-    Version, VersionDetails,
+    Archived, Change, GameDetails, GameFields, GameFilter, GameImages, GameList, GameScope,
+    GameSort, LibraryReader, LibrarySource, LibrarySourceFields, LibraryTransaction, LibraryWriter,
+    ListWindow, NewGame, NewVersion, ObjectMetadata, SortDirection, Version, VersionDetails,
 };
 use server_domain::ports::{StoreError, UnixMicros};
 use server_domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId};
@@ -118,6 +118,33 @@ impl Database {
             .map_err(failure)
     }
 
+    /// Lists games and lets a test change the database halfway through. See
+    /// [`LibraryReader::games`].
+    #[doc(hidden)]
+    pub async fn games_with_pause(
+        &self,
+        scope: GameScope,
+        filter: &GameFilter,
+        sort: GameSort,
+        direction: SortDirection,
+        window: ListWindow,
+        between: impl Future<Output = ()> + Send,
+    ) -> Result<GameList, StoreError> {
+        let mut snapshot = self.snapshot().await?;
+        let list = games::list(
+            &mut snapshot,
+            scope,
+            filter,
+            sort,
+            direction,
+            window,
+            between,
+        )
+        .await?;
+        snapshot.commit().await.map_err(failure)?;
+        Ok(list)
+    }
+
     /// Waits for shared write access and begins a transaction.
     pub async fn begin_write(&self) -> Result<WriteTransaction, StoreError> {
         let permit = self.write_access().shared().await;
@@ -168,6 +195,17 @@ impl LibraryReader for Database {
             snapshot.commit().await.map_err(failure)?;
             Ok(game)
         })
+    }
+
+    fn games<'a>(
+        &'a self,
+        scope: GameScope,
+        filter: &'a GameFilter,
+        sort: GameSort,
+        direction: SortDirection,
+        window: ListWindow,
+    ) -> BoxFuture<'a, Result<GameList, StoreError>> {
+        Box::pin(self.games_with_pause(scope, filter, sort, direction, window, async {}))
     }
 
     fn game_versions(

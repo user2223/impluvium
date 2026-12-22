@@ -7,11 +7,12 @@ use std::collections::BTreeSet;
 
 use server_domain::data_model::{AgeRatingOrganization, GameCompanyRole, GameImageRole, GameKind};
 use server_domain::object::ObjectPurpose;
-use server_domain::ports::StoreError;
 use server_domain::ports::library::{
-    AgeRating, Archived, Change, CompanySummary, GameDetails, GameFields, GameImages,
-    MetadataReference, NewGame, ReviewSummary, Tag,
+    AgeRating, Archived, Change, CompanySummary, Game, GameDetails, GameFields, GameFilter,
+    GameImages, GameList, GameScope, GameSort, ListWindow, MetadataReference, NewGame,
+    ReviewSummary, SortDirection, Tag,
 };
+use server_domain::ports::{StoreError, UnixMicros};
 use server_domain::record_id::{AgeRatingId, CompanyId, GameId, LibrarySourceId, ObjectId, TagId};
 use sqlx::PgConnection;
 
@@ -36,6 +37,99 @@ pub(super) async fn is_visible(
     .map_err(failure)
 }
 
+struct GameRow {
+    id: String,
+    library_source_id: String,
+    relative_path: String,
+    kind: String,
+    name: String,
+    short_description: String,
+    description: String,
+    released_at: Option<UnixMicros>,
+    metadata_source: Option<String>,
+    metadata_id: Option<String>,
+    featured: bool,
+    icon: Option<String>,
+    banner: Option<String>,
+    cover: Option<String>,
+    carousel: Vec<String>,
+    library: Vec<String>,
+    entry_version: String,
+    archived_at: Option<UnixMicros>,
+    source_archived: bool,
+    created_at: UnixMicros,
+    updated_at: UnixMicros,
+}
+
+/// Selects complete games that match the condition.
+macro_rules! select_games {
+    ($condition:literal, $($argument:expr),+ $(,)?) => {
+        sqlx::query_as!(
+            GameRow,
+            r#"SELECT g.id::text AS "id!", g.library_source_id::text AS "library_source_id!",
+                g.relative_path, g.kind, g.name, g.short_description, g.description,
+                (extract(epoch FROM g.released_at) * 1000000)::bigint AS "released_at?",
+                g.metadata_source, g.metadata_id, g.featured,
+                g.icon_object_id::text AS "icon?", g.banner_object_id::text AS "banner?",
+                g.cover_object_id::text AS "cover?",
+                ARRAY (SELECT i.object_id::text FROM game_images i
+                    WHERE i.game_id = g.id AND i.role = 'carousel' ORDER BY i.position) AS "carousel!",
+                ARRAY (SELECT i.object_id::text FROM game_images i
+                    WHERE i.game_id = g.id AND i.role = 'library' ORDER BY i.position) AS "library!",
+                trunc(g.entry_version)::text AS "entry_version!",
+                (extract(epoch FROM g.archived_at) * 1000000)::bigint AS "archived_at?",
+                s.archived_at IS NOT NULL AS "source_archived!",
+                (extract(epoch FROM g.created_at) * 1000000)::bigint AS "created_at!",
+                (extract(epoch FROM g.updated_at) * 1000000)::bigint AS "updated_at!"
+            FROM games g JOIN library_sources s ON s.id = g.library_source_id
+            WHERE "# + $condition,
+            $($argument),+
+        )
+    };
+}
+
+impl GameRow {
+    fn into_game(self) -> Result<Game, StoreError> {
+        Ok(Game {
+            id: stored(GameId::parse(&self.id))?,
+            library_source_id: stored(LibrarySourceId::parse(&self.library_source_id))?,
+            relative_path: self.relative_path,
+            fields: GameFields {
+                kind: stored(GameKind::from_stored(&self.kind))?,
+                name: self.name,
+                short_description: self.short_description,
+                description: self.description,
+                released_at: self.released_at,
+                metadata: self
+                    .metadata_source
+                    .zip(self.metadata_id)
+                    .map(|(source, id)| MetadataReference { source, id }),
+                featured: self.featured,
+            },
+            images: GameImages {
+                icon: optional_object(self.icon)?,
+                banner: optional_object(self.banner)?,
+                cover: optional_object(self.cover)?,
+                carousel: object_list(&self.carousel)?,
+                library: object_list(&self.library)?,
+            },
+            entry_version: stored_u64(&self.entry_version)?,
+            archived_at: self.archived_at,
+            source_archived: self.source_archived,
+            created_at: self.created_at,
+            updated_at: self.updated_at,
+        })
+    }
+}
+
+fn optional_object(id: Option<String>) -> Result<Option<ObjectId>, StoreError> {
+    id.map(|id| stored(ObjectId::parse(&id))).transpose()
+}
+
+fn object_list(ids: &[String]) -> Result<Vec<ObjectId>, StoreError> {
+    ids.iter().map(|id| stored(ObjectId::parse(id))).collect()
+}
+
 /// Reads a game and its related records. The connection must be in a
 /// transaction whose queries share one snapshot.
 pub(super) async fn read(
@@ -43,20 +137,8 @@ pub(super) async fn read(
     id: GameId,
     archived: Archived,
 ) -> Result<Option<GameDetails>, StoreError> {
-    let Some(row) = sqlx::query!(
-        r#"SELECT g.library_source_id::text AS "library_source_id!", g.relative_path, g.kind, g.name,
-            g.short_description, g.description,
-            (extract(epoch FROM g.released_at) * 1000000)::bigint AS "released_at?",
-            g.metadata_source, g.metadata_id, g.featured,
-            g.icon_object_id::text AS "icon?", g.banner_object_id::text AS "banner?",
-            g.cover_object_id::text AS "cover?", trunc(g.entry_version)::text AS "entry_version!",
-            (extract(epoch FROM g.archived_at) * 1000000)::bigint AS "archived_at?",
-            s.archived_at IS NOT NULL AS "source_archived!",
-            (extract(epoch FROM g.created_at) * 1000000)::bigint AS "created_at!",
-            (extract(epoch FROM g.updated_at) * 1000000)::bigint AS "updated_at!"
-        FROM games g JOIN library_sources s ON s.id = g.library_source_id
-        WHERE g.id = $1::text::uuid
-            AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))"#,
+    let Some(row) = select_games!(
+        "g.id = $1::text::uuid AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))",
         id.to_string(),
         archived == Archived::Included,
     )
@@ -66,36 +148,9 @@ pub(super) async fn read(
     else {
         return Ok(None);
     };
-    let (carousel, library) = read_image_lists(connection, id).await?;
     let (developers, publishers) = read_companies(connection, id).await?;
     Ok(Some(GameDetails {
-        id,
-        library_source_id: stored(LibrarySourceId::parse(&row.library_source_id))?,
-        relative_path: row.relative_path,
-        fields: GameFields {
-            kind: stored(GameKind::from_stored(&row.kind))?,
-            name: row.name,
-            short_description: row.short_description,
-            description: row.description,
-            released_at: row.released_at,
-            metadata: row
-                .metadata_source
-                .zip(row.metadata_id)
-                .map(|(source, id)| MetadataReference { source, id }),
-            featured: row.featured,
-        },
-        images: GameImages {
-            icon: optional_object(row.icon)?,
-            banner: optional_object(row.banner)?,
-            cover: optional_object(row.cover)?,
-            carousel,
-            library,
-        },
-        entry_version: stored_u64(&row.entry_version)?,
-        archived_at: row.archived_at,
-        source_archived: row.source_archived,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
+        game: row.into_game()?,
         developers,
         publishers,
         tags: read_tags(connection, id).await?,
@@ -105,8 +160,132 @@ pub(super) async fn read(
     }))
 }
 
-fn optional_object(id: Option<String>) -> Result<Option<ObjectId>, StoreError> {
-    id.map(|id| stored(ObjectId::parse(&id))).transpose()
+/// Reads one part of a game list. The connection must be in a transaction
+/// whose queries share one snapshot. `between` runs after the matches are
+/// known and before their records are read.
+///
+/// The filters are parameters of one fixed query, so no input ever becomes
+/// part of the SQL text.
+pub(super) async fn list(
+    connection: &mut PgConnection,
+    scope: GameScope,
+    filter: &GameFilter,
+    sort: GameSort,
+    direction: SortDirection,
+    window: ListWindow,
+    between: impl Future<Output = ()>,
+) -> Result<GameList, StoreError> {
+    let tags: Option<Vec<String>> = filter
+        .tags
+        .as_ref()
+        .map(|tags| tags.iter().map(ToString::to_string).collect());
+    let company = filter.company.as_ref();
+    let roles: Vec<String> = company
+        .iter()
+        .flat_map(|company| &company.roles)
+        .map(|role| role.as_str().to_owned())
+        .collect();
+    let sort = match sort {
+        GameSort::Released => "released",
+        GameSort::Added => "added",
+        GameSort::Name => "name",
+    };
+    let matches = sqlx::query!(
+        r#"WITH matching AS (
+            SELECT g.id, g.name, g.released_at, g.created_at
+            FROM games g JOIN library_sources s ON s.id = g.library_source_id
+            WHERE ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))
+                AND ($2::text IS NULL OR NOT EXISTS (
+                        SELECT 1 FROM user_group_memberships m
+                            JOIN banned_age_ratings b ON b.group_id = m.group_id
+                        WHERE m.user_id = $2::text::uuid
+                    )
+                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM game_age_ratings r
+                                JOIN banned_age_ratings b
+                                    ON b.organization = r.organization AND b.rating = r.rating
+                                JOIN user_group_memberships m ON m.group_id = b.group_id
+                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid
+                        )))
+                AND ($3::text IS NULL OR g.kind = $3)
+                AND ($4::text[] IS NULL OR EXISTS (
+                    SELECT 1 FROM game_tag_links l
+                    WHERE l.game_id = g.id AND l.tag_id = ANY ($4::text[]::uuid[])
+                ))
+                AND ($5::integer[] IS NULL OR EXISTS (
+                    SELECT 1 FROM versions v
+                    WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL) AND (
+                        EXISTS (SELECT 1 FROM launch_options o
+                            WHERE o.version_id = v.id AND o.platform = ANY ($5::integer[]))
+                        OR EXISTS (SELECT 1 FROM setup_steps t
+                            WHERE t.version_id = v.id AND t.platform = ANY ($5::integer[]))
+                    )
+                ))
+                AND ($6::text IS NULL OR EXISTS (
+                    SELECT 1 FROM game_companies c
+                    WHERE c.game_id = g.id AND c.company_id = $6::text::uuid
+                        AND c.role = ANY ($7::text[])
+                ))
+                AND ($8::text IS NULL OR strpos(lower(g.name), lower($8)) > 0)
+                AND (NOT $9::boolean OR g.featured)
+                AND (NOT $10::boolean OR g.description = '')
+                AND (NOT $11::boolean OR NOT EXISTS (
+                    SELECT 1 FROM game_images i WHERE i.game_id = g.id AND i.role = 'carousel'
+                ))
+                AND (NOT $12::boolean OR NOT EXISTS (
+                    SELECT 1 FROM versions v
+                    WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL)
+                ))
+        )
+        SELECT count(*) AS "total!", ARRAY (
+            SELECT id::text FROM matching
+            ORDER BY
+                CASE WHEN $13::text = 'released' AND NOT $14::boolean THEN released_at END,
+                CASE WHEN $13::text = 'released' AND $14::boolean THEN released_at END DESC NULLS LAST,
+                CASE WHEN $13::text = 'added' AND NOT $14::boolean THEN created_at END,
+                CASE WHEN $13::text = 'added' AND $14::boolean THEN created_at END DESC NULLS LAST,
+                CASE WHEN $13::text = 'name' AND NOT $14::boolean THEN name END,
+                CASE WHEN $13::text = 'name' AND $14::boolean THEN name END DESC NULLS LAST,
+                id
+            LIMIT $15::bigint OFFSET $16::bigint
+        ) AS "ids!"
+        FROM matching"#,
+        scope.archived == Archived::Included,
+        scope.restricted_for.map(|user| user.to_string()),
+        filter.kind.map(GameKind::as_str),
+        tags.as_deref(),
+        filter.platforms.as_deref(),
+        company.map(|company| company.company.to_string()),
+        roles.as_slice(),
+        filter.name_contains.as_deref(),
+        filter.only_featured,
+        filter.without_description,
+        filter.without_carousel,
+        filter.without_versions,
+        sort,
+        direction == SortDirection::Descending,
+        i64::from(window.take()),
+        i64::from(window.skip()),
+    )
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(failure)?;
+    between.await;
+    let games = select_games!(
+        "g.id = ANY ($1::text[]::uuid[]) ORDER BY array_position($1::text[], g.id::text)",
+        matches.ids.as_slice(),
+    )
+    .fetch_all(connection)
+    .await
+    .map_err(failure)?
+    .into_iter()
+    .map(GameRow::into_game)
+    .collect::<Result<_, _>>()?;
+    Ok(GameList {
+        games,
+        total: stored(u64::try_from(matches.total).ok())?,
+    })
 }
 
 /// The carousel and library images.
