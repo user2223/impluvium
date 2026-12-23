@@ -148,8 +148,10 @@ pub trait AccountStore: Send + Sync {
     ) -> BoxFuture<'a, Result<PasswordLookup, StoreError>>;
 
     /// The password of an account that is known already.
-    fn password_of(&self, user: UserId)
-    -> BoxFuture<'_, Result<Option<PasswordRecord>, StoreError>>;
+    fn password_of(
+        &self,
+        user: UserId,
+    ) -> BoxFuture<'_, Result<Option<PasswordRecord>, StoreError>>;
 
     /// Replaces a password, ends all sessions of the account and starts a new
     /// one. `false` without any change if the password that was checked or the
