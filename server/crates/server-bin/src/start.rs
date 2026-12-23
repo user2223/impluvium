@@ -12,13 +12,17 @@
 //! 5. run the database start guard (lock, identity checks, backup, recovery, migration, first start);
 //! 6. connect the product pool;
 //! 7. build the router, with readiness tied to the database lock;
-//! 8. bind the listener and serve until a signal arrives or the database lock is lost.
+//! 8. bind the listener, start the background jobs and serve until a signal arrives or the
+//!    database lock is lost.
 //!
 //! Any failure ends the process with a message that holds no secret and a non-zero exit code. On
 //! a normal stop the pool is closed and the database lock is released. When the lock is lost, the
 //! readiness probe turns to `503` at once, the server stops accepting, in-flight requests get the
 //! usual shutdown time, nothing more is released (the lock is gone) and the process exits with
 //! [`Exit::OwnershipLost`].
+//!
+//! No stop waits for a background job. One that has not ended by then is run again after the next
+//! start.
 
 use std::cell::Cell;
 use std::future::{Future, poll_fn};
@@ -38,8 +42,8 @@ use server_db::start_guard::{
     StartOptions, Started,
 };
 use server_db::{
-    Database, DatabaseUrl, NEWEST_TESTED_MAJOR, OLDEST_SUPPORTED_MAJOR, PoolOptions,
-    VersionVerdict, judge_server_version, read_server_version_num,
+    Database, DatabaseUrl, FileObjectStore, NEWEST_TESTED_MAJOR, OLDEST_SUPPORTED_MAJOR,
+    PoolOptions, VersionVerdict, judge_server_version, read_server_version_num,
 };
 use server_domain::credential::NoCredentials;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
@@ -56,6 +60,7 @@ use crate::config::{
 use crate::data_dir::{self, DataDirError, DataDirectory};
 use crate::emoji;
 use crate::instance_keys::FileKeys;
+use crate::jobs::Jobs;
 use crate::logging::{self, JsonLogger, Level};
 use crate::readiness::Readiness;
 use crate::shutdown::{self, Cause, Outcome, ShutdownSignal};
@@ -108,12 +113,13 @@ fn conclude(cause: Option<StopCause>, outcome: Outcome, server_failed: bool) -> 
 }
 
 /// Where messages go: JSON lines or plain lines on standard error.
-struct Console {
+#[derive(Clone)]
+pub(crate) struct Console {
     json: Option<Arc<JsonLogger>>,
 }
 
 impl Console {
-    fn new(format: LogFormat) -> Self {
+    pub(crate) fn new(format: LogFormat) -> Self {
         match format {
             LogFormat::Json => {
                 let logger = Arc::new(JsonLogger::new(Box::new(std::io::stderr())));
@@ -124,7 +130,7 @@ impl Console {
         }
     }
 
-    fn log(&self, level: Level, message: &str) {
+    pub(crate) fn log(&self, level: Level, message: &str) {
         match &self.json {
             Some(logger) => logger.log(level, message, None, Map::new()),
             None => {
@@ -324,12 +330,15 @@ fn execute(source: &Source) -> Exit {
             return Exit::Failed;
         }
     };
-    runtime.block_on(serve_product(
+    let exit = runtime.block_on(serve_product(
         &config,
         prepared.spa,
         Arc::new(prepared.emoji),
         &console,
-    ))
+    ));
+    // Dropping the runtime would wait for the file work of a job.
+    runtime.shutdown_background();
+    exit
 }
 
 /// Steps 4 to 8, and the stop.
@@ -453,8 +462,13 @@ async fn run_owned(
             return Exit::Failed;
         }
     };
-    let exit = serve_owned(config, spa, emoji, console, &owner, readiness).await;
-    // Do not wait long for connections that an abandoned request still holds.
+    let jobs = Jobs::new(
+        Arc::new(database.clone()),
+        Arc::new(FileObjectStore::new(database.clone(), &config.data_dir)),
+        console.clone(),
+    );
+    let exit = serve_owned(config, spa, emoji, console, &owner, readiness, &jobs).await;
+    // Do not wait long for connections that an abandoned request or a job still holds.
     let _ = tokio::time::timeout(Duration::from_secs(5), database.close()).await;
     if exit == Exit::OwnershipLost {
         // The lock is gone; there is nothing left to release.
@@ -472,6 +486,7 @@ async fn serve_owned(
     console: &Console,
     owner: &OwnerGuard,
     readiness: Arc<Readiness>,
+    jobs: &Arc<Jobs>,
 ) -> Exit {
     let (Ok(origin), Ok(proxies)) = (
         external_origin(&config.external_url),
@@ -515,13 +530,15 @@ async fn serve_owned(
         Ok(address) => console.info(&format!("listening on {address}")),
         Err(_) => console.info("listening"),
     }
+    jobs.start();
 
     let cause: Cell<Option<StopCause>> = Cell::new(None);
     let server_failed = Cell::new(false);
     let trigger = async {
         let reason = wait_for_stop(&mut signals, owner).await;
-        // Readiness turns to 503 before the drain begins.
+        // Readiness turns to 503 before the drain begins, and no other job starts.
         readiness.close();
+        jobs.stop();
         cause.set(Some(reason));
     };
     let outcome = shutdown::serve_until(
@@ -535,6 +552,7 @@ async fn serve_owned(
     )
     .await;
     readiness.close();
+    jobs.stop();
     match cause.get() {
         Some(StopCause::Signal(signal)) => console.info(&format!("stopping on {signal:?}")),
         Some(StopCause::OwnershipLost(reason)) => console.error(&format!(

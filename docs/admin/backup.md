@@ -183,7 +183,7 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    the restored data and investigate any other restore error before starting the server.
 3. Copy the key, marker and each registered DATA root from that same set with `cp -a`. The
    current format has the roots `objects` and `trash`. Without `objects` the pictures, saves and
-   screenshots are missing, and the server does not notice that when it starts. Sets of older
+   screenshots are missing, and only the [nightly cleanup](start.md#background-jobs) notices that. Sets of older
    formats lack one or both directories; leave out what is not there.
 
    ```sh

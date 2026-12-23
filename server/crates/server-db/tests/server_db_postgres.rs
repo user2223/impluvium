@@ -223,8 +223,11 @@ async fn a_fresh_database_migrates() {
     .fetch_all(test.db.pool())
     .await
     .expect("the history is readable");
-    assert_eq!(applied, vec![(1, true), (2, true), (3, true), (4, true)]);
-    assert_eq!(MIGRATOR.migrations.len(), 4);
+    assert_eq!(
+        applied,
+        (1..=5).map(|version| (version, true)).collect::<Vec<_>>()
+    );
+    assert_eq!(MIGRATOR.migrations.len(), 5);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -271,7 +274,7 @@ async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
             .await,
-        4
+        5
     );
 }
 
@@ -327,7 +330,7 @@ async fn migrating_twice_changes_nothing() {
     test.db.migrate().await.expect("the second run is accepted");
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations").await,
-        4
+        5
     );
     assert_eq!(
         test.number("SELECT count(*) FROM instance_identity").await,
@@ -372,6 +375,8 @@ async fn the_schema_has_exactly_the_expected_tables() {
             "instance_identity",
             "instance_initialisation",
             "invitations",
+            "job_log_lines",
+            "jobs",
             "launch_keys",
             "launch_options",
             "library_sources",

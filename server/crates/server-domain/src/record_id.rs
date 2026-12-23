@@ -86,6 +86,8 @@ record_ids! {
     AgeRatingId,
     /// A user account.
     UserId,
+    /// A background job.
+    JobId,
 }
 
 #[cfg(test)]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs SET state = 'failed', error = $2::text::jsonb, ended_at = now()\n                WHERE kind = $1 AND state = 'running' AND attempts >= 3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f335a9af3536f8426ff9ba706d6923182086ce293f40d2fa0b8abb89abadfb76"
+}

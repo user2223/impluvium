@@ -20,6 +20,7 @@ use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
 mod archive;
 mod cleanup;
+mod jobs;
 mod lists;
 mod objects;
 mod purge;

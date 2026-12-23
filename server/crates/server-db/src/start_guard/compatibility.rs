@@ -112,11 +112,27 @@ const OBJECT_TRASH: Format = Format {
     ..DOMAIN_BASELINE
 };
 
+/// Adds the background jobs.
+const JOBS: Format = Format {
+    migrations: &[
+        BASELINE,
+        PURGE_CONFIRMATIONS.migrations[1],
+        OBJECT_FILES.migrations[2],
+        OBJECT_TRASH.migrations[3],
+        MigrationStamp {
+            version: 5,
+            checksum: "5e135875aadbb4a14e87f424196e89389c019ad50b76e5fcaafd940653ef587506ef8597a27856db12420459abc45033",
+        },
+    ],
+    ..OBJECT_TRASH
+};
+
 const FORMATS: &[Format] = &[
     DOMAIN_BASELINE,
     PURGE_CONFIRMATIONS,
     OBJECT_FILES,
     OBJECT_TRASH,
+    JOBS,
 ];
 
 pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {

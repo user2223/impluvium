@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO job_log_lines (job_id, line, logged_at, level, message)\n                SELECT $1::text::uuid, line, timestamptz 'epoch' + at * interval '1 microsecond', level, message\n                FROM unnest($2::bigint[], $3::text[], $4::text[])\n                    WITH ORDINALITY AS log (at, level, message, line)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1544e53192733a8c65602a7cf4dd7e207450411c6cecd12652cc924485dae71c"
+}

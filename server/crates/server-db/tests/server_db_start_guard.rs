@@ -409,7 +409,7 @@ async fn a_fresh_start_initialises_and_the_second_start_is_normal() {
 
     let first = started(&db, &data, &keys).await;
     assert_eq!(first.report.kind, StartKind::FirstInitialisation);
-    assert_eq!(first.report.applied_migrations, [1, 2, 3, 4]);
+    assert_eq!(first.report.applied_migrations, [1, 2, 3, 4, 5]);
     assert_eq!(first.report.backup, BackupReport::NotNeeded);
     assert_eq!(
         first
@@ -768,7 +768,7 @@ async fn an_empty_database_with_a_data_directory_needs_the_explicit_reattach() {
     assert_eq!(attached.report.kind, StartKind::Reattached);
     assert_eq!(attached.report.consequences.len(), 3);
     assert_eq!(attached.instance_id, id);
-    assert_eq!(attached.report.applied_migrations, [1, 2, 3, 4]);
+    assert_eq!(attached.report.applied_migrations, [1, 2, 3, 4, 5]);
     assert_eq!(
         new_db
             .text("SELECT instance_id::text FROM instance_identity")
@@ -849,16 +849,16 @@ async fn a_migration_history_this_build_cannot_continue_is_refused() {
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL) and the PostgreSQL client tools"]
-async fn an_instance_of_the_previous_schema_is_backed_up_and_upgraded() {
+async fn an_instance_of_an_earlier_schema_is_backed_up_and_upgraded() {
     let db = TestDb::new().await;
     let data = DataDir::new();
     let keys = FakeKeys::absent(material_a());
     let id = initialise(&db, &data, &keys).await;
-    // Undoes the newest migration, which leaves an instance of the one before. It had no
+    // Undoes the newest migrations, which leaves an instance of an earlier schema. It had no
     // trash.
     db.run_script(
-        "DROP TABLE trashed_objects;
-         DELETE FROM _sqlx_migrations WHERE version = 4;
+        "DROP TABLE job_log_lines, jobs, trashed_objects;
+         DELETE FROM _sqlx_migrations WHERE version >= 4;
          INSERT INTO users (id, username, username_normalized, email, display_name, updated_at)
              VALUES (gen_random_uuid(), 'Ada', 'ada', 'ada@example.test', 'Ada', now());",
     )
@@ -877,11 +877,11 @@ async fn an_instance_of_the_previous_schema_is_backed_up_and_upgraded() {
         .unwrap_or_else(|error| panic!("the upgrade was refused: {error}"));
     assert_eq!(upgraded.instance_id, id);
     assert_eq!(upgraded.report.kind, StartKind::Normal);
-    assert_eq!(upgraded.report.applied_migrations, [4]);
+    assert_eq!(upgraded.report.applied_migrations, [4, 5]);
     let BackupReport::Created { name } = &upgraded.report.backup else {
         panic!("no backup: {:?}", upgraded.report.backup);
     };
-    assert!(name.starts_with("pre-3-4-"), "{name}");
+    assert!(name.starts_with("pre-3-5-"), "{name}");
     let set = data.path().join("backups").join(name);
     assert!(set.join("objects").is_dir() && !set.join("trash").exists());
     assert!(data.path().join("trash").is_dir());
@@ -912,7 +912,7 @@ async fn unknown_schema_and_layout_combinations_are_refused_even_with_backups_of
         start(&options).await,
         Err(StartError::UnsupportedFormat)
     ));
-    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 4);
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 5);
     db.run("UPDATE instance_identity SET layout_version = 1")
         .await;
 

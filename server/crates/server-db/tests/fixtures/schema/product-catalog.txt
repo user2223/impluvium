@@ -131,6 +131,22 @@ column invitations.email rank=5 type=text notnull=false default= identity= gener
 column invitations.expires_at rank=7 type=timestamp with time zone notnull=true default= identity= generated=
 column invitations.id rank=1 type=uuid notnull=true default= identity= generated=
 column invitations.username rank=4 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
+column job_log_lines.job_id rank=1 type=uuid notnull=true default= identity= generated=
+column job_log_lines.level rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column job_log_lines.line rank=2 type=integer notnull=true default= identity= generated=
+column job_log_lines.logged_at rank=3 type=timestamp with time zone notnull=true default= identity= generated=
+column job_log_lines.message rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column jobs.attempts rank=6 type=integer notnull=true default=0 identity= generated=
+column jobs.created_at rank=9 type=timestamp with time zone notnull=true default=now() identity= generated=
+column jobs.ended_at rank=11 type=timestamp with time zone notnull=false default= identity= generated=
+column jobs.error rank=8 type=jsonb notnull=false default= identity= generated=
+column jobs.id rank=1 type=uuid notnull=true default= identity= generated=
+column jobs.key rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column jobs.kind rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column jobs.payload rank=4 type=jsonb notnull=true default= identity= generated=
+column jobs.progress rank=7 type=smallint notnull=true default=0 identity= generated=
+column jobs.started_at rank=10 type=timestamp with time zone notnull=false default= identity= generated=
+column jobs.state rank=5 type=text notnull=true default='waiting'::text identity= generated= collation=pg_catalog."default"
 column launch_keys.game_id rank=1 type=uuid notnull=true default= identity= generated=
 column launch_keys.launch_key rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
 column launch_keys.platform rank=2 type=integer notnull=true default= identity= generated=
@@ -463,6 +479,15 @@ constraint invitations.invitations_ck_hash type=c validated=true CHECK ((octet_l
 constraint invitations.invitations_ck_times type=c validated=true CHECK (((expires_at > created_at) AND ((consumed_at IS NULL) OR ((consumed_at >= created_at) AND (consumed_at < expires_at)))))
 constraint invitations.invitations_pk type=p validated=true PRIMARY KEY (id)
 constraint invitations.invitations_uq_hash type=u validated=true UNIQUE (code_hash)
+constraint job_log_lines.job_log_lines_ck_level type=c validated=true CHECK ((level = ANY (ARRAY['info'::text, 'warn'::text, 'error'::text])))
+constraint job_log_lines.job_log_lines_fk_job type=f validated=true FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT
+constraint job_log_lines.job_log_lines_pk type=p validated=true PRIMARY KEY (job_id, line)
+constraint jobs.jobs_ck_error type=c validated=true CHECK (((state = 'failed'::text) = (error IS NOT NULL)))
+constraint jobs.jobs_ck_payload type=c validated=true CHECK ((jsonb_typeof(payload) = 'object'::text))
+constraint jobs.jobs_ck_progress type=c validated=true CHECK (((progress >= 0) AND (progress <= 100)))
+constraint jobs.jobs_ck_state type=c validated=true CHECK ((state = ANY (ARRAY['waiting'::text, 'running'::text, 'succeeded'::text, 'failed'::text])))
+constraint jobs.jobs_ck_times type=c validated=true CHECK ((((state = 'waiting'::text) = (started_at IS NULL)) AND ((state = ANY (ARRAY['succeeded'::text, 'failed'::text])) = (ended_at IS NOT NULL))))
+constraint jobs.jobs_pk type=p validated=true PRIMARY KEY (id)
 constraint launch_keys.launch_keys_ck_key type=c validated=true CHECK (((octet_length(launch_key) >= 1) AND (octet_length(launch_key) <= 128)))
 constraint launch_keys.launch_keys_ck_platform type=c validated=true CHECK ((platform <> 0))
 constraint launch_keys.launch_keys_fk_game type=f validated=true FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE RESTRICT
@@ -773,6 +798,9 @@ index instance_identity CREATE UNIQUE INDEX instance_identity_pk ON public.insta
 index instance_initialisation CREATE UNIQUE INDEX instance_initialisation_pk ON public.instance_initialisation USING btree (singleton)
 index invitations CREATE UNIQUE INDEX invitations_pk ON public.invitations USING btree (id)
 index invitations CREATE UNIQUE INDEX invitations_uq_hash ON public.invitations USING btree (code_hash)
+index job_log_lines CREATE UNIQUE INDEX job_log_lines_pk ON public.job_log_lines USING btree (job_id, line)
+index jobs CREATE UNIQUE INDEX jobs_pk ON public.jobs USING btree (id)
+index jobs CREATE UNIQUE INDEX jobs_uq_open ON public.jobs USING btree (kind, key) WHERE (state = ANY (ARRAY['waiting'::text, 'running'::text]))
 index launch_keys CREATE UNIQUE INDEX launch_keys_pk ON public.launch_keys USING btree (game_id, platform, launch_key)
 index launch_options CREATE INDEX launch_options_ix_emulator ON public.launch_options USING btree (emulator_target_version_id, emulator_game_id, platform, emulator_launch_key)
 index launch_options CREATE INDEX launch_options_ix_key ON public.launch_options USING btree (game_id, platform, launch_key)
@@ -869,6 +897,8 @@ relation r games persistence=p rls=false options=
 relation r instance_identity persistence=p rls=false options=
 relation r instance_initialisation persistence=p rls=false options=
 relation r invitations persistence=p rls=false options=
+relation r job_log_lines persistence=p rls=false options=
+relation r jobs persistence=p rls=false options=
 relation r launch_keys persistence=p rls=false options=
 relation r launch_options persistence=p rls=false options=
 relation r library_sources persistence=p rls=false options=

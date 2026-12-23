@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs (id, kind, key, payload)\n                SELECT gen_random_uuid(), $1, $2, $3::text::jsonb\n                FROM (SELECT $4::integer * interval '1 minute' AS time) AS daily\n                WHERE (date_trunc('day', now() AT TIME ZONE 'UTC' - time) + time) AT TIME ZONE 'UTC'\n                    > coalesce(\n                        (SELECT max(created_at) FROM jobs WHERE kind = $1),\n                        (SELECT installed_on FROM _sqlx_migrations WHERE version = 5))\n                ON CONFLICT DO NOTHING RETURNING id::text AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cb1a1a6dc5b5f395c3891ed137604ca583134ba9202ffce1059674b7f4f545f6"
+}

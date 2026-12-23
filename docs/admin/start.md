@@ -37,7 +37,8 @@ before starting it, including after a restore.
    start, initialises the instance. See [Upgrades](upgrades.md) and [Backups](backup.md).
 6. **Connection pool,** sized by `IMPLUVIUM_DB_POOL_MAX` and `IMPLUVIUM_DB_TIMEOUT_SECS`.
 7. **Listener.** The server binds `IMPLUVIUM_LISTEN` (default `127.0.0.1:8080`; a container needs an address
-   other than loopback) and answers requests. `GET /api/health/ready` returns `200` from this point on.
+   other than loopback) and answers requests. `GET /api/health/ready` returns `200` from this point on. The
+   [background jobs](#background-jobs) start as well.
 
 ## What a refusal means
 
@@ -169,7 +170,25 @@ stopped.
 ## Stopping
 
 On `SIGTERM` or `SIGINT` the server turns the readiness probe to `503`, stops accepting connections and gives
-requests in progress up to 30 seconds. It then closes the pool and releases the database lock.
+requests in progress up to 30 seconds. It then closes the pool and releases the database lock. It does not
+wait for background jobs.
+
+## Background jobs
+
+The server does some work by itself. Every job is stored in the database until it has ended, so a stop or a
+crash loses none: the next start runs an interrupted job again. After three interruptions it fails instead.
+Jobs that ended more than 30 days ago are removed.
+
+| Job | When | What it does |
+|---|---|---|
+| `cleanup:objects` | daily at 03:00 UTC | Moves pictures, saves and manifests that are older than seven days and that nothing uses to `trash` in DATA, and removes them for good after 14 days there. |
+
+If the server was off at that time, it catches up once, about ten minutes after the start. The log of the
+server has the result. Two results need attention:
+
+- `Files are missing`: objects have lost their files. Restore `objects` and `trash` from a [backup](backup.md).
+- `The cleanup needs a confirmation`: more than 50 objects and more than a fifth of all are unused, so nothing
+  was moved.
 
 ## Losing the database lock
 

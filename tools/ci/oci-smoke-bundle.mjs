@@ -16,8 +16,8 @@ const identityFiles = ['.impluvium-instance', 'instance.key'];
 const sentinel = 'impluvium backup smoke';
 // Turns a current database back into one of the schema before the newest migration.
 const newestMigration = {
-  version: 4,
-  undo: 'DROP TABLE trashed_objects; DELETE FROM _sqlx_migrations WHERE version = 4;',
+  version: 5,
+  undo: 'DROP TABLE job_log_lines, jobs; DELETE FROM _sqlx_migrations WHERE version = 5;',
 };
 const tools = '/usr/lib/postgresql/18/bin';
 const libraryName = 'libpq.so.5';
@@ -315,7 +315,17 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
       }
     }
 
-    await serving(base, data, sourceDB, () => persisted(sourceDB, data), alternateHttpPort);
+    // A job that was running when the server stopped runs again after the next start.
+    await client(sourceDB, `INSERT INTO jobs (id, kind, key, payload, state, attempts, started_at)
+      VALUES (gen_random_uuid(), 'cleanup:objects', '', '{}', 'running', 1, now())`);
+    await serving(base, data, sourceDB, async () => {
+      await persisted(sourceDB, data);
+      const jobs = () => client(sourceDB, "SELECT state || ':' || attempts FROM jobs");
+      for (const end = Date.now() + 20_000; Date.now() < end && (await jobs()).startsWith('running');) {
+        await sleep(250, undefined, { signal });
+      }
+      assert.equal(await jobs(), 'succeeded:2', 'interrupted job after the restart');
+    }, alternateHttpPort);
     await container({ base, data, database: sourceDB, args: [...entrypoint, 'backup'] }, async (_, task) => {
       succeeded(await deadline(task.result, 60_000, 'image backup', signal), 'image backup');
     });
@@ -372,7 +382,7 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     }, 'missing runtime library', log => /error while loading shared libraries: libpq\.so\.5:/.test(log), 127);
     return { major, postgresVersion: version, pgDumpVersion: backup.pg_dump_version, migrations, proof, readiness: true,
       restart: true, restore: true, replacedBaselineRefused: true, unknownMigrationRefused: true,
-      unwritableData: true, invalidDatabase: true, missingLibrary: true, upgrade: true };
+      unwritableData: true, invalidDatabase: true, missingLibrary: true, upgrade: true, interruptedJob: true };
   }
 
   try {

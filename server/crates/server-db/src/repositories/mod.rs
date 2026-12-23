@@ -13,6 +13,7 @@
 //! an earlier time than that writer recorded.
 
 mod games;
+mod jobs;
 pub(crate) mod objects;
 mod purge;
 mod sources;

@@ -9,6 +9,7 @@ mod data_dir;
 mod emoji;
 mod healthcheck;
 mod instance_keys;
+mod jobs;
 mod logging;
 mod readiness;
 mod routes;

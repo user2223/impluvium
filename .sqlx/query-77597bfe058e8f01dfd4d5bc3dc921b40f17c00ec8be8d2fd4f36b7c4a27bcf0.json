@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM job_log_lines USING jobs\n                WHERE job_id = id AND ended_at < now() - interval '30 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "77597bfe058e8f01dfd4d5bc3dc921b40f17c00ec8be8d2fd4f36b7c4a27bcf0"
+}

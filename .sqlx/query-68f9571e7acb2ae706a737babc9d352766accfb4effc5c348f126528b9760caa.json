@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH added AS (\n                        INSERT INTO jobs (id, kind, key, payload)\n                        VALUES (gen_random_uuid(), $1, $2, $3::text::jsonb)\n                        ON CONFLICT DO NOTHING RETURNING id\n                    )\n                    SELECT id::text AS \"id!\" FROM added\n                    UNION ALL SELECT id::text FROM jobs\n                        WHERE kind = $1 AND key = $2 AND state IN ('waiting', 'running')\n                            AND NOT EXISTS (SELECT 1 FROM added)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "68f9571e7acb2ae706a737babc9d352766accfb4effc5c348f126528b9760caa"
+}
