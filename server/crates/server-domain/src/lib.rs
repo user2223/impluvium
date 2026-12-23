@@ -17,5 +17,4 @@ pub mod permissions;
 pub mod policy;
 pub mod ports;
 pub mod principal;
-pub mod purge;
 pub mod record_id;

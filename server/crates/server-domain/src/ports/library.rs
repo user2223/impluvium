@@ -360,6 +360,8 @@ pub struct ObjectMetadata {
     pub media_type: String,
     pub purpose: ObjectPurpose,
     pub visibility: ObjectVisibility,
+    /// Objects of a deleted account have no owner. With
+    /// [`ObjectVisibility::Owner`] nobody may read them any more.
     pub owner: Option<UserId>,
     pub created_at: UnixMicros,
 }

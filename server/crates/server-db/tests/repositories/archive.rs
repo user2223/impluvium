@@ -10,8 +10,8 @@ use sqlx::AssertSqlSafe;
 
 use super::*;
 
-const ADA: &str = "10000000-0000-0000-0000-000000000001";
-const BELA: &str = "10000000-0000-0000-0000-000000000002";
+pub(super) const ADA: &str = "10000000-0000-0000-0000-000000000001";
+pub(super) const BELA: &str = "10000000-0000-0000-0000-000000000002";
 
 /// Gives the second user as much to lose as the first.
 const MORE_USER_DATA: &str = "
@@ -33,7 +33,7 @@ INSERT INTO collection_entries (collection_id, game_id) VALUES
     ('80000000-0000-0000-0000-000000000004', '30000000-0000-0000-0000-000000000001');
 ";
 
-async fn with_user_data() -> TestDb {
+pub(super) async fn with_user_data() -> TestDb {
     let test = with_relationships().await;
     run_model_fixture(&test, MORE_USER_DATA).await;
     test
@@ -52,7 +52,10 @@ const ACCOUNT_STATE: &[(&str, &str)] = &[
 ];
 
 /// Every row of every table, without the given columns of the given tables.
-async fn contents(test: &TestDb, except: &[(&str, &str)]) -> BTreeMap<String, Vec<String>> {
+pub(super) async fn contents(
+    test: &TestDb,
+    except: &[(&str, &str)],
+) -> BTreeMap<String, Vec<String>> {
     let tables = test
         .text_column("SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
         .await;
@@ -85,7 +88,7 @@ async fn entry_versions(test: &TestDb) -> Vec<u64> {
 }
 
 /// Checks that a step waits for another transaction.
-async fn assert_waits(step: impl Future) {
+pub(super) async fn assert_waits(step: impl Future) {
     let waited = tokio::time::timeout(Duration::from_millis(200), step).await;
     assert!(waited.is_err(), "the step must wait");
 }
@@ -328,7 +331,7 @@ async fn access(test: &TestDb) -> Vec<String> {
     .await
 }
 
-async fn switch(test: &TestDb, id: &str, enabled: bool) -> Change {
+pub(super) async fn switch(test: &TestDb, id: &str, enabled: bool) -> Change {
     let id = UserId::parse(id).expect("a user id");
     let mut transaction = test.db.begin_write().await.expect("a transaction");
     let change = if enabled {

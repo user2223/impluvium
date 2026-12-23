@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.id::text AS \"id!\", g.name FROM games g\n        WHERE EXISTS (\n            SELECT 1 FROM versions v\n            WHERE v.game_id = g.id AND v.id <> ALL ($1::text[]::uuid[]) AND (\n                EXISTS (SELECT 1 FROM version_dependencies d\n                    WHERE d.version_id = v.id AND d.required_version_id = ANY ($1::text[]::uuid[]))\n                OR EXISTS (SELECT 1 FROM launch_options o\n                    WHERE o.version_id = v.id AND o.emulator_target_version_id = ANY ($1::text[]::uuid[]))\n                OR EXISTS (SELECT 1 FROM version_sources s\n                    WHERE s.version_id = v.id AND s.library_source_id = ANY ($2::text[]::uuid[]))\n            )\n        )\n        ORDER BY g.name, g.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "0e2af760a73bc4f1982f193e7e516832a2e4d41e42f5122244bb79d28ab5b156"
+}

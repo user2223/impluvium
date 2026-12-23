@@ -526,7 +526,8 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-tests.txt")
-          test "$passed" = "56"
+          . tools/ci/server-db-tests.env
+          test "$passed" = "$SERVER_DB_POSTGRES_TESTS"
       - name: Unicode collation test (must run and pass)
         run: |
           set +e
@@ -550,7 +551,8 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-backup-tests.txt")
-          test "$passed" = "3"
+          . tools/ci/server-db-tests.env
+          test "$passed" = "$SERVER_DB_BACKUP_TESTS"
       - name: Start guard tests (lock, identity, initialisation, migration history, every test must run and pass)
         run: |
           set +e
@@ -563,7 +565,8 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-guard-tests.txt")
-          test "$passed" = "20"
+          . tools/ci/server-db-tests.env
+          test "$passed" = "$SERVER_DB_START_GUARD_TESTS"
       - name: Legacy schema parity (inherited chain and plain-SQL fixture, every test must run and pass)
         run: |
           set +e
@@ -576,7 +579,8 @@ jobs:
           # Exactly this many tests exist; a smaller number means tests were skipped or lost.
           passed=$(sed -n 's/^test result: ok\. \([0-9][0-9]*\) passed; 0 failed; 0 ignored;.*/\1/p' \
             "$RUNNER_TEMP/server-db-legacy-tests.txt")
-          test "$passed" = "3"
+          . tools/ci/server-db-tests.env
+          test "$passed" = "$SERVER_DB_LEGACY_SCHEMA_TESTS"
 
   desktop-ui:
     runs-on: impluvium-linux

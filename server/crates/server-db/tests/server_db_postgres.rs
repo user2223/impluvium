@@ -223,8 +223,8 @@ async fn a_fresh_database_migrates() {
     .fetch_all(test.db.pool())
     .await
     .expect("the history is readable");
-    assert_eq!(applied, vec![(1, true)]);
-    assert_eq!(MIGRATOR.migrations.len(), 1);
+    assert_eq!(applied, vec![(1, true), (2, true)]);
+    assert_eq!(MIGRATOR.migrations.len(), 2);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -271,7 +271,7 @@ async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
             .await,
-        1
+        2
     );
 }
 
@@ -327,7 +327,7 @@ async fn migrating_twice_changes_nothing() {
     test.db.migrate().await.expect("the second run is accepted");
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations").await,
-        1
+        2
     );
     assert_eq!(
         test.number("SELECT count(*) FROM instance_identity").await,
@@ -382,6 +382,7 @@ async fn the_schema_has_exactly_the_expected_tables() {
             "passkey_credentials",
             "password_credentials",
             "playtime",
+            "purge_confirmations",
             "save_slot_revisions",
             "save_slots",
             "screenshots",
@@ -546,32 +547,6 @@ async fn stored_object_generation_and_size_are_positive_and_bounded() {
     ] {
         assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
     }
-}
-
-#[tokio::test(flavor = "current_thread")]
-#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
-async fn owner_visible_objects_require_an_owner() {
-    let test = TestDb::migrated().await;
-    test.run(INSERT_OBJECT).await;
-    assert_eq!(
-        test.rejected("UPDATE stored_objects SET visibility = 'owner'")
-            .await,
-        CHECK_VIOLATION
-    );
-    test.run(
-        "INSERT INTO users (id, username, username_normalized, email, display_name, updated_at) \
-         VALUES (gen_random_uuid(), 'example', 'example', 'user@example.test', 'Example', now())",
-    )
-    .await;
-    test.run(
-        "UPDATE stored_objects SET visibility = 'owner', owner_user_id = (SELECT id FROM users)",
-    )
-    .await;
-    assert_eq!(
-        test.rejected("UPDATE stored_objects SET owner_user_id = NULL")
-            .await,
-        CHECK_VIOLATION
-    );
 }
 
 #[tokio::test(flavor = "current_thread")]

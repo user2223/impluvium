@@ -55,11 +55,13 @@ const REPLACED_BASELINES: &[MigrationStamp] = &[
     },
 ];
 
+const BASELINE: MigrationStamp = MigrationStamp {
+    version: 1,
+    checksum: "7c069c56048c23079521bd296d87ba8f07bde13b97805948a60935ca2792711218a6511937faa3e399eea7e505b943f0",
+};
+
 pub(crate) const DOMAIN_BASELINE: Format = Format {
-    migrations: &[MigrationStamp {
-        version: 1,
-        checksum: "7c069c56048c23079521bd296d87ba8f07bde13b97805948a60935ca2792711218a6511937faa3e399eea7e505b943f0",
-    }],
+    migrations: &[BASELINE],
     layout_version: 1,
     journal_format: 0,
     predecessor_version: "0.1.0-dev.1",
@@ -68,7 +70,19 @@ pub(crate) const DOMAIN_BASELINE: Format = Format {
     recovery: Some(Recovery::NoJournal),
 };
 
-const FORMATS: &[Format] = &[DOMAIN_BASELINE];
+/// Adds the confirmations of permanent deletion. DATA is laid out as before.
+const PURGE_CONFIRMATIONS: Format = Format {
+    migrations: &[
+        BASELINE,
+        MigrationStamp {
+            version: 2,
+            checksum: "2dcb119029e9029bf4a03eb5f59f3f3caddfc57f94716cf851fa6d144c8ba17c417879be603f7a13a4bc98671252cc35",
+        },
+    ],
+    ..DOMAIN_BASELINE
+};
+
+const FORMATS: &[Format] = &[DOMAIN_BASELINE, PURGE_CONFIRMATIONS];
 
 pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {
     let checksum = hex(checksum);
@@ -114,17 +128,19 @@ mod tests {
     use crate::instance::LAYOUT_VERSION;
 
     #[test]
-    fn only_the_current_baseline_is_a_supported_format() {
+    fn every_step_from_the_current_baseline_is_a_supported_format() {
+        let history: Vec<(i64, &[u8])> = MIGRATOR
+            .migrations
+            .iter()
+            .map(|migration| (migration.version, migration.checksum.as_ref()))
+            .collect();
+        for applied in 1..=history.len() {
+            let format = select(history[..applied].iter().copied(), LAYOUT_VERSION)
+                .expect("the state is registered");
+            assert_eq!(format.migrations.len(), applied);
+        }
+        assert!(select(history[1..].iter().copied(), LAYOUT_VERSION).is_err());
         let current = &MIGRATOR.migrations[0];
-        let format = select(
-            [(current.version, current.checksum.as_ref())].into_iter(),
-            LAYOUT_VERSION,
-        )
-        .expect("the embedded baseline is registered");
-        assert_eq!(
-            format.migrations[0].checksum,
-            hex(current.checksum.as_ref())
-        );
         for baseline in [
             &include_bytes!("../../tests/fixtures/replaced/0001_baseline.sql")[..],
             &include_bytes!("../../tests/fixtures/replaced/domain/0001_baseline.sql")[..],

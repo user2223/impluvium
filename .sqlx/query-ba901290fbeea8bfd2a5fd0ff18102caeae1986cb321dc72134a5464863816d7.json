@@ -1,0 +1,66 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH slots AS (\n            SELECT id, user_id, last_used_device_id FROM save_slots\n            WHERE game_id = ANY ($1::text[]::uuid[]) OR user_id = ANY ($2::text[]::uuid[])\n        ), played AS (\n            SELECT user_id, seconds FROM playtime\n            WHERE game_id = ANY ($1::text[]::uuid[]) OR user_id = ANY ($2::text[]::uuid[])\n        ), pictures AS (\n            SELECT user_id FROM screenshots\n            WHERE game_id = ANY ($1::text[]::uuid[]) OR user_id = ANY ($2::text[]::uuid[])\n        ), lists AS (\n            SELECT c.user_id FROM collections c\n            WHERE c.user_id = ANY ($2::text[]::uuid[]) OR EXISTS (\n                SELECT 1 FROM collection_entries e\n                WHERE e.collection_id = c.id AND e.game_id = ANY ($1::text[]::uuid[])\n            )\n        )\n        SELECT\n            (SELECT count(*) FROM (\n                SELECT id FROM users WHERE id = ANY ($2::text[]::uuid[])\n                UNION SELECT user_id FROM slots UNION SELECT user_id FROM played\n                UNION SELECT user_id FROM pictures UNION SELECT user_id FROM lists\n            ) affected) AS \"users!\",\n            (SELECT count(*) FROM slots) AS \"save_slots!\",\n            (SELECT count(*) FROM save_slot_revisions r JOIN slots s ON s.id = r.slot_id) AS \"save_revisions!\",\n            (SELECT trunc(coalesce(sum(seconds), 0))::text FROM played) AS \"playtime_seconds!\",\n            (SELECT count(*) FROM pictures) AS \"screenshots!\",\n            (SELECT count(*) FROM lists) AS \"collections!\",\n            (SELECT count(*) FROM devices d WHERE d.user_id = ANY ($2::text[]::uuid[])\n                OR d.id IN (SELECT last_used_device_id FROM slots)) AS \"devices!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "users!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "save_slots!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "save_revisions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "playtime_seconds!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "screenshots!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "collections!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "devices!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ba901290fbeea8bfd2a5fd0ff18102caeae1986cb321dc72134a5464863816d7"
+}

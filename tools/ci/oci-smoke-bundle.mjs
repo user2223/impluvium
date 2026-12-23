@@ -14,6 +14,14 @@ const sourceDB = 'smoke';
 const restoreDB = 'smoke_restore';
 const identityFiles = ['.impluvium-instance', 'instance.key'];
 const sentinel = 'impluvium backup smoke';
+// Turns a current database back into one of the schema before the newest migration.
+const newestMigration = {
+  version: 2,
+  undo: `DROP TABLE purge_confirmations;
+    ALTER TABLE stored_objects ADD CONSTRAINT stored_objects_ck_owner_visibility
+      CHECK (visibility <> 'owner' OR owner_user_id IS NOT NULL);
+    DELETE FROM _sqlx_migrations WHERE version = 2;`,
+};
 const tools = '/usr/lib/postgresql/18/bin';
 const libraryName = 'libpq.so.5';
 
@@ -338,6 +346,14 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     });
     await serving(base, restored, restoreDB, () => persisted(restoreDB, restored));
 
+    // Upgrade an instance of the previous schema: it is backed up first and keeps its data.
+    assert.equal(migrations.at(-1), newestMigration.version, 'update the statements that undo the newest migration');
+    await client(restoreDB, newestMigration.undo);
+    await serving(base, restored, restoreDB, () => persisted(restoreDB, restored));
+    const upgrades = (await readdir(join(restored, 'backups'))).filter(name => name.startsWith('pre-'));
+    assert.equal(upgrades.length, 1, 'expected one completed backup before the migration');
+    assert.ok(upgrades[0].startsWith(`pre-${migrations.at(-2)}-${newestMigration.version}-`), 'backup of another migration');
+
     assert.match(replacedBaselineChecksum, /^[0-9a-f]{96}$/);
     await refuseMigrationHistory(base, await dataDirectory(join(testDir, 'replaced-baseline')), 'smoke_replaced_baseline',
       `UPDATE _sqlx_migrations SET checksum = decode('${replacedBaselineChecksum}', 'hex') WHERE version = 1`,
@@ -358,7 +374,7 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     }, 'missing runtime library', log => /error while loading shared libraries: libpq\.so\.5:/.test(log), 127);
     return { major, postgresVersion: version, pgDumpVersion: backup.pg_dump_version, migrations, proof, readiness: true,
       restart: true, restore: true, replacedBaselineRefused: true, unknownMigrationRefused: true,
-      unwritableData: true, invalidDatabase: true, missingLibrary: true };
+      unwritableData: true, invalidDatabase: true, missingLibrary: true, upgrade: true };
   }
 
   try {

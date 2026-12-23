@@ -14,6 +14,7 @@
 
 mod games;
 mod objects;
+mod purge;
 mod sources;
 mod users;
 mod versions;
@@ -24,6 +25,9 @@ use server_domain::ports::library::{
     GameList, GameScope, GameSort, LibraryReader, LibrarySource, LibrarySourceFields,
     LibraryTransaction, LibraryWriter, ListWindow, NewGame, NewVersion, ObjectMetadata,
     SortDirection, Version, VersionDetails,
+};
+use server_domain::ports::purge::{
+    PurgeOutcome, PurgePreview, PurgeStore, PurgeTarget, PurgeToken,
 };
 use server_domain::ports::{StoreError, UnixMicros};
 use server_domain::record_id::{GameId, LibrarySourceId, ObjectId, UserId, VersionId};
@@ -112,6 +116,12 @@ struct Origin {
 }
 
 impl Database {
+    /// The tables a permanent deletion touches, in order.
+    #[doc(hidden)]
+    pub fn purge_tables(target: PurgeTarget) -> Vec<&'static str> {
+        purge::tables(target)
+    }
+
     /// A transaction in which every query sees the same state of the database.
     async fn snapshot(&self) -> Result<Transaction<'static, Postgres>, StoreError> {
         self.pool()
@@ -150,19 +160,24 @@ impl Database {
     /// Waits for shared write access and begins a transaction.
     pub async fn begin_write(&self) -> Result<WriteTransaction, StoreError> {
         let permit = self.write_access().shared().await;
-        self.write_transaction(permit).await
+        self.write_transaction(permit, "BEGIN").await
     }
 
     /// Waits until no other write transaction runs and begins one that keeps
     /// all others out until it ends. Meant for permanent deletion.
     pub async fn begin_exclusive_write(&self) -> Result<WriteTransaction, StoreError> {
         let permit = self.write_access().exclusive().await;
-        self.write_transaction(permit).await
+        self.write_transaction(permit, "BEGIN ISOLATION LEVEL SERIALIZABLE")
+            .await
     }
 
-    async fn write_transaction(&self, permit: WritePermit) -> Result<WriteTransaction, StoreError> {
+    async fn write_transaction(
+        &self,
+        permit: WritePermit,
+        begin: &'static str,
+    ) -> Result<WriteTransaction, StoreError> {
         Ok(WriteTransaction {
-            transaction: self.pool().begin().await.map_err(failure)?,
+            transaction: self.pool().begin_with(begin).await.map_err(failure)?,
             usable: true,
             _permit: permit,
         })
@@ -325,6 +340,40 @@ impl WriteTransaction {
             Ok(result) => result.map_err(commit_failure),
             Err(_) => Err(StoreError::OutcomeUnknown),
         }
+    }
+}
+
+impl PurgeStore for Database {
+    fn preview_purge(
+        &self,
+        actor: UserId,
+        target: PurgeTarget,
+    ) -> BoxFuture<'_, Result<PurgePreview, StoreError>> {
+        Box::pin(async move {
+            let permit = self.write_access().shared().await;
+            let begin = "BEGIN ISOLATION LEVEL REPEATABLE READ";
+            let mut transaction = self.write_transaction(permit, begin).await?;
+            let preview = purge::preview(&mut transaction.transaction, actor, target).await?;
+            transaction.commit().await?;
+            Ok(preview)
+        })
+    }
+
+    fn purge<'a>(
+        &'a self,
+        actor: UserId,
+        target: PurgeTarget,
+        token: &'a PurgeToken,
+    ) -> BoxFuture<'a, Result<PurgeOutcome, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_exclusive_write().await?;
+            let outcome =
+                purge::execute(&mut transaction.transaction, actor, target, token).await?;
+            if outcome == PurgeOutcome::Purged {
+                transaction.commit().await?;
+            }
+            Ok(outcome)
+        })
     }
 }
 

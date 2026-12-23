@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM purge_confirmations\n        WHERE token_hash = $1 AND actor_id = $2::text::uuid AND target_kind = $3\n            AND target_id = $4::text::uuid AND expires_at > clock_timestamp()\n        RETURNING fingerprint",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fingerprint",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "purge_confirmations",
+            "name": "fingerprint"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "39edab123e8c7f359a8a91421c2f7e8949d10a747db93d582295b354cad94086"
+}

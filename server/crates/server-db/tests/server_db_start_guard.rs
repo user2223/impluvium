@@ -16,6 +16,7 @@
 //! test fails. The instance key is replaced by fixed public values: no key is derived here.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -408,7 +409,7 @@ async fn a_fresh_start_initialises_and_the_second_start_is_normal() {
 
     let first = started(&db, &data, &keys).await;
     assert_eq!(first.report.kind, StartKind::FirstInitialisation);
-    assert_eq!(first.report.applied_migrations, [1]);
+    assert_eq!(first.report.applied_migrations, [1, 2]);
     assert_eq!(first.report.backup, BackupReport::NotNeeded);
     assert_eq!(
         first
@@ -767,7 +768,7 @@ async fn an_empty_database_with_a_data_directory_needs_the_explicit_reattach() {
     assert_eq!(attached.report.kind, StartKind::Reattached);
     assert_eq!(attached.report.consequences.len(), 3);
     assert_eq!(attached.instance_id, id);
-    assert_eq!(attached.report.applied_migrations, [1]);
+    assert_eq!(attached.report.applied_migrations, [1, 2]);
     assert_eq!(
         new_db
             .text("SELECT instance_id::text FROM instance_identity")
@@ -847,6 +848,55 @@ async fn a_migration_history_this_build_cannot_continue_is_refused() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL) and the PostgreSQL client tools"]
+async fn an_instance_of_the_previous_schema_is_backed_up_and_upgraded() {
+    let db = TestDb::new().await;
+    let data = DataDir::new();
+    let keys = FakeKeys::absent(material_a());
+    let id = initialise(&db, &data, &keys).await;
+    // Undoes the second migration, which leaves an instance of the first one.
+    db.run_script(
+        "DROP TABLE purge_confirmations;
+         ALTER TABLE stored_objects ADD CONSTRAINT stored_objects_ck_owner_visibility
+             CHECK (visibility <> 'owner' OR owner_user_id IS NOT NULL);
+         DELETE FROM _sqlx_migrations WHERE version = 2;
+         INSERT INTO users (id, username, username_normalized, email, display_name, updated_at)
+             VALUES (gen_random_uuid(), 'Ada', 'ada', 'ada@example.test', 'Ada', now());",
+    )
+    .await;
+
+    // A backup copies the key file, which the other tests keep in memory.
+    let key_file = data.path().join("instance.key");
+    fs::write(&key_file, material_a().1).expect("the key file is written");
+    fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600)).expect("a private key file");
+
+    let mut options = options(&db, &data, &keys);
+    options.backup_mode = BackupMode::Auto;
+    let upgraded = start(&options)
+        .await
+        .unwrap_or_else(|error| panic!("the upgrade was refused: {error}"));
+    assert_eq!(upgraded.instance_id, id);
+    assert_eq!(upgraded.report.kind, StartKind::Normal);
+    assert_eq!(upgraded.report.applied_migrations, [2]);
+    let BackupReport::Created { name } = &upgraded.report.backup else {
+        panic!("no backup: {:?}", upgraded.report.backup);
+    };
+    assert!(name.starts_with("pre-1-2-"), "{name}");
+    assert!(data.path().join("backups").join(name).is_dir());
+    assert_eq!(db.text("SELECT username FROM users").await, "Ada");
+    assert_eq!(
+        db.number("SELECT count(*) FROM purge_confirmations").await,
+        0
+    );
+    upgraded.owner.release().await;
+
+    let again = start(&options).await.expect("a normal start");
+    assert!(again.report.applied_migrations.is_empty());
+    assert_eq!(again.report.backup, BackupReport::NotNeeded);
+    again.owner.release().await;
+}
+
+#[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn unknown_schema_and_layout_combinations_are_refused_even_with_backups_off() {
     let db = TestDb::new().await;
@@ -862,7 +912,7 @@ async fn unknown_schema_and_layout_combinations_are_refused_even_with_backups_of
         start(&options).await,
         Err(StartError::UnsupportedFormat)
     ));
-    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 1);
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 2);
     db.run("UPDATE instance_identity SET layout_version = 1")
         .await;
 

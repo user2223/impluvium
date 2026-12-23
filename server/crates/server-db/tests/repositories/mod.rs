@@ -20,6 +20,7 @@ use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
 mod archive;
 mod lists;
+mod purge;
 
 const SOURCE: &str = "20000000-0000-0000-0000-000000000001";
 const GAME: &str = "30000000-0000-0000-0000-000000000001";

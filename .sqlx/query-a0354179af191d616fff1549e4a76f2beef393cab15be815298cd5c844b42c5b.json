@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO purge_confirmations (token_hash, actor_id, target_kind, target_id, fingerprint, expires_at)\n        VALUES ($1, $2::text::uuid, $3, $4::text::uuid, $5, clock_timestamp() + $6::bigint * interval '1 second')\n        ON CONFLICT (actor_id, target_kind, target_id) DO UPDATE SET\n            token_hash = excluded.token_hash, fingerprint = excluded.fingerprint, expires_at = excluded.expires_at\n        RETURNING (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires_at!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expires_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a0354179af191d616fff1549e4a76f2beef393cab15be815298cd5c844b42c5b"
+}
