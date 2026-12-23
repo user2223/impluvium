@@ -502,7 +502,8 @@ jobs:
           SQLX_OFFLINE: "false"
         run: |
           export DATABASE_URL="${IMPLUVIUM_TEST_DATABASE_URL%/postgres}/impluvium_prepare"
-          file=$(ls .sqlx/query-*.json | head -n 1)
+          files=(.sqlx/query-*.json)
+          file=${files[0]}
           cp "$file" "$RUNNER_TEMP/removed-query.json"
           rm "$file"
           set +e
