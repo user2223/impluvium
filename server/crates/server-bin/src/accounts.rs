@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Signing in with a password, the first administrator, and the sessions that
-//! the other requests present.
+//! Signing in with a password, changing it, the first administrator, and the
+//! sessions that the other requests present.
 //!
 //! A password is checked before its account is locked, because that takes long.
 //! The transaction that starts the session therefore looks again: whoever
@@ -13,6 +13,7 @@
 
 mod limits;
 mod passwords;
+pub(crate) mod reset;
 
 use std::hash::{BuildHasher, RandomState};
 use std::io;
@@ -25,8 +26,8 @@ use server_domain::credential::{BoxFuture, Credential, CredentialError, Credenti
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
     AccountField, AccountProfile, AccountStore, Accounts, InstanceSettings, NewAccount, NewSession,
-    SessionKey, SessionStart, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
-    TypedPassword,
+    PasswordChange, PasswordChangeError, SessionKey, SessionStart, SetupAttempt, SetupError,
+    SignInAttempt, SignInError, StartedSession, TypedPassword,
 };
 use server_domain::principal::{Principal, Session};
 use server_domain::record_id::UserId;
@@ -45,6 +46,9 @@ const LONG_SESSION_SECS: u32 = 365 * DAY_SECS;
 /// Attempts to sign in for each address and for each account.
 const PER_ADDRESS: (u32, Duration) = (10, Duration::from_secs(90));
 const PER_ACCOUNT: (u32, Duration) = (50, Duration::from_secs(18));
+/// Attempts to change the password of an account. They are counted on their own,
+/// so that strangers who try to sign in cannot use them up.
+const CHANGES: (u32, Duration) = (10, Duration::from_secs(90));
 
 /// The web interface gives up after 15 seconds. It should have an answer by
 /// then, also when the database does not answer.
@@ -76,6 +80,10 @@ fn is_email(text: &str) -> bool {
             .is_some_and(|(name, host)| !name.is_empty() && !host.is_empty() && !host.contains('@'))
 }
 
+fn is_long_enough(password: &TypedPassword) -> bool {
+    password.0.chars().count() >= 8
+}
+
 /// The fields that do not follow the rules for new accounts.
 fn invalid_fields(account: &NewAccount, password: &TypedPassword) -> Vec<AccountField> {
     let is_name = |text: &str, least: usize| {
@@ -88,7 +96,7 @@ fn invalid_fields(account: &NewAccount, password: &TypedPassword) -> Vec<Account
         (AccountField::Username, is_name(&account.username, 5)),
         (AccountField::Email, is_email(&account.email)),
         (AccountField::DisplayName, is_name(&account.display_name, 1)),
-        (AccountField::Password, password.0.chars().count() >= 8),
+        (AccountField::Password, is_long_enough(password)),
     ]
     .into_iter()
     .filter_map(|(field, valid)| (!valid).then_some(field))
@@ -102,6 +110,7 @@ struct Inner {
     passwords: Passwords,
     addresses: Mutex<Limit<Network>>,
     names: Mutex<Limit<u64>>,
+    changes: Mutex<Limit<UserId>>,
     /// Turns a name into its key in `names`.
     name_keys: RandomState,
     /// Present until there is an administrator.
@@ -167,6 +176,7 @@ impl AccountService {
             passwords: Passwords::start().map_err(OpenError::Threads)?,
             addresses: Mutex::new(Limit::new(PER_ADDRESS.0, PER_ADDRESS.1)),
             names: Mutex::new(Limit::new(PER_ACCOUNT.0, PER_ACCOUNT.1)),
+            changes: Mutex::new(Limit::new(CHANGES.0, CHANGES.1)),
             name_keys: RandomState::new(),
             setup_code: Mutex::new(setup_code),
             proxy_reported: AtomicBool::new(false),
@@ -182,6 +192,11 @@ impl AccountService {
             .as_ref()
             .map(|code| format!("{}/setup#code={code}", self.0.external))
     }
+}
+
+/// The wait for a client, rounded up.
+fn whole_secs(wait: Duration) -> u32 {
+    u32::try_from(wait.as_secs().saturating_add(1)).unwrap_or(u32::MAX)
 }
 
 impl Inner {
@@ -200,9 +215,8 @@ impl Inner {
             Some(address),
             None,
         );
-        let secs = wait.as_secs().saturating_add(1);
         SignInError::TooManyAttempts {
-            retry_after_secs: u32::try_from(secs).unwrap_or(u32::MAX),
+            retry_after_secs: whole_secs(wait),
         }
     }
 
@@ -339,6 +353,80 @@ impl Inner {
         }
     }
 
+    async fn change(&self, change: PasswordChange) -> Result<StartedSession, PasswordChangeError> {
+        let PasswordChange { user, address, .. } = change;
+        if !is_long_enough(&change.new) {
+            return Err(PasswordChangeError::TooShort);
+        }
+        let log = |level, message: &str| {
+            self.console
+                .account_event(level, message, Some(address), Some(user));
+        };
+        let too_many = |wait| {
+            log(Level::Warn, "password change refused: too many attempts");
+            PasswordChangeError::TooManyAttempts {
+                retry_after_secs: whole_secs(wait),
+            }
+        };
+        let give_back = || locked(&self.changes).give_back(user, Instant::now());
+        let unchanged = |error: StoreError| {
+            let message = format!("a password could not be changed: {error}");
+            log(Level::Warn, &message);
+            PasswordChangeError::Unavailable
+        };
+        // An attempt that nobody could judge does not count.
+        let unavailable = |error| {
+            give_back();
+            unchanged(error)
+        };
+        let busy = |_| {
+            give_back();
+            too_many(Duration::from_secs(2))
+        };
+        let taken = locked(&self.changes).take(user, Instant::now());
+        taken.map_err(too_many)?;
+
+        let stored = self.store.password_of(user).await.map_err(unavailable)?;
+        let hash = stored.as_ref().map(|record| record.hash.clone());
+        let verdict = self.passwords.check(change.current, hash).await;
+        let (Verdict::Right, Some(stored)) = (verdict.map_err(busy)?, stored) else {
+            log(Level::Warn, "password change refused: wrong password");
+            return Err(PasswordChangeError::WrongPassword);
+        };
+        let hash = self.passwords.hash(change.new).await.map_err(busy)?;
+        let token = keys::random_token().map_err(|_| unavailable(StoreError::Failed))?;
+        let session = NewSession {
+            token: &token,
+            lifetime_secs: SESSION_SECS,
+            replaces: None,
+        };
+        let changed = self
+            .store
+            .change_password(&stored, change.session, &hash, session)
+            .await;
+        // The current password was right.
+        give_back();
+        match changed {
+            Ok(true) => {
+                log(Level::Info, "password changed, all other sessions ended");
+                Ok(StartedSession {
+                    user,
+                    token,
+                    lifetime_secs: SESSION_SECS,
+                })
+            }
+            Ok(false) => {
+                log(Level::Warn, "password change refused: the session ended");
+                Err(PasswordChangeError::SessionEnded)
+            }
+            Err(StoreError::OutcomeUnknown) => {
+                log(Level::Warn, "it is unknown whether a password was changed");
+                Err(PasswordChangeError::OutcomeUnknown)
+            }
+            Err(error) => Err(unchanged(error)),
+        }
+    }
+
     async fn create_first(&self, attempt: SetupAttempt) -> Result<StartedSession, SetupError> {
         let Some(code) = locked(&self.setup_code).clone() else {
             return Err(SetupError::Finished);
@@ -421,6 +509,15 @@ impl Accounts for AccountService {
         let inner = Arc::clone(&self.0);
         let work = async move { inner.judge(attempt).await };
         Box::pin(to_the_end(work, SignInError::Unavailable))
+    }
+
+    fn change_password(
+        &self,
+        change: PasswordChange,
+    ) -> BoxFuture<'_, Result<StartedSession, PasswordChangeError>> {
+        let inner = Arc::clone(&self.0);
+        let work = async move { inner.change(change).await };
+        Box::pin(to_the_end(work, PasswordChangeError::OutcomeUnknown))
     }
 
     fn sign_out(&self, session: SessionKey) -> BoxFuture<'_, Result<(), StoreError>> {

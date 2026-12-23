@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO password_credentials AS stored (user_id, hash_algorithm, password_hash)\n        VALUES ($1::text::uuid, 'argon2id', $2)\n        ON CONFLICT (user_id) DO UPDATE SET hash_algorithm = excluded.hash_algorithm,\n            password_hash = excluded.password_hash, revision = stored.revision + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cbb740498e7530a3efac9e61300673888066e4e36e4a1e842711022d396d4dc4"
+}

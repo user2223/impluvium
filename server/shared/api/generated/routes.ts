@@ -211,6 +211,7 @@ export interface RegistryRouteMap {
   "DELETE /api/v1/user/mfa/webauthn": Route<"DELETE", "/api/v1/user/mfa/webauthn", never, never, RequestBody<"json", S.PasskeyDelete>, Answer<204, "empty", never>>;
   "POST /api/v1/user/mfa/webauthn/finish": Route<"POST", "/api/v1/user/mfa/webauthn/finish", never, never, RequestBody<"json", S.WebAuthnRegistration>, Answer<204, "empty", never>>;
   "POST /api/v1/user/mfa/webauthn/start": Route<"POST", "/api/v1/user/mfa/webauthn/start", never, never, RequestBody<"json", S.PasskeyName>, Answer<200, "json", Exclude<S.WebAuthnCreationOptions, undefined>>>;
+  "POST /api/v1/user/password": Route<"POST", "/api/v1/user/password", never, never, RequestBody<"json", S.PasswordChangeRequest>, Answer<204, "empty", never>>;
   "GET /api/v1/user/superlevel": Route<"GET", "/api/v1/user/superlevel", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.SuperlevelStatus, undefined>>>;
   "GET /api/v1/user/token": Route<"GET", "/api/v1/user/token", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ApiTokenList, undefined>>>;
   "POST /api/v1/user/token": Route<"POST", "/api/v1/user/token", never, never, RequestBody<"json", S.TokenCreate>, Answer<200, "json", Exclude<S.NewApiToken, undefined>>>;
@@ -7738,6 +7739,63 @@ export const registryRoutes = {
       "shape": "PasskeyName"
     },
     "session_cookie": null
+  },
+  "POST /api/v1/user/password": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "session cookie mutation",
+            "name": "Set-Cookie"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/user/password",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "PasswordChangeRequest"
+    },
+    "session_cookie": {
+      "http_only": true,
+      "max_age": "seconds",
+      "path": "/",
+      "plain_name": "impluvium_session",
+      "same_site": "Lax",
+      "secure": "external-https",
+      "secure_name": "__Host-impluvium_session"
+    }
   },
   "POST /api/v1/user/token": {
     "answers": [

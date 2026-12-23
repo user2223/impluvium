@@ -101,7 +101,7 @@ export async function readNitroInventory(root) {
 }
 
 /** Routes of the Rust server that the inherited server never had. */
-const newRoutes = new Set(['POST /api/v1/auth/signout']);
+const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {

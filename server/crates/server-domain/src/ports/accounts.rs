@@ -93,6 +93,15 @@ pub enum SessionStart {
     SecondFactor,
 }
 
+/// An account that got a password without its old one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PasswordReset {
+    pub username: String,
+    /// The account is disabled and stays so.
+    pub disabled: bool,
+    pub second_factor: bool,
+}
+
 /// Name and address of an account that is about to be created.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewAccount {
@@ -137,6 +146,29 @@ pub trait AccountStore: Send + Sync {
         &'a self,
         username: &'a str,
     ) -> BoxFuture<'a, Result<PasswordLookup, StoreError>>;
+
+    /// The password of an account that is known already.
+    fn password_of(&self, user: UserId)
+    -> BoxFuture<'_, Result<Option<PasswordRecord>, StoreError>>;
+
+    /// Replaces a password, ends all sessions of the account and starts a new
+    /// one. `false` without any change if the password that was checked or the
+    /// session `current` does not count any more.
+    fn change_password<'a>(
+        &'a self,
+        checked: &'a PasswordRecord,
+        current: SessionKey,
+        password_hash: &'a str,
+        session: NewSession<'a>,
+    ) -> BoxFuture<'a, Result<bool, StoreError>>;
+
+    /// Sets a password without the old one and ends all sessions of the
+    /// account. `None` when nobody has this name.
+    fn reset_password<'a>(
+        &'a self,
+        username: &'a str,
+        password_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PasswordReset>, StoreError>>;
 
     /// Starts a session if the password that was checked still counts. The
     /// decision and the session are one transaction that locks the account.
@@ -190,6 +222,17 @@ pub struct SignInAttempt {
     pub previous: Option<SessionKey>,
 }
 
+/// A new password for the account that is signed in.
+#[derive(Debug, Clone)]
+pub struct PasswordChange {
+    pub user: UserId,
+    /// The session that asks for it.
+    pub session: SessionKey,
+    pub current: TypedPassword,
+    pub new: TypedPassword,
+    pub address: IpAddr,
+}
+
 /// The first administrator, as entered on the setup page.
 #[derive(Debug, Clone)]
 pub struct SetupAttempt {
@@ -233,6 +276,24 @@ pub enum SignInError {
     Unavailable,
 }
 
+/// Why a password was not changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordChangeError {
+    /// The current password is wrong.
+    WrongPassword,
+    /// The new password is too short.
+    TooShort,
+    TooManyAttempts {
+        retry_after_secs: u32,
+    },
+    /// The session ended while the passwords were being checked.
+    SessionEnded,
+    /// The database did not confirm the change. It may have happened.
+    OutcomeUnknown,
+    /// Nothing changed, and the attempt does not count.
+    Unavailable,
+}
+
 /// A field of the setup page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountField {
@@ -265,6 +326,13 @@ pub trait Accounts: Send + Sync {
     fn sign_in(&self, attempt: SignInAttempt)
     -> BoxFuture<'_, Result<StartedSession, SignInError>>;
 
+    /// Changes a password. All sessions of the account end, and the answer has
+    /// a new one for the browser that asked.
+    fn change_password(
+        &self,
+        change: PasswordChange,
+    ) -> BoxFuture<'_, Result<StartedSession, PasswordChangeError>>;
+
     /// Ends a session. Ending it twice is fine.
     fn sign_out(&self, session: SessionKey) -> BoxFuture<'_, Result<(), StoreError>>;
 
@@ -292,6 +360,13 @@ impl Accounts for NoAccounts {
 
     fn sign_in(&self, _: SignInAttempt) -> BoxFuture<'_, Result<StartedSession, SignInError>> {
         Box::pin(async { Err(SignInError::Unavailable) })
+    }
+
+    fn change_password(
+        &self,
+        _: PasswordChange,
+    ) -> BoxFuture<'_, Result<StartedSession, PasswordChangeError>> {
+        Box::pin(async { Err(PasswordChangeError::Unavailable) })
     }
 
     fn sign_out(&self, _: SessionKey) -> BoxFuture<'_, Result<(), StoreError>> {

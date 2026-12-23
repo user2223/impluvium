@@ -58,7 +58,7 @@ enum Job {
 }
 
 /// Hashes the password with a fresh salt.
-fn hash(password: &TypedPassword) -> Option<String> {
+pub(super) fn hash(password: &TypedPassword) -> Option<String> {
     let salt = keys::random::<16>().ok()?;
     let hash = hasher()?.hash_password_with_salt(password.0.as_bytes(), &salt);
     hash.ok().map(|hash| hash.to_string())

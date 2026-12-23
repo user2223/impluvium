@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Signing in and out, the setup and the current account over HTTP.
+//! Signing in and out, the setup, the current account and its password over HTTP.
 
 use std::net::IpAddr;
 use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, InstanceSettings, SessionKey, SetupAttempt, SetupError,
-    SignInAttempt, SignInError, StartedSession, StoredSession,
+    AccountField, AccountProfile, InstanceSettings, PasswordChange, PasswordChangeError,
+    SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
+    StoredSession,
 };
 use server_domain::record_id::UserId;
 
@@ -27,6 +28,7 @@ fn user() -> UserId {
 struct FakeAccounts {
     sign_in: Result<StartedSession, SignInError>,
     set_up: Result<StartedSession, SetupError>,
+    change: Result<StartedSession, PasswordChangeError>,
     sign_out: Result<(), StoreError>,
     seen: Mutex<Vec<String>>,
 }
@@ -40,7 +42,8 @@ impl Default for FakeAccounts {
         };
         Self {
             sign_in: Ok(session.clone()),
-            set_up: Ok(session),
+            set_up: Ok(session.clone()),
+            change: Ok(session),
             sign_out: Ok(()),
             seen: Mutex::default(),
         }
@@ -84,6 +87,19 @@ impl Accounts for FakeAccounts {
             attempt.previous.is_some()
         ));
         Box::pin(async { self.sign_in.clone() })
+    }
+
+    fn change_password(
+        &self,
+        change: PasswordChange,
+    ) -> BoxFuture<'_, Result<StartedSession, PasswordChangeError>> {
+        assert_eq!(
+            (change.user, change.session),
+            (user(), SessionKey::new([7; 32]))
+        );
+        assert_eq!(change.address, IpAddr::from([192, 0, 2, 1]));
+        self.see(format!("{} {}", change.current.0, change.new.0));
+        Box::pin(async { self.change.clone() })
     }
 
     fn sign_out(&self, session: SessionKey) -> BoxFuture<'_, Result<(), StoreError>> {
@@ -182,6 +198,7 @@ fn set_cookie(reply: &Reply) -> Option<&str> {
 const SIGN_IN: &str = "/api/v1/auth/signin/simple";
 const SIGN_OUT: &str = "/api/v1/auth/signout";
 const SETUP: &str = "/api/v1/setup";
+const PASSWORD: &str = "/api/v1/user/password";
 
 #[test]
 fn a_sign_in_hands_over_the_cookie_and_the_session_it_replaces() {
@@ -250,6 +267,70 @@ fn a_failed_sign_in_says_why_and_sets_no_cookie() {
             wait.map(|value| value.to_str().unwrap()),
             (status == 429).then_some("90")
         );
+    }
+}
+
+#[test]
+fn a_password_change_needs_a_browser_session_and_brings_a_new_cookie() {
+    let accounts = Arc::new(FakeAccounts::default());
+    let app_with_store = app(&accounts);
+    let body = r#"{"currentPassword":"old pass","newPassword":"new pass"}"#;
+    let reply = post(&app_with_store, PASSWORD, Some("mine"), body);
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert!(set_cookie(&reply).unwrap().contains(TOKEN));
+    for (credential, status) in [(None, 401), (Some("gone"), 401), (Some("pending"), 403)] {
+        let reply = post(&app_with_store, PASSWORD, credential, body);
+        assert_eq!(reply.status.as_u16(), status, "{credential:?}");
+    }
+    assert_eq!(*accounts.seen.lock().unwrap(), ["old pass new pass"]);
+
+    let wait = PasswordChangeError::TooManyAttempts {
+        retry_after_secs: 90,
+    };
+    for (error, status, code, field) in [
+        (
+            PasswordChangeError::WrongPassword,
+            400,
+            "invalid_request_body",
+            Some(("currentPassword", "wrong")),
+        ),
+        (
+            PasswordChangeError::TooShort,
+            400,
+            "invalid_request_body",
+            Some(("newPassword", "too_short")),
+        ),
+        (wait, 429, "too_many_attempts", None),
+        (
+            PasswordChangeError::SessionEnded,
+            401,
+            "unauthenticated",
+            None,
+        ),
+        (
+            PasswordChangeError::OutcomeUnknown,
+            500,
+            "internal_error",
+            None,
+        ),
+        (PasswordChangeError::Unavailable, 503, "not_ready", None),
+    ] {
+        let accounts = Arc::new(FakeAccounts {
+            change: Err(error),
+            ..FakeAccounts::default()
+        });
+        let reply = post(&app(&accounts), PASSWORD, Some("mine"), body);
+        assert_eq!(
+            (reply.status.as_u16(), reply.code().as_str()),
+            (status, code)
+        );
+        assert_eq!(set_cookie(&reply), None);
+        let named = &json(&reply)["fields"][0];
+        let expected = field.map_or(
+            serde_json::Value::Null,
+            |(field, code)| serde_json::json!({ "field": field, "code": code }),
+        );
+        assert_eq!(*named, expected);
     }
 }
 

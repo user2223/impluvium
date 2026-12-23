@@ -195,6 +195,7 @@ fn probes_are_public_and_listed_in_the_inventory() {
             ("DELETE", "/api/v1/user/mfa/webauthn"),
             ("POST", "/api/v1/user/mfa/webauthn/finish"),
             ("POST", "/api/v1/user/mfa/webauthn/start"),
+            ("POST", "/api/v1/user/password"),
             ("GET", "/api/v1/user/superlevel"),
             ("GET", "/api/v1/user/token"),
             ("POST", "/api/v1/user/token"),

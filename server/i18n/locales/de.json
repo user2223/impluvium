@@ -28,6 +28,18 @@
       "role": "Rolle",
       "user": "Nutzer"
     },
+    "password": {
+      "changed": "Das Passwort ist geändert. Alle anderen Browser sind abgemeldet.",
+      "current": "Bisheriges Passwort",
+      "description": "Mindestens acht Zeichen. Eine Änderung meldet alle anderen Browser ab. API-Schlüssel und Geräte behalten ihren Zugriff.",
+      "new": "Neues Passwort",
+      "repeat": "Neues Passwort wiederholen",
+      "submit": "Passwort ändern",
+      "title": "Passwort",
+      "tooShort": "Das neue Passwort braucht mindestens acht Zeichen.",
+      "unclear": "Der Server hat die Änderung nicht bestätigt. Es gilt das bisherige oder schon das neue Passwort. Melde dich neu an: erst mit dem neuen, sonst mit dem bisherigen Passwort.",
+      "wrong": "Das bisherige Passwort ist falsch."
+    },
     "security": {
       "title": "Sicherheit"
     },

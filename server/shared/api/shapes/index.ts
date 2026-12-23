@@ -230,6 +230,7 @@ export type { PasskeyDelete } from "./PasskeyDelete";
 export type { PasskeyName } from "./PasskeyName";
 export type { PasskeySummary } from "./PasskeySummary";
 export type { PasskeyUser } from "./PasskeyUser";
+export type { PasswordChangeRequest } from "./PasswordChangeRequest";
 export type { Platform } from "./Platform";
 export type { PublicKeyParameters } from "./PublicKeyParameters";
 export type { RamBytes } from "./RamBytes";

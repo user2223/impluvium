@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id::text AS \"id!\", username, disabled_at IS NOT NULL AS \"disabled!\",\n                    EXISTS (SELECT 1 FROM totp_credentials WHERE user_id = u.id)\n                        OR EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = u.id)\n                        AS \"second_factor!\"\n                FROM users u WHERE username_normalized = lower(normalize($1, NFC)) FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "username",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "username"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "disabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "second_factor!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "97bb0dc344626b101076a969c78b8d5b74091d274f231af71129d30faf113fc6"
+}

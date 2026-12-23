@@ -13,6 +13,7 @@
 //!   sign-in at most 600 seconds ago counts, the first one of the session included. Today's
 //!   handlers ask for a repeated confirmation instead; counting the first sign-in is a
 //!   deliberate change.
+//! - Changing the password needs a browser session and the current password.
 //! - `GET /api/v1/user` answers `null` to a caller that is not signed in, and the web interface
 //!   relies on that. It also answers `null` to a session that still owes its second factor and
 //!   to a caller without `profile:read`; a browser session or the store window that holds the
@@ -34,21 +35,25 @@
 
 use std::sync::Arc;
 
-use server_api_types::ErrorCode;
 use server_api_types::contracts::auth::TotpRequest;
 use server_api_types::contracts::user::{
-    ClientList, CurrentUser, MfaStatus, PasskeyDelete, PasskeyName, SuperlevelStatus, TotpSetup,
-    UserAccount, UserAuth, UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
+    ClientList, CurrentUser, MfaStatus, PasskeyDelete, PasskeyName, PasswordChangeRequest,
+    SuperlevelStatus, TotpSetup, UserAccount, UserAuth, UserProfile, WebAuthnCreationOptions,
+    WebAuthnRegistration,
 };
+use server_api_types::{ErrorCode, FieldError};
 use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
-use server_domain::ports::accounts::Accounts;
+use server_domain::ports::accounts::{
+    Accounts, PasswordChange, PasswordChangeError, TypedPassword,
+};
 use server_domain::principal::{Principal, Role};
 
+use super::auth::session_cookie;
 use super::{JSON_BODY_LIMIT, account_right, limits, public, session_only};
 use crate::error::HttpError;
 use crate::registry::typed::{
-    Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, bind,
-    placeholder,
+    ClientAddress, Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
+    PathInput, WithSession, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, Route};
 
@@ -126,6 +131,67 @@ async fn get_user(
         profile_picture_object_id: profile.avatar.map(|avatar| avatar.to_string()),
         username: profile.username,
     }))))
+}
+
+crate::endpoint! {
+    PostUserPassword {
+        state: Arc<dyn Accounts>,
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<PasswordChangeRequest>,
+        headers: ClientAddress,
+        cookies: NoCookies,
+        reply: WithSession<NoContent>,
+        method: Method::Post,
+        path: "/api/v1/user/password",
+        policy: session_only(),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+async fn change_password(
+    context: Context<PostUserPassword>,
+    (): (),
+    (): (),
+    body: PasswordChangeRequest,
+) -> Result<WithSession<NoContent>, HttpError> {
+    let Principal::Session(session) = context.principal.principal() else {
+        return Err(HttpError::new(ErrorCode::Unauthenticated));
+    };
+    let (Some(user), Some(session)) = (session.account(), session.key()) else {
+        return Err(HttpError::new(ErrorCode::Unauthenticated));
+    };
+    let change = PasswordChange {
+        user,
+        session,
+        current: TypedPassword(body.current_password),
+        new: TypedPassword(body.new_password),
+        address: context.headers.address,
+    };
+    let invalid = |field, code| {
+        HttpError::with_fields(
+            ErrorCode::InvalidRequestBody,
+            vec![FieldError::new(field, code)],
+        )
+    };
+    match context.state.change_password(change).await {
+        Ok(session) => Ok(WithSession(NoContent, session_cookie(session))),
+        Err(error) => Err(match error {
+            PasswordChangeError::WrongPassword => invalid("currentPassword", "wrong"),
+            PasswordChangeError::TooShort => invalid("newPassword", "too_short"),
+            PasswordChangeError::TooManyAttempts { retry_after_secs } => {
+                HttpError::new(ErrorCode::TooManyAttempts).retry_after(retry_after_secs)
+            }
+            PasswordChangeError::SessionEnded => HttpError::new(ErrorCode::Unauthenticated),
+            // The web interface tells these two apart: after the first one it
+            // says that the password may have changed.
+            PasswordChangeError::OutcomeUnknown => HttpError::new(ErrorCode::InternalError),
+            PasswordChangeError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
 }
 
 crate::endpoint! {
@@ -343,6 +409,10 @@ pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
         routes.push(route.expect("the route is valid"));
     };
     add(bind::<GetUser>(Arc::clone(accounts), get_user));
+    add(bind::<PostUserPassword>(
+        Arc::clone(accounts),
+        change_password,
+    ));
     add(placeholder::<GetUserId>());
     add(placeholder::<GetUserAuth>());
     add(placeholder::<GetUserClient>());

@@ -3,7 +3,9 @@
 
 use std::collections::VecDeque;
 
-use server_domain::ports::accounts::{PasswordLookup, PasswordRecord, StoredSession};
+use server_domain::ports::accounts::{
+    PasswordLookup, PasswordRecord, PasswordReset, StoredSession,
+};
 use server_domain::principal::Role;
 
 use super::*;
@@ -26,6 +28,7 @@ struct FakeStore {
     lookups: Mutex<VecDeque<Result<PasswordLookup, StoreError>>>,
     starts: Mutex<VecDeque<Result<SessionStart, StoreError>>>,
     created: Mutex<VecDeque<Result<Option<UserId>, StoreError>>>,
+    changes: Mutex<VecDeque<Result<bool, StoreError>>>,
     session: Option<Result<Option<StoredSession>, StoreError>>,
     /// Every token and lifetime that was to be stored.
     tokens: Mutex<Vec<(String, u32)>>,
@@ -74,6 +77,43 @@ impl AccountStore for FakeStore {
             })
         });
         Box::pin(async move { answer })
+    }
+
+    fn password_of(
+        &self,
+        user: UserId,
+    ) -> BoxFuture<'_, Result<Option<PasswordRecord>, StoreError>> {
+        let answer = locked(&self.lookups).pop_front();
+        Box::pin(async move {
+            let known = PasswordRecord {
+                user,
+                hash: HASH.into(),
+                revision: 1,
+            };
+            answer.map_or(Ok(Some(known)), |answer| answer.map(|found| found.record))
+        })
+    }
+
+    fn change_password<'a>(
+        &'a self,
+        checked: &'a PasswordRecord,
+        current: SessionKey,
+        password_hash: &'a str,
+        session: NewSession<'a>,
+    ) -> BoxFuture<'a, Result<bool, StoreError>> {
+        assert_eq!((checked.revision, current), (1, SessionKey::new([3; 32])));
+        assert!(password_hash.starts_with("$argon2id$") && password_hash != HASH);
+        self.keep(session);
+        let answer = locked(&self.changes).pop_front().unwrap_or(Ok(true));
+        Box::pin(async move { answer })
+    }
+
+    fn reset_password<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PasswordReset>, StoreError>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn start_session<'a>(
@@ -150,6 +190,16 @@ fn setup(code: &str) -> SetupAttempt {
             display_name: "Admin".into(),
         },
         password: TypedPassword(RIGHT.into()),
+        address: HOME.into(),
+    }
+}
+
+fn change(current: &str, new: &str) -> PasswordChange {
+    PasswordChange {
+        user: user(),
+        session: SessionKey::new([3; 32]),
+        current: TypedPassword(current.into()),
+        new: TypedPassword(new.into()),
         address: HOME.into(),
     }
 }
@@ -287,6 +337,93 @@ fn many_addresses_cannot_keep_guessing_one_account_or_lock_out_its_owner_at_home
             .await;
         assert_eq!(other, Err(SignInError::WrongPassword));
         assert!(service.sign_in(attempt("ada", RIGHT, HOME)).await.is_ok());
+    });
+}
+
+#[test]
+fn a_password_change_needs_the_current_password_and_starts_a_new_session() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        for (current, new, expected) in [
+            (
+                "wrong pass",
+                "new password",
+                PasswordChangeError::WrongPassword,
+            ),
+            (RIGHT, "1234567", PasswordChangeError::TooShort),
+        ] {
+            let answer = service.change_password(change(current, new)).await;
+            assert_eq!(answer, Err(expected));
+        }
+        // An account without a password, which only an import can bring.
+        locked(&store.lookups).push_back(Ok(PasswordLookup {
+            normalized_name: "ada".into(),
+            record: None,
+        }));
+        let answer = service.change_password(change("", "new password")).await;
+        assert_eq!(answer, Err(PasswordChangeError::WrongPassword));
+        assert!(locked(&store.tokens).is_empty());
+
+        let session = service
+            .change_password(change(RIGHT, "new password"))
+            .await
+            .unwrap();
+        assert_eq!((session.user, session.lifetime_secs), (user(), 31 * 86_400));
+        assert_eq!(locked(&store.tokens)[0].0, session.token);
+    });
+}
+
+#[test]
+fn a_failed_password_change_says_whether_it_may_have_happened() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        for (answer, expected) in [
+            (Ok(false), PasswordChangeError::SessionEnded),
+            (
+                Err(StoreError::OutcomeUnknown),
+                PasswordChangeError::OutcomeUnknown,
+            ),
+            (Err(StoreError::Failed), PasswordChangeError::Unavailable),
+        ] {
+            locked(&store.changes).push_back(answer);
+            let answer = service.change_password(change(RIGHT, "new password"));
+            assert_eq!(answer.await, Err(expected));
+        }
+    });
+}
+
+#[test]
+fn password_changes_have_their_own_limit() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        // Strangers have used up all attempts to sign in.
+        let name = service.0.name_keys.hash_one("ada");
+        for _ in 0..PER_ACCOUNT.0 {
+            locked(&service.0.names).take(name, Instant::now()).unwrap();
+        }
+        // Attempts that nobody could judge do not count.
+        for _ in 0..CHANGES.0 + 2 {
+            locked(&store.lookups).push_back(Err(StoreError::Unavailable));
+            let answer = service.change_password(change("guess", "new password"));
+            assert_eq!(answer.await, Err(PasswordChangeError::Unavailable));
+        }
+        let answer = service.change_password(change(RIGHT, "new password"));
+        assert!(answer.await.is_ok());
+        // Checking is slow, so all attempts but one are taken directly.
+        for _ in 1..CHANGES.0 {
+            let taken = locked(&service.0.changes).take(user(), Instant::now());
+            assert_eq!(taken, Ok(()));
+        }
+        let guess = service.change_password(change("guess", "new password"));
+        assert_eq!(guess.await, Err(PasswordChangeError::WrongPassword));
+        let refused = service.change_password(change(RIGHT, "new password")).await;
+        assert!(
+            matches!(refused, Err(PasswordChangeError::TooManyAttempts { .. })),
+            "{refused:?}"
+        );
     });
 }
 

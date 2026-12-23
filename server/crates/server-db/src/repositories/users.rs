@@ -24,6 +24,22 @@ pub(super) async fn lock(connection: &mut PgConnection, id: &str) -> Result<bool
     Ok(found.is_some())
 }
 
+/// Ends every session of an account. The caller holds the lock of the account.
+pub(super) async fn end_sessions(
+    connection: &mut PgConnection,
+    id: &str,
+) -> Result<(), StoreError> {
+    sqlx::query!(
+        "UPDATE sessions SET revoked_at = greatest(clock_timestamp(), created_at)
+        WHERE user_id = $1::text::uuid AND revoked_at IS NULL",
+        id,
+    )
+    .execute(connection)
+    .await
+    .map_err(failure)?;
+    Ok(())
+}
+
 pub(super) async fn disable(
     connection: &mut PgConnection,
     id: UserId,
@@ -52,14 +68,7 @@ pub(super) async fn disable(
     .execute(&mut *connection)
     .await
     .map_err(failure)?;
-    sqlx::query!(
-        "UPDATE sessions SET revoked_at = greatest(clock_timestamp(), created_at)
-        WHERE user_id = $1::text::uuid AND revoked_at IS NULL",
-        id,
-    )
-    .execute(connection)
-    .await
-    .map_err(failure)?;
+    end_sessions(connection, &id).await?;
     Ok(change(updated.rows_affected()))
 }
 

@@ -1,3 +1,4 @@
+import { failureStatus, readFailure } from "~/shared/api/error";
 import type { CurrentUser } from "~/shared/api/shapes/CurrentUser";
 import {
   advanceSessionContext,
@@ -74,4 +75,48 @@ export async function signOut() {
   user.value = null;
   announceSessionChange();
   await router.push("/auth/signin");
+}
+
+/**
+ * Changes the password of the signed-in account and says what became of it.
+ * Without a clear answer the password may be the new one already, so the text
+ * must not claim that nothing happened.
+ */
+export function usePasswordChange() {
+  const { t } = useI18n();
+  const user = useUser();
+  return async (currentPassword: string, newPassword: string) => {
+    try {
+      await $registryFetch("POST /api/v1/user/password", {
+        body: { currentPassword, newPassword },
+        timeout: 15000,
+      });
+      // Whatever is under way still has the old session, which has ended. The
+      // end of the context also forgets the account, which stays the same.
+      const account = user.value;
+      advanceSessionContext();
+      confirmSessionContext(account ?? null);
+      user.value = account;
+      announceSessionChange();
+      return { changed: true, text: t("account.password.changed") };
+    } catch (failure) {
+      const reading = readFailure(failure);
+      const status = failureStatus(failure) ?? 0;
+      const error = reading?.kind === "api" ? reading.error : undefined;
+      if (
+        !error ||
+        (error.code !== "not_ready" && (status >= 500 || status === 408))
+      ) {
+        return { changed: false, text: t("account.password.unclear") };
+      }
+      const field = error.fields?.[0]?.field;
+      if (field === "currentPassword") {
+        return { changed: false, text: t("account.password.wrong") };
+      }
+      if (field === "newPassword") {
+        return { changed: false, text: t("account.password.tooShort") };
+      }
+      return { changed: false, text: error.message };
+    }
+  };
 }

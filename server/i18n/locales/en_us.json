@@ -28,6 +28,18 @@
       "role": "Role",
       "user": "User"
     },
+    "password": {
+      "changed": "The password was changed. All other browsers are signed out.",
+      "current": "Current password",
+      "description": "At least eight characters. Changing it signs out all other browsers. API tokens and devices keep their access.",
+      "new": "New password",
+      "repeat": "Repeat the new password",
+      "submit": "Change password",
+      "title": "Password",
+      "tooShort": "The new password needs at least eight characters.",
+      "unclear": "The server did not confirm the change, so the password may be the old or the new one. Sign in again: first with the new password, then with the old one.",
+      "wrong": "The current password is wrong."
+    },
     "security": {
       "2fa": {
         "superlevelHint": {

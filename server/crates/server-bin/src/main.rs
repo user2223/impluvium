@@ -35,6 +35,7 @@ fn main() -> ExitCode {
     match words.as_slice() {
         ["start"] => start::run(),
         ["backup"] => backup::run(),
+        ["reset-password", name] => accounts::reset::run(name),
         ["healthcheck"] => healthcheck::run(),
         ["config", "check"] => config::run_check(),
         ["config", "reference"] => config::run_reference(),
@@ -42,7 +43,7 @@ fn main() -> ExitCode {
         _ => {
             eprintln!("impluvium-server: unknown command");
             eprintln!(
-                "usage: impluvium-server start | backup | healthcheck | config check | config reference | routes --json"
+                "usage: impluvium-server start | backup | reset-password <name> | healthcheck | config check | config reference | routes --json"
             );
             ExitCode::FAILURE
         }

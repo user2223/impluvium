@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT disabled_at IS NOT NULL AS \"disabled!\",\n                    EXISTS (SELECT 1 FROM totp_credentials WHERE user_id = u.id)\n                        OR EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = u.id)\n                        AS \"second_factor!\"\n                FROM users u WHERE id = $1::text::uuid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "disabled!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "second_factor!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "c3be985fb173b2c7653b21d139b8202096509fdcfa13c65d2218aa987b0e748e"
+}

@@ -75,5 +75,5 @@ Update these settings for the new deployment.
 | `LIBRARY` | `IMPLUVIUM_LIBRARY_DIR` (image default `/library`) |
 | `PORT` | `IMPLUVIUM_LISTEN` sets the bind address and port. Point the proxy upstream at container port `8080` with the image defaults. |
 
-See [Starting the server](start.md) for startup checks, [Backups](backup.md) for persistent data and
-[Upgrades](upgrades.md) for rollback.
+See [Starting the server](start.md) for startup checks, [Accounts](accounts.md) for passwords,
+[Backups](backup.md) for persistent data and [Upgrades](upgrades.md) for rollback.

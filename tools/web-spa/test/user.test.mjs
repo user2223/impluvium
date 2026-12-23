@@ -10,7 +10,8 @@ const { advanceSessionContext, confirmSessionContext, sessionContext } = await i
 async function load(file) {
   const source = await readFile(new URL(file, server), 'utf8');
   const code = stripTypeScriptTypes(source)
-    .replaceAll('"./session-context"', JSON.stringify(sessionModule.href));
+    .replaceAll('"./session-context"', JSON.stringify(sessionModule.href))
+    .replaceAll('"~/shared/api/error"', JSON.stringify(new URL('shared/api/error.ts', server).href));
   return import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 }
 

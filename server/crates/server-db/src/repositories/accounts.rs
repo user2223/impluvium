@@ -8,12 +8,12 @@ use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
     AccountProfile, AccountStore, InstanceSettings, NewAccount, NewSession, PasswordLookup,
-    PasswordRecord, SessionCleanup, SessionKey, SessionStart, StoredSession,
+    PasswordRecord, PasswordReset, SessionCleanup, SessionKey, SessionStart, StoredSession,
 };
 use server_domain::principal::Role;
 use server_domain::record_id::{ObjectId, UserId};
 use sha2::{Digest, Sha256};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgExecutor};
 
 use super::{failure, stored, stored_u64, users};
 use crate::pool::Database;
@@ -69,6 +69,74 @@ async fn insert_session(
     .await
     .map_err(failure)?;
     Ok(())
+}
+
+/// A session, unless it has ended or its account lost its access.
+async fn open_session(
+    executor: impl PgExecutor<'_>,
+    key: SessionKey,
+) -> Result<Option<StoredSession>, StoreError> {
+    let row = sqlx::query!(
+        r#"SELECT s.user_id::text AS "user_id!", u.admin,
+            extract(epoch FROM now() - s.recent_auth_at)::bigint AS login_age
+        FROM sessions s JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.stage = 'authenticated'
+            AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.expires_at > now()
+            AND u.disabled_at IS NULL AND s.revocation_version = u.revocation_version"#,
+        key.as_bytes().as_slice(),
+    )
+    .fetch_optional(executor)
+    .await
+    .map_err(failure)?;
+    row.map(|row| {
+        Ok(StoredSession {
+            key,
+            user: stored(UserId::parse(&row.user_id))?,
+            role: role(row.admin),
+            // Without the time of a sign-in the session never counts as fresh.
+            login_age_secs: row.login_age.map_or(u32::MAX, |age| {
+                u32::try_from(age.max(0)).unwrap_or(u32::MAX)
+            }),
+        })
+    })
+    .transpose()
+}
+
+/// Whether this is still the password of the account.
+async fn is_current(
+    connection: &mut PgConnection,
+    password: &PasswordRecord,
+) -> Result<bool, StoreError> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM password_credentials
+            WHERE user_id = $1::text::uuid AND revision = $2::text::numeric) AS "current!""#,
+        password.user.to_string(),
+        password.revision.to_string(),
+    )
+    .fetch_one(connection)
+    .await
+    .map_err(failure)
+}
+
+/// Stores a password and ends all sessions, also the sign-ins under way, which
+/// find another revision. The caller holds the lock of the account.
+async fn replace_password(
+    connection: &mut PgConnection,
+    user: &str,
+    password_hash: &str,
+) -> Result<(), StoreError> {
+    sqlx::query!(
+        "INSERT INTO password_credentials AS stored (user_id, hash_algorithm, password_hash)
+        VALUES ($1::text::uuid, 'argon2id', $2)
+        ON CONFLICT (user_id) DO UPDATE SET hash_algorithm = excluded.hash_algorithm,
+            password_hash = excluded.password_hash, revision = stored.revision + 1",
+        user,
+        password_hash,
+    )
+    .execute(&mut *connection)
+    .await
+    .map_err(failure)?;
+    users::end_sessions(connection, user).await
 }
 
 impl AccountStore for Database {
@@ -157,6 +225,88 @@ impl AccountStore for Database {
         })
     }
 
+    fn password_of(
+        &self,
+        user: UserId,
+    ) -> BoxFuture<'_, Result<Option<PasswordRecord>, StoreError>> {
+        Box::pin(async move {
+            let row = sqlx::query!(
+                r#"SELECT password_hash, trunc(revision)::text AS "revision!"
+                FROM password_credentials WHERE user_id = $1::text::uuid"#,
+                user.to_string(),
+            )
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failure)?;
+            row.map(|row| {
+                Ok(PasswordRecord {
+                    user,
+                    hash: row.password_hash,
+                    revision: stored_u64(&row.revision)?,
+                })
+            })
+            .transpose()
+        })
+    }
+
+    fn change_password<'a>(
+        &'a self,
+        checked: &'a PasswordRecord,
+        current: SessionKey,
+        password_hash: &'a str,
+        session: NewSession<'a>,
+    ) -> BoxFuture<'a, Result<bool, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_write().await?;
+            let connection = &mut *transaction.transaction;
+            let id = checked.user.to_string();
+            if !users::lock(connection, &id).await? || !is_current(connection, checked).await? {
+                return Ok(false);
+            }
+            // A session that somebody ended in the meantime must not come back.
+            let owner = open_session(&mut *connection, current).await?;
+            if owner.is_none_or(|session| session.user != checked.user) {
+                return Ok(false);
+            }
+            replace_password(connection, &id, password_hash).await?;
+            insert_session(connection, &id, session).await?;
+            transaction.commit().await?;
+            Ok(true)
+        })
+    }
+
+    fn reset_password<'a>(
+        &'a self,
+        username: &'a str,
+        password_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<PasswordReset>, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_write().await?;
+            let connection = &mut *transaction.transaction;
+            let account = sqlx::query!(
+                r#"SELECT id::text AS "id!", username, disabled_at IS NOT NULL AS "disabled!",
+                    EXISTS (SELECT 1 FROM totp_credentials WHERE user_id = u.id)
+                        OR EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = u.id)
+                        AS "second_factor!"
+                FROM users u WHERE username_normalized = lower(normalize($1, NFC)) FOR UPDATE"#,
+                username,
+            )
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(failure)?;
+            let Some(account) = account else {
+                return Ok(None);
+            };
+            replace_password(connection, &account.id, password_hash).await?;
+            transaction.commit().await?;
+            Ok(Some(PasswordReset {
+                username: account.username,
+                disabled: account.disabled,
+                second_factor: account.second_factor,
+            }))
+        })
+    }
+
     fn start_session<'a>(
         &'a self,
         password: &'a PasswordRecord,
@@ -170,23 +320,20 @@ impl AccountStore for Database {
                 return Ok(SessionStart::PasswordChanged);
             }
             // Read after the lock, so that it includes what the last holder did.
+            if !is_current(connection, password).await? {
+                return Ok(SessionStart::PasswordChanged);
+            }
             let account = sqlx::query!(
                 r#"SELECT disabled_at IS NOT NULL AS "disabled!",
-                    EXISTS (SELECT 1 FROM password_credentials
-                        WHERE user_id = u.id AND revision = $2::text::numeric) AS "current!",
                     EXISTS (SELECT 1 FROM totp_credentials WHERE user_id = u.id)
                         OR EXISTS (SELECT 1 FROM passkey_credentials WHERE user_id = u.id)
                         AS "second_factor!"
                 FROM users u WHERE id = $1::text::uuid"#,
                 id,
-                password.revision.to_string(),
             )
             .fetch_one(&mut *connection)
             .await
             .map_err(failure)?;
-            if !account.current {
-                return Ok(SessionStart::PasswordChanged);
-            }
             if account.disabled {
                 return Ok(SessionStart::Disabled);
             }
@@ -203,33 +350,7 @@ impl AccountStore for Database {
         &'a self,
         token: &'a str,
     ) -> BoxFuture<'a, Result<Option<StoredSession>, StoreError>> {
-        Box::pin(async move {
-            let key = key(token);
-            let row = sqlx::query!(
-                r#"SELECT s.user_id::text AS "user_id!", u.admin,
-                    extract(epoch FROM now() - s.recent_auth_at)::bigint AS login_age
-                FROM sessions s JOIN users u ON u.id = s.user_id
-                WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.stage = 'authenticated'
-                    AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.expires_at > now()
-                    AND u.disabled_at IS NULL AND s.revocation_version = u.revocation_version"#,
-                key.as_bytes().as_slice(),
-            )
-            .fetch_optional(self.pool())
-            .await
-            .map_err(failure)?;
-            row.map(|row| {
-                Ok(StoredSession {
-                    key,
-                    user: stored(UserId::parse(&row.user_id))?,
-                    role: role(row.admin),
-                    // Without the time of a sign-in the session never counts as fresh.
-                    login_age_secs: row.login_age.map_or(u32::MAX, |age| {
-                        u32::try_from(age.max(0)).unwrap_or(u32::MAX)
-                    }),
-                })
-            })
-            .transpose()
-        })
+        Box::pin(open_session(self.pool(), key(token)))
     }
 
     fn end_session(&self, key: SessionKey) -> BoxFuture<'_, Result<(), StoreError>> {

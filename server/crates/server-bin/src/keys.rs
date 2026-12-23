@@ -172,7 +172,7 @@ pub fn create_new(path: &Path) -> Result<InstanceKey, KeyFileError> {
     sys::read_validated(path).map(InstanceKey)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

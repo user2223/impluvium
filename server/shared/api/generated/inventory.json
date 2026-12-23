@@ -7547,6 +7547,63 @@
       },
       "session_cookie": null
     },
+    "POST /api/v1/user/password": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "session cookie mutation",
+              "name": "Set-Cookie"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 65536,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/user/password",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "PasswordChangeRequest"
+      },
+      "session_cookie": {
+        "http_only": true,
+        "max_age": "seconds",
+        "path": "/",
+        "plain_name": "impluvium_session",
+        "same_site": "Lax",
+        "secure": "external-https",
+        "secure_name": "__Host-impluvium_session"
+      }
+    },
     "POST /api/v1/user/token": {
       "answers": [
         {

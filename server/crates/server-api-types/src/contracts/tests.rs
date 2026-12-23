@@ -22,8 +22,8 @@ use super::token::{
 };
 use super::user::{
     ClientCapability, ClientList, CurrentUser, MfaCredentials, MfaStatus, PasskeyDelete,
-    PasskeyName, SuperlevelStatus, TotpSetup, UserAccount, UserAuth, UserProfile,
-    WebAuthnCreationOptions, WebAuthnRegistration,
+    PasskeyName, PasswordChangeRequest, SuperlevelStatus, TotpSetup, UserAccount, UserAuth,
+    UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
 };
 
 /// Reads the body, checks the typed value writes back to exactly the same JSON, and returns it.
@@ -344,6 +344,14 @@ fn debug_hides_the_sign_in_password_but_not_the_user_name() {
     };
     assert_redacted(&request, &["pw-s3cret"]);
     assert!(format!("{request:?}").contains("alice"));
+}
+
+#[test]
+fn a_password_change_names_both_passwords_and_debug_hides_them() {
+    let request: PasswordChangeRequest = round_trip(json!({
+        "currentPassword": "old-s3cret", "newPassword": "new-s3cret",
+    }));
+    assert_redacted(&request, &["old-s3cret", "new-s3cret"]);
 }
 
 #[test]

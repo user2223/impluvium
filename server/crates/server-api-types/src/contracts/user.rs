@@ -43,6 +43,19 @@ pub struct UserAccount {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct CurrentUser(pub Option<UserAccount>);
 
+/// `POST /api/v1/user/password`: a new password for the caller. All sessions of the account end; the
+/// answer brings the cookie of a new one.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordChangeRequest {
+    /// The password so far.
+    pub current_password: String,
+    /// The password from now on.
+    pub new_password: String,
+}
+
+redacted_debug!(PasswordChangeRequest, shown: [], hidden: [current_password, new_password]);
+
 /// `GET /api/v1/user/:id`: what any signed-in caller may know about an account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

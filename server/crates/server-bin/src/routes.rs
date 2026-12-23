@@ -271,6 +271,11 @@ mod tests {
                 "/api/v1/auth/signout",
                 "The inherited server signs out with GET /auth/signout, which any page could trigger.",
             ),
+            (
+                "POST",
+                "/api/v1/user/password",
+                "The inherited server cannot change a password.",
+            ),
         ];
         for (method, path, reason) in new {
             let key = (method.to_owned(), path.to_owned());
@@ -296,14 +301,14 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 146);
+        assert_eq!(registered.len(), 147);
         assert_eq!(upgrades.len(), 3);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            141
+            142
         );
         assert_eq!(inventory.intersection(&registered).count(), 142);
         assert_eq!(classified.len(), 37);
@@ -322,7 +327,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 2);
+        assert_eq!(new.len(), 3);
     }
 
     #[test]
@@ -479,6 +484,7 @@ mod tests {
                 ("DELETE", "/api/v1/user/mfa/webauthn"),
                 ("POST", "/api/v1/user/mfa/webauthn/finish"),
                 ("POST", "/api/v1/user/mfa/webauthn/start"),
+                ("POST", "/api/v1/user/password"),
                 ("GET", "/api/v1/user/superlevel"),
                 ("GET", "/api/v1/user/token"),
                 ("POST", "/api/v1/user/token"),
@@ -490,142 +496,42 @@ mod tests {
                 ("GET", "/auth/signout"),
             ]
         );
-        let protected: Vec<&str> = document["routes"]
+        // Everything else is protected. A new entry here needs a good reason.
+        let public: Vec<(&str, &str)> = document["routes"]
             .as_array()
             .unwrap()
             .iter()
-            .filter(|entry| entry["policy"]["access"] == "protected")
-            .map(|entry| entry["path"].as_str().unwrap())
+            .filter(|entry| entry["policy"]["access"] != "protected")
+            .map(|entry| {
+                (
+                    entry["method"].as_str().unwrap(),
+                    entry["path"].as_str().unwrap(),
+                )
+            })
             .collect();
         assert_eq!(
-            protected,
+            public,
             [
-                "/api/v1/admin/auth",
-                "/api/v1/admin/auth/invitation",
-                "/api/v1/admin/auth/invitation",
-                "/api/v1/admin/auth/invitation",
-                "/api/v1/admin/company",
-                "/api/v1/admin/company",
-                "/api/v1/admin/company/{id}",
-                "/api/v1/admin/company/{id}",
-                "/api/v1/admin/company/{id}",
-                "/api/v1/admin/company/{id}/banner",
-                "/api/v1/admin/company/{id}/game",
-                "/api/v1/admin/company/{id}/game",
-                "/api/v1/admin/company/{id}/game",
-                "/api/v1/admin/company/{id}/icon",
-                "/api/v1/admin/depot",
-                "/api/v1/admin/depot",
-                "/api/v1/admin/depot/upload",
-                "/api/v1/admin/game/image",
-                "/api/v1/admin/game/image",
-                "/api/v1/admin/game/{id}",
-                "/api/v1/admin/game/{id}",
-                "/api/v1/admin/game/{id}",
-                "/api/v1/admin/game/{id}/age-ratings",
-                "/api/v1/admin/game/{id}/metadata",
-                "/api/v1/admin/game/{id}/tags",
-                "/api/v1/admin/game/{id}/versions",
-                "/api/v1/admin/game/{id}/versions",
-                "/api/v1/admin/game/{id}/versions",
-                "/api/v1/admin/groups",
-                "/api/v1/admin/groups",
-                "/api/v1/admin/groups/{id}",
-                "/api/v1/admin/groups/{id}",
-                "/api/v1/admin/groups/{id}",
-                "/api/v1/admin/groups/{id}/members",
-                "/api/v1/admin/groups/{id}/ratings",
-                "/api/v1/admin/home",
-                "/api/v1/admin/import/game",
-                "/api/v1/admin/import/game",
-                "/api/v1/admin/import/game/search",
-                "/api/v1/admin/import/massversion",
-                "/api/v1/admin/import/massversion",
-                "/api/v1/admin/import/version",
-                "/api/v1/admin/import/version",
-                "/api/v1/admin/import/version/preload",
-                "/api/v1/admin/library",
-                "/api/v1/admin/library/libraries",
-                "/api/v1/admin/library/sources",
-                "/api/v1/admin/library/sources",
-                "/api/v1/admin/library/sources",
-                "/api/v1/admin/library/sources",
-                "/api/v1/admin/news",
-                "/api/v1/admin/news",
-                "/api/v1/admin/news/{id}",
-                "/api/v1/admin/news/{id}",
-                "/api/v1/admin/search/game",
-                "/api/v1/admin/services",
-                "/api/v1/admin/settings",
-                "/api/v1/admin/settings/dummy-data",
-                "/api/v1/admin/settings/logo",
-                "/api/v1/admin/tags",
-                "/api/v1/admin/tags",
-                "/api/v1/admin/tags/{id}",
-                "/api/v1/admin/task",
-                "/api/v1/admin/task",
-                "/api/v1/admin/token",
-                "/api/v1/admin/token",
-                "/api/v1/admin/token/acls",
-                "/api/v1/admin/token/{id}",
-                "/api/v1/admin/users",
-                "/api/v1/admin/users/{id}",
-                "/api/v1/admin/users/{id}",
-                "/api/v1/auth/mfa",
-                "/api/v1/auth/mfa/totp",
-                "/api/v1/auth/mfa/webauthn/finish",
-                "/api/v1/auth/mfa/webauthn/start",
-                "/api/v1/client/auth",
-                "/api/v1/client/auth/callback",
-                "/api/v1/client/auth/code",
-                "/api/v1/client/auth/code",
-                "/api/v1/collection",
-                "/api/v1/collection",
-                "/api/v1/collection/default",
-                "/api/v1/collection/default/entry",
-                "/api/v1/collection/default/entry",
-                "/api/v1/collection/{id}",
-                "/api/v1/collection/{id}",
-                "/api/v1/collection/{id}/entry",
-                "/api/v1/collection/{id}/entry",
-                "/api/v1/companies/{id}",
-                "/api/v1/emoji/{codepoint}",
-                "/api/v1/games/{id}",
-                "/api/v1/news",
-                "/api/v1/news/{id}",
-                "/api/v1/notifications",
-                "/api/v1/notifications/clear",
-                "/api/v1/notifications/readall",
-                "/api/v1/notifications/{id}",
-                "/api/v1/notifications/{id}",
-                "/api/v1/notifications/{id}/read",
-                "/api/v1/object/{id}",
-                "/api/v1/object/{id}",
-                "/api/v1/screenshots",
-                "/api/v1/screenshots/game/{id}",
-                "/api/v1/screenshots/game/{id}",
-                "/api/v1/screenshots/{id}",
-                "/api/v1/screenshots/{id}",
-                "/api/v1/settings",
-                "/api/v1/store",
-                "/api/v1/store/featured",
-                "/api/v1/store/tags",
-                "/api/v1/tags/{id}",
-                "/api/v1/user/auth",
-                "/api/v1/user/client",
-                "/api/v1/user/client/{id}",
-                "/api/v1/user/mfa",
-                "/api/v1/user/mfa/totp/finish",
-                "/api/v1/user/mfa/totp/start",
-                "/api/v1/user/mfa/webauthn",
-                "/api/v1/user/mfa/webauthn/finish",
-                "/api/v1/user/mfa/webauthn/start",
-                "/api/v1/user/superlevel",
-                "/api/v1/user/token",
-                "/api/v1/user/token",
-                "/api/v1/user/token/acls",
-                "/api/v1/user/token/{id}",
-                "/api/v1/user/{id}",
+                ("GET", "/api/health/live"),
+                ("GET", "/api/health/ready"),
+                ("GET", "/api/v1"),
+                ("GET", "/api/v1/admin"),
+                ("GET", "/api/v1/auth"),
+                ("GET", "/api/v1/auth/oidc/callback"),
+                ("POST", "/api/v1/auth/oidc/logout"),
+                ("POST", "/api/v1/auth/passkey/finish"),
+                ("POST", "/api/v1/auth/passkey/start"),
+                ("POST", "/api/v1/auth/signin/simple"),
+                ("POST", "/api/v1/auth/signout"),
+                ("GET", "/api/v1/auth/signup/simple"),
+                ("POST", "/api/v1/auth/signup/simple"),
+                ("GET", "/api/v1/object/{id}"),
+                ("POST", "/api/v1/setup"),
+                ("GET", "/api/v1/token"),
+                ("GET", "/api/v1/user"),
+                ("GET", "/auth/callback/oidc"),
+                ("GET", "/auth/oidc"),
+                ("GET", "/auth/signout"),
             ]
         );
         let fallbacks = document["fallbacks"].as_array().unwrap();

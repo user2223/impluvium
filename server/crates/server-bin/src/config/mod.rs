@@ -123,20 +123,32 @@ pub fn load(source: &Source) -> Result<Config, ConfigError> {
 /// Resolves only the listener setting, using the same field and validation as `start`.
 /// Health probes need no database credentials and must not read secret files.
 pub(crate) fn listen_address(source: &Source) -> Result<std::net::SocketAddr, Issue> {
+    let value = single_value("IMPLUVIUM_LISTEN", source)?;
+    serde_json::from_value(value)
+        .map_err(|_| Issue::new("IMPLUVIUM_LISTEN", "must be an IP address and a port"))
+}
+
+/// Resolves only the address of the database, for commands that need nothing else.
+pub(crate) fn database_url(source: &Source) -> Result<model::Secret, Issue> {
+    let value = single_value("DATABASE_URL", source)?;
+    serde_json::from_value(value)
+        .map_err(|_| Issue::new("DATABASE_URL", "must be a PostgreSQL connection URL"))
+}
+
+/// The value of a setting that is required or has a default.
+fn single_value(variable: &str, source: &Source) -> Result<Value, Issue> {
     let field = FIELDS
         .iter()
-        .find(|field| field.variable == "IMPLUVIUM_LISTEN")
-        .expect("the listener field exists");
-    if source
+        .find(|field| field.variable == variable)
+        .expect("the field exists");
+    let unreadable = source
         .not_unicode()
         .iter()
-        .any(|name| name == field.variable)
-    {
-        return Err(Issue::new(field.variable, "is not valid UTF-8"));
+        .find(|name| *name == variable || Some(name.as_str()) == field.file_variable);
+    if let Some(name) = unreadable {
+        return Err(Issue::new(name, "is not valid UTF-8"));
     }
-    let value = value_for(field, source)?.expect("the listener field has a default");
-    serde_json::from_value(value)
-        .map_err(|_| Issue::new(field.variable, "must be an IP address and a port"))
+    Ok(value_for(field, source)?.expect("the field is required or has a default"))
 }
 
 /// The parsed value of one field, `None` when it stays unset.

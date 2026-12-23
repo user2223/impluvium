@@ -183,7 +183,7 @@ the page then names the right address.
 
 Signing in is limited to 10 attempts for each address and 50 for each account. Used attempts come back one by
 one, and right ones do not count. Addresses in private networks only have the limit for each address. A
-restart clears both limits.
+restart clears both limits. For a forgotten password see [Accounts](accounts.md#a-forgotten-password).
 
 If the log says that all visitors behind a proxy share one limit, the server cannot see who is behind it. List
 the proxy in `IMPLUVIUM_TRUSTED_PROXIES` and let it send `X-Forwarded-For`, as in

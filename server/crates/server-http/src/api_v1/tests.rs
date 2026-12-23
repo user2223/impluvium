@@ -303,7 +303,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 140] = [
+const ROUTES: [(&str, &str, bool); 141] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -368,6 +368,7 @@ const ROUTES: [(&str, &str, bool); 140] = [
     ("POST", "/api/v1/admin/auth/invitation", false),
     ("DELETE", "/api/v1/admin/auth/invitation", false),
     ("GET", "/api/v1/user", true),
+    ("POST", "/api/v1/user/password", false),
     ("GET", "/api/v1/user/{id}", false),
     ("GET", "/api/v1/user/auth", false),
     ("GET", "/api/v1/user/client", false),
@@ -447,7 +448,7 @@ const ROUTES: [(&str, &str, bool); 140] = [
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`.
-const HANDLED: [(&str, &str); 7] = [
+const HANDLED: [(&str, &str); 8] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -455,6 +456,7 @@ const HANDLED: [(&str, &str); 7] = [
     ("POST", "/api/v1/auth/signin/simple"),
     ("POST", "/api/v1/auth/signout"),
     ("GET", "/api/v1/user"),
+    ("POST", "/api/v1/user/password"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -901,7 +903,7 @@ fn state_changing_routes_need_the_origin_except_the_logout_notification() {
 }
 
 #[test]
-fn only_the_sign_in_routes_set_the_session_cookie() {
+fn only_routes_that_change_the_session_set_its_cookie() {
     let listed: BTreeSet<(&str, String)> = built()
         .inventory()
         .into_iter()
@@ -915,6 +917,7 @@ fn only_the_sign_in_routes_set_the_session_cookie() {
         ("POST", "/api/v1/auth/signin/simple"),
         ("POST", "/api/v1/auth/signout"),
         ("POST", "/api/v1/setup"),
+        ("POST", "/api/v1/user/password"),
     ]
     .into_iter()
     .map(|(method, path)| (method, path.to_owned()))
@@ -976,7 +979,7 @@ type AccountExpected = (
 fn the_account_token_and_user_administration_routes_are_registered_with_their_contracts() {
     let id_string: &[(&str, &str)] = &[("id", "string")];
     let id_uuid: &[(&str, &str)] = &[("id", "uuid")];
-    let expected: [AccountExpected; 24] = [
+    let expected: [AccountExpected; 25] = [
         (
             "GET",
             "/api/v1/user",
@@ -985,6 +988,16 @@ fn the_account_token_and_user_administration_routes_are_registered_with_their_co
             "none",
             None,
             Some("CurrentUser"),
+            &[],
+        ),
+        (
+            "POST",
+            "/api/v1/user/password",
+            "empty",
+            204,
+            "json",
+            Some("PasswordChangeRequest"),
+            None,
             &[],
         ),
         (
@@ -1235,7 +1248,6 @@ fn the_account_token_and_user_administration_routes_are_registered_with_their_co
         assert_eq!(contract.request_shape_name(), request, "{method} {path}");
         assert_eq!(contract.query_shape_name(), None, "{method} {path}");
         assert_eq!(contract.response_shape_name(), answer, "{method} {path}");
-        assert!(!contract.session_cookie_is_set(), "{method} {path}");
         let declared: Vec<(&str, &str)> = contract
             .path_params()
             .iter()
@@ -1866,6 +1878,7 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/auth/signin/simple"),
         ("POST", "/api/v1/auth/signout"),
         ("POST", "/api/v1/setup"),
+        ("POST", "/api/v1/user/password"),
         // Account notification answers, including empty mutations.
         ("GET", "/api/v1/notifications"),
         ("GET", "/api/v1/notifications/{id}"),

@@ -247,8 +247,9 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
       await runRunc(['exec', '--user', `${imageUser}:${imageUser}`, id, '/bin/sh', '-eu', '-c',
         procProbe, 'proc-check', String(jobProcess.pid), jobProcess.command.slice(7)], { ms: 10_000, signal });
       // Execute the configured image probe in the running container.
-      await runRunc(['exec', '--user', `${imageUser}:${imageUser}`, id, binaryPath, 'healthcheck'], { ms: 10_000, signal });
-      await check(task);
+      const command = (...args) => runRunc(['exec', '--user', `${imageUser}:${imageUser}`, id, binaryPath, ...args], { ms: 20_000, signal });
+      await command('healthcheck');
+      await check(task, command);
       await runRunc(['kill', id, 'TERM'], { signal });
       succeeded(await deadline(task.result, 15_000, 'server shutdown', signal), 'server shutdown');
       assert.equal(await sha256(join(bundle, 'rootfs', binaryPath)), binary, 'bundle binary changed');
@@ -256,8 +257,8 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     });
   }
 
-  /** Creates the first administrator with the code from the log, signs out and signs in with the password. */
-  async function accounts(task, port) {
+  /** Creates the first administrator with the code from the log, signs in and out, and replaces the password twice. */
+  async function accounts(task, port, command) {
     const code = task.stderr.match(/setup#code=([0-9a-f]{64})/)?.[1];
     assert.ok(code, 'the log lacks the address of the setup page');
     const send = async (method, path, { body, cookie } = {}) => {
@@ -274,7 +275,11 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
       });
       return { status: response.status, body: await response.text(), cookie: response.headers.getSetCookie()[0]?.split(';')[0] };
     };
-    const isAdmin = async cookie => JSON.parse((await send('GET', '/user', { cookie })).body)?.admin;
+    const isAdmin = async cookie => {
+      const { status, body } = await send('GET', '/user', { cookie });
+      assert.equal(status, 200, `current user: ${body}`);
+      return JSON.parse(body)?.admin;
+    };
     const account = { username: 'smoke-admin', password: 'image smoke password' };
     const setup = { body: { code, ...account, email: 'admin@example.test', displayName: 'Smoke' } };
     const created = await send('POST', '/setup', setup);
@@ -288,6 +293,18 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     const signedIn = await send('POST', '/auth/signin/simple', { body: account });
     assert.equal(signedIn.status, 200, `sign-in: ${signedIn.body}`);
     assert.equal(await isAdmin(signedIn.cookie), true, 'session of the sign-in');
+
+    const change = { currentPassword: account.password, newPassword: 'another smoke password' };
+    const changed = await send('POST', '/user/password', { body: change, cookie: signedIn.cookie });
+    assert.equal(changed.status, 204, `password change: ${changed.body}`);
+    assert.equal(await isAdmin(signedIn.cookie), undefined, 'the session from before the password change');
+    assert.equal(await isAdmin(changed.cookie), true, 'session of the password change');
+    // The command for a forgotten password runs next to the server.
+    const password = (await command('reset-password', account.username)).match(/ is: ([0-9a-f]{20})$/m)?.[1];
+    assert.ok(password, 'the command names the new password');
+    assert.equal(await isAdmin(changed.cookie), undefined, 'the session from before the reset');
+    const reset = await send('POST', '/auth/signin/simple', { body: { ...account, password } });
+    assert.equal(reset.status, 200, `sign-in after the reset: ${reset.body}`);
   }
 
   async function migrationState(database) {
@@ -335,8 +352,8 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     const version = Number(await client('postgres', 'SHOW server_version_num'));
     assert.equal(Math.floor(version / 10_000), major);
     let initial;
-    const proof = await serving(base, data, sourceDB, async task => {
-      await accounts(task, imagePort);
+    const proof = await serving(base, data, sourceDB, async (task, command) => {
+      await accounts(task, imagePort, command);
       initial = await migrationState(sourceDB);
       assert.equal((await readFile(join(data, identityFiles[0]), 'utf8')).match(/^id (.+)$/m)?.[1], initial.identity.split(':')[0]);
       await client(sourceDB, `CREATE TABLE image_smoke (value text NOT NULL); INSERT INTO image_smoke VALUES ('${sentinel}');`);

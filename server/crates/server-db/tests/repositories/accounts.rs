@@ -4,7 +4,8 @@
 //! Accounts, passwords and sessions: who gets a session, and when it ends.
 
 use server_db::domain::ports::accounts::{
-    AccountStore, NewAccount, NewSession, PasswordRecord, SessionCleanup, SessionStart,
+    AccountStore, NewAccount, NewSession, PasswordRecord, PasswordReset, SessionCleanup,
+    SessionKey, SessionStart,
 };
 use server_db::domain::principal::Role;
 use server_db::domain::record_id::UserId;
@@ -249,4 +250,104 @@ async fn the_cleanup_removes_only_sessions_that_have_ended() {
     assert!(is_open(&test, "open").await && is_open(&test, "first").await);
     assert_eq!(test.number("SELECT count(*) FROM sessions").await, 2);
     assert_eq!(test.db.remove_ended_sessions().await, Ok(0));
+}
+
+async fn session_key(test: &TestDb, token: &str) -> SessionKey {
+    let session = test.db.session(token).await.expect("a lookup");
+    session.expect("the session").key
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_new_password_ends_all_sessions_and_starts_one() {
+    let (test, user) = with_administrator().await;
+    let old = password(&test, "ada").await.expect("a password");
+    assert_eq!(test.db.password_of(user).await, Ok(Some(old.clone())));
+    assert_eq!(start(&test, &old, "other").await, SessionStart::Started);
+    let first = session_key(&test, "first").await;
+
+    let changed = test
+        .db
+        .change_password(&old, first, "$argon2id$new", new_session("next"))
+        .await;
+    assert_eq!(changed, Ok(true));
+    assert!(!is_open(&test, "first").await && !is_open(&test, "other").await);
+    assert!(is_open(&test, "next").await);
+    let new = password(&test, "ada").await.expect("a password");
+    assert_eq!((new.hash.as_str(), new.revision), ("$argon2id$new", 2));
+
+    // The old password was checked before the change, and the session is over.
+    assert_eq!(
+        start(&test, &old, "late").await,
+        SessionStart::PasswordChanged
+    );
+    let next = session_key(&test, "next").await;
+    for (checked, session) in [(&old, next), (&new, first)] {
+        let late = test
+            .db
+            .change_password(checked, session, "$argon2id$late", new_session("late"))
+            .await;
+        assert_eq!(late, Ok(false));
+    }
+    assert_eq!(password(&test, "ada").await, Some(new));
+    assert!(is_open(&test, "next").await && !is_open(&test, "late").await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn of_two_password_changes_at_the_same_time_one_wins() {
+    let (test, _) = with_administrator().await;
+    let old = password(&test, "ada").await.expect("a password");
+    let first = session_key(&test, "first").await;
+    let changed = tokio::join!(
+        test.db
+            .change_password(&old, first, "$argon2id$a", new_session("a")),
+        test.db
+            .change_password(&old, first, "$argon2id$b", new_session("b")),
+    );
+    let changed = (changed.0.expect("an answer"), changed.1.expect("an answer"));
+    assert_ne!(changed.0, changed.1);
+    let stored = password(&test, "ada").await.expect("a password").hash;
+    let winner = if changed.0 { "a" } else { "b" };
+    assert_eq!(stored, format!("$argon2id${winner}"));
+    assert_eq!(is_open(&test, "a").await, changed.0);
+    assert_eq!(is_open(&test, "b").await, changed.1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_reset_wins_against_a_change_and_leaves_a_disabled_account_disabled() {
+    let (test, user) = with_administrator().await;
+    let unknown = test.db.reset_password("bob", "$argon2id$x").await;
+    assert_eq!(unknown, Ok(None));
+    assert!(is_open(&test, "first").await);
+
+    let old = password(&test, "ada").await.expect("a password");
+    let first = session_key(&test, "first").await;
+    let (changed, reset) = tokio::join!(
+        test.db
+            .change_password(&old, first, "$argon2id$change", new_session("next")),
+        test.db.reset_password("ADA", "$argon2id$reset"),
+    );
+    let mut expected = PasswordReset {
+        username: "Ada".into(),
+        disabled: false,
+        second_factor: false,
+    };
+    assert_eq!(reset, Ok(Some(expected.clone())));
+    changed.expect("an answer");
+    let stored = password(&test, "ada").await.expect("a password");
+    assert_eq!(stored.hash, "$argon2id$reset");
+    assert!(!is_open(&test, "first").await && !is_open(&test, "next").await);
+
+    // Also for an account that has no password.
+    test.run("DELETE FROM password_credentials").await;
+    test.run("UPDATE users SET disabled_at = now()").await;
+    expected.disabled = true;
+    let reset = test.db.reset_password("ada", "$argon2id$again").await;
+    assert_eq!(reset, Ok(Some(expected)));
+    let stored = test.db.password_of(user).await.expect("a lookup");
+    let stored = stored.expect("a password");
+    assert_eq!(stored.hash, "$argon2id$again");
+    assert_eq!(start(&test, &stored, "late").await, SessionStart::Disabled);
 }

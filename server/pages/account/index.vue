@@ -11,6 +11,7 @@
         <dd class="text-zinc-100">{{ row.value }}</dd>
       </template>
     </dl>
+    <AuthChangePassword class="mt-10" :username="user.username" />
   </div>
 </template>
 
