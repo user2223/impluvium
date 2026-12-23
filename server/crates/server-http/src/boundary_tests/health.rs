@@ -161,6 +161,7 @@ fn probes_are_public_and_listed_in_the_inventory() {
             ("DELETE", "/api/v1/collection/{id}/entry"),
             ("GET", "/api/v1/companies/{id}"),
             ("GET", "/api/v1/emoji/{codepoint}"),
+            ("GET", "/api/v1/events"),
             ("GET", "/api/v1/games/{id}"),
             ("GET", "/api/v1/news"),
             ("GET", "/api/v1/news/{id}"),

@@ -19,6 +19,8 @@ declare global {
     done: (event: 'close', close: () => void) => void): void;
   const ModalType: { Notification: 'notification' };
   const $registryFetch: RegistryFetch;
+  function checkSession(): Promise<void>;
+  const useLiveData: typeof import('../../../../server/composables/live-data').useLiveData;
 }
 
 const historical: AdminHistoricalTask = {

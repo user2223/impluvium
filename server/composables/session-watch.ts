@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import { coalesce } from "../utils/coalesce.ts";
 import { $registryFetch } from "./request";
 import {
   advanceSessionContext,
@@ -17,31 +18,15 @@ export function announceSessionChange() {
   otherWindows?.postMessage("changed");
 }
 
-let running: Promise<void> | undefined;
-let again = false;
+const compare = coalesce(compareSession);
 
 /**
  * Asks who is signed in, and acts only if that is not the account that this
- * window shows. Otherwise a half-filled form would get lost. A call during a
- * check leads to one more, because the answer may already be outdated.
+ * window shows. Otherwise a half-filled form would get lost.
  */
 export function checkSession(): Promise<void> {
-  if (running) {
-    again = true;
-    return running;
-  }
   // Only available before the first answer.
-  const user = useUser();
-  const router = useRouter();
-  running = (async () => {
-    do {
-      again = false;
-      await compareSession(user, router);
-    } while (again);
-  })().finally(() => {
-    running = undefined;
-  });
-  return running;
+  return compare(useUser(), useRouter());
 }
 
 /** Where a visitor wanted to go before the sign-in page, if it is on this server. */

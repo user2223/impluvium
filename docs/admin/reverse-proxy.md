@@ -169,6 +169,10 @@ location / {
 }
 ```
 
+Open pages keep a request to `/api/v1/events` running, over which the server tells them that something has
+changed. It asks nginx not to buffer the answer and sends a comment every 25 seconds, so the usual timeout of a
+minute does not end it. If another proxy holds the events back, the pages still load anew every 30 seconds.
+
 ## Errors generated at the edge
 
 Pass the application's Connect error status, content type and body through

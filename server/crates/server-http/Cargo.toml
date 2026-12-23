@@ -16,7 +16,8 @@ impluvium-protocol = { path = "../../../engine/crates/protocol", version = "=0.1
 connectrpc = { version = "=0.9.1", default-features = false }
 axum = { version = "=0.8.9", default-features = false, features = ["json", "query", "matched-path", "tokio", "http1", "http2"] }
 # The listener type of the serving function; the runtime itself is started by the executable.
-tokio = { version = "=1.54.1", default-features = false, features = ["net"] }
+futures-util = { version = "=0.3.34", default-features = false }
+tokio = { version = "=1.54.1", default-features = false, features = ["net", "sync", "time"] }
 serde = { version = "=1.0.229", default-features = false, features = ["std"] }
 serde_json = { version = "=1.0.154", default-features = false, features = ["std"] }
 
@@ -26,6 +27,6 @@ impluvium-client = { path = "../../../engine/crates/client", version = "=0.1.0",
 hyper = { version = "=1.12.0", default-features = false, features = ["client", "http1", "http2"] }
 hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
 tower = { version = "=0.5.3", default-features = false, features = ["util"] }
-tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "rt", "sync", "time"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["io-util", "rt", "sync", "test-util", "time"] }
 http-body = { version = "=1.1.0", default-features = false }
 serde = { version = "=1.0.229", default-features = false, features = ["std", "derive"] }

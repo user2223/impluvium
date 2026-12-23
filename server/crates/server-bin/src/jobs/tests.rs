@@ -189,6 +189,7 @@ fn jobs(store: &Arc<FakeStore>, cleanup: &Arc<FakeCleanup>) -> Arc<Jobs> {
         sessions: Arc::new(FakeSessions(Mutex::new(
             [Ok(4), Err(StoreError::Unavailable)].into(),
         ))),
+        events: Arc::default(),
         console: Console::new(LogFormat::Text),
         pace: Pace {
             check: Duration::from_millis(20),
@@ -304,6 +305,22 @@ fn the_schedule_adds_due_jobs_and_wakes_the_workers() {
         script.ended.len() == 2
     });
     assert!(checks.get() < Some(store.script().schedule_checks));
+}
+
+#[test]
+fn open_pages_learn_of_every_change_once_it_is_committed() {
+    let store = FakeStore::with(Script {
+        due: true,
+        claim_failures: [StoreError::OutcomeUnknown].into(),
+        finish_failures: [StoreError::OutcomeUnknown].into(),
+        ..Script::default()
+    });
+    let jobs = jobs(&store, &FakeCleanup::answering([done()]));
+    let mut hints = jobs.events.subscribe().unwrap();
+    run_until(&jobs, || store.script().ended.len() == 1);
+    let hints: Vec<_> = std::iter::from_fn(|| hints.try_recv().ok()).collect();
+    // Added, begun and ended.
+    assert_eq!(hints, [Hint::Job(id(), JobKind::CleanUpObjects); 3]);
 }
 
 #[test]

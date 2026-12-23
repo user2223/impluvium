@@ -178,6 +178,7 @@ export interface RegistryRouteMap {
   "DELETE /api/v1/collection/{id}/entry": Route<"DELETE", "/api/v1/collection/{id}/entry", { "id": string }, never, RequestBody<"json", S.CollectionGameId>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "GET /api/v1/companies/{id}": Route<"GET", "/api/v1/companies/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CompanyResponse, undefined>>>;
   "GET /api/v1/emoji/{codepoint}": Route<"GET", "/api/v1/emoji/{codepoint}", { "codepoint": string }, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
+  "GET /api/v1/events": Route<"GET", "/api/v1/events", never, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
   "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameResponse, undefined>>>;
   "GET /api/v1/news": Route<"GET", "/api/v1/news", never, S.NewsQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsList, undefined>>>;
   "GET /api/v1/news/{id}": Route<"GET", "/api/v1/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
@@ -3708,6 +3709,55 @@ export const registryRoutes = {
         "emoji:read"
       ],
       "session": "any"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "GET /api/v1/events": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "stream",
+        "shape": null,
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "not_applicable"
+    },
+    "head": true,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "GET",
+    "no_store": false,
+    "params": [],
+    "path": "/api/v1/events",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [],
+      "session": "interactive"
     },
     "query": {
       "codec": "url-encoded",

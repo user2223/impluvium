@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div v-if="tasks">
     <div>
       <h2 class="text-sm font-medium text-zinc-400">
         {{ $t("tasks.admin.runningTasksTitle") }}
@@ -195,7 +195,8 @@ import {
   failureText,
   readFailure,
 } from "~/shared/api/error";
-import type { TaskGroup } from "~/shared/api/shapes";
+import type { AdminTasks, TaskGroup } from "~/shared/api/shapes";
+import { retryRegistryRead } from "~/utils/retry-registry-read";
 
 useHead({
   title: "Tasks",
@@ -208,43 +209,31 @@ definePageMeta({
 const { t } = useI18n();
 const nuxtApp = useNuxtApp();
 
-// Preserve the overview's single retry for transient HTTP and network errors.
-const retryStatuses = new Set([408, 409, 425, 429, 500, 502, 503, 504]);
+const loadTasks = (signal: AbortSignal) =>
+  retryRegistryRead(
+    () => $registryFetch("GET /api/v1/admin/task", { signal, timeout: 15000 }),
+    signal,
+  );
 
-async function loadTasks() {
-  const { signal } = sessionContext();
-  const request = () => $registryFetch("GET /api/v1/admin/task", { signal });
-  try {
-    return await request();
-  } catch (error) {
-    const status = failureStatus(error);
-    const retryable =
-      status === undefined
-        ? error instanceof TypeError
-        : retryStatuses.has(status);
-    if (signal.aborted || !retryable) throw error;
-  }
-  return request();
-}
-
-const { body } = await loadTasks().catch((error: unknown) => {
-  throw createError({
-    statusCode: failureStatus(error) ?? 500,
-    message: failureText(error, t("errors.unknown")),
-  });
+const tasks = ref<AdminTasks>();
+const refresh = useLiveData({
+  loadsItself: true,
+  async load(signal) {
+    const { body } = await loadTasks(signal);
+    if (!signal.aborted) tasks.value = body;
+    return false;
+  },
 });
-const tasks = ref(body);
-
-// A task has ended. Without an answer the page stays as it is.
-let refreshes = 0;
-async function refresh() {
-  const { signal } = sessionContext();
-  const turn = ++refreshes;
-  const answer = await loadTasks().catch(() => undefined);
-  if (answer && turn === refreshes && !signal.aborted) {
-    tasks.value = answer.body;
-  }
-}
+const { body } = await loadTasks(sessionContext().signal).catch(
+  (error: unknown) => {
+    throw createError({
+      statusCode: failureStatus(error) ?? 500,
+      message: failureText(error, t("errors.unknown")),
+    });
+  },
+);
+// A hint can have been faster, and then it knows more.
+tasks.value ??= body;
 
 const scheduledTasks = {
   "cleanup:invitations": {
@@ -284,9 +273,9 @@ async function startTask(taskGroup: TaskGroup) {
       body: { taskGroup },
     });
     // From here on the task says for itself how it goes on.
-    const { runningTasks } = tasks.value;
-    if (!signal.aborted && !runningTasks.includes(task.id)) {
-      runningTasks.push(task.id);
+    const running = tasks.value?.runningTasks;
+    if (!signal.aborted && running && !running.includes(task.id)) {
+      running.push(task.id);
     }
   } catch (error) {
     if (

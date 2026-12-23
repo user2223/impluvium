@@ -51,6 +51,7 @@ use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::Accounts;
 use server_domain::ports::jobs::JobControl;
 use server_domain::record_id::UserId;
+use server_http::api_v1::events::Events;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
 use server_http::emoji::EmojiFiles;
 use server_http::observe::{RequestLogEntry, RequestLogSink};
@@ -523,14 +524,17 @@ async fn run_owned(
             return Exit::Failed;
         }
     };
+    let events = Arc::<Events>::default();
     let jobs = Jobs::new(
         Arc::new(database.clone()),
         Arc::new(FileObjectStore::new(database.clone(), &config.data_dir)),
         Arc::new(database.clone()),
+        Arc::clone(&events),
         console.clone(),
     );
     let services = Services {
         jobs,
+        events,
         database: database.clone(),
     };
     let exit = serve_owned(config, spa, emoji, console, &owner, readiness, &services).await;
@@ -548,6 +552,7 @@ async fn run_owned(
 /// What the server works with while it runs.
 struct Services {
     jobs: Arc<Jobs>,
+    events: Arc<Events>,
     database: Database,
 }
 
@@ -560,7 +565,11 @@ async fn serve_owned(
     readiness: Arc<Readiness>,
     services: &Services,
 ) -> Exit {
-    let Services { jobs, database } = services;
+    let Services {
+        jobs,
+        events,
+        database,
+    } = services;
     let (Ok(origin), Ok(proxies)) = (
         external_origin(&config.external_url),
         trusted_proxies(&config.trusted_proxies),
@@ -589,6 +598,7 @@ async fn serve_owned(
             &registry::Services {
                 accounts: Arc::clone(&accounts) as Arc<dyn Accounts>,
                 jobs: Arc::clone(jobs) as Arc<dyn JobControl>,
+                events: Arc::clone(events),
             },
         ),
         SecurityContext::new(
@@ -629,9 +639,11 @@ async fn serve_owned(
     let server_failed = Cell::new(false);
     let trigger = async {
         let reason = wait_for_stop(&mut signals, owner).await;
-        // Readiness turns to 503 before the drain begins, and no other job starts.
+        // Readiness turns to 503 before the drain begins, and no other job starts. The open
+        // streams end, because the drain would wait for them.
         readiness.close();
         jobs.stop();
+        events.close();
         cause.set(Some(reason));
     };
     let outcome = shutdown::serve_until(

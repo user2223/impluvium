@@ -28,6 +28,7 @@ pub use route::{
 pub use socket::{SocketFrames, SocketInfo, SocketRoute};
 
 use crate::api_v1;
+use crate::api_v1::events::Events;
 use crate::auth_paths;
 use crate::connect::{self, ConnectRouteInfo, ConnectRoutes};
 use crate::emoji::{self, EmojiFiles};
@@ -281,6 +282,8 @@ pub struct Services {
     pub accounts: Arc<dyn Accounts>,
     /// The background jobs.
     pub jobs: Arc<dyn JobControl>,
+    /// Tells open pages what has changed.
+    pub events: Arc<Events>,
 }
 
 /// Holds nothing. For tests and the list of routes.
@@ -289,6 +292,7 @@ impl Default for Services {
         Self {
             accounts: Arc::new(NoAccounts),
             jobs: Arc::new(NoJobs),
+            events: Arc::default(),
         }
     }
 }

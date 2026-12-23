@@ -16,6 +16,7 @@ async function fixture(run) {
   const request = 'data:text/javascript,export const $registryFetch = (...args) => globalThis.watchFetch(...args);';
   const code = `${stripTypeScriptTypes(source)
     .replace('"./session-context"', JSON.stringify(sessionModule.href))
+    .replace('"../utils/coalesce.ts"', JSON.stringify(new URL('utils/coalesce.ts', server).href))
     .replace('"./request"', JSON.stringify(request))}\n// ${Math.random()}`;
   const state = { answer: null, requests: 0, went: [], route: '/admin/users?page=2', channels: [], user: { value: ada } };
   const document = new EventTarget();

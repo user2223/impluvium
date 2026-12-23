@@ -36,6 +36,7 @@ mod auth;
 mod catalog;
 pub mod classified;
 mod collection;
+pub mod events;
 mod news;
 mod notifications;
 mod object;
@@ -111,7 +112,11 @@ fn session_only() -> Policy {
 /// Never in practice: paths, policies and contracts are fixed and valid, which the tests of this
 /// module check.
 pub fn routes(services: &Services) -> Vec<Route> {
-    let Services { accounts, jobs } = services;
+    let Services {
+        accounts,
+        jobs,
+        events,
+    } = services;
     server::routes(accounts)
         .into_iter()
         .chain(auth::routes(accounts))
@@ -130,6 +135,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_settings::routes())
         .chain(admin_system::routes())
         .chain(admin_tasks::routes(jobs))
+        .chain(events::routes(events))
         .chain(admin_news::routes())
         .chain(store::routes())
         .chain(catalog::routes())

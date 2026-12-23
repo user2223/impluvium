@@ -6655,6 +6655,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "connectrpc",
+ "futures-util",
  "http-body",
  "hyper",
  "hyper-util",

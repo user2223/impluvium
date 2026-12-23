@@ -22,6 +22,7 @@ use server_domain::ports::jobs::{
 };
 use server_domain::ports::objects::{CleanupLimit, ObjectCleanup};
 use server_domain::record_id::JobId;
+use server_http::api_v1::events::{Events, Hint};
 use tokio::sync::watch;
 
 use crate::logging::Level;
@@ -62,6 +63,8 @@ pub(crate) struct Jobs {
     store: Arc<dyn JobStore>,
     cleanup: Arc<dyn ObjectCleanup>,
     sessions: Arc<dyn SessionCleanup>,
+    /// Told about every change, once it is committed.
+    events: Arc<Events>,
     console: Console,
     pace: Pace,
     /// Tells the workers that there may be something to do.
@@ -74,12 +77,14 @@ impl Jobs {
         store: Arc<dyn JobStore>,
         cleanup: Arc<dyn ObjectCleanup>,
         sessions: Arc<dyn SessionCleanup>,
+        events: Arc<Events>,
         console: Console,
     ) -> Arc<Self> {
         Arc::new(Self {
             store,
             cleanup,
             sessions,
+            events,
             console,
             pace: PACE,
             wake: watch::Sender::new(()),
@@ -113,9 +118,14 @@ impl Jobs {
                 return;
             }
             for (work, minute) in &DAILY {
-                if let Err(error) = self.store.enqueue_daily(work, *minute).await {
-                    let kind = work.kind().as_str();
-                    self.warn(&format!("could not check whether {kind} is due: {error}"));
+                let kind = work.kind();
+                match self.store.enqueue_daily(work, *minute).await {
+                    Ok(Some(id)) => self.events.send(Hint::Job(id, kind)),
+                    Ok(None) => {}
+                    Err(error) => self.warn(&format!(
+                        "could not check whether {} is due: {error}",
+                        kind.as_str()
+                    )),
                 }
             }
             self.wake.send_replace(());
@@ -140,8 +150,13 @@ impl Jobs {
         let mut pause = self.pace.retry;
         while !self.is_stopped() {
             match self.store.claim(kind).await {
-                // The next start takes up a job that came too late.
-                Ok(job) => return job.filter(|_| !self.is_stopped()),
+                Ok(job) => {
+                    if let Some(job) = &job {
+                        self.events.send(Hint::Job(job.id, kind));
+                    }
+                    // The next start takes up a job that came too late.
+                    return job.filter(|_| !self.is_stopped());
+                }
                 Err(error) => {
                     self.warn(&format!("could not read the next job: {error}"));
                     self.wait(&mut pause).await;
@@ -212,6 +227,7 @@ impl Jobs {
             }
             self.wait(&mut pause).await;
         }
+        self.events.send(Hint::Job(job.id, job.work.kind()));
     }
 
     async fn wait(&self, pause: &mut Duration) {
@@ -243,6 +259,9 @@ impl JobControl for Jobs {
     fn start(&self, work: JobWork) -> BoxFuture<'_, Result<JobId, StoreError>> {
         Box::pin(async move {
             let added = self.store.enqueue(&work).await;
+            if let Ok(id) = added {
+                self.events.send(Hint::Job(id, work.kind()));
+            }
             // Also without an answer: the job may be there.
             self.wake.send_replace(());
             added

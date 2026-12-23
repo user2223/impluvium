@@ -3,10 +3,8 @@
 
 import type { AdminTaskDetail } from "../shared/api/shapes";
 import { failureStatus } from "../shared/api/error.ts";
+import { useLiveData } from "./live-data.ts";
 import { sessionContext } from "./session-context.ts";
-
-const interval = 3000;
-const longestInterval = 30000;
 
 export const hasTaskEnded = (task: Pick<AdminTaskDetail, "state">) =>
   task.state === "succeeded" || task.state === "failed";
@@ -19,12 +17,8 @@ export function useTask(id: string) {
   const task = ref<AdminTaskDetail>();
   // Set when there is no such task for this account. Everything else passes.
   const refused = ref<unknown>();
-  const { signal } = sessionContext();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
-  let failures = 0;
 
-  async function read() {
+  async function read(signal: AbortSignal) {
     for (let more = true; more; ) {
       const lines = task.value?.log ?? [];
       const last = lines.at(-1)?.line;
@@ -34,42 +28,34 @@ export function useTask(id: string) {
         signal,
         timeout: 15000,
       });
-      if (stopped) return;
+      if (signal.aborted) return;
       task.value = { ...body, log: [...lines, ...body.log] };
       more = body.more;
     }
   }
 
-  async function follow() {
-    try {
-      await read();
-      failures = 0;
-    } catch (error) {
-      const status = failureStatus(error) ?? 0;
-      if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+  useLiveData({
+    concerns: (changed) => changed === id,
+    async load(signal) {
+      try {
+        await read(signal);
+      } catch (error) {
+        const status = failureStatus(error) ?? 0;
+        const passes =
+          status < 400 || status >= 500 || [408, 429].includes(status);
+        if (passes || signal.aborted) throw error;
         refused.value = error;
-        return;
+        return true;
       }
-      failures++;
-    }
-    if (stopped) return;
-    if (task.value && !failures && hasTaskEnded(task.value)) return;
-    timer = setTimeout(
-      () => void follow(),
-      Math.min(interval * 2 ** failures, longestInterval),
-    );
-  }
-
-  function stop() {
-    stopped = true;
-    clearTimeout(timer);
-  }
-  // The next person at this browser must not see what the last one could.
-  signal.addEventListener("abort", () => {
-    stop();
-    task.value = undefined;
+      return task.value !== undefined && hasTaskEnded(task.value);
+    },
   });
-  onScopeDispose(stop);
-  void follow();
+  // The next person at this browser must not see what the last one could.
+  const forget = () => {
+    task.value = undefined;
+  };
+  const { signal: session } = sessionContext();
+  session.addEventListener("abort", forget);
+  onScopeDispose(() => session.removeEventListener("abort", forget));
   return { task, refused };
 }

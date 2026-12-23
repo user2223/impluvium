@@ -17,7 +17,7 @@ use server_api_types::enums::TaskGroup;
 use server_api_types::json::JsonValue;
 use server_api_types::time::Timestamp;
 use server_api_types::{ErrorCode, FieldError};
-use server_domain::policy::Right;
+use server_domain::policy::{Decision, Right};
 use server_domain::ports::jobs::{
     JobControl, JobKind, JobLogLine, JobState, JobSummary, JobWork, RecordedFailure,
 };
@@ -42,6 +42,17 @@ fn may_use(principal: &Principal, kind: JobKind) -> bool {
     principal
         .rights()
         .contains(Right::new(right).expect("the right is valid"))
+}
+
+/// The kinds of jobs whose tasks the caller may read.
+pub(super) fn visible_kinds(principal: &Principal) -> Vec<JobKind> {
+    if admin_system("task:read").decide(principal) != Decision::Allow {
+        return Vec::new();
+    }
+    JobKind::ALL
+        .into_iter()
+        .filter(|kind| may_use(principal, *kind))
+        .collect()
 }
 
 const fn group(kind: JobKind) -> TaskGroup {
@@ -106,11 +117,7 @@ async fn overview(
     (): (),
     (): (),
 ) -> Result<JsonReply<AdminTasks>, HttpError> {
-    let principal = context.principal.principal();
-    let kinds: Vec<JobKind> = JobKind::ALL
-        .into_iter()
-        .filter(|kind| may_use(principal, *kind))
-        .collect();
+    let kinds = visible_kinds(context.principal.principal());
     let jobs = context
         .state
         .jobs(&kinds)

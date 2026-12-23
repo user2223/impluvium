@@ -208,7 +208,7 @@ Jobs that ended more than 30 days ago are removed.
 
 If the server was off at that time, it catches up once, about ten minutes after the start.
 
-The administration shows the jobs with their logs under **Tasks** and starts one by hand. The log of the server
+The administration shows the jobs with their logs under **Tasks**, follows them live and starts one by hand. The log of the server
 has the result as well. Two results need attention:
 
 - `Files are missing`: objects have lost their files. Restore `objects` and `trash` from a [backup](backup.md).

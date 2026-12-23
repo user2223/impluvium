@@ -3527,6 +3527,55 @@
       },
       "session_cookie": null
     },
+    "GET /api/v1/events": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "stream",
+          "shape": null,
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "not_applicable"
+      },
+      "head": true,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "GET",
+      "no_store": false,
+      "params": [],
+      "path": "/api/v1/events",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [],
+        "session": "interactive"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": null
+    },
     "GET /api/v1/games/{id}": {
       "answers": [
         {

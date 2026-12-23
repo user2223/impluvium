@@ -281,6 +281,11 @@ mod tests {
                 "/api/v1/admin/task/{id}",
                 "The inherited server sends a task and its log over the socket /api/v1/task.",
             ),
+            (
+                "GET",
+                "/api/v1/events",
+                "The inherited server has a socket for every page that updates itself.",
+            ),
         ];
         for (method, path, reason) in new {
             let key = (method.to_owned(), path.to_owned());
@@ -306,14 +311,14 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 148);
+        assert_eq!(registered.len(), 149);
         assert_eq!(upgrades.len(), 2);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            143
+            144
         );
         assert_eq!(inventory.intersection(&registered).count(), 142);
         assert_eq!(classified.len(), 38);
@@ -332,7 +337,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 4);
+        assert_eq!(new.len(), 5);
     }
 
     #[test]
@@ -456,6 +461,7 @@ mod tests {
                 ("DELETE", "/api/v1/collection/{id}/entry"),
                 ("GET", "/api/v1/companies/{id}"),
                 ("GET", "/api/v1/emoji/{codepoint}"),
+                ("GET", "/api/v1/events"),
                 ("GET", "/api/v1/games/{id}"),
                 ("GET", "/api/v1/news"),
                 ("GET", "/api/v1/news/{id}"),

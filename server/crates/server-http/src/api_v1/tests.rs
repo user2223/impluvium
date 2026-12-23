@@ -34,6 +34,8 @@ mod admin_catalog_tests;
 mod admin_rest_tests;
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
+#[path = "events_tests.rs"]
+mod events_tests;
 #[path = "news_tests.rs"]
 mod news_tests;
 #[path = "tasks_tests.rs"]
@@ -304,7 +306,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 142] = [
+const ROUTES: [(&str, &str, bool); 143] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -349,6 +351,7 @@ const ROUTES: [(&str, &str, bool); 142] = [
     ("GET", "/api/v1/admin/task", false),
     ("POST", "/api/v1/admin/task", false),
     ("GET", "/api/v1/admin/task/{id}", false),
+    ("GET", "/api/v1/events", false),
     ("GET", "/api/v1", true),
     ("GET", "/api/v1/settings", false),
     ("POST", "/api/v1/setup", true),
@@ -449,8 +452,9 @@ const ROUTES: [(&str, &str, bool); 142] = [
     ("DELETE", "/api/v1/admin/library/sources", false),
 ];
 
-/// The routes that have a handler. Their behaviour is tested in `accounts_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 11] = [
+/// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`
+/// and `tasks_tests`.
+const HANDLED: [(&str, &str); 12] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -462,6 +466,7 @@ const HANDLED: [(&str, &str); 11] = [
     ("GET", "/api/v1/admin/task"),
     ("POST", "/api/v1/admin/task"),
     ("GET", "/api/v1/admin/task/{id}"),
+    ("GET", "/api/v1/events"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,

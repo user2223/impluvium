@@ -23,6 +23,7 @@
       { "package": "connectrpc" },
       { "package": "hyper" },
       { "package": "hyper-util" },
+      { "package": "futures-util" },
       { "package": "axum" },
       { "package": "tower" },
       { "package": "tokio" },

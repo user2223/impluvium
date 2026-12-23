@@ -7,6 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 import { advanceSessionContext, sessionContext } from '../../../server/composables/session-context.ts';
 import { failureMessage, failureStatus, failureText, readFailure } from '../../../server/shared/api/error.ts';
+import { retryRegistryRead } from '../../../server/utils/retry-registry-read.ts';
 import { loadRegistryWrapper } from './wrapper.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -32,6 +33,7 @@ async function pageFixture(t, initialResponses = [overview()]) {
   });
   const { $registryFetch } = await loadRegistryWrapper();
   const notices = [];
+  const live = {};
   let inAppContext = false;
   const bindings = {
     $registryFetch, sessionContext, failureMessage, failureStatus, failureText, readFailure,
@@ -51,11 +53,14 @@ async function pageFixture(t, initialResponses = [overview()]) {
       notices.push(data);
     },
     ModalType: { Notification: 'notification' },
+    retryRegistryRead,
+    // The page only says what it loads. The rest has its own tests.
+    useLiveData: (options) => { Object.assign(live, options); },
     ref: (value) => ({ value }),
   };
-  const evaluate = new AsyncFunction(...Object.keys(bindings), `${script}\nreturn { startTask, refresh, tasks };`);
+  const evaluate = new AsyncFunction(...Object.keys(bindings), `${script}\nreturn { startTask, tasks };`);
   const load = () => evaluate(...Object.values(bindings));
-  return { load, responses, requests, notices };
+  return { load, responses, requests, notices, live };
 }
 
 test('the task overview retries a transient GET once and loads the recovered response', async (t) => {
@@ -83,18 +88,21 @@ test('the task overview retries a transient GET once and loads the recovered res
   assert.deepEqual(requests.map(({ method }) => method), ['GET', 'GET']);
 });
 
-test('the overview shows the latest answer after a task has ended and keeps the old one after a failure', async (t) => {
-  const { load, responses } = await pageFixture(t, [overview(['first'])]);
-  const { refresh, tasks } = await load();
-  const slow = Promise.withResolvers();
-  responses.push(() => slow.promise, overview(['latest']));
-  const late = refresh();
-  await refresh();
-  slow.resolve(overview(['outdated']));
-  await late;
+test('the overview stays up to date, also about tasks that it does not know yet', async (t) => {
+  const { load, responses, live } = await pageFixture(t, [overview(['first'])]);
+  const { tasks } = await load();
+  assert.equal(live.loadsItself, true);
+  assert.equal(live.concerns, undefined);
+  const { signal } = new AbortController();
+  responses.push(overview(['latest']));
+  assert.equal(await live.load(signal), false);
   assert.deepEqual(tasks.value.runningTasks, ['latest']);
+  // Without an answer the page stays as it is.
   responses.push(new Response(null, { status: 403 }));
-  await refresh();
+  await assert.rejects(live.load(signal));
+  const ended = new AbortController();
+  responses.push(() => { ended.abort(); return Promise.resolve(overview(['late'])); });
+  await live.load(ended.signal).catch(() => {});
   assert.deepEqual(tasks.value.runningTasks, ['latest']);
 });
 

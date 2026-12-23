@@ -10,6 +10,7 @@ use std::marker::PhantomData;
 use axum::body::{Body, Bytes};
 use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::{HeaderValue, header, request::Parts};
+use axum::response::sse::Sse;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use server_api_types::{ErrorCode, TS};
@@ -578,6 +579,33 @@ impl Reply for EmojiReply {
             self.0,
         )
             .into_response())
+    }
+}
+
+/// An open stream of server-sent events on 200.
+pub struct EventReply(Response);
+impl EventReply {
+    /// Takes the stream together with its comments.
+    pub(crate) fn new<S>(events: Sse<S>) -> Self
+    where
+        Sse<S>: IntoResponse,
+    {
+        Self(events.into_response())
+    }
+}
+impl sealed::Reply for EventReply {}
+impl Reply for EventReply {
+    fn contract(limits: Limits) -> Contract {
+        Contract::new(ResponseKind::Stream, &[200], limits)
+            .response_header(HeaderSpec::CacheControl)
+    }
+    fn encode(self, _origin: &ExternalOrigin) -> Result<Response, HttpError> {
+        let Self(mut response) = self;
+        // Asks nginx to pass every event on at once. The other headers are there.
+        response
+            .headers_mut()
+            .insert("x-accel-buffering", HeaderValue::from_static("no"));
+        Ok(response)
     }
 }
 
