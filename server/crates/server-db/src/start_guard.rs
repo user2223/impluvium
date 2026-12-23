@@ -28,7 +28,8 @@
 //!    An empty database or an interrupted first initialisation is migrated without a backup.
 //! 5. **Initialise or reattach.** See below.
 //! 6. **Confirm.** Instance row, layout, key binding, marker and key are read again and must
-//!    amount to a normal start. Only then [`start`] returns [`Started`].
+//!    amount to a normal start. Then the directories for managed files are created where they
+//!    are missing, and [`start`] returns [`Started`].
 //!
 //! Reading before deciding keeps every refusal free of side effects, and doing the backup after the
 //! decision means no backup is made for a start that will be refused.
@@ -78,6 +79,7 @@ use crate::error::connect_failure;
 use crate::instance::{
     DataMarker, InstanceId, LAYOUT_VERSION, MarkerError, read_marker, write_marker,
 };
+use crate::object_store::prepare_root;
 use crate::{DatabaseUrl, DbError, InitialisationState, MIGRATOR};
 use compatibility::{Format, Recovery};
 use decision::{AppliedMigration, DbFacts, KnownMigration, Plan, classify_migrations, decide};
@@ -237,6 +239,8 @@ pub enum StartError {
     Backup(BackupError),
     /// Applying the migrations failed; the migration connection was closed.
     Migrate(DbError),
+    /// A directory for managed files could not be created in DATA.
+    DataRoot(std::io::ErrorKind),
     /// The lock was not held any more when the start finished.
     OwnershipLost,
     /// Test seam: the start stopped after this step on purpose.
@@ -271,6 +275,12 @@ impl fmt::Display for StartError {
             }
             Self::Backup(error) => write!(f, "backup failed: {error}"),
             Self::Migrate(error) => write!(f, "migration failed: {error}"),
+            Self::DataRoot(kind) => {
+                write!(
+                    f,
+                    "a directory for managed files in DATA is not usable: {kind}"
+                )
+            }
             Self::OwnershipLost => f.write_str("the database lock was lost during the start"),
             Self::InjectedStop(step) => write!(f, "stopped after {step} (test seam)"),
         }
@@ -858,6 +868,10 @@ async fn run_on(
     let format = existing_format(&applied, &facts)?.ok_or(StartError::UnsupportedFormat)?;
     adapter(format)?;
     let (id, layout) = facts.instance.ok_or(IdentityRefusal::Unconfirmed)?;
+    // Only now: an older format has other directories, and a refused start changes nothing.
+    for root in format.roots {
+        prepare_root(options.data_dir, root).map_err(|error| StartError::DataRoot(error.kind()))?;
+    }
     Ok((id, layout, report))
 }
 

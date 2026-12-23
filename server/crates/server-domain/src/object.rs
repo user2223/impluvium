@@ -3,20 +3,12 @@
 
 //! Object purposes and the byte policies enforced at publication.
 
-use core::num::NonZeroU64;
-
 const MIB: u64 = 1024 * 1024;
 const IMAGE_BYTES: u64 = 10 * MIB;
 const SCREENSHOT_BYTES: u64 = 32 * MIB;
 const SAVE_REVISION_BYTES: u64 = 32 * MIB;
 // This is the protocol manifest payload limit. A signed envelope has a separate budget.
 const MANIFEST_PAYLOAD_BYTES: u64 = 536_870_912;
-
-/// The generation of the active bytes and their metadata.
-pub type ObjectGeneration = NonZeroU64;
-
-/// The generation assigned on first publication.
-pub const INITIAL_OBJECT_GENERATION: ObjectGeneration = NonZeroU64::MIN;
 
 stored_values! {
     /// The audience of an object, subject to the associated resource's access policy.
@@ -48,6 +40,22 @@ pub enum ObjectFormat {
 }
 
 impl ObjectFormat {
+    /// How many leading bytes [`of_image`](Self::of_image) needs.
+    pub const SIGNATURE_BYTES: usize = 12;
+
+    /// Recognizes an image by its first bytes.
+    pub fn of_image(start: &[u8]) -> Option<Self> {
+        if start.starts_with(&[0xff, 0xd8, 0xff]) {
+            Some(Self::Jpeg)
+        } else if start.starts_with(b"\x89PNG\r\n\x1a\n") {
+            Some(Self::Png)
+        } else if start.starts_with(b"RIFF") && start.get(8..12) == Some(b"WEBP") {
+            Some(Self::Webp)
+        } else {
+            None
+        }
+    }
+
     pub const fn media_type(self) -> &'static str {
         match self {
             Self::Jpeg => "image/jpeg",
@@ -99,15 +107,13 @@ impl ObjectPurpose {
         }
     }
 
-    /// An eligible replacement still requires current permission for every use of the object.
-    pub const fn allows_replacement(self) -> bool {
+    /// The format of an object with this purpose that starts with these bytes.
+    /// Saves are opaque, and manifests come only from the server itself.
+    pub fn format_of(self, start: &[u8]) -> Option<ObjectFormat> {
         match self {
-            Self::Avatar
-            | Self::CompanyImage
-            | Self::GameImage
-            | Self::ArticleImage
-            | Self::ServerLogo => true,
-            Self::Screenshot | Self::SaveRevision | Self::Manifest => false,
+            Self::SaveRevision => Some(ObjectFormat::OpaqueSave),
+            Self::Manifest => Some(ObjectFormat::ManifestV3Payload),
+            _ => ObjectFormat::of_image(start),
         }
     }
 }
@@ -117,10 +123,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_raster_screenshot_is_immutable() {
-        assert!(ObjectPurpose::Screenshot.allows_format(ObjectFormat::Png));
-        assert!(!ObjectPurpose::Screenshot.allows_replacement());
-        assert!(ObjectPurpose::GameImage.allows_replacement());
+    fn the_first_bytes_decide_the_format_of_an_image() {
+        let webp = b"RIFF\x00\x01\x00\x00WEBPVP8 ";
+        let cases: [(&[u8], Option<ObjectFormat>); 7] = [
+            (b"\xff\xd8\xff\xe0", Some(ObjectFormat::Jpeg)),
+            (b"\x89PNG\r\n\x1a\n\0\0\0\r", Some(ObjectFormat::Png)),
+            (webp, Some(ObjectFormat::Webp)),
+            (&webp[..11], None),
+            (b"RIFF\x00\x01\x00\x00WAVEfmt ", None),
+            (b"<svg xmlns=\"http://www.w3.org/2000/svg\">", None),
+            (b"", None),
+        ];
+        for (start, format) in cases {
+            assert_eq!(ObjectPurpose::Screenshot.format_of(start), format);
+            assert_eq!(ObjectPurpose::Avatar.format_of(start), format);
+        }
+        assert_eq!(
+            ObjectPurpose::SaveRevision.format_of(webp),
+            Some(ObjectFormat::OpaqueSave)
+        );
     }
 
     #[test]
@@ -131,7 +152,6 @@ mod tests {
         assert!(!save.allows_format(ObjectFormat::Png));
         assert!(manifest.allows_format(ObjectFormat::ManifestV3Payload));
         assert!(!manifest.allows_format(ObjectFormat::OpaqueSave));
-        assert!(!save.allows_replacement() && !manifest.allows_replacement());
         assert!(!save.allows_size(0));
         assert!(save.allows_size(32 * MIB));
         assert!(!save.allows_size(32 * MIB + 1));

@@ -223,8 +223,8 @@ async fn a_fresh_database_migrates() {
     .fetch_all(test.db.pool())
     .await
     .expect("the history is readable");
-    assert_eq!(applied, vec![(1, true), (2, true)]);
-    assert_eq!(MIGRATOR.migrations.len(), 2);
+    assert_eq!(applied, vec![(1, true), (2, true), (3, true)]);
+    assert_eq!(MIGRATOR.migrations.len(), 3);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -271,7 +271,7 @@ async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
             .await,
-        2
+        3
     );
 }
 
@@ -327,7 +327,7 @@ async fn migrating_twice_changes_nothing() {
     test.db.migrate().await.expect("the second run is accepted");
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations").await,
-        2
+        3
     );
     assert_eq!(
         test.number("SELECT count(*) FROM instance_identity").await,
@@ -510,24 +510,9 @@ async fn library_keys_include_archived_rows_and_sort_keys_can_repeat() {
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
-async fn stored_object_generation_and_size_are_positive_and_bounded() {
+async fn stored_object_sizes_are_positive_and_bounded() {
     let test = TestDb::migrated().await;
     test.run(INSERT_OBJECT).await;
-    assert_eq!(
-        test.number("SELECT generation::bigint FROM stored_objects")
-            .await,
-        1
-    );
-    test.run("UPDATE stored_objects SET generation = 18446744073709551615")
-        .await;
-    assert_eq!(
-        test.number(
-            "SELECT count(*) FROM stored_objects \
-             WHERE generation = 18446744073709551615 AND size = 1"
-        )
-        .await,
-        1
-    );
     test.run("UPDATE stored_objects SET size = 18446744073709551615")
         .await;
     assert_eq!(
@@ -536,9 +521,6 @@ async fn stored_object_generation_and_size_are_positive_and_bounded() {
         1
     );
     for sql in [
-        "UPDATE stored_objects SET generation = 0",
-        "UPDATE stored_objects SET generation = 1.1",
-        "UPDATE stored_objects SET generation = 18446744073709551616",
         "UPDATE stored_objects SET size = 0",
         "UPDATE stored_objects SET size = 1.1",
         "UPDATE stored_objects SET size = 18446744073709551616",

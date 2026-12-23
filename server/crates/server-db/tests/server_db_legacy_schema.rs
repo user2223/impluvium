@@ -410,12 +410,13 @@ async fn the_fixture_is_not_a_product_migration() {
                 .into_owned()
         })
         .collect();
-    assert_eq!(versions, [1, 2]);
+    assert_eq!(versions, [1, 2, 3]);
     assert_eq!(
         on_disk,
         BTreeSet::from([
             "0001_baseline.sql".to_owned(),
-            "0002_purge_confirmations.sql".to_owned()
+            "0002_purge_confirmations.sql".to_owned(),
+            "0003_immutable_objects.sql".to_owned()
         ]),
         "the product migrations are exactly the files the migrator embeds"
     );

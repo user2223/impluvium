@@ -20,6 +20,7 @@ use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
 mod archive;
 mod lists;
+mod objects;
 mod purge;
 
 const SOURCE: &str = "20000000-0000-0000-0000-000000000001";
@@ -577,10 +578,10 @@ async fn numbers_keep_the_whole_unsigned_range() {
     // The second object stores its numbers with decimal places that are all zero.
     run_model_fixture(
         &test,
-        "INSERT INTO stored_objects (id, generation, sha256, size, mime, purpose, visibility) VALUES \
-            ('50000000-0000-0000-0000-0000000000f1', 18446744073709551615, sha256('large'::bytea), \
+        "INSERT INTO stored_objects (id, sha256, size, mime, purpose, visibility) VALUES \
+            ('50000000-0000-0000-0000-0000000000f1', sha256('large'::bytea), \
                 18446744073709551615, 'application/vnd.example', 'manifest', 'users'), \
-            ('50000000-0000-0000-0000-0000000000f2', 7.000, sha256('scale'::bytea), 5.00, \
+            ('50000000-0000-0000-0000-0000000000f2', sha256('scale'::bytea), 5.00, \
                 'image/png', 'game_image', 'public'); \
          UPDATE versions SET status = 'ready', manifest_object_id = '50000000-0000-0000-0000-0000000000f1', \
             manifest_id = sha256('manifest'::bytea), manifest_format = 3, \
@@ -597,7 +598,7 @@ async fn numbers_keep_the_whole_unsigned_range() {
         .await
         .expect("read the object")
         .expect("the object exists");
-    assert_eq!((large.generation.get(), large.size), (u64::MAX, u64::MAX));
+    assert_eq!(large.size, u64::MAX);
     assert_eq!(large.media_type, "application/vnd.example");
     assert_eq!(large.purpose, ObjectPurpose::Manifest);
     assert_eq!(
@@ -610,7 +611,7 @@ async fn numbers_keep_the_whole_unsigned_range() {
         .await
         .expect("read the object")
         .expect("the object exists");
-    assert_eq!((scaled.generation.get(), scaled.size), (7, 5));
+    assert_eq!(scaled.size, 5);
     let owned = test
         .db
         .object_metadata(object(SAVE_OBJECT))

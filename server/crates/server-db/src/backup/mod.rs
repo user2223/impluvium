@@ -12,7 +12,7 @@
 //! standalone command run it before accepting requests.
 
 mod error;
-mod files;
+pub(crate) mod files;
 mod names;
 mod process;
 mod tree;

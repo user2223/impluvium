@@ -281,15 +281,14 @@ column setup_steps.position rank=3 type=integer notnull=true default= identity= 
 column setup_steps.step_id rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."C"
 column setup_steps.version_id rank=1 type=uuid notnull=true default= identity= generated=
 column setup_steps.working_dir rank=7 type=text notnull=true default=''::text identity= generated= collation=pg_catalog."default"
-column stored_objects.created_at rank=9 type=timestamp with time zone notnull=true default=now() identity= generated=
-column stored_objects.generation rank=2 type=numeric notnull=true default=1 identity= generated=
+column stored_objects.created_at rank=8 type=timestamp with time zone notnull=true default=now() identity= generated=
 column stored_objects.id rank=1 type=uuid notnull=true default= identity= generated=
-column stored_objects.mime rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
-column stored_objects.owner_user_id rank=8 type=uuid notnull=false default= identity= generated=
-column stored_objects.purpose rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
-column stored_objects.sha256 rank=3 type=bytea notnull=true default= identity= generated=
-column stored_objects.size rank=4 type=numeric notnull=true default= identity= generated=
-column stored_objects.visibility rank=7 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column stored_objects.mime rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column stored_objects.owner_user_id rank=7 type=uuid notnull=false default= identity= generated=
+column stored_objects.purpose rank=5 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
+column stored_objects.sha256 rank=2 type=bytea notnull=true default= identity= generated=
+column stored_objects.size rank=3 type=numeric notnull=true default= identity= generated=
+column stored_objects.visibility rank=6 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column ticket_key_generation.created_at rank=4 type=timestamp with time zone notnull=true default=now() identity= generated=
 column ticket_key_generation.generation rank=1 type=bigint notnull=true default= identity= generated=
 column ticket_key_generation.key_id rank=2 type=bytea notnull=true default= identity= generated=
@@ -568,7 +567,6 @@ constraint setup_steps.setup_steps_ck_step_id type=c validated=true CHECK (((oct
 constraint setup_steps.setup_steps_fk_version type=f validated=true FOREIGN KEY (version_id) REFERENCES versions(id) ON DELETE RESTRICT
 constraint setup_steps.setup_steps_pk type=p validated=true PRIMARY KEY (version_id, step_id)
 constraint setup_steps.setup_steps_uq_position type=u validated=true UNIQUE (version_id, "position") DEFERRABLE
-constraint stored_objects.stored_objects_ck_generation type=c validated=true CHECK ((((generation >= (1)::numeric) AND (generation <= '18446744073709551615'::numeric)) AND (generation = trunc(generation))))
 constraint stored_objects.stored_objects_ck_purpose type=c validated=true CHECK ((purpose = ANY (ARRAY['avatar'::text, 'company_image'::text, 'game_image'::text, 'article_image'::text, 'server_logo'::text, 'screenshot'::text, 'save_revision'::text, 'manifest'::text])))
 constraint stored_objects.stored_objects_ck_sha256 type=c validated=true CHECK ((octet_length(sha256) = 32))
 constraint stored_objects.stored_objects_ck_size type=c validated=true CHECK ((((size >= (1)::numeric) AND (size <= '18446744073709551615'::numeric)) AND (size = trunc(size))))

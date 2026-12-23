@@ -1,16 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT trunc(generation)::text AS \"generation!\", sha256, trunc(size)::text AS \"size!\",\n            mime, purpose, visibility, owner_user_id::text AS \"owner?\",\n            (extract(epoch FROM created_at) * 1000000)::bigint AS \"created_at!\"\n        FROM stored_objects WHERE id = $1::text::uuid",
+  "query": "SELECT sha256, trunc(size)::text AS \"size!\",\n            mime, purpose, visibility, owner_user_id::text AS \"owner?\",\n            (extract(epoch FROM created_at) * 1000000)::bigint AS \"created_at!\"\n        FROM stored_objects WHERE id = $1::text::uuid",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "generation!",
-        "type_info": "Text",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 1,
         "name": "sha256",
         "type_info": "Bytea",
         "origin": {
@@ -21,13 +15,13 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "size!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "mime",
         "type_info": "Text",
         "origin": {
@@ -38,7 +32,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "purpose",
         "type_info": "Text",
         "origin": {
@@ -49,7 +43,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -60,13 +54,13 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "owner?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "created_at!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -78,7 +72,6 @@
       ]
     },
     "nullable": [
-      null,
       false,
       null,
       false,
@@ -88,5 +81,5 @@
       null
     ]
   },
-  "hash": "f1b6a2158ff1cdb49a519151fb430d82aa392478933d26a19da2a7ed9e9eab48"
+  "hash": "3092af16e0e3490628a8138c4c06fdc07dd4f4bc58065517271bff646a243df5"
 }

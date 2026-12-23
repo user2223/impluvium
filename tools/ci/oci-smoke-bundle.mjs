@@ -16,11 +16,9 @@ const identityFiles = ['.impluvium-instance', 'instance.key'];
 const sentinel = 'impluvium backup smoke';
 // Turns a current database back into one of the schema before the newest migration.
 const newestMigration = {
-  version: 2,
-  undo: `DROP TABLE purge_confirmations;
-    ALTER TABLE stored_objects ADD CONSTRAINT stored_objects_ck_owner_visibility
-      CHECK (visibility <> 'owner' OR owner_user_id IS NOT NULL);
-    DELETE FROM _sqlx_migrations WHERE version = 2;`,
+  version: 3,
+  undo: `ALTER TABLE stored_objects ADD COLUMN generation numeric NOT NULL DEFAULT 1;
+    DELETE FROM _sqlx_migrations WHERE version = 3;`,
 };
 const tools = '/usr/lib/postgresql/18/bin';
 const libraryName = 'libpq.so.5';
@@ -329,6 +327,7 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     assert.equal(backup.postgres_server_version_num, version);
     assert.match(backup.pg_dump_version, /^pg_dump \(PostgreSQL\) 18\./);
     assert.equal(`${backup.instance_id}:${backup.layout_version}`, initial.identity, 'backup manifest belongs to another instance');
+    assert.equal((await readdir(join(set, 'objects'))).length, 256, 'backup lacks the directories for objects');
     for (const [i, name] of identityFiles.entries()) {
       assert.ok((await readFile(join(set, name))).equals(secrets[i]), `backup ${name} differs`);
       const target = join(restored, name);

@@ -56,9 +56,9 @@ The time is in UTC (`yyyymmddThhmmssZ`). Sets made in the same second get a nume
 
 Each set contains `database.dump` (a full PostgreSQL custom archive), `instance.key`,
 `.impluvium-instance`, and the complete DATA trees registered for the source schema and layout.
-The current development baseline includes the key, marker, and database, including physical source
-and file mappings. Before any managed content is written, its DATA root must be registered for the
-format. This applies to stored objects, server-managed physical version sources, work and trash
+The current format includes the key, marker, database and `objects`, the files of all stored
+objects. Before any other managed content is written, its DATA root must be registered for the
+format. This applies to server-managed physical version sources, work and trash
 files, and protected import files with their mapping data. The full backup set includes each
 registered tree in its entirety, including files without published database records. The database
 dump includes file journals and persistent import state when those features are present.
@@ -182,10 +182,12 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    On PostgreSQL 16, a newer client may report an error for `SET transaction_timeout = 0`. Verify
    the restored data and investigate any other restore error before starting the server.
 3. Copy the key, marker and each registered DATA root from that same set with `cp -a`. The
-   current development baseline uses these two files.
+   current format has the root `objects`. Without it the pictures, saves and screenshots are
+   missing, and the server does not notice that when it starts. Sets of older formats do not
+   have this directory; leave it out for them.
 
    ```sh
-   cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$data/"
+   cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$set/objects" "$data/"
    chmod 600 "$data/instance.key" "$data/.impluvium-instance"
    ```
 
@@ -196,8 +198,8 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    epoch seconds and the timestamp with its fractional part.
 
    ```sh
-   stat --format='%n %s %Y %y' -- "$data/instance.key" "$data/.impluvium-instance"
-   sha256sum -- "$data/instance.key" "$data/.impluvium-instance"
+   find "$data/instance.key" "$data/.impluvium-instance" "$data/objects" -type f \
+     -exec stat --format='%n %s %Y %y' {} + -exec sha256sum {} +
    ```
 
    Calculate `mtime_ns` as the whole epoch seconds times 1,000,000,000 plus the nine fractional

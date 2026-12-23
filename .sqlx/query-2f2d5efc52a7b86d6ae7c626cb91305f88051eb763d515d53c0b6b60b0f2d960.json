@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO stored_objects (id, sha256, size, mime, purpose, visibility, owner_user_id)\n        VALUES ($1::text::uuid, $2, $3::text::numeric, $4, $5, $6, $7::text::uuid)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f2d5efc52a7b86d6ae7c626cb91305f88051eb763d515d53c0b6b60b0f2d960"
+}

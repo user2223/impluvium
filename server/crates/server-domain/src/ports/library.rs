@@ -5,12 +5,13 @@
 
 use std::collections::BTreeMap;
 
+use super::objects::StagedObject;
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
 use crate::data_model::{
     AgeRatingOrganization, GameCompanyRole, GameKind, VersionKind, VersionStatus,
 };
-use crate::object::{ObjectGeneration, ObjectPurpose, ObjectVisibility};
+use crate::object::{ObjectPurpose, ObjectVisibility};
 use crate::record_id::{
     AgeRatingId, CompanyId, GameId, LibrarySourceId, ObjectId, TagId, UserId, VersionId,
 };
@@ -349,12 +350,11 @@ pub struct VersionDetails {
     pub dependencies: Vec<VersionId>,
 }
 
-/// What is recorded about a stored object. Reading its bytes takes a further
-/// step that keeps them and this record on the same generation.
+/// What is recorded about a stored object. None of it ever changes, except
+/// that the object of a deleted account loses its owner.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectMetadata {
     pub id: ObjectId,
-    pub generation: ObjectGeneration,
     pub sha256: [u8; 32],
     pub size: u64,
     pub media_type: String,
@@ -502,6 +502,10 @@ pub trait LibraryTransaction: Send {
         id: VersionId,
         sort_key: &'a str,
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
+
+    /// Records an uploaded object. Its file stays once the transaction is
+    /// committed and is removed when the transaction ends in any other way.
+    fn add_object(&mut self, object: StagedObject) -> BoxFuture<'_, Result<ObjectId, StoreError>>;
 
     /// Archives a record, which hides it and everything below it. Nothing is
     /// deleted, neither files nor what users have stored for a game. A record

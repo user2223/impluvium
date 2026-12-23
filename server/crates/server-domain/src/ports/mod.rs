@@ -8,6 +8,7 @@ use core::fmt;
 use std::error::Error;
 
 pub mod library;
+pub mod objects;
 pub mod purge;
 
 /// Microseconds since the Unix epoch.

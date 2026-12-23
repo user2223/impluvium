@@ -26,6 +26,7 @@ use server_domain::ports::library::{
     LibraryTransaction, LibraryWriter, ListWindow, NewGame, NewVersion, ObjectMetadata,
     SortDirection, Version, VersionDetails,
 };
+use server_domain::ports::objects::{Removal, StagedObject};
 use server_domain::ports::purge::{
     PurgeOutcome, PurgePreview, PurgeStore, PurgeTarget, PurgeToken,
 };
@@ -122,6 +123,10 @@ impl Database {
         purge::tables(target)
     }
 
+    pub(crate) async fn new_object_id(&self) -> Result<ObjectId, StoreError> {
+        objects::new_id(self.pool()).await
+    }
+
     /// A transaction in which every query sees the same state of the database.
     async fn snapshot(&self) -> Result<Transaction<'static, Postgres>, StoreError> {
         self.pool()
@@ -179,6 +184,7 @@ impl Database {
         Ok(WriteTransaction {
             transaction: self.pool().begin_with(begin).await.map_err(failure)?,
             usable: true,
+            staged: Vec::new(),
             _permit: permit,
         })
     }
@@ -293,6 +299,8 @@ pub struct WriteTransaction {
     /// answers the commit of a failed transaction with success and rolls it
     /// back, so the failure has to be remembered here.
     usable: bool,
+    /// The objects recorded so far. Their files go when this is dropped.
+    staged: Vec<StagedObject>,
     _permit: WritePermit,
 }
 
@@ -324,22 +332,29 @@ impl WriteTransaction {
     ///
     /// A commit that has begun runs to its end, also when the caller stops
     /// waiting for it. Until then it keeps its write access.
-    pub async fn commit(self) -> Result<(), StoreError> {
+    pub async fn commit(mut self) -> Result<(), StoreError> {
         if !self.usable {
             return Err(StoreError::Failed);
         }
+        // From here on the files stay, unless the commit is clearly refused.
+        // That is decided where the commit runs, also when nobody waits for it.
+        let files: Vec<Removal> = std::mem::take(&mut self.staged)
+            .into_iter()
+            .filter_map(StagedObject::keep)
+            .collect();
         let commit = tokio::spawn(async move {
             let Self {
                 transaction,
                 _permit,
                 ..
             } = self;
-            transaction.commit().await
+            let result = transaction.commit().await.map_err(commit_failure);
+            if !matches!(result, Ok(()) | Err(StoreError::OutcomeUnknown)) {
+                files.into_iter().for_each(|remove| remove());
+            }
+            result
         });
-        match commit.await {
-            Ok(result) => result.map_err(commit_failure),
-            Err(_) => Err(StoreError::OutcomeUnknown),
-        }
+        commit.await.unwrap_or(Err(StoreError::OutcomeUnknown))
     }
 }
 
@@ -471,6 +486,15 @@ impl LibraryTransaction for WriteTransaction {
         Box::pin(step!(self, |connection| versions::set_sort_key(
             connection, id, sort_key
         )))
+    }
+
+    fn add_object(&mut self, object: StagedObject) -> BoxFuture<'_, Result<ObjectId, StoreError>> {
+        Box::pin(async move {
+            let id = objects::insert(self.start_step()?, &object).await?;
+            self.staged.push(object);
+            self.usable = true;
+            Ok(id)
+        })
     }
 
     fn archive(&mut self, record: ArchivableRecord) -> BoxFuture<'_, Result<Change, StoreError>> {

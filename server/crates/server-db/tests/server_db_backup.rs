@@ -192,6 +192,9 @@ struct Instance {
     _drop: DropDatabase,
 }
 
+/// The file of an object. No record refers to it, and it is backed up all the same.
+const OBJECT: &str = "50000000-0000-0000-0000-000000000001";
+
 impl Instance {
     async fn new() -> Self {
         let (url, _name, guard) = create_database().await;
@@ -240,6 +243,9 @@ impl Instance {
             },
         )
         .unwrap();
+        let shard = data.join("objects/50");
+        fs::create_dir_all(&shard).expect("a directory for objects");
+        fs::write(shard.join(OBJECT), "picture").expect("an object");
         Self {
             url,
             data,
@@ -370,13 +376,17 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
             ".impluvium-instance",
             "database.dump",
             "instance.key",
-            "manifest.json"
+            "manifest.json",
+            "objects"
         ]
     );
+    let object = set.path.join("objects/50").join(OBJECT);
+    assert_eq!(fs::read(&object).unwrap(), b"picture");
     assert_eq!(mode(&backups), 0o700);
     assert_eq!(mode(&set.path), 0o700);
     for file in entries(&set.path) {
-        assert_eq!(mode(&set.path.join(&file)), 0o600, "{file}");
+        let expected = if file == "objects" { 0o700 } else { 0o600 };
+        assert_eq!(mode(&set.path.join(&file)), expected, "{file}");
     }
     assert_eq!(
         fs::read(set.path.join("instance.key")).unwrap(),
@@ -606,6 +616,18 @@ async fn four_pre_migration_backups_keep_the_three_newest_and_every_manual_set()
     expected.push(manual.name);
     expected.sort();
     assert_eq!(entries(&instance.data.join("backups")), expected);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL) and the PostgreSQL client tools"]
+async fn a_missing_object_directory_fails_the_backup() {
+    let instance = Instance::new().await;
+    fs::remove_dir_all(instance.data.join("objects")).unwrap();
+    let owner = instance.context(BackupKind::Manual, &DatabaseUrl::new(&instance.url));
+    let result = backup_manual(&owner.with(&instance, None), &public_keys()).await;
+    assert!(matches!(result, Err(StartError::Backup(_))));
+    let backups = instance.data.join("backups");
+    assert!(!backups.exists() || entries(&backups).is_empty());
 }
 
 #[tokio::test(flavor = "current_thread")]
