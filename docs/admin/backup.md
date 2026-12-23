@@ -56,10 +56,10 @@ The time is in UTC (`yyyymmddThhmmssZ`). Sets made in the same second get a nume
 
 Each set contains `database.dump` (a full PostgreSQL custom archive), `instance.key`,
 `.impluvium-instance`, and the complete DATA trees registered for the source schema and layout.
-The current format includes the key, marker, database and `objects`, the files of all stored
-objects. Before any other managed content is written, its DATA root must be registered for the
-format. This applies to server-managed physical version sources, work and trash
-files, and protected import files with their mapping data. The full backup set includes each
+The current format includes the key, marker, database, `objects` with the files of all stored
+objects, and `trash` with the files of unused objects until their final removal. Before any other
+managed content is written, its DATA root must be registered for the format. This applies to
+server-managed physical version sources and protected import files with their mapping data. The full backup set includes each
 registered tree in its entirety, including files without published database records. The database
 dump includes file journals and persistent import state when those features are present.
 Back up every external read-only library source separately, including when it sits under DATA.
@@ -182,12 +182,12 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    On PostgreSQL 16, a newer client may report an error for `SET transaction_timeout = 0`. Verify
    the restored data and investigate any other restore error before starting the server.
 3. Copy the key, marker and each registered DATA root from that same set with `cp -a`. The
-   current format has the root `objects`. Without it the pictures, saves and screenshots are
-   missing, and the server does not notice that when it starts. Sets of older formats do not
-   have this directory; leave it out for them.
+   current format has the roots `objects` and `trash`. Without `objects` the pictures, saves and
+   screenshots are missing, and the server does not notice that when it starts. Sets of older
+   formats lack one or both directories; leave out what is not there.
 
    ```sh
-   cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$set/objects" "$data/"
+   cp -a -- "$set/instance.key" "$set/.impluvium-instance" "$set/objects" "$set/trash" "$data/"
    chmod 600 "$data/instance.key" "$data/.impluvium-instance"
    ```
 
@@ -198,7 +198,8 @@ For a format 1 set, follow the backup instructions for the binary that wrote it.
    epoch seconds and the timestamp with its fractional part.
 
    ```sh
-   find "$data/instance.key" "$data/.impluvium-instance" "$data/objects" -type f \
+   find "$data/instance.key" "$data/.impluvium-instance" "$data/objects" \
+     "$data/trash" -type f \
      -exec stat --format='%n %s %Y %y' {} + -exec sha256sum {} +
    ```
 

@@ -9,6 +9,8 @@
 //! always has its complete file, and a crash can only leave a file without a
 //! record. Files never change afterwards, which is why readers need no lock.
 
+mod cleanup;
+
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -22,12 +24,15 @@ use server_domain::ports::objects::{
 };
 use server_domain::record_id::ObjectId;
 use sha2::{Digest, Sha256};
+use tokio::sync::Mutex;
 
 use crate::backup::files::{create_new_private, create_private_dir, sync_dir};
 use crate::pool::Database;
 
 /// The directory of the objects in the data directory.
 pub(crate) const OBJECTS_DIR: &str = "objects";
+/// The directory for the files of unused objects until their final removal.
+pub(crate) const TRASH_DIR: &str = "trash";
 
 /// The number of bytes handed out at a time.
 const PART_BYTES: usize = 64 * 1024;
@@ -295,23 +300,32 @@ fn open_file(path: &Path, size: u64) -> Result<Option<File>, ObjectError> {
     }
 }
 
+/// The place of an object below the directory of the objects.
+fn file_name(id: ObjectId) -> PathBuf {
+    let name = id.to_string();
+    Path::new(&name[..2]).join(&name)
+}
+
 /// The stored objects of an instance. The start has created the directories.
+#[derive(Clone)]
 pub struct FileObjectStore {
     db: Database,
-    root: PathBuf,
+    data: PathBuf,
+    /// Held by the one cleanup that may run at a time.
+    cleanup: Arc<Mutex<()>>,
 }
 
 impl FileObjectStore {
     pub fn new(db: Database, data_dir: &Path) -> Self {
         Self {
             db,
-            root: data_dir.join(OBJECTS_DIR),
+            data: data_dir.to_owned(),
+            cleanup: Arc::default(),
         }
     }
 
     fn path(&self, id: ObjectId) -> PathBuf {
-        let name = id.to_string();
-        self.root.join(&name[..2]).join(name)
+        self.data.join(OBJECTS_DIR).join(file_name(id))
     }
 }
 

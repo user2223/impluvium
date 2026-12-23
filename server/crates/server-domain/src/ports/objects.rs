@@ -172,3 +172,56 @@ pub trait ObjectStore: Send + Sync {
         id: ObjectId,
     ) -> BoxFuture<'_, Result<Option<Box<dyn ObjectContent>>, ObjectError>>;
 }
+
+/// Whether an unusually large cleanup may go ahead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CleanupLimit {
+    /// Trash nothing if more than 50 objects and more than a fifth of all of
+    /// them would go. That much points to a mistake.
+    Respect,
+    /// A person has confirmed this cleanup.
+    Ignore,
+}
+
+/// A number of things and the names of the first few.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Listing {
+    pub count: u64,
+    pub first: Vec<String>,
+}
+
+impl Listing {
+    /// The largest number of names that are kept.
+    pub const NAMES: usize = 20;
+
+    pub fn add(&mut self, name: &str) {
+        self.count += 1;
+        if self.first.len() < Self::NAMES {
+            self.first.push(name.to_owned());
+        }
+    }
+}
+
+/// What a cleanup did and found.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CleanupReport {
+    /// Unused objects whose record is gone and whose file is now in the trash.
+    pub trashed: u64,
+    /// Objects whose time in the trash was over and whose file is gone.
+    pub removed: u64,
+    /// The number of unused objects, if the limit kept them.
+    pub held_back: Option<u64>,
+    /// Objects without their file.
+    pub lost: Listing,
+    /// Files that belong to no object. They are never removed.
+    pub unknown: Listing,
+}
+
+/// Removes objects that nothing refers to any more.
+pub trait ObjectCleanup: Send + Sync {
+    /// Completes earlier cleanups, moves unused objects that are older than
+    /// seven days to the trash, and compares the files with the records. After
+    /// 14 days in the trash a file is removed for good. One run waits for
+    /// another, and an interrupted one is completed by the next.
+    fn clean_up(&self, limit: CleanupLimit) -> BoxFuture<'_, Result<CleanupReport, ObjectError>>;
+}

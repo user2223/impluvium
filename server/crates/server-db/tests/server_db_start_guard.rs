@@ -409,7 +409,7 @@ async fn a_fresh_start_initialises_and_the_second_start_is_normal() {
 
     let first = started(&db, &data, &keys).await;
     assert_eq!(first.report.kind, StartKind::FirstInitialisation);
-    assert_eq!(first.report.applied_migrations, [1, 2, 3]);
+    assert_eq!(first.report.applied_migrations, [1, 2, 3, 4]);
     assert_eq!(first.report.backup, BackupReport::NotNeeded);
     assert_eq!(
         first
@@ -768,7 +768,7 @@ async fn an_empty_database_with_a_data_directory_needs_the_explicit_reattach() {
     assert_eq!(attached.report.kind, StartKind::Reattached);
     assert_eq!(attached.report.consequences.len(), 3);
     assert_eq!(attached.instance_id, id);
-    assert_eq!(attached.report.applied_migrations, [1, 2, 3]);
+    assert_eq!(attached.report.applied_migrations, [1, 2, 3, 4]);
     assert_eq!(
         new_db
             .text("SELECT instance_id::text FROM instance_identity")
@@ -855,16 +855,16 @@ async fn an_instance_of_the_previous_schema_is_backed_up_and_upgraded() {
     let keys = FakeKeys::absent(material_a());
     let id = initialise(&db, &data, &keys).await;
     // Undoes the newest migration, which leaves an instance of the one before. It had no
-    // directory for objects.
+    // trash.
     db.run_script(
-        "ALTER TABLE stored_objects ADD COLUMN generation numeric NOT NULL DEFAULT 1;
-         DELETE FROM _sqlx_migrations WHERE version = 3;
+        "DROP TABLE trashed_objects;
+         DELETE FROM _sqlx_migrations WHERE version = 4;
          INSERT INTO users (id, username, username_normalized, email, display_name, updated_at)
              VALUES (gen_random_uuid(), 'Ada', 'ada', 'ada@example.test', 'Ada', now());",
     )
     .await;
 
-    fs::remove_dir_all(data.path().join("objects")).expect("the start had created it");
+    fs::remove_dir(data.path().join("trash")).expect("the start had created it");
     // A backup copies the key file, which the other tests keep in memory.
     let key_file = data.path().join("instance.key");
     fs::write(&key_file, material_a().1).expect("the key file is written");
@@ -877,13 +877,14 @@ async fn an_instance_of_the_previous_schema_is_backed_up_and_upgraded() {
         .unwrap_or_else(|error| panic!("the upgrade was refused: {error}"));
     assert_eq!(upgraded.instance_id, id);
     assert_eq!(upgraded.report.kind, StartKind::Normal);
-    assert_eq!(upgraded.report.applied_migrations, [3]);
+    assert_eq!(upgraded.report.applied_migrations, [4]);
     let BackupReport::Created { name } = &upgraded.report.backup else {
         panic!("no backup: {:?}", upgraded.report.backup);
     };
-    assert!(name.starts_with("pre-2-3-"), "{name}");
+    assert!(name.starts_with("pre-3-4-"), "{name}");
     let set = data.path().join("backups").join(name);
-    assert!(set.is_dir() && !set.join("objects").exists());
+    assert!(set.join("objects").is_dir() && !set.join("trash").exists());
+    assert!(data.path().join("trash").is_dir());
     let shards = fs::read_dir(data.path().join("objects")).expect("the directory for objects");
     assert_eq!(shards.count(), 256);
     assert_eq!(db.text("SELECT username FROM users").await, "Ada");
@@ -911,7 +912,7 @@ async fn unknown_schema_and_layout_combinations_are_refused_even_with_backups_of
         start(&options).await,
         Err(StartError::UnsupportedFormat)
     ));
-    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 3);
+    assert_eq!(db.number("SELECT count(*) FROM _sqlx_migrations").await, 4);
     db.run("UPDATE instance_identity SET layout_version = 1")
         .await;
 

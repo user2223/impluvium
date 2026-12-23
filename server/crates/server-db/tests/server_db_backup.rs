@@ -26,12 +26,14 @@ use server_db::backup::{
     BackupContext, BackupError, BackupKind, BackupMode, BackupOutcome, ToolFailure, ToolPaths,
     backup_before_migration, backup_manual,
 };
+use server_db::domain::ports::objects::{CleanupLimit, CleanupReport, ObjectCleanup, ObjectStore};
+use server_db::domain::record_id::ObjectId;
 use server_db::instance::{DataMarker, InstanceId, LAYOUT_VERSION, read_marker, write_marker};
 use server_db::start_guard::{
     IdentityRefusal, InstanceKeys, KeyError, LoadedKeys, PublicKeys, StartError, StartKind,
     StartOptions, start,
 };
-use server_db::{Database, DatabaseUrl, PoolOptions};
+use server_db::{Database, DatabaseUrl, FileObjectStore, PoolOptions};
 use sha2::{Digest, Sha256};
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 
@@ -192,8 +194,9 @@ struct Instance {
     _drop: DropDatabase,
 }
 
-/// The file of an object. No record refers to it, and it is backed up all the same.
+/// The files of an object and of one in the trash.
 const OBJECT: &str = "50000000-0000-0000-0000-000000000001";
+const TRASHED: &str = "50000000-0000-0000-0000-000000000002";
 
 impl Instance {
     async fn new() -> Self {
@@ -226,6 +229,15 @@ impl Instance {
         .execute(db.pool())
         .await
         .expect("the instance is marked complete");
+        sqlx::raw_sql(AssertSqlSafe(format!(
+            "INSERT INTO stored_objects (id, sha256, size, mime, purpose, visibility)
+                VALUES ('{OBJECT}', sha256('picture'), 7, 'image/png', 'game_image', 'public');
+             UPDATE server_settings SET logo_object_id = '{OBJECT}';
+             INSERT INTO trashed_objects VALUES ('{TRASHED}', sha256('old picture'), 11, now());"
+        )))
+        .execute(db.pool())
+        .await
+        .expect("the objects are recorded");
         db.close().await;
 
         let data = std::env::temp_dir().join(unique("impluvium-backup-data"));
@@ -246,6 +258,8 @@ impl Instance {
         let shard = data.join("objects/50");
         fs::create_dir_all(&shard).expect("a directory for objects");
         fs::write(shard.join(OBJECT), "picture").expect("an object");
+        fs::create_dir(data.join("trash")).expect("the trash");
+        fs::write(data.join("trash").join(TRASHED), "old picture").expect("a trashed object");
         Self {
             url,
             data,
@@ -377,7 +391,8 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
             "database.dump",
             "instance.key",
             "manifest.json",
-            "objects"
+            "objects",
+            "trash"
         ]
     );
     let object = set.path.join("objects/50").join(OBJECT);
@@ -385,7 +400,8 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
     assert_eq!(mode(&backups), 0o700);
     assert_eq!(mode(&set.path), 0o700);
     for file in entries(&set.path) {
-        let expected = if file == "objects" { 0o700 } else { 0o600 };
+        let directory = file == "objects" || file == "trash";
+        let expected = if directory { 0o700 } else { 0o600 };
         assert_eq!(mode(&set.path.join(&file)), expected, "{file}");
     }
     assert_eq!(
@@ -440,6 +456,8 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
         .arg("-a")
         .arg(set.path.join("instance.key"))
         .arg(set.path.join(".impluvium-instance"))
+        .arg(set.path.join("objects"))
+        .arg(set.path.join("trash"))
         .arg(&restored_data)
         .status()
         .expect("cp starts");
@@ -486,6 +504,7 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
         Some("23514")
     );
     restored.close().await;
+    let restored_database = connect(&restored_url).await;
     let restored_url = DatabaseUrl::new(restored_url);
     let adapter = FixtureKeys(&restored_data);
     let restored = start(&StartOptions::new(&restored_url, &restored_data, &adapter))
@@ -493,6 +512,14 @@ async fn a_manual_backup_restores_and_operator_sets_require_a_readable_archive()
         .expect("the restored instance starts");
     assert_eq!(restored.report.kind, StartKind::Normal);
     restored.owner.release().await;
+
+    // Every object and the trash are complete again, and the cleanup goes on.
+    let store = FileObjectStore::new(restored_database, &restored_data);
+    let report = store.clean_up(CleanupLimit::Respect).await;
+    assert_eq!(report, Ok(CleanupReport::default()));
+    let id = ObjectId::parse(OBJECT).expect("an object id");
+    let mut object = store.open(id).await.expect("open").expect("the object");
+    assert_eq!(object.next().await, Ok(Some(b"picture".to_vec())));
 
     assert_operator_archive_readability(&instance).await;
 }

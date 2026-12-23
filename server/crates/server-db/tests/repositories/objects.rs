@@ -14,29 +14,29 @@ use server_db::domain::ports::objects::{NewObject, ObjectError, ObjectStore, Sta
 use super::*;
 
 /// A data directory as the start prepares it, removed at the end.
-struct DataDir(PathBuf);
+pub(super) struct DataDir(pub(super) PathBuf);
 
 impl DataDir {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let name = format!("impluvium_objects_{}", unique_suffix());
         let path = std::env::temp_dir().join(name);
         for shard in 0..=u8::MAX {
             fs::create_dir_all(path.join(format!("objects/{shard:02x}"))).expect("a shard");
         }
+        fs::create_dir(path.join("trash")).expect("the trash");
         Self(path)
     }
 
-    fn files(&self) -> Vec<PathBuf> {
+    pub(super) fn files(&self) -> Vec<PathBuf> {
         let list = |path: &Path| {
             let entries = fs::read_dir(path).expect("list a directory");
             entries
                 .map(|entry| entry.expect("an entry").path())
                 .collect::<Vec<_>>()
         };
-        list(&self.0.join("objects"))
-            .iter()
-            .flat_map(|shard| list(shard))
-            .collect()
+        let mut shards = list(&self.0.join("objects"));
+        shards.retain(|shard| shard.is_dir());
+        shards.iter().flat_map(|shard| list(shard)).collect()
     }
 }
 
@@ -60,7 +60,7 @@ fn picture() -> Vec<u8> {
     bytes
 }
 
-async fn stage(store: &dyn ObjectStore) -> StagedObject {
+pub(super) async fn stage(store: &dyn ObjectStore) -> StagedObject {
     let object = NewObject {
         purpose: ObjectPurpose::GameImage,
         visibility: ObjectVisibility::Public,
@@ -73,7 +73,7 @@ async fn stage(store: &dyn ObjectStore) -> StagedObject {
     upload.finish().await.expect("a staged object")
 }
 
-fn icon(id: ObjectId) -> GameImages {
+pub(super) fn icon(id: ObjectId) -> GameImages {
     GameImages {
         icon: Some(id),
         ..GameImages::default()

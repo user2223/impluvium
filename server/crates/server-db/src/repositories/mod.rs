@@ -13,11 +13,13 @@
 //! an earlier time than that writer recorded.
 
 mod games;
-mod objects;
+pub(crate) mod objects;
 mod purge;
 mod sources;
 mod users;
 mod versions;
+
+use std::collections::HashSet;
 
 use server_domain::credential::BoxFuture;
 use server_domain::ports::library::{
@@ -26,7 +28,7 @@ use server_domain::ports::library::{
     LibraryTransaction, LibraryWriter, ListWindow, NewGame, NewVersion, ObjectMetadata,
     SortDirection, Version, VersionDetails,
 };
-use server_domain::ports::objects::{Removal, StagedObject};
+use server_domain::ports::objects::{CleanupLimit, Removal, StagedObject};
 use server_domain::ports::purge::{
     PurgeOutcome, PurgePreview, PurgeStore, PurgeTarget, PurgeToken,
 };
@@ -125,6 +127,37 @@ impl Database {
 
     pub(crate) async fn new_object_id(&self) -> Result<ObjectId, StoreError> {
         objects::new_id(self.pool()).await
+    }
+
+    pub(crate) async fn trashed_objects(&self) -> Result<Vec<objects::Trashed>, StoreError> {
+        objects::trashed(self.pool()).await
+    }
+
+    pub(crate) async fn forget_trashed(&self, ids: &[ObjectId]) -> Result<u64, StoreError> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        let mut transaction = self.begin_write().await?;
+        let count = objects::forget(&mut transaction.transaction, &ids).await?;
+        transaction.commit().await?;
+        Ok(count)
+    }
+
+    pub(crate) async fn object_names(
+        &self,
+    ) -> Result<(HashSet<String>, HashSet<String>), StoreError> {
+        objects::names(self.pool()).await
+    }
+
+    pub(crate) async fn trash_unused_objects(
+        &self,
+        limit: CleanupLimit,
+    ) -> Result<objects::Trashing, StoreError> {
+        let mut transaction = self.begin_exclusive_write().await?;
+        let outcome = objects::trash_unused(&mut transaction.transaction, limit).await?;
+        transaction.commit().await?;
+        Ok(outcome)
     }
 
     /// A transaction in which every query sees the same state of the database.

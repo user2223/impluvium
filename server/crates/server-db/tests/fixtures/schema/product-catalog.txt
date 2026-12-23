@@ -303,6 +303,10 @@ column totp_credentials.user_id rank=1 type=uuid notnull=true default= identity=
 column totp_recovery_codes.code_hash rank=2 type=bytea notnull=true default= identity= generated=
 column totp_recovery_codes.consumed_at rank=3 type=timestamp with time zone notnull=false default= identity= generated=
 column totp_recovery_codes.user_id rank=1 type=uuid notnull=true default= identity= generated=
+column trashed_objects.id rank=1 type=uuid notnull=true default= identity= generated=
+column trashed_objects.sha256 rank=2 type=bytea notnull=true default= identity= generated=
+column trashed_objects.size rank=3 type=numeric notnull=true default= identity= generated=
+column trashed_objects.trashed_at rank=4 type=timestamp with time zone notnull=true default= identity= generated=
 column user_group_memberships.group_id rank=1 type=uuid notnull=true default= identity= generated=
 column user_group_memberships.user_id rank=2 type=uuid notnull=true default= identity= generated=
 column user_groups.created_at rank=4 type=timestamp with time zone notnull=true default= identity= generated=
@@ -587,6 +591,9 @@ constraint totp_credentials.totp_credentials_pk type=p validated=true PRIMARY KE
 constraint totp_recovery_codes.totp_recovery_codes_ck_hash type=c validated=true CHECK ((octet_length(code_hash) = 32))
 constraint totp_recovery_codes.totp_recovery_codes_fk_factor type=f validated=true FOREIGN KEY (user_id) REFERENCES totp_credentials(user_id) ON DELETE RESTRICT
 constraint totp_recovery_codes.totp_recovery_codes_pk type=p validated=true PRIMARY KEY (user_id, code_hash)
+constraint trashed_objects.trashed_objects_ck_sha256 type=c validated=true CHECK ((octet_length(sha256) = 32))
+constraint trashed_objects.trashed_objects_ck_size type=c validated=true CHECK ((((size >= (1)::numeric) AND (size <= '18446744073709551615'::numeric)) AND (size = trunc(size))))
+constraint trashed_objects.trashed_objects_pk type=p validated=true PRIMARY KEY (id)
 constraint user_group_memberships.user_group_memberships_fk_group type=f validated=true FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE RESTRICT
 constraint user_group_memberships.user_group_memberships_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 constraint user_group_memberships.user_group_memberships_pk type=p validated=true PRIMARY KEY (group_id, user_id)
@@ -819,6 +826,7 @@ index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_pk ON publ
 index ticket_key_generation CREATE UNIQUE INDEX ticket_key_generation_uq_switch_at ON public.ticket_key_generation USING btree (switch_at)
 index totp_credentials CREATE UNIQUE INDEX totp_credentials_pk ON public.totp_credentials USING btree (user_id)
 index totp_recovery_codes CREATE UNIQUE INDEX totp_recovery_codes_pk ON public.totp_recovery_codes USING btree (user_id, code_hash)
+index trashed_objects CREATE UNIQUE INDEX trashed_objects_pk ON public.trashed_objects USING btree (id)
 index user_group_memberships CREATE INDEX user_group_memberships_ix_user ON public.user_group_memberships USING btree (user_id)
 index user_group_memberships CREATE UNIQUE INDEX user_group_memberships_pk ON public.user_group_memberships USING btree (group_id, user_id)
 index user_groups CREATE UNIQUE INDEX user_groups_pk ON public.user_groups USING btree (id)
@@ -882,6 +890,7 @@ relation r stored_objects persistence=p rls=false options=
 relation r ticket_key_generation persistence=p rls=false options=
 relation r totp_credentials persistence=p rls=false options=
 relation r totp_recovery_codes persistence=p rls=false options=
+relation r trashed_objects persistence=p rls=false options=
 relation r user_group_memberships persistence=p rls=false options=
 relation r user_groups persistence=p rls=false options=
 relation r users persistence=p rls=false options=

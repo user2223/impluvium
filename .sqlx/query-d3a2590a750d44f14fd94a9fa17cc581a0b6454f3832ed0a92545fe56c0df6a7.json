@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.id::text AS \"id!\" FROM stored_objects o\n        WHERE o.created_at < now() - interval '7 days'\n            AND NOT EXISTS (SELECT 1 FROM articles r WHERE r.image_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM companies r WHERE r.banner_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM companies r WHERE r.logo_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM game_images r WHERE r.object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM games r WHERE r.banner_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM games r WHERE r.cover_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM games r WHERE r.icon_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM save_slot_revisions r WHERE r.object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM screenshots r WHERE r.object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM server_settings r WHERE r.logo_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM users r WHERE r.avatar_object_id = o.id)\n            AND NOT EXISTS (SELECT 1 FROM versions r WHERE r.manifest_object_id = o.id)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d3a2590a750d44f14fd94a9fa17cc581a0b6454f3832ed0a92545fe56c0df6a7"
+}

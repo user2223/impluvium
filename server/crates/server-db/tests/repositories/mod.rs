@@ -19,6 +19,7 @@ use server_db::domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId}
 use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 
 mod archive;
+mod cleanup;
 mod lists;
 mod objects;
 mod purge;

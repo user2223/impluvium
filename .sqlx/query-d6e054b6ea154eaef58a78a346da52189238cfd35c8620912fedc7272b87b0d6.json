@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH unused AS (\n            DELETE FROM stored_objects WHERE id = ANY ($1::text[]::uuid[]) RETURNING id, sha256, size\n        )\n        INSERT INTO trashed_objects (id, sha256, size, trashed_at)\n        SELECT id, sha256, size, clock_timestamp() FROM unused",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6e054b6ea154eaef58a78a346da52189238cfd35c8620912fedc7272b87b0d6"
+}

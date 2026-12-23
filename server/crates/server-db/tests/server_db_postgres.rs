@@ -223,8 +223,8 @@ async fn a_fresh_database_migrates() {
     .fetch_all(test.db.pool())
     .await
     .expect("the history is readable");
-    assert_eq!(applied, vec![(1, true), (2, true), (3, true)]);
-    assert_eq!(MIGRATOR.migrations.len(), 3);
+    assert_eq!(applied, vec![(1, true), (2, true), (3, true), (4, true)]);
+    assert_eq!(MIGRATOR.migrations.len(), 4);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -271,7 +271,7 @@ async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
             .await,
-        3
+        4
     );
 }
 
@@ -327,7 +327,7 @@ async fn migrating_twice_changes_nothing() {
     test.db.migrate().await.expect("the second run is accepted");
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations").await,
-        3
+        4
     );
     assert_eq!(
         test.number("SELECT count(*) FROM instance_identity").await,
@@ -393,6 +393,7 @@ async fn the_schema_has_exactly_the_expected_tables() {
             "ticket_key_generation",
             "totp_credentials",
             "totp_recovery_codes",
+            "trashed_objects",
             "user_group_memberships",
             "user_groups",
             "users",

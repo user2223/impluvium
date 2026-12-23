@@ -6,7 +6,7 @@
 use sqlx::PgConnection;
 
 use super::StartError;
-use crate::object_store::OBJECTS_DIR;
+use crate::object_store::{OBJECTS_DIR, TRASH_DIR};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MigrationStamp {
@@ -97,7 +97,27 @@ const OBJECT_FILES: Format = Format {
     ..DOMAIN_BASELINE
 };
 
-const FORMATS: &[Format] = &[DOMAIN_BASELINE, PURGE_CONFIRMATIONS, OBJECT_FILES];
+/// Adds the trash for unused objects.
+const OBJECT_TRASH: Format = Format {
+    migrations: &[
+        BASELINE,
+        PURGE_CONFIRMATIONS.migrations[1],
+        OBJECT_FILES.migrations[2],
+        MigrationStamp {
+            version: 4,
+            checksum: "ec9b82971f2202d9ab51a9f25364ee1369606ca05904c4d022aabd320d9293df425437dfbf4cbafc77632b19250e34cd",
+        },
+    ],
+    roots: &[OBJECTS_DIR, TRASH_DIR],
+    ..DOMAIN_BASELINE
+};
+
+const FORMATS: &[Format] = &[
+    DOMAIN_BASELINE,
+    PURGE_CONFIRMATIONS,
+    OBJECT_FILES,
+    OBJECT_TRASH,
+];
 
 pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {
     let checksum = hex(checksum);
