@@ -28,7 +28,7 @@ const globals = `
     function definePageMeta(meta: { layout: false | "admin" }): void;
     function useHead(head: { title: string }): void;
     function completeSignin(): Promise<void>;
-    function navigateTo(path: string): Promise<void>;
+    function announceSessionChange(): void;
     function useSigninError(): (error: unknown) => Promise<string>;
     function createError(details: { statusCode: number; message?: string; statusMessage?: string; fatal?: boolean; cause?: unknown }): Error;
     const ModalType: { Notification: symbol };

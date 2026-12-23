@@ -112,11 +112,12 @@ pub struct AccountProfile {
     pub avatar: Option<ObjectId>,
 }
 
-/// What everybody may know about the server.
+/// The settings that are not only for administrators.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServerIdentity {
+pub struct InstanceSettings {
     pub name: String,
     pub logo: Option<ObjectId>,
+    pub show_game_panel_text_decoration: bool,
 }
 
 pub trait AccountStore: Send + Sync {
@@ -156,7 +157,13 @@ pub trait AccountStore: Send + Sync {
 
     fn profile(&self, id: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>>;
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>>;
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
+}
+
+/// Removes sessions that open nothing any more.
+pub trait SessionCleanup: Send + Sync {
+    /// Gives the number of sessions that are gone.
+    fn remove_ended_sessions(&self) -> BoxFuture<'_, Result<u64, StoreError>>;
 }
 
 /// A password as somebody typed it.
@@ -177,6 +184,8 @@ pub struct SignInAttempt {
     /// Keep the session for a long time.
     pub remember: bool,
     pub address: IpAddr,
+    /// The address belongs to a proxy, which does not say who is behind it.
+    pub is_proxy: bool,
     /// The session that the browser has so far.
     pub previous: Option<SessionKey>,
 }
@@ -261,7 +270,7 @@ pub trait Accounts: Send + Sync {
 
     fn profile(&self, id: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>>;
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>>;
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
 
 /// A server without accounts, for tests and the list of routes.
@@ -293,7 +302,7 @@ impl Accounts for NoAccounts {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>> {
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 }

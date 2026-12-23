@@ -23,6 +23,7 @@ fn payload(work: &JobWork) -> String {
             CleanupLimit::Respect => json!({}),
             CleanupLimit::Ignore => json!({ IGNORE_LIMIT: true }),
         },
+        JobWork::CleanUpSessions => json!({}),
     }
     .to_string()
 }
@@ -36,6 +37,7 @@ fn work(kind: JobKind, payload: &str) -> Option<JobWork> {
                 _ => CleanupLimit::Respect,
             },
         }),
+        JobKind::CleanUpSessions => Some(JobWork::CleanUpSessions),
     }
 }
 

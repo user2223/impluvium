@@ -4,7 +4,7 @@
 //! Accounts, passwords and sessions: who gets a session, and when it ends.
 
 use server_db::domain::ports::accounts::{
-    AccountStore, NewAccount, NewSession, PasswordRecord, SessionStart,
+    AccountStore, NewAccount, NewSession, PasswordRecord, SessionCleanup, SessionStart,
 };
 use server_db::domain::principal::Role;
 use server_db::domain::record_id::UserId;
@@ -220,6 +220,33 @@ async fn no_session_starts_when_the_account_changed_during_the_check() {
     let profile = test.db.profile(user).await.expect("a lookup");
     let profile = profile.expect("the account");
     assert_eq!((profile.username.as_str(), profile.avatar), ("Ada", None));
-    let server = test.db.server_identity().await.expect("the settings");
+    let server = test.db.instance_settings().await.expect("the settings");
     assert_eq!((server.name.as_str(), server.logo), ("impluvium", None));
+    assert!(server.show_game_panel_text_decoration);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn the_cleanup_removes_only_sessions_that_have_ended() {
+    let (test, _) = with_administrator().await;
+    let record = password(&test, "ada").await.expect("a password");
+    for token in ["open", "expired", "revoked"] {
+        assert_eq!(start(&test, &record, token).await, SessionStart::Started);
+    }
+    let hash = |token: &str| format!("token_hash = sha256('{token}')");
+    test.run(&format!(
+        "UPDATE sessions SET created_at = now() - interval '2 hours', recent_auth_at = NULL,
+            idle_expires_at = now() - interval '1 hour' WHERE {}",
+        hash("expired")
+    ))
+    .await;
+    test.run(&format!(
+        "UPDATE sessions SET revoked_at = now() + interval '1 minute' WHERE {}",
+        hash("revoked")
+    ))
+    .await;
+    assert_eq!(test.db.remove_ended_sessions().await, Ok(2));
+    assert!(is_open(&test, "open").await && is_open(&test, "first").await);
+    assert_eq!(test.number("SELECT count(*) FROM sessions").await, 2);
+    assert_eq!(test.db.remove_ended_sessions().await, Ok(0));
 }

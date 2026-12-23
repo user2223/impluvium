@@ -27,6 +27,8 @@ test('signin checks its generation after fetch resolution before confirming or n
   const user = { value: undefined };
   const navigations = [];
   const requests = [];
+  let announcements = 0;
+  install('announceSessionChange', () => { announcements++; });
   install('useState', () => user);
   install('useRoute', () => ({ query: { redirect: '/admin/users' } }));
   install('useRouter', () => ({ push: async (path) => { navigations.push(path); } }));
@@ -57,6 +59,7 @@ test('signin checks its generation after fetch resolution before confirming or n
     assert.equal(user.value.id, 'signed-in-user');
     assert.equal(sessionContext().session.id, 'signed-in-user');
     assert.deepEqual(navigations, ['/admin/users']);
+    assert.equal(announcements, 3, 'every sign-in tells the other windows');
   } finally {
     advanceSessionContext();
     for (const [name, descriptor] of originals) {
@@ -75,6 +78,7 @@ async function startupFixture(run) {
   const user = { value: undefined };
   const requests = [];
   const navigations = [];
+  install('announceSessionChange', () => {});
   install('useState', () => user);
   install('useRoute', () => ({ query: {} }));
   install('useRouter', () => ({ push: async (path) => { navigations.push(path); } }));
@@ -95,7 +99,7 @@ async function startupFixture(run) {
     install('useUser', helpers.useUser);
     install('initializeUser', helpers.initializeUser);
     const { default: requireUser } = await load('middleware/require-user.global.ts');
-    await run({ ...helpers, requireUser, user, requests, navigations });
+    await run({ ...helpers, install, requireUser, user, requests, navigations });
   } finally {
     advanceSessionContext();
     for (const [name, descriptor] of originals) {
@@ -205,5 +209,44 @@ test('a context change replaces the startup promise and ignores obsolete complet
       await initializeUser();
       assert.equal(requests.length, count);
     }
+  });
+});
+
+test('a sign-in without an account answer starts the application again', async () => {
+  await startupFixture(async ({ completeSignin, install, user }) => {
+    const went = [];
+    install('useRoute', () => ({ query: {} }));
+    install('useRouter', () => ({ push: () => assert.fail('nothing is loaded') }));
+    install('window', { location: { assign: (path) => { went.push(path); } } });
+    install('$registryFetch', async () => { throw new Error('no answer'); });
+    await completeSignin();
+    assert.deepEqual(went, ['/']);
+    assert.equal(user.value, undefined);
+  });
+});
+
+test('a sign-out changes nothing until the server has ended the session', async () => {
+  await startupFixture(async ({ signOut, install, user }) => {
+    const account = { id: 'signed-in-user', admin: true };
+    confirmSessionContext(account);
+    user.value = account;
+    const went = [];
+    let failure = new Error('no answer');
+    install('useRouter', () => ({ push: async (path) => { went.push(path); } }));
+    install('$registryFetch', async (key) => {
+      assert.equal(key, 'POST /api/v1/auth/signout');
+      if (failure) throw failure;
+      return { status: 204, kind: 'empty', headers: {} };
+    });
+    const { generation } = sessionContext();
+    await assert.rejects(signOut(), failure);
+    assert.equal(sessionContext().generation, generation);
+    assert.equal(user.value, account);
+    assert.deepEqual(went, []);
+    failure = undefined;
+    await signOut();
+    assert.equal(sessionContext().session, null);
+    assert.equal(user.value, null);
+    assert.deepEqual(went, ['/auth/signin']);
   });
 });

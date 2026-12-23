@@ -107,7 +107,7 @@ impl AccountStore for FakeStore {
         Box::pin(async { Ok(None) })
     }
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>> {
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 }
@@ -136,6 +136,7 @@ fn attempt(name: &str, password: &str, address: impl Into<IpAddr>) -> SignInAtte
         password: TypedPassword(password.into()),
         remember: false,
         address: address.into(),
+        is_proxy: false,
         previous: None,
     }
 }
@@ -418,5 +419,24 @@ fn an_attempt_goes_on_when_the_browser_gives_up() {
             let taken = locked(&service.0.addresses).take(network, Instant::now());
             assert_eq!(taken, Ok(()));
         }
+    });
+}
+
+#[test]
+fn a_proxy_that_hides_its_visitors_is_reported() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        let reported = || service.0.proxy_reported.load(Ordering::Relaxed);
+        locked(&store.lookups).push_back(Err(StoreError::Unavailable));
+        let _ = service.sign_in(attempt("ada", RIGHT, HOME)).await;
+        assert!(!reported());
+        locked(&store.lookups).push_back(Err(StoreError::Unavailable));
+        let through_proxy = SignInAttempt {
+            is_proxy: true,
+            ..attempt("ada", RIGHT, HOME)
+        };
+        let _ = service.sign_in(through_proxy).await;
+        assert!(reported());
     });
 }

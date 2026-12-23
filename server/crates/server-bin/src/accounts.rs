@@ -17,13 +17,14 @@ mod passwords;
 use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, AccountStore, Accounts, NewAccount, NewSession, ServerIdentity,
+    AccountField, AccountProfile, AccountStore, Accounts, InstanceSettings, NewAccount, NewSession,
     SessionKey, SessionStart, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
     TypedPassword,
 };
@@ -105,6 +106,8 @@ struct Inner {
     name_keys: RandomState,
     /// Present until there is an administrator.
     setup_code: Mutex<Option<String>>,
+    /// The log has said that a proxy hides the addresses.
+    proxy_reported: AtomicBool,
     external: String,
     console: Console,
 }
@@ -166,6 +169,7 @@ impl AccountService {
             names: Mutex::new(Limit::new(PER_ACCOUNT.0, PER_ACCOUNT.1)),
             name_keys: RandomState::new(),
             setup_code: Mutex::new(setup_code),
+            proxy_reported: AtomicBool::new(false),
             external,
             console,
         })))
@@ -202,6 +206,18 @@ impl Inner {
         }
     }
 
+    /// Everybody behind such a proxy shares the attempts of one address, so a
+    /// single visitor can use them up for all.
+    fn report_proxy(&self, address: IpAddr) {
+        self.console.account_event(
+            Level::Warn,
+            "all visitors behind this proxy share one limit for signing in: list the proxy in \
+             IMPLUVIUM_TRUSTED_PROXIES and let it pass on the address of the visitor",
+            Some(address),
+            None,
+        );
+    }
+
     /// An attempt that nobody could judge does not count.
     fn unavailable(&self, used: &Used, error: &StoreError) -> SignInError {
         self.give_back(used);
@@ -220,9 +236,13 @@ impl Inner {
         };
         // Each attempt counts before it is checked. Otherwise many at the same
         // time would all pass.
-        locked(&self.addresses)
-            .take(used.network, Instant::now())
-            .map_err(|wait| self.too_many(address, wait))?;
+        let taken = locked(&self.addresses).take(used.network, Instant::now());
+        if attempt.is_proxy
+            && (!self.proxy_reported.swap(true, Ordering::Relaxed) || taken.is_err())
+        {
+            self.report_proxy(address);
+        }
+        taken.map_err(|wait| self.too_many(address, wait))?;
 
         let record = if attempt.username.len() > MAX_NAME_BYTES {
             None
@@ -411,8 +431,8 @@ impl Accounts for AccountService {
         self.0.store.profile(id)
     }
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>> {
-        self.0.store.server_identity()
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
+        self.0.store.instance_settings()
     }
 }
 

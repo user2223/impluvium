@@ -74,6 +74,10 @@ async fn admit(state: &GateState, mut request: Request) -> Result<Request, Rejec
     };
     let client_ip = proxy::client_ip(context.proxies(), peer, request.headers())
         .map_err(|_| Reject(ErrorCode::InvalidForwardingHeaders))?;
+    let client = ClientIp {
+        address: client_ip,
+        is_proxy: proxy::is_hidden(context.proxies(), peer, request.headers()),
+    };
     let credential = extract_credential(request.headers(), context.origin())
         .map_err(|_| Reject(ErrorCode::InvalidCredentials))?;
     if state.csrf == Csrf::SameOriginGet {
@@ -103,7 +107,7 @@ async fn admit(state: &GateState, mut request: Request) -> Result<Request, Rejec
         }
         Decision::Forbidden => return Err(Reject(ErrorCode::Forbidden)),
     }
-    request.extensions_mut().insert(ClientIp(client_ip));
+    request.extensions_mut().insert(client);
     request
         .extensions_mut()
         .insert(CurrentPrincipal::new(principal));

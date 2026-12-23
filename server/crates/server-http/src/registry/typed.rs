@@ -294,7 +294,7 @@ impl BodyInput for BinaryBody {
 pub struct ClientAddress;
 impl sealed::Parts for ClientAddress {}
 impl PartsInput for ClientAddress {
-    type Value = std::net::IpAddr;
+    type Value = ClientIp;
     fn describe(contract: Contract) -> Contract {
         contract
     }
@@ -302,7 +302,7 @@ impl PartsInput for ClientAddress {
         parts
             .extensions
             .get::<ClientIp>()
-            .map(|address| address.0)
+            .copied()
             .ok_or_else(|| HttpError::new(ErrorCode::InternalError))
     }
 }

@@ -22,6 +22,8 @@ type Ending = (Vec<JobLogLine>, Result<(), JobFailure>);
 /// One open job after the other, and answers that fail on request.
 #[derive(Default)]
 struct Script {
+    /// The kind of all jobs. The cleanup of objects if nothing else is said.
+    kind: Option<JobKind>,
     waiting: usize,
     running: bool,
     attempts: i32,
@@ -55,7 +57,11 @@ impl JobStore for FakeStore {
         work: &'a JobWork,
         minute: u16,
     ) -> BoxFuture<'a, Result<Option<JobId>, StoreError>> {
-        assert_eq!((*work, minute), (RESPECT, 180));
+        assert_eq!(minute, 180);
+        if *work == JobWork::CleanUpSessions {
+            return Box::pin(async { Ok(None) });
+        }
+        assert_eq!(*work, RESPECT);
         let mut script = self.script();
         script.schedule_checks += 1;
         let due = std::mem::take(&mut script.due);
@@ -63,8 +69,11 @@ impl JobStore for FakeStore {
         Box::pin(async move { Ok(due.then(id)) })
     }
 
-    fn claim(&self, _: JobKind) -> BoxFuture<'_, Result<Option<ClaimedJob>, StoreError>> {
+    fn claim(&self, kind: JobKind) -> BoxFuture<'_, Result<Option<ClaimedJob>, StoreError>> {
         let mut script = self.script();
+        if kind != script.kind.unwrap_or(JobKind::CleanUpObjects) {
+            return Box::pin(async { Ok(None) });
+        }
         if !script.running && script.waiting > 0 {
             script.waiting -= 1;
             script.running = true;
@@ -75,7 +84,10 @@ impl JobStore for FakeStore {
             Some(ClaimedJob {
                 id: id(),
                 attempt: script.attempts,
-                work: RESPECT,
+                work: match kind {
+                    JobKind::CleanUpObjects => RESPECT,
+                    JobKind::CleanUpSessions => JobWork::CleanUpSessions,
+                },
             })
         } else {
             None
@@ -144,6 +156,15 @@ impl ObjectCleanup for FakeCleanup {
     }
 }
 
+struct FakeSessions(Mutex<VecDeque<Result<u64, StoreError>>>);
+
+impl SessionCleanup for FakeSessions {
+    fn remove_ended_sessions(&self) -> BoxFuture<'_, Result<u64, StoreError>> {
+        let answer = self.0.lock().unwrap().pop_front();
+        Box::pin(async move { answer.expect("not more cleanups than answers") })
+    }
+}
+
 fn done() -> Option<Result<CleanupReport, ObjectError>> {
     Some(Ok(CleanupReport::default()))
 }
@@ -152,6 +173,9 @@ fn jobs(store: &Arc<FakeStore>, cleanup: &Arc<FakeCleanup>) -> Arc<Jobs> {
     Arc::new(Jobs {
         store: Arc::clone(store) as Arc<dyn JobStore>,
         cleanup: Arc::clone(cleanup) as Arc<dyn ObjectCleanup>,
+        sessions: Arc::new(FakeSessions(Mutex::new(
+            [Ok(4), Err(StoreError::Unavailable)].into(),
+        ))),
         console: Console::new(LogFormat::Text),
         pace: Pace {
             check: Duration::from_millis(20),
@@ -353,6 +377,21 @@ fn a_cleanup_reports_what_needs_a_person() {
         "Objects without their file: first, second and 3 more"
     );
     assert!(text(3).is_empty());
+}
+
+#[test]
+fn ended_sessions_are_removed_by_a_job_of_its_own() {
+    let store = FakeStore::with(Script {
+        kind: Some(JobKind::CleanUpSessions),
+        waiting: 2,
+        ..Script::default()
+    });
+    let cleanup = FakeCleanup::answering([]);
+    run_until(&jobs(&store, &cleanup), || store.script().ended.len() == 2);
+    let ended = store.script().ended.clone();
+    assert_eq!(ended[0].1, Ok(()));
+    assert_eq!(ended[0].0[0].message, "Ended sessions removed: 4.");
+    assert_eq!(ended[1].1.clone().unwrap_err().code, "cleanup_failed");
 }
 
 #[test]

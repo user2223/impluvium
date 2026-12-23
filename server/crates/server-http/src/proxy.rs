@@ -147,6 +147,14 @@ pub fn client_ip(
     Ok(client)
 }
 
+/// Whether the resolved address is that of a proxy, so that nobody can tell its
+/// visitors apart: a trusted proxy passes no address on, or a proxy that is not
+/// trusted does.
+pub fn is_hidden(trusted: &TrustedProxies, peer: SocketAddr, headers: &HeaderMap) -> bool {
+    let forwarded = headers.contains_key("forwarded") || headers.contains_key("x-forwarded-for");
+    trusted.contains(peer.ip()) != forwarded
+}
+
 fn forwarded_for_chain(headers: &HeaderMap) -> Result<Vec<IpAddr>, ForwardingError> {
     let mut chain = Vec::new();
     for line in headers.get_all("x-forwarded-for") {
@@ -525,5 +533,23 @@ mod tests {
         assert!(host.contains(ip("192.0.2.5")));
         assert!(!host.contains(ip("192.0.2.6")));
         assert!(!host.contains(ip("2001:db8::5")));
+    }
+
+    #[test]
+    fn a_proxy_that_hides_its_visitors_is_noticed() {
+        let trusted = TrustedProxies::new(vec![
+            Network::new("192.0.2.0".parse().unwrap(), 24).unwrap(),
+        ]);
+        let mut forwarded = HeaderMap::new();
+        forwarded.insert("x-forwarded-for", "203.0.113.7".parse().unwrap());
+        for (peer, headers, expected) in [
+            ("192.0.2.1:9", forwarded.clone(), false),
+            ("192.0.2.1:9", HeaderMap::new(), true),
+            ("198.51.100.1:9", forwarded, true),
+            ("198.51.100.1:9", HeaderMap::new(), false),
+        ] {
+            let hidden = is_hidden(&trusted, peer.parse().unwrap(), &headers);
+            assert_eq!(hidden, expected, "{peer}");
+        }
     }
 }

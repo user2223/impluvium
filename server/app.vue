@@ -52,6 +52,7 @@ const stopContext = onSessionContext((session) => {
   );
 });
 
+const stopSessionWatch = startSessionWatch();
 const stopNotifications = startNotificationConnection();
 const stopTasks = startTaskConnection();
 const stopSystem = startSystemConnection();
@@ -91,6 +92,7 @@ onScopeDispose(() => {
   window.removeEventListener("pagehide", advanceSessionContext);
   window.removeEventListener("pageshow", restoreDocument);
   stopContext();
+  stopSessionWatch();
   stopNotifications();
   stopTasks();
   stopSystem();

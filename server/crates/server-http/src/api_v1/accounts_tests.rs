@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, ServerIdentity, SessionKey, SetupAttempt, SetupError,
+    AccountField, AccountProfile, InstanceSettings, SessionKey, SetupAttempt, SetupError,
     SignInAttempt, SignInError, StartedSession, StoredSession,
 };
 use server_domain::record_id::UserId;
@@ -75,6 +75,7 @@ impl Accounts for FakeAccounts {
         attempt: SignInAttempt,
     ) -> BoxFuture<'_, Result<StartedSession, SignInError>> {
         assert_eq!(attempt.address, IpAddr::from([192, 0, 2, 1]));
+        assert!(!attempt.is_proxy);
         self.see(format!(
             "{} {} {} {}",
             attempt.username,
@@ -105,11 +106,12 @@ impl Accounts for FakeAccounts {
         })
     }
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>> {
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async {
-            Ok(ServerIdentity {
+            Ok(InstanceSettings {
                 name: "Example".into(),
                 logo: None,
+                show_game_panel_text_decoration: true,
             })
         })
     }
@@ -359,4 +361,17 @@ fn the_sign_in_page_learns_about_the_server_and_the_setup() {
     assert_eq!(server["external"], ORIGIN);
     assert_eq!(server["serverName"], "Example");
     assert_eq!(server["mLogoObjectId"], serde_json::Value::Null);
+}
+
+#[test]
+fn settings_show_what_every_account_may_know() {
+    let app = app(&Arc::new(FakeAccounts::default()));
+    let reply = call(&app, "GET", "/api/v1/settings", Some(cookie("mine")));
+    assert_eq!(
+        json(&reply),
+        serde_json::json!({
+            "generalSettings": { "serverName": "Example", "mLogoObjectId": null },
+            "store": { "showGamePanelTextDecoration": true },
+        })
+    );
 }

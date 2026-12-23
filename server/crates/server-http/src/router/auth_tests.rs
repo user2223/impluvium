@@ -121,7 +121,7 @@ async fn whoami(principal: CurrentPrincipal) -> &'static str {
     describe(principal.principal())
 }
 
-async fn client_ip(Extension(ClientIp(address)): Extension<ClientIp>) -> String {
+async fn client_ip(Extension(ClientIp { address, .. }): Extension<ClientIp>) -> String {
     address.to_string()
 }
 

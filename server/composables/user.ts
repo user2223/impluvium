@@ -46,6 +46,7 @@ export async function completeSignin() {
   const user = useUser();
   advanceSessionContext();
   user.value = undefined;
+  announceSessionChange();
   const generation = sessionContext().generation;
   let value: CurrentUser;
   try {
@@ -66,8 +67,11 @@ export async function completeSignin() {
 
 /** Fails without any change when the server could not end the session. */
 export async function signOut() {
+  const user = useUser();
+  const router = useRouter();
   await $registryFetch("POST /api/v1/auth/signout");
   advanceSessionContext();
-  useUser().value = null;
-  await navigateTo("/auth/signin");
+  user.value = null;
+  announceSessionChange();
+  await router.push("/auth/signin");
 }

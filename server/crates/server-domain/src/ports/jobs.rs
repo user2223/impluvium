@@ -19,15 +19,18 @@ use crate::record_id::JobId;
 pub enum JobKind {
     /// Removes stored objects that nothing uses.
     CleanUpObjects,
+    /// Removes sessions that have ended.
+    CleanUpSessions,
 }
 
 impl JobKind {
-    pub const ALL: [Self; 1] = [Self::CleanUpObjects];
+    pub const ALL: [Self; 2] = [Self::CleanUpObjects, Self::CleanUpSessions];
 
     /// The name in the database and in the web application.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::CleanUpObjects => "cleanup:objects",
+            Self::CleanUpSessions => "cleanup:sessions",
         }
     }
 }
@@ -37,22 +40,24 @@ impl JobKind {
 pub enum JobWork {
     /// A confirmation to ignore the limit counts for one attempt. An
     /// interrupted job goes on with the limit in place.
-    CleanUpObjects { limit: CleanupLimit },
+    CleanUpObjects {
+        limit: CleanupLimit,
+    },
+    CleanUpSessions,
 }
 
 impl JobWork {
     pub const fn kind(&self) -> JobKind {
         match self {
             Self::CleanUpObjects { .. } => JobKind::CleanUpObjects,
+            Self::CleanUpSessions => JobKind::CleanUpSessions,
         }
     }
 
     /// What the job is about, for kinds that can have several open jobs. At
     /// most one job of a kind and key is open.
     pub const fn key(&self) -> &'static str {
-        match self {
-            Self::CleanUpObjects { .. } => "",
-        }
+        ""
     }
 }
 

@@ -10,12 +10,16 @@
         </p>
       </div>
     </div>
+    <p v-if="!home" role="status" class="text-sm text-zinc-400">
+      {{ t("home.admin.unavailable") }}
+    </p>
     <main
+      v-else
       class="mx-auto max-w-md lg:max-w-none md:max-w-none w-full py-2 text-zinc-100"
     >
       <div class="grid grid-cols-6 gap-4">
         <div class="col-span-6 lg:col-span-1 md:col-span-3 row-span-1">
-          <MiniTile :value="version" :label="t('home.admin.version')">
+          <MiniTile :value="home.version" :label="t('home.admin.version')">
             <template #icon>
               <ApplicationLogo />
             </template>
@@ -23,7 +27,7 @@
         </div>
 
         <div class="col-span-6 lg:col-span-1 md:col-span-3">
-          <MiniTile :label="t('home.admin.games')" :value="$n(gameCount)">
+          <MiniTile :label="t('home.admin.games')" :value="$n(home.gameCount)">
             <template #icon>
               <GamepadIcon />
             </template>
@@ -42,7 +46,7 @@
                 class="flex-6 lg:flex-2 my-auto text-center flex lg:inline mx-4"
               >
                 <div class="text-3xl flex-1 font-bold">
-                  {{ $n(sources.length) }}
+                  {{ $n(home.sources.length) }}
                 </div>
                 <div class="text-xs flex-1 text-left lg:text-center">
                   {{ t("home.admin.librarySources") }}
@@ -64,7 +68,7 @@
                 class="flex-6 lg:flex-2 my-auto text-center flex lg:inline mx-4"
               >
                 <div class="text-3xl flex-1 font-bold">
-                  {{ $n(userStats.userCount) }}
+                  {{ $n(home.userStats.userCount) }}
                 </div>
                 <div class="text-xs flex-1 text-left lg:text-center">
                   {{ t("home.admin.users") }}
@@ -140,7 +144,7 @@
             title="Library"
             :link="{ url: '/admin/library', label: 'Go to library' }"
           >
-            <SourceTable :sources="sources" />
+            <SourceTable :sources="home.sources" />
           </TileWithLink>
         </div>
         <div class="col-span-6 lg:col-span-2">
@@ -194,17 +198,26 @@ const ramBarColor = computed(() =>
   getRamBarColor(usedRam.value, systemData.value.totalRam),
 );
 
-const {
-  body: { version, gameCount, sources, userStats },
-} = await $registryFetch("GET /api/v1/admin/home").catch((cause: unknown) => {
-  throw createError({ statusCode: failureStatus(cause) ?? 500, cause });
-});
-
-const pieChartData = [
-  {
-    label: t("home.admin.inactiveUsers"),
-    value: userStats.userCount - userStats.activeSessions,
+// The server may not have the overview yet. The menu works without it.
+const home = await $registryFetch("GET /api/v1/admin/home").then(
+  ({ body }) => body,
+  (cause: unknown) => {
+    const statusCode = failureStatus(cause) ?? 500;
+    if (statusCode === 501) return undefined;
+    throw createError({ statusCode, cause });
   },
-  { label: t("home.admin.activeUsers"), value: userStats.activeSessions },
-];
+);
+
+const pieChartData = home
+  ? [
+      {
+        label: t("home.admin.inactiveUsers"),
+        value: home.userStats.userCount - home.userStats.activeSessions,
+      },
+      {
+        label: t("home.admin.activeUsers"),
+        value: home.userStats.activeSessions,
+      },
+    ]
+  : [];
 </script>

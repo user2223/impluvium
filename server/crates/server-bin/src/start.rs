@@ -525,6 +525,7 @@ async fn run_owned(
     let jobs = Jobs::new(
         Arc::new(database.clone()),
         Arc::new(FileObjectStore::new(database.clone(), &config.data_dir)),
+        Arc::new(database.clone()),
         console.clone(),
     );
     let services = Services {

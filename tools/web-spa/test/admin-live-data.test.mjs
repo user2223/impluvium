@@ -30,7 +30,7 @@ async function pageRenderer(file) {
         dailyTasks: [], weeklyTasks: [], other: [], scheduledTasks: {},
         systemData: { totalRam: 0n, freeRam: 0n, cpuLoad: 0, cpuCores: 0 },
         usedRam: 0n, ramPercentage: 0, ramBarColor: 'blue',
-        version: '0.0.0', gameCount: 0, sources: [], userStats: {}, pieChartData: [],
+        home: { version: '0.0.0', gameCount: 0, sources: [], userStats: {} }, pieChartData: [],
         t: translate, formatRamBytes, getBarColor: () => '',
       }),
     });

@@ -55,6 +55,7 @@ async function sources() {
       declare function onScopeDispose(callback: () => void): void;
       declare function useNuxtApp(): { runWithContext<T>(callback: () => T): T };
       declare function clearNuxtState(keys: string[]): void;
+      declare function startSessionWatch(): () => void;
       declare function startNotificationConnection(): () => void;
       declare function startTaskConnection(): () => void;
       declare function startSystemConnection(): () => void;

@@ -53,6 +53,10 @@ docker run -d --name impluvium --network impluvium \
   impluvium-server
 ```
 
+List the TLS proxy in `IMPLUVIUM_TRUSTED_PROXIES` as a network, for example `192.0.2.10/32` for one address, and
+let it pass on the address of the visitor in `X-Forwarded-For`. Otherwise all
+visitors look like one address and share one [limit for signing in](start.md#the-first-administrator).
+
 Connect the TLS proxy to the same container network and forward to `http://impluvium:8080`. For a proxy running
 directly on the host, bind the published server port to the host loopback address.
 

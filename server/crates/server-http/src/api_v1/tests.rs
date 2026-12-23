@@ -447,8 +447,9 @@ const ROUTES: [(&str, &str, bool); 140] = [
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`.
-const HANDLED: [(&str, &str); 6] = [
+const HANDLED: [(&str, &str); 7] = [
     ("GET", "/api/v1"),
+    ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
     ("GET", "/api/v1/auth"),
     ("POST", "/api/v1/auth/signin/simple"),
@@ -863,18 +864,19 @@ fn admin_auth_policies_refuse_personal_tokens_and_devices_with_admin_manage() {
 
 #[test]
 fn settings_need_their_right() {
+    // Without accounts the handler cannot answer, but it is reached.
     let router = router();
     for (who, credential, status) in [
-        ("user", cookie("user"), 501),
-        ("admin", cookie("admin"), 501),
-        ("store window", cookie("store"), 501),
+        ("user", cookie("user"), 503),
+        ("admin", cookie("admin"), 503),
+        ("store window", cookie("store"), 503),
         ("service token with the right", bearer("tok-settings"), 403),
         (
             "personal token with the right",
             bearer("tok-catalog-personal"),
-            501,
+            503,
         ),
-        ("device with the right", bearer("device-catalog-admin"), 501),
+        ("device with the right", bearer("device-catalog-admin"), 503),
         ("token without the right", bearer("tok-emoji"), 403),
         ("pending", cookie("pending"), 403),
     ] {

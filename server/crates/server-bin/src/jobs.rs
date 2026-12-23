@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use server_domain::ports::StoreError;
+use server_domain::ports::accounts::SessionCleanup;
 use server_domain::ports::jobs::{
     ClaimedJob, JobFailure, JobKind, JobLogLevel, JobLogLine, JobStore, JobWork,
 };
@@ -24,12 +25,15 @@ use crate::logging::Level;
 use crate::start::Console;
 
 /// The jobs that are due every day, with the minute of the day in UTC.
-const DAILY: [(JobWork, u16); 1] = [(
-    JobWork::CleanUpObjects {
-        limit: CleanupLimit::Respect,
-    },
-    3 * 60,
-)];
+const DAILY: [(JobWork, u16); 2] = [
+    (
+        JobWork::CleanUpObjects {
+            limit: CleanupLimit::Respect,
+        },
+        3 * 60,
+    ),
+    (JobWork::CleanUpSessions, 3 * 60),
+];
 
 /// The most lines a job keeps, and the most bytes of one line.
 const MAX_LINES: usize = 5_000;
@@ -54,6 +58,7 @@ const PACE: Pace = Pace {
 pub(crate) struct Jobs {
     store: Arc<dyn JobStore>,
     cleanup: Arc<dyn ObjectCleanup>,
+    sessions: Arc<dyn SessionCleanup>,
     console: Console,
     pace: Pace,
     /// Tells the workers that there may be something to do.
@@ -65,11 +70,13 @@ impl Jobs {
     pub(crate) fn new(
         store: Arc<dyn JobStore>,
         cleanup: Arc<dyn ObjectCleanup>,
+        sessions: Arc<dyn SessionCleanup>,
         console: Console,
     ) -> Arc<Self> {
         Arc::new(Self {
             store,
             cleanup,
+            sessions,
             console,
             pace: PACE,
             wake: watch::Sender::new(()),
@@ -148,12 +155,16 @@ impl Jobs {
             lines: Arc::default(),
         };
         let mut result = {
-            let (work, cleanup, log) = (job.work, Arc::clone(&self.cleanup), log.clone());
+            let (work, log) = (job.work, log.clone());
+            let (cleanup, sessions) = (Arc::clone(&self.cleanup), Arc::clone(&self.sessions));
             // A task of its own, so that a panic ends only this job.
             tokio::spawn(async move {
                 match work {
                     JobWork::CleanUpObjects { limit } => {
                         cleanup::clean_up_objects(cleanup.as_ref(), limit, &log).await
+                    }
+                    JobWork::CleanUpSessions => {
+                        cleanup::clean_up_sessions(sessions.as_ref(), &log).await
                     }
                 }
             })

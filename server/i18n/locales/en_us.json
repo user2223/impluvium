@@ -374,6 +374,7 @@
       "ramUsage": "RAM usage",
       "subheader": "Instance summary",
       "title": "Home",
+      "unavailable": "The overview is not available yet. Use the menu to manage the server.",
       "users": "Users",
       "version": "Version"
     }

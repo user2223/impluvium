@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use server_api_types::contracts::server::{ServerInfo, ServerSettings, SetupRequest};
+use server_api_types::contracts::server::{
+    GeneralSettings, ServerInfo, ServerSettings, SetupRequest, StoreSettings,
+};
 use server_api_types::{ErrorCode, FieldError};
 use server_domain::ports::accounts::{
     AccountField, Accounts, NewAccount, SetupAttempt, SetupError, TypedPassword,
@@ -15,7 +17,7 @@ use super::{JSON_BODY_LIMIT, account_right, limits, public};
 use crate::error::HttpError;
 use crate::registry::typed::{
     ClientAddress, Context, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
-    WithSession, bind, placeholder,
+    WithSession, bind,
 };
 use crate::registry::{Csrf, Method, Route};
 
@@ -56,7 +58,7 @@ async fn get_server(
 ) -> Result<JsonReply<ServerInfo>, HttpError> {
     let server = context
         .state
-        .server_identity()
+        .instance_settings()
         .await
         .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
     Ok(JsonReply(ServerInfo {
@@ -71,7 +73,7 @@ async fn get_server(
 
 crate::endpoint! {
     GetSettings {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -86,6 +88,28 @@ crate::endpoint! {
         no_store: false,
         query_fields: [],
     }
+}
+
+async fn get_settings(
+    context: Context<GetSettings>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<ServerSettings>, HttpError> {
+    let settings = context
+        .state
+        .instance_settings()
+        .await
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(ServerSettings {
+        general_settings: GeneralSettings {
+            server_name: settings.name,
+            m_logo_object_id: settings.logo.map(|logo| logo.to_string()),
+        },
+        store: StoreSettings {
+            show_game_panel_text_decoration: settings.show_game_panel_text_decoration,
+        },
+    }))
 }
 
 crate::endpoint! {
@@ -131,7 +155,7 @@ async fn set_up(
             display_name: body.display_name,
         },
         password: TypedPassword(body.password),
-        address: context.headers,
+        address: context.headers.address,
     };
     match context.state.set_up(attempt).await {
         Ok(session) => Ok(WithSession(NoContent, super::auth::session_cookie(session))),
@@ -152,7 +176,7 @@ pub(super) fn routes(accounts: &State) -> Vec<Route> {
     let info = bind::<GetServer>(Arc::clone(accounts), get_server);
     // Needs the right `settings:read`: users, administrators and the store window of the desktop
     // client hold it; a token needs it explicitly.
-    let settings = placeholder::<GetSettings>();
+    let settings = bind::<GetSettings>(Arc::clone(accounts), get_settings);
     let setup = bind::<PostSetup>(Arc::clone(accounts), set_up);
     [info, settings, setup]
         .into_iter()

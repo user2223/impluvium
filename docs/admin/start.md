@@ -185,6 +185,10 @@ Signing in is limited to 10 attempts for each address and 50 for each account. U
 one, and right ones do not count. Addresses in private networks only have the limit for each address. A
 restart clears both limits.
 
+If the log says that all visitors behind a proxy share one limit, the server cannot see who is behind it. List
+the proxy in `IMPLUVIUM_TRUSTED_PROXIES` and let it send `X-Forwarded-For`, as in
+[Reverse proxies](reverse-proxy.md).
+
 ## Stopping
 
 On `SIGTERM` or `SIGINT` the server turns the readiness probe to `503`, stops accepting connections and gives
@@ -200,6 +204,7 @@ Jobs that ended more than 30 days ago are removed.
 | Job | When | What it does |
 |---|---|---|
 | `cleanup:objects` | daily at 03:00 UTC | Moves pictures, saves and manifests that are older than seven days and that nothing uses to `trash` in DATA, and removes them for good after 14 days there. |
+| `cleanup:sessions` | daily at 03:00 UTC | Removes sessions that have ended. |
 
 If the server was off at that time, it catches up once, about ten minutes after the start. The log of the
 server has the result. Two results need attention:

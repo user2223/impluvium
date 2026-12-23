@@ -7,8 +7,8 @@
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountProfile, AccountStore, NewAccount, NewSession, PasswordLookup, PasswordRecord,
-    ServerIdentity, SessionKey, SessionStart, StoredSession,
+    AccountProfile, AccountStore, InstanceSettings, NewAccount, NewSession, PasswordLookup,
+    PasswordRecord, SessionCleanup, SessionKey, SessionStart, StoredSession,
 };
 use server_domain::principal::Role;
 use server_domain::record_id::{ObjectId, UserId};
@@ -265,18 +265,38 @@ impl AccountStore for Database {
         })
     }
 
-    fn server_identity(&self) -> BoxFuture<'_, Result<ServerIdentity, StoreError>> {
+    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async move {
             let row = sqlx::query!(
-                r#"SELECT server_name, logo_object_id::text AS "logo?" FROM server_settings"#
+                r#"SELECT server_name, logo_object_id::text AS "logo?",
+                    show_game_panel_text_decoration
+                FROM server_settings"#
             )
             .fetch_one(self.pool())
             .await
             .map_err(failure)?;
-            Ok(ServerIdentity {
+            Ok(InstanceSettings {
                 name: row.server_name,
                 logo: object(row.logo)?,
+                show_game_panel_text_decoration: row.show_game_panel_text_decoration,
             })
+        })
+    }
+}
+
+impl SessionCleanup for Database {
+    fn remove_ended_sessions(&self) -> BoxFuture<'_, Result<u64, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_write().await?;
+            let removed = sqlx::query!(
+                "DELETE FROM sessions
+                WHERE revoked_at IS NOT NULL OR idle_expires_at <= now() OR expires_at <= now()"
+            )
+            .execute(&mut *transaction.transaction)
+            .await
+            .map_err(failure)?;
+            transaction.commit().await?;
+            Ok(removed.rows_affected())
         })
     }
 }

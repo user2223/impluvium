@@ -8,6 +8,7 @@ import type {
   RegistryKey,
   RegistryOptions,
 } from "../shared/api/client";
+import type { ApiError } from "../shared/api/error";
 import { registryRoutes } from "../shared/api/generated/routes";
 import {
   registryAnswer,
@@ -15,7 +16,10 @@ import {
   registryURL,
 } from "../shared/api/request";
 import { createRegistryTransport } from "./browser-transport";
-import { advanceSessionContext } from "./session-context";
+import {
+  advanceSessionContext,
+  reportUnauthenticated,
+} from "./session-context";
 
 // Parsing runs inside the transport deadline and session boundary. Registry
 // responses are never shared, including binary bodies and live streams.
@@ -62,8 +66,14 @@ export const $registryFetch: RegistryFetch = async <K extends RegistryKey>(
       return registryAnswer(route, response);
     },
   );
-  return (await transport(url, {
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-    ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-  })) as RegistryAnswer<K>;
+  try {
+    return (await transport(url, {
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+    })) as RegistryAnswer<K>;
+  } catch (error) {
+    const { apiError } = error as { apiError?: ApiError };
+    if (apiError?.code === "unauthenticated") reportUnauthenticated();
+    throw error;
+  }
 };

@@ -315,6 +315,7 @@
       "ramUsage": "RAM Nutzung",
       "subheader": "Übersicht",
       "title": "Startseite",
+      "unavailable": "Die Übersicht gibt es noch nicht. Über das Menü verwaltest du den Server.",
       "users": "Benutzer",
       "version": "Version"
     }

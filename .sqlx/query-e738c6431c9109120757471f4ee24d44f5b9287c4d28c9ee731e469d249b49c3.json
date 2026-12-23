@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT server_name, logo_object_id::text AS \"logo?\",\n                    show_game_panel_text_decoration\n                FROM server_settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "server_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_settings",
+            "name": "server_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "logo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "show_game_panel_text_decoration",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "server_settings",
+            "name": "show_game_panel_text_decoration"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "e738c6431c9109120757471f4ee24d44f5b9287c4d28c9ee731e469d249b49c3"
+}

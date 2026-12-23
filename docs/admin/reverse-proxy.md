@@ -153,6 +153,22 @@ can contain credentials and should be accessible only to the proxy account.
 and [temporary upstream files](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_temp_path)
 describe the paths.
 
+Everything else, the web application and signing in included, needs a second location. Without
+`X-Forwarded-For` all visitors look like one address and share one
+[limit for signing in](start.md#the-first-administrator).
+
+```nginx
+location / {
+    client_max_body_size 32m;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_pass http://192.0.2.10:8080;
+}
+```
+
 ## Errors generated at the edge
 
 Pass the application's Connect error status, content type and body through

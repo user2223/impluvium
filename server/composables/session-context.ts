@@ -37,3 +37,15 @@ export function onSessionContext(
   listener(session);
   return () => listeners.delete(listener);
 }
+
+const unauthenticatedListeners = new Set<() => void>();
+
+/** Call when the server says that nobody is signed in. */
+export function reportUnauthenticated() {
+  for (const listener of unauthenticatedListeners) listener();
+}
+
+export function onUnauthenticated(listener: () => void) {
+  unauthenticatedListeners.add(listener);
+  return () => unauthenticatedListeners.delete(listener);
+}

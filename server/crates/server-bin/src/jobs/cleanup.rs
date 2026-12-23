@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The cleanup of unused objects as a job. An interrupted cleanup leaves
-//! nothing to undo, so the job can simply run again.
+//! The cleanups as jobs. An interrupted cleanup leaves nothing to undo, so the
+//! job can simply run again.
 
+use server_domain::ports::accounts::SessionCleanup;
 use server_domain::ports::jobs::{JobFailure, JobLogLevel};
 use server_domain::ports::objects::{CleanupLimit, Listing, ObjectCleanup};
 
@@ -76,4 +77,25 @@ pub(super) async fn clean_up_objects(
         });
     }
     held_back.map_or(Ok(()), Err)
+}
+
+/// Ended sessions open nothing, so this only keeps the table small.
+pub(super) async fn clean_up_sessions(
+    sessions: &dyn SessionCleanup,
+    log: &JobLog,
+) -> Result<(), JobFailure> {
+    match sessions.remove_ended_sessions().await {
+        Ok(removed) => {
+            log.add(
+                JobLogLevel::Info,
+                &format!("Ended sessions removed: {removed}."),
+            );
+            Ok(())
+        }
+        Err(error) => Err(JobFailure {
+            code: "cleanup_failed",
+            title: "The cleanup did not finish",
+            description: format!("The next one tries again. The cause: {error}."),
+        }),
+    }
 }

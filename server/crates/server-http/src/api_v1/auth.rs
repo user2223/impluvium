@@ -273,7 +273,8 @@ async fn sign_in(
         username: body.username,
         password: TypedPassword(body.password),
         remember: body.remember_me.unwrap_or(false),
-        address: context.headers,
+        address: context.headers.address,
+        is_proxy: context.headers.is_proxy,
         previous: current_session(context.principal.principal()),
     };
     match context.state.sign_in(attempt).await {

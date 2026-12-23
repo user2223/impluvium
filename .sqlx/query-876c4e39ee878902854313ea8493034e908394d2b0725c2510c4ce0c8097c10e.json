@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sessions\n                WHERE revoked_at IS NOT NULL OR idle_expires_at <= now() OR expires_at <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "876c4e39ee878902854313ea8493034e908394d2b0725c2510c4ce0c8097c10e"
+}

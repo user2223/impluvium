@@ -75,7 +75,12 @@ pub struct PeerAddress(pub SocketAddr);
 /// The client address as resolved by the gate. Handlers read it with
 /// `axum::Extension<ClientIp>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ClientIp(pub IpAddr);
+pub struct ClientIp {
+    /// The address.
+    pub address: IpAddr,
+    /// It belongs to a proxy, which does not say who is behind it.
+    pub is_proxy: bool,
+}
 
 /// The caller of the request. Only the policy gate creates it, so a handler
 /// that extracts it is certain that the gate ran.
