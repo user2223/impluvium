@@ -3,10 +3,7 @@
     <MenuButton>
       <UserHeaderWidget>
         <div class="inline-flex items-center text-zinc-300 hover:text-white">
-          <img
-            :src="useObject(user.profilePictureObjectId)"
-            class="w-5 h-5 rounded-sm"
-          />
+          <UserHeaderPicture :object-id="user.profilePictureObjectId" />
           <span class="ml-2 text-sm font-bold">{{ user.displayName }}</span>
           <ChevronDownIcon class="ml-3 h-4" />
         </div>
@@ -30,10 +27,7 @@
             class="transition inline-flex items-center w-full py-3 px-4 hover:bg-zinc-800"
           >
             <div class="inline-flex items-center text-zinc-300">
-              <img
-                :src="useObject(user.profilePictureObjectId)"
-                class="w-5 h-5 rounded-sm"
-              />
+              <UserHeaderPicture :object-id="user.profilePictureObjectId" />
               <span class="ml-2 text-sm font-bold">{{ user.displayName }}</span>
             </div>
           </NuxtLink>
@@ -56,19 +50,17 @@
                 {{ nav.label }}
               </NuxtLink>
             </MenuItem>
-            <MenuItem v-slot="{ active, close }" as="div">
-              <NuxtLink
-                to="/auth/signout"
+            <MenuItem v-slot="{ active }" as="div">
+              <button
+                type="button"
                 :class="[
                   active ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400',
                   'w-full text-left transition block px-4 py-2 text-sm',
                 ]"
-                :data-comment="'external=true is required because we implemented the signout as a route on the server for performance'"
-                :external="true"
-                @click="close"
+                @click="leave"
               >
                 {{ $t("auth.signout") }}
-              </NuxtLink>
+              </button>
             </MenuItem>
           </div>
         </PanelWidget>
@@ -80,10 +72,27 @@
 <script setup lang="ts">
 import { Menu, MenuButton, MenuItem, MenuItems } from "@headlessui/vue";
 import { ChevronDownIcon } from "@heroicons/vue/16/solid";
-import { useObject } from "~/composables/objects";
 import type { NavigationItem } from "~/composables/types";
+import { failureText } from "~/shared/api/error";
 
 const user = useUser();
+const { t } = useI18n();
+
+// After a failure the person is still signed in and can try again.
+async function leave() {
+  try {
+    await signOut();
+  } catch (error) {
+    createModal(
+      ModalType.Notification,
+      {
+        title: t("auth.signout"),
+        description: failureText(error, t("errors.unknown")),
+      },
+      (_, close) => close(),
+    );
+  }
+}
 
 const navigation = computed<NavigationItem[]>(() =>
   [

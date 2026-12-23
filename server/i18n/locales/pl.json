@@ -77,7 +77,6 @@
     },
     "signin": {
       "externalProvider": "Zaloguj się za pomocą zewnętrznego dostawcy {arrow}",
-      "forgot": "Zapomniałeś hasła?",
       "noAccount": "Nie posiadasz konta? Poproś administratora żeby ci je stworzył.",
       "or": "LUB",
       "pageTitle": "Zaloguj się do impluvium",
@@ -532,38 +531,6 @@
       },
       "title": "Ustawienia"
     }
-  },
-  "setup": {
-    "auth": {
-      "description": "Uwierzytelnianie w impluvium odbywa się za pośrednictwem wielu skonfigurowanych \"dostawców\". Każdy z nich może umożliwiać użytkownikom logowanie się za pomocą wybranej metody. Aby rozpocząć, należy włączyć co najmniej jednego dostawcę uwierzytelniania i utworzyć u niego konto.",
-      "docs": "Dokumentacja {arrow}",
-      "enabled": "Włączone?",
-      "openid": {
-        "description": "OpenID Connect (OIDC) to powszechnie obsługiwane rozszerzenie OAuth2. impluvium wymaga konfiguracji OIDC za pomocą zmiennych środowiskowych.",
-        "skip": "Mam użytkownika z OIDC",
-        "title": "OpenID Connect"
-      },
-      "simple": {
-        "description": "Proste uwierzytelnianie wykorzystuje nazwę użytkownika i hasło do uwierzytelniania użytkowników. Jest ono domyślnie włączone, jeśli żaden inny dostawca uwierzytelniania nie jest włączony.",
-        "register": "Zarejestruj się jako administrator {arrow}",
-        "title": "Proste uwierzytelnianie"
-      },
-      "title": "Uwierzytelnianie"
-    },
-    "finish": "Chodźmy {arrow}",
-    "noPage": "brak strony",
-    "stages": {
-      "account": {
-        "description": "Potrzebujesz co najmniej jednego konta żeby zacząć używać impluvium.",
-        "name": "Skonfiguruj swoje konto administratora."
-      },
-      "library": {
-        "description": "Dodaj co najmniej jedno źródło biblioteki żeby używać impluvium.",
-        "name": "Utwórz bibliotekę."
-      }
-    },
-    "welcome": "Cześć.",
-    "welcomeDescription": "Witamy w kreatorze konfiguracji impluvium. Poprowadzi Cię on przez proces pierwszej konfiguracji impluvium i pokaże, jak to wszystko działa."
   },
   "store": {
     "about": "O",

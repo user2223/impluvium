@@ -447,13 +447,11 @@
       "path": "/api/v1/admin/library/sources",
       "policy": {
         "access": "protected",
-        "any_rights": [
-          "library:sources:delete",
-          "setup:run"
-        ],
         "fresh_login_within_secs": null,
         "mfa": "not_required",
-        "rights": [],
+        "rights": [
+          "library:sources:delete"
+        ],
         "session": "administration"
       },
       "query": {
@@ -2239,13 +2237,11 @@
       "path": "/api/v1/admin/library/sources",
       "policy": {
         "access": "protected",
-        "any_rights": [
-          "library:sources:read",
-          "setup:run"
-        ],
         "fresh_login_within_secs": null,
         "mfa": "not_required",
-        "rights": [],
+        "rights": [
+          "library:sources:read"
+        ],
         "session": "administration"
       },
       "query": {
@@ -2865,6 +2861,10 @@
         {
           "headers": [
             {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
               "descriptor": "wire media type",
               "name": "Content-Type"
             }
@@ -2883,7 +2883,7 @@
         "timeout_ms": 10000
       },
       "method": "GET",
-      "no_store": false,
+      "no_store": true,
       "params": [],
       "path": "/api/v1/auth",
       "policy": {
@@ -5291,13 +5291,11 @@
       "path": "/api/v1/admin/library/sources",
       "policy": {
         "access": "protected",
-        "any_rights": [
-          "library:sources:update",
-          "setup:run"
-        ],
         "fresh_login_within_secs": null,
         "mfa": "not_required",
-        "rights": [],
+        "rights": [
+          "library:sources:update"
+        ],
         "session": "administration"
       },
       "query": {
@@ -6093,13 +6091,11 @@
       "path": "/api/v1/admin/library/sources",
       "policy": {
         "access": "protected",
-        "any_rights": [
-          "library:sources:new",
-          "setup:run"
-        ],
         "fresh_login_within_secs": null,
         "mfa": "not_required",
-        "rights": [],
+        "rights": [
+          "library:sources:new"
+        ],
         "session": "administration"
       },
       "query": {
@@ -6709,6 +6705,60 @@
         "secure_name": "__Host-impluvium_session"
       }
     },
+    "POST /api/v1/auth/signout": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "session cookie mutation",
+              "name": "Set-Cookie"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/auth/signout",
+      "policy": {
+        "access": "public",
+        "reason": "ends the session of the browser; without one it answers the same"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": {
+        "http_only": true,
+        "max_age": "seconds",
+        "path": "/",
+        "plain_name": "impluvium_session",
+        "same_site": "Lax",
+        "secure": "external-https",
+        "secure_name": "__Host-impluvium_session"
+      }
+    },
     "POST /api/v1/auth/signup/simple": {
       "answers": [
         {
@@ -7272,7 +7322,16 @@
     "POST /api/v1/setup": {
       "answers": [
         {
-          "headers": [],
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "session cookie mutation",
+              "name": "Set-Cookie"
+            }
+          ],
           "kind": "empty",
           "shape": null,
           "status": 204
@@ -7283,21 +7342,16 @@
       },
       "head": false,
       "limits": {
-        "max_body_bytes": 0,
+        "max_body_bytes": 65536,
         "timeout_ms": 10000
       },
       "method": "POST",
-      "no_store": false,
+      "no_store": true,
       "params": [],
       "path": "/api/v1/setup",
       "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "setup:run"
-        ],
-        "session": "token"
+        "access": "public",
+        "reason": "creates the first administrator; the code from the log of the server is the proof"
       },
       "query": {
         "codec": "url-encoded",
@@ -7305,11 +7359,19 @@
         "shape": null
       },
       "request": {
-        "codec": "none",
+        "codec": "json",
         "headers": [],
-        "shape": null
+        "shape": "SetupRequest"
       },
-      "session_cookie": null
+      "session_cookie": {
+        "http_only": true,
+        "max_age": "seconds",
+        "path": "/",
+        "plain_name": "impluvium_session",
+        "same_site": "Lax",
+        "secure": "external-https",
+        "secure_name": "__Host-impluvium_session"
+      }
     },
     "POST /api/v1/user/mfa/totp/finish": {
       "answers": [

@@ -388,7 +388,7 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
         let browser = session(Role::User, SessionStage::Authenticated);
         let admin = session(Role::Admin, SessionStage::Authenticated);
         let pending = session(Role::User, SessionStage::MfaPending);
-        let store = Principal::Session(Session::new(
+        let store = Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Store,

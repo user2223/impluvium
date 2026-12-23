@@ -260,12 +260,18 @@ mod tests {
                 "unexplained inherited route: {method} {path}"
             );
         }
-        // The former method-independent handler was deliberately narrowed to the UI's GET.
-        let new = [(
-            "GET",
-            "/api/v1/user/superlevel",
-            "The inherited wildcard handler is replaced by the browser's GET-only probe.",
-        )];
+        let new = [
+            (
+                "GET",
+                "/api/v1/user/superlevel",
+                "The inherited wildcard handler is replaced by the browser's GET-only probe.",
+            ),
+            (
+                "POST",
+                "/api/v1/auth/signout",
+                "The inherited server signs out with GET /auth/signout, which any page could trigger.",
+            ),
+        ];
         for (method, path, reason) in new {
             let key = (method.to_owned(), path.to_owned());
             assert!(!reason.is_empty());
@@ -290,14 +296,14 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 145);
+        assert_eq!(registered.len(), 146);
         assert_eq!(upgrades.len(), 3);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            140
+            141
         );
         assert_eq!(inventory.intersection(&registered).count(), 142);
         assert_eq!(classified.len(), 37);
@@ -316,7 +322,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 1);
+        assert_eq!(new.len(), 2);
     }
 
     #[test]
@@ -421,6 +427,7 @@ mod tests {
                 ("POST", "/api/v1/auth/passkey/finish"),
                 ("POST", "/api/v1/auth/passkey/start"),
                 ("POST", "/api/v1/auth/signin/simple"),
+                ("POST", "/api/v1/auth/signout"),
                 ("GET", "/api/v1/auth/signup/simple"),
                 ("POST", "/api/v1/auth/signup/simple"),
                 ("GET", "/api/v1/client/auth"),
@@ -600,7 +607,6 @@ mod tests {
                 "/api/v1/screenshots/{id}",
                 "/api/v1/screenshots/{id}",
                 "/api/v1/settings",
-                "/api/v1/setup",
                 "/api/v1/store",
                 "/api/v1/store/featured",
                 "/api/v1/store/tags",
@@ -810,11 +816,8 @@ mod tests {
                 entry["method"] == "GET" && entry["path"] == "/api/v1/admin/library/sources"
             })
             .unwrap();
-        assert_eq!(source["policy"]["rights"], json!([]));
-        assert_eq!(
-            source["policy"]["any_rights"],
-            json!(["library:sources:read", "setup:run"])
-        );
+        assert_eq!(source["policy"]["rights"], json!(["library:sources:read"]));
+        assert!(source["policy"].get("any_rights").is_none());
     }
 
     #[test]

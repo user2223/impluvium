@@ -31,8 +31,9 @@ pub struct UserAccount {
     pub enabled: bool,
     /// The id of the account.
     pub id: String,
-    /// The object id of the profile picture.
-    pub profile_picture_object_id: String,
+    /// The object id of the profile picture; `null` without one.
+    #[serde(deserialize_with = "super::required_nullable")]
+    pub profile_picture_object_id: Option<String>,
     /// The user name.
     pub username: String,
 }

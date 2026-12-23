@@ -83,6 +83,7 @@ shape_roots!(
     server::ServerSettings,
     server::GeneralSettings,
     server::StoreSettings,
+    server::SetupRequest,
     auth::AuthProvider,
     auth::AuthInfo,
     auth::MfaMethod,

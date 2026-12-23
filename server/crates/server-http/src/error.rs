@@ -25,20 +25,28 @@ use crate::request_id::RequestId;
 pub struct HttpError {
     code: ErrorCode,
     fields: Vec<FieldError>,
+    retry_after_secs: Option<u32>,
 }
 
 impl HttpError {
     /// An error with a code and no field details.
     pub fn new(code: ErrorCode) -> Self {
-        Self {
-            code,
-            fields: Vec::new(),
-        }
+        Self::with_fields(code, Vec::new())
     }
 
     /// A validation error that names the invalid fields.
     pub fn with_fields(code: ErrorCode, fields: Vec<FieldError>) -> Self {
-        Self { code, fields }
+        Self {
+            code,
+            fields,
+            retry_after_secs: None,
+        }
+    }
+
+    /// Tells the client when to try again.
+    pub fn retry_after(mut self, secs: u32) -> Self {
+        self.retry_after_secs = Some(secs);
+        self
     }
 
     /// The code.
@@ -62,6 +70,11 @@ impl IntoResponse for HttpError {
     fn into_response(self) -> Response {
         let mut response = Response::new(Body::empty());
         *response.status_mut() = status_of(self.code);
+        if let Some(secs) = self.retry_after_secs {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, HeaderValue::from(secs));
+        }
         response.extensions_mut().insert(Pending {
             code: self.code,
             fields: self.fields,
@@ -114,6 +127,7 @@ fn code_for_status(status: StatusCode) -> ErrorCode {
         408 => ErrorCode::RequestTimeout,
         413 => ErrorCode::PayloadTooLarge,
         415 => ErrorCode::UnsupportedMediaType,
+        429 => ErrorCode::TooManyAttempts,
         503 => ErrorCode::NotReady,
         400..=499 => ErrorCode::BadRequest,
         _ => ErrorCode::InternalError,
@@ -173,14 +187,11 @@ mod tests {
 
     #[test]
     fn statuses_map_to_generic_codes() {
-        for status in [400, 401, 403, 404, 405, 408, 413, 415, 500, 503] {
+        for status in [400, 401, 403, 404, 405, 408, 413, 415, 429, 500, 503] {
             let code = code_for_status(StatusCode::from_u16(status).unwrap());
             assert_eq!(code.status(), status);
         }
-        assert_eq!(
-            code_for_status(StatusCode::TOO_MANY_REQUESTS),
-            ErrorCode::BadRequest
-        );
+        assert_eq!(code_for_status(StatusCode::CONFLICT), ErrorCode::BadRequest);
         assert_eq!(
             code_for_status(StatusCode::BAD_GATEWAY),
             ErrorCode::InternalError

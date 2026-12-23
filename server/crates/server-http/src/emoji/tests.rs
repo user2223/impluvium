@@ -47,7 +47,7 @@ fn read_right() -> RightSet {
 }
 
 fn session(role: Role, stage: SessionStage) -> Principal {
-    Principal::Session(Session::new(role, stage, SessionClass::Browser, 5))
+    Principal::Session(Session::synthetic(role, stage, SessionClass::Browser, 5))
 }
 
 fn table() -> Table {

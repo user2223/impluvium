@@ -238,7 +238,7 @@ fn news_and_notification_policy_matrix_preserves_account_and_system_scopes() {
             ),
             (
                 "store",
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::Authenticated,
                     SessionClass::Store,
@@ -281,7 +281,6 @@ fn news_and_notification_policy_matrix_preserves_account_and_system_scopes() {
                 token(&["admin:manage"], owner.clone()),
                 false,
             ),
-            ("setup", table().0.get("setup").unwrap().clone(), false),
             ("anonymous", Principal::Anonymous, false),
         ] {
             let expected = if allowed {
@@ -322,7 +321,6 @@ fn news_and_notification_router_matrix_gates_placeholders_and_cache_rules() {
                 Some(bearer("device-catalog-admin")),
                 if admin { 403 } else { 501 },
             ),
-            ("setup", Some(bearer("setup")), 403),
             ("anonymous", None, 401),
         ] {
             let reply = call(&router, method, path, credential);
@@ -431,7 +429,7 @@ fn settings_profiles_and_devices_require_account_credentials_with_their_right() 
             policy.decide(&Principal::Device(Device::new(&RightSet::empty(), &owner))),
             Decision::Forbidden
         );
-        let store = Principal::Session(Session::new(
+        let store = Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Store,

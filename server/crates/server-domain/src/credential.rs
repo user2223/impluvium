@@ -51,6 +51,9 @@ pub enum CredentialError {
     Expired,
     /// It was revoked.
     Revoked,
+    /// Nobody can say right now, because the stored state cannot be read. The
+    /// caller is not treated as anonymous.
+    Unavailable,
 }
 
 /// Resolves credentials. An implementation returns a principal only for a

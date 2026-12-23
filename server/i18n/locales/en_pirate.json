@@ -63,7 +63,6 @@
     },
     "signin": {
       "externalProvider": "Sign in with another ship's captain {arrow}",
-      "forgot": "Forgot yer secret word, eh?",
       "noAccount": "No mark in the logbook? Beg a cap'n to make ye one, argh!",
       "or": "OR",
       "pageTitle": "Sign in to impluvium, ye dog!",

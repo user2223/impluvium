@@ -248,12 +248,46 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
         procProbe, 'proc-check', String(jobProcess.pid), jobProcess.command.slice(7)], { ms: 10_000, signal });
       // Execute the configured image probe in the running container.
       await runRunc(['exec', '--user', `${imageUser}:${imageUser}`, id, binaryPath, 'healthcheck'], { ms: 10_000, signal });
-      await check();
+      await check(task);
       await runRunc(['kill', id, 'TERM'], { signal });
       succeeded(await deadline(task.result, 15_000, 'server shutdown', signal), 'server shutdown');
       assert.equal(await sha256(join(bundle, 'rootfs', binaryPath)), binary, 'bundle binary changed');
       return proof;
     });
+  }
+
+  /** Creates the first administrator with the code from the log, signs out and signs in with the password. */
+  async function accounts(task, port) {
+    const code = task.stderr.match(/setup#code=([0-9a-f]{64})/)?.[1];
+    assert.ok(code, 'the log lacks the address of the setup page');
+    const send = async (method, path, { body, cookie } = {}) => {
+      const response = await fetch(`http://${loopback}:${port}/api/v1${path}`, {
+        method,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          Origin: `http://localhost:${port}`,
+          ...(body && { 'Content-Type': 'application/json' }),
+          ...(cookie && { Cookie: cookie }),
+        },
+        ...(body && { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: await response.text(), cookie: response.headers.getSetCookie()[0]?.split(';')[0] };
+    };
+    const isAdmin = async cookie => JSON.parse((await send('GET', '/user', { cookie })).body)?.admin;
+    const account = { username: 'smoke-admin', password: 'image smoke password' };
+    const setup = { body: { code, ...account, email: 'admin@example.test', displayName: 'Smoke' } };
+    const created = await send('POST', '/setup', setup);
+    assert.equal(created.status, 204, `setup: ${created.body}`);
+    assert.equal((await send('POST', '/setup', setup)).status, 409, 'a second setup');
+    assert.equal(await isAdmin(created.cookie), true, 'session of the setup');
+    assert.equal((await send('POST', '/auth/signout', { cookie: created.cookie })).status, 204, 'sign-out');
+    assert.equal(await isAdmin(created.cookie), undefined, 'the session after the sign-out');
+    const wrong = await send('POST', '/auth/signin/simple', { body: { ...account, password: 'another password' } });
+    assert.equal(wrong.status, 401, `wrong password: ${wrong.body}`);
+    const signedIn = await send('POST', '/auth/signin/simple', { body: account });
+    assert.equal(signedIn.status, 200, `sign-in: ${signedIn.body}`);
+    assert.equal(await isAdmin(signedIn.cookie), true, 'session of the sign-in');
   }
 
   async function migrationState(database) {
@@ -301,7 +335,8 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     const version = Number(await client('postgres', 'SHOW server_version_num'));
     assert.equal(Math.floor(version / 10_000), major);
     let initial;
-    const proof = await serving(base, data, sourceDB, async () => {
+    const proof = await serving(base, data, sourceDB, async task => {
+      await accounts(task, imagePort);
       initial = await migrationState(sourceDB);
       assert.equal((await readFile(join(data, identityFiles[0]), 'utf8')).match(/^id (.+)$/m)?.[1], initial.identity.split(':')[0]);
       await client(sourceDB, `CREATE TABLE image_smoke (value text NOT NULL); INSERT INTO image_smoke VALUES ('${sentinel}');`);
@@ -318,7 +353,8 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     // A job that was running when the server stopped runs again after the next start.
     await client(sourceDB, `INSERT INTO jobs (id, kind, key, payload, state, attempts, started_at)
       VALUES (gen_random_uuid(), 'cleanup:objects', '', '{}', 'running', 1, now())`);
-    await serving(base, data, sourceDB, async () => {
+    await serving(base, data, sourceDB, async task => {
+      assert.doesNotMatch(task.stderr, /setup#code=/, 'the setup is finished');
       await persisted(sourceDB, data);
       const jobs = () => client(sourceDB, "SELECT state || ':' || attempts FROM jobs");
       for (const end = Date.now() + 20_000; Date.now() < end && (await jobs()).startsWith('running');) {
@@ -382,7 +418,7 @@ export async function smokeWorker({ layout, workspace, migrations, replacedBasel
     }, 'missing runtime library', log => /error while loading shared libraries: libpq\.so\.5:/.test(log), 127);
     return { major, postgresVersion: version, pgDumpVersion: backup.pg_dump_version, migrations, proof, readiness: true,
       restart: true, restore: true, replacedBaselineRefused: true, unknownMigrationRefused: true,
-      unwritableData: true, invalidDatabase: true, missingLibrary: true, upgrade: true, interruptedJob: true };
+      unwritableData: true, invalidDatabase: true, missingLibrary: true, upgrade: true, interruptedJob: true, accounts: true };
   }
 
   try {

@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Library administration requires the scoped Nitro system right, with the setup:run
-//! alternative on source routes only. System tokens receive only their mapped scoped rights
-//! (legacy setup maps to setup:run), never an implicit admin:manage. Personal tokens never
+//! Library administration requires the scoped Nitro system right. System tokens receive only
+//! their mapped scoped rights, never an implicit admin:manage. Personal tokens never
 //! receive admin:manage either. Personal tokens and devices are not system credentials;
 //! finished admin browser sessions pass, while store sessions do not.
 //!
@@ -47,7 +46,7 @@ crate::endpoint! {
         reply: JsonReply<AdminLibraryResponse>,
         method: Method::Get,
         path: "/api/v1/admin/library",
-        policy: admin_system("library:read", false),
+        policy: admin_system("library:read"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: true,
@@ -66,7 +65,7 @@ crate::endpoint! {
         reply: JsonReply<AdminLibrariesResponse>,
         method: Method::Get,
         path: "/api/v1/admin/library/libraries",
-        policy: admin_system("library:read", false),
+        policy: admin_system("library:read"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: true,
@@ -85,7 +84,7 @@ crate::endpoint! {
         reply: JsonReply<LibrarySourceList>,
         method: Method::Get,
         path: "/api/v1/admin/library/sources",
-        policy: admin_system("library:sources:read", true),
+        policy: admin_system("library:sources:read"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: true,
@@ -104,7 +103,7 @@ crate::endpoint! {
         reply: JsonReply<WorkingLibrarySource>,
         method: Method::Post,
         path: "/api/v1/admin/library/sources",
-        policy: admin_system("library:sources:new", true),
+        policy: admin_system("library:sources:new"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,
@@ -123,7 +122,7 @@ crate::endpoint! {
         reply: JsonReply<WorkingLibrarySource>,
         method: Method::Patch,
         path: "/api/v1/admin/library/sources",
-        policy: admin_system("library:sources:update", true),
+        policy: admin_system("library:sources:update"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,
@@ -142,7 +141,7 @@ crate::endpoint! {
         reply: NoContent,
         method: Method::Delete,
         path: "/api/v1/admin/library/sources",
-        policy: admin_system("library:sources:delete", true),
+        policy: admin_system("library:sources:delete"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,

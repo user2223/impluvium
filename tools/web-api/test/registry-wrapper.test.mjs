@@ -26,7 +26,7 @@ test('the registry wrapper keeps JSON and empty answers distinct and rejects und
     response = Response.json(null);
     assert.deepEqual(await fetch('GET /api/v1'), { status: 200, kind: 'json', headers: { 'Content-Type': 'application/json' }, body: null });
     response = new Response(null, { status: 204 });
-    assert.deepEqual(await fetch('POST /api/v1/setup'), { status: 204, kind: 'empty', headers: {} });
+    assert.deepEqual(await fetch('DELETE /api/v1/admin/tags/{id}', { params: { id: 'sample' } }), { status: 204, kind: 'empty', headers: {} });
     response = new Response(null, { status: 304, headers: { ETag: 'sample' } });
     assert.deepEqual(await fetch('GET /api/v1/object/{id}', { params: { id: 'sample' } }), {
       status: 304, kind: 'empty', headers: { ETag: 'sample', 'Cache-Control': null },

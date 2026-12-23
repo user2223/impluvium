@@ -478,7 +478,7 @@ mod administration_tests {
                 false,
             ),
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::User,
                     SessionStage::Authenticated,
                     SessionClass::Browser,
@@ -487,7 +487,7 @@ mod administration_tests {
                 true,
             ),
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::MfaPending,
                     SessionClass::Browser,
@@ -496,7 +496,7 @@ mod administration_tests {
                 false,
             ),
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::User,
                     SessionStage::Authenticated,
                     SessionClass::Store,
@@ -508,7 +508,7 @@ mod administration_tests {
         ] {
             assert_eq!(requirement.is_satisfied_by(&principal), expected);
         }
-        let store = Principal::Session(Session::new(
+        let store = Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Store,
@@ -533,7 +533,7 @@ mod administration_tests {
         );
         for (principal, allowed) in [
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::Authenticated,
                     SessionClass::Browser,
@@ -542,7 +542,7 @@ mod administration_tests {
                 true,
             ),
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::MfaPending,
                     SessionClass::Browser,
@@ -551,7 +551,7 @@ mod administration_tests {
                 false,
             ),
             (
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::Authenticated,
                     SessionClass::Store,
@@ -592,8 +592,12 @@ mod administration_tests {
             (Role::Admin, SessionClass::Browser, true),
             (Role::Admin, SessionClass::Store, false),
         ] {
-            let principal =
-                Principal::Session(Session::new(role, SessionStage::Authenticated, class, 5));
+            let principal = Principal::Session(Session::synthetic(
+                role,
+                SessionStage::Authenticated,
+                class,
+                5,
+            ));
             assert!(principal.rights().contains(right), "{role:?} {class:?}");
             assert_eq!(
                 requirement.is_satisfied_by(&principal),
@@ -646,7 +650,7 @@ mod administration_tests {
             .unwrap();
         assert!(requirement.rights().is_empty());
         assert_eq!(requirement.any_rights(), [game, store]);
-        let store_session = Principal::Session(Session::new(
+        let store_session = Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Store,
@@ -661,7 +665,7 @@ mod administration_tests {
                 .is_satisfied_by(&store_session)
         );
         assert!(
-            !requirement.is_satisfied_by(&Principal::Session(Session::new(
+            !requirement.is_satisfied_by(&Principal::Session(Session::synthetic(
                 Role::User,
                 SessionStage::MfaPending,
                 SessionClass::Store,

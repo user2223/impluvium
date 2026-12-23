@@ -6,7 +6,7 @@ use crate::registry::{Csrf, ParamType};
 use server_domain::policy::{Decision, SessionKind};
 use server_domain::principal::Device;
 
-/// Method, path, scoped right, request/body/answer/response, setup alternative, no-store.
+/// Method, path, scoped right, request/body/answer/response, no-store.
 type ExpectedAdmin = (
     &'static str,
     &'static str,
@@ -15,7 +15,6 @@ type ExpectedAdmin = (
     &'static str,
     Option<&'static str>,
     &'static str,
-    bool,
     bool,
 );
 
@@ -28,7 +27,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminGameResponse"),
         "json",
-        false,
         true,
     ),
     (
@@ -39,7 +37,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("CatalogGame"),
         "json",
-        false,
         true,
     ),
     (
@@ -50,7 +47,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("EmptyObject"),
         "json",
-        false,
         true,
     ),
     (
@@ -61,7 +57,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("AdminAgeRatings"),
         "json",
-        false,
         true,
     ),
     (
@@ -72,7 +67,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "multipart",
         Some("CatalogGame"),
         "json",
-        false,
         true,
     ),
     (
@@ -83,7 +77,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         None,
         "empty",
-        false,
         true,
     ),
     (
@@ -94,7 +87,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminVersionList"),
         "json",
-        false,
         true,
     ),
     (
@@ -105,7 +97,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("AdminVersionIds"),
         "json",
-        false,
         true,
     ),
     (
@@ -116,7 +107,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("EmptyObject"),
         "json",
-        false,
         true,
     ),
     (
@@ -127,7 +117,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "multipart",
         Some("CatalogGame"),
         "json-or-empty",
-        false,
         true,
     ),
     (
@@ -138,7 +127,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("AdminGameImages"),
         "json-or-empty",
-        false,
         true,
     ),
     (
@@ -149,7 +137,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminCompanyList"),
         "json",
-        false,
         true,
     ),
     (
@@ -160,7 +147,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("CatalogCompany"),
         "json",
-        false,
         true,
     ),
     (
@@ -171,7 +157,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminCompanyResponse"),
         "json",
-        false,
         true,
     ),
     (
@@ -182,7 +167,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("CatalogCompany"),
         "json",
-        false,
         true,
     ),
     (
@@ -193,7 +177,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         None,
         "empty",
-        false,
         true,
     ),
     (
@@ -204,7 +187,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "multipart",
         Some("AdminCompanyImage"),
         "json",
-        false,
         true,
     ),
     (
@@ -215,7 +197,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "multipart",
         Some("AdminCompanyImage"),
         "json",
-        false,
         true,
     ),
     (
@@ -226,7 +207,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("AdminCompanyGame"),
         "json",
-        false,
         true,
     ),
     (
@@ -237,7 +217,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         None,
         "empty",
-        false,
         true,
     ),
     (
@@ -248,7 +227,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         None,
         "empty",
-        false,
         true,
     ),
     (
@@ -260,7 +238,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         Some("CatalogTags"),
         "json",
         false,
-        false,
     ),
     (
         "POST",
@@ -270,7 +247,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("CatalogTag"),
         "json",
-        false,
         false,
     ),
     (
@@ -282,7 +258,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         None,
         "empty",
         false,
-        false,
     ),
     (
         "GET",
@@ -292,7 +267,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminLibraryResponse"),
         "json",
-        false,
         true,
     ),
     (
@@ -303,7 +277,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "none",
         Some("AdminLibrariesResponse"),
         "json",
-        false,
         true,
     ),
     (
@@ -315,7 +288,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         Some("LibrarySourceList"),
         "json",
         true,
-        true,
     ),
     (
         "POST",
@@ -325,7 +297,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         Some("WorkingLibrarySource"),
         "json",
-        true,
         true,
     ),
     (
@@ -337,7 +308,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         Some("WorkingLibrarySource"),
         "json",
         true,
-        true,
     ),
     (
         "DELETE",
@@ -347,7 +317,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "json",
         None,
         "empty",
-        true,
         true,
     ),
 ];
@@ -369,7 +338,7 @@ fn admin_catalog_contracts_register_exactly_thirty_keys() {
         })
         .count();
     assert_eq!(actual, ADMIN_ROUTES.len());
-    for (method, path, name, request, body, answer, response, setup, no_store) in ADMIN_ROUTES {
+    for (method, path, name, request, body, answer, response, no_store) in ADMIN_ROUTES {
         let info = inventory
             .iter()
             .find(|info| info.method == method && info.path == path)
@@ -443,26 +412,15 @@ fn admin_catalog_contracts_register_exactly_thirty_keys() {
         assert_eq!(requirement.session(), SessionKind::Administration);
         assert_eq!(requirement.mfa().as_str(), "not_required");
         assert_eq!(requirement.fresh_login_within_secs(), None);
-        let mut rights = vec![];
-        if !setup {
-            rights.push(Right::new(name).unwrap());
-        }
-        rights.sort();
-        assert_eq!(requirement.rights(), rights);
-        let mut alternatives = if setup {
-            vec![Right::new(name).unwrap(), Right::new("setup:run").unwrap()]
-        } else {
-            vec![]
-        };
-        alternatives.sort();
-        assert_eq!(requirement.any_rights(), alternatives);
+        assert_eq!(requirement.rights(), [Right::new(name).unwrap()]);
+        assert!(requirement.any_rights().is_empty());
     }
 }
 
 #[test]
 fn admin_catalog_policy_matrix_preserves_system_scope_and_browser_access() {
     let inventory = built().inventory();
-    for (method, path, name, _, _, _, _, setup, _) in ADMIN_ROUTES {
+    for (method, path, name, _, _, _, _, _) in ADMIN_ROUTES {
         let policy = &inventory
             .iter()
             .find(|info| info.method == method && info.path == path)
@@ -472,7 +430,6 @@ fn admin_catalog_policy_matrix_preserves_system_scope_and_browser_access() {
         let grant = RightSet::from_rights(&[Right::new(name).unwrap()]);
         let system =
             |rights: &RightSet| Principal::Token(Token::new(TokenKind::Service, rights, &owner));
-        let setup_principal = table().0.get("setup").unwrap().clone();
         for (who, principal, allowed) in [
             (
                 "user",
@@ -491,7 +448,7 @@ fn admin_catalog_policy_matrix_preserves_system_scope_and_browser_access() {
             ),
             (
                 "store admin",
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::Authenticated,
                     SessionClass::Store,
@@ -530,7 +487,6 @@ fn admin_catalog_policy_matrix_preserves_system_scope_and_browser_access() {
                 ])),
                 false,
             ),
-            ("setup system token", setup_principal, setup),
             ("empty token", system(&RightSet::empty()), false),
             ("anonymous", Principal::Anonymous, false),
         ] {
@@ -549,17 +505,12 @@ fn admin_catalog_policy_matrix_preserves_system_scope_and_browser_access() {
 #[test]
 fn admin_catalog_router_gates_every_route_before_the_placeholder() {
     let router = router();
-    for (method, path, _, _, _, _, _, setup, _) in ADMIN_ROUTES {
+    for (method, path, _, _, _, _, _, _) in ADMIN_ROUTES {
         for (who, credential, status) in [
             ("admin", Some(cookie("admin")), 501),
             ("scoped system", Some(bearer("tok-catalog-admin")), 501),
             ("personal admin", Some(bearer("tok-catalog-personal")), 403),
             ("device admin", Some(bearer("device-catalog-admin")), 403),
-            (
-                "setup system",
-                Some(bearer("setup")),
-                if setup { 501 } else { 403 },
-            ),
             ("user", Some(cookie("user")), 403),
             ("pending", Some(cookie("admin-pending")), 403),
             ("store", Some(cookie("store")), 403),
@@ -573,7 +524,7 @@ fn admin_catalog_router_gates_every_route_before_the_placeholder() {
 }
 
 #[test]
-fn scoped_system_and_setup_tokens_respect_account_and_invitation_rights() {
+fn scoped_system_tokens_respect_account_and_invitation_rights() {
     let router = router();
     for (method, path) in [
         ("GET", "/api/v1/admin/users/{id}"),
@@ -585,7 +536,7 @@ fn scoped_system_and_setup_tokens_respect_account_and_invitation_rights() {
             StatusCode::NOT_IMPLEMENTED,
             "{method} {path} admin browser"
         );
-        for credential in ["tok-game-read", "tok-catalog-admin", "setup"] {
+        for credential in ["tok-game-read", "tok-catalog-admin"] {
             assert_eq!(
                 call(&router, method, path, Some(bearer(credential))).status,
                 if credential == "tok-catalog-admin" && path.starts_with("/api/v1/admin/users") {

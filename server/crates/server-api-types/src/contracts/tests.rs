@@ -159,14 +159,17 @@ fn invitation_create_has_three_optional_fields_and_a_free_form_expiry() {
 
 #[test]
 fn auth_info_lists_providers_by_their_names() {
-    let info: AuthInfo = round_trip(json!({ "enabledAuthProviders": ["Simple", "OpenID"] }));
+    let info: AuthInfo = round_trip(json!({
+        "enabledAuthProviders": ["Simple", "OpenID"], "setupRequired": true,
+    }));
     assert_eq!(
         info.enabled_auth_providers,
         [AuthProvider::Simple, AuthProvider::OpenId]
     );
     assert_eq!(info.oidc_provider_name, None);
-    let named: AuthInfo =
-        round_trip(json!({ "enabledAuthProviders": ["OpenID"], "oidcProviderName": "Company" }));
+    let named: AuthInfo = round_trip(json!({
+        "enabledAuthProviders": ["OpenID"], "oidcProviderName": "Company", "setupRequired": false,
+    }));
     assert_eq!(named.oidc_provider_name.as_deref(), Some("Company"));
     assert!(
         serde_json::from_value::<AuthInfo>(json!({ "enabledAuthProviders": ["Other"] })).is_err()

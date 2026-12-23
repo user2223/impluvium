@@ -249,7 +249,9 @@ test('Nitro sends setup, client and token revocation, and MFA writes as empty 20
   });
   await withRegistry(async (fetch) => {
     for (const [key, options] of [
-      ['POST /api/v1/setup', undefined],
+      ['POST /api/v1/setup', {
+        body: { code: 'code', username: 'sample', email: 'sample@example.test', displayName: 'Sample', password: 'password' },
+      }],
       ['DELETE /api/v1/user/client/{id}', { params: { id } }],
       ['DELETE /api/v1/user/token/{id}', { params: { id } }],
       ['DELETE /api/v1/admin/token/{id}', { params: { id } }],

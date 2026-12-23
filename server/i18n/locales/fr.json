@@ -83,7 +83,6 @@
     },
     "signin": {
       "externalProvider": "un fournisseur externe",
-      "forgot": "Mot de passe oublié ?",
       "noAccount": "Pas de compte ? Demandez à un administrateur d'en créer un pour vous.",
       "or": "OU",
       "pageTitle": "Se connecter à impluvium",
@@ -556,38 +555,6 @@
       },
       "title": "Paramètres"
     }
-  },
-  "setup": {
-    "auth": {
-      "description": "Authentification sur impluvium se passe à travers multiple 'fournisseurs' pré-configuré. Chaque fournisseur peut autoriser des utilisateurs à se connecter via leurs méthodes. Pour commencer, aillez au moins un fournisseur d'authentification d'activé, et créer un compte via celui-ci.",
-      "docs": "Documentation {arrow}",
-      "enabled": "Activé ?",
-      "openid": {
-        "description": "OpenID Connect (OIDC) est une extension OAuth2 communément supportée. impluvium requière que la configuration OIDC se fasse via des variables d'environnement.",
-        "skip": "J'ai un utiliser avec OIDC",
-        "title": "OpenID Connect"
-      },
-      "simple": {
-        "description": "L'authentification simple utilise le nom d'utiliser et mot de passe pour authentifier les utilisateurs. Elle est activée par défaut si aucun autre fournisseur d'authentification est activé.",
-        "register": "Créer un compte administrateur",
-        "title": "Authentification simple"
-      },
-      "title": "Authentification"
-    },
-    "finish": "C'est parti {arrow}",
-    "noPage": "Pas de page",
-    "stages": {
-      "account": {
-        "description": "Vous avez besoin d'au moins un compte pour démarrer impluvium.",
-        "name": "Configurez votre compte administrateur."
-      },
-      "library": {
-        "description": "Ajouter au moins une source de bibliothèques pour utiliser impluvium.",
-        "name": "Créer une bibliothèque."
-      }
-    },
-    "welcome": "Salut.",
-    "welcomeDescription": "Bienvenue dans l'assistant de configuration d'impluvium. Il va aidera configurer impluvium pour la première fois, et vous expliquera son fonctionnement."
   },
   "store": {
     "about": "À propos",

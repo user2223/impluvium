@@ -13,7 +13,7 @@ use super::{change, failure};
 /// Locks the account and waits for transactions that are adding records to it,
 /// so that a token they issue is seen afterwards. `false` when there is no
 /// such account.
-async fn lock(connection: &mut PgConnection, id: &str) -> Result<bool, StoreError> {
+pub(super) async fn lock(connection: &mut PgConnection, id: &str) -> Result<bool, StoreError> {
     let found = sqlx::query_scalar!(
         r#"SELECT true AS "found!" FROM users WHERE id = $1::text::uuid FOR UPDATE"#,
         id,

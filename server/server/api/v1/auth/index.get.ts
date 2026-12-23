@@ -4,5 +4,6 @@ export default defineEventHandler(() => {
   return {
     enabledAuthProviders: authManager.getEnabledAuthProviders(),
     oidcProviderName: process.env.OIDC_PROVIDER_NAME,
+    setupRequired: false,
   };
 });

@@ -3,6 +3,7 @@
 
 //! Executable composition: the commands and the guarded start of the server.
 
+mod accounts;
 mod backup;
 mod config;
 mod data_dir;

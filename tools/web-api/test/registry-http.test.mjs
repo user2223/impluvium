@@ -157,7 +157,7 @@ test('all registry request codecs reach HTTP with their declared content types a
     await fetch('POST /api/v1/object/{id}', { params: { id: 'sample' }, body: bytes });
     await fetch('POST /api/v1/object/{id}', { params: { id: 'sample' }, body: new Blob([bytes], { type: 'image/png' }) });
     respond({ status: 204, headers: {}, body: '' });
-    await fetch('POST /api/v1/setup');
+    await fetch('POST /api/v1/auth/signout');
     assert.deepEqual(observed.map(({ method }) => method), ['GET', 'PATCH', 'POST', 'POST', 'POST', 'POST', 'POST']);
     assert.equal(observed[0].body.length, 0);
     assert.equal(observed[0].headers['content-type'], undefined);
@@ -193,7 +193,7 @@ test('registry answers distinguish JSON null, empty statuses, redirects, binary 
     assert.equal(jsonNull.kind, 'json');
     assert.equal(jsonNull.body, null);
     respond({ status: 204, headers: {}, body: '' });
-    assert.deepEqual(await fetch('POST /api/v1/setup'), { status: 204, kind: 'empty', headers: {} });
+    assert.deepEqual(await fetch('DELETE /api/v1/admin/tags/{id}', { params: { id: 'sample' } }), { status: 204, kind: 'empty', headers: {} });
     respond({ status: 304, headers: { ETag: 'sample', 'Cache-Control': 'private' }, body: '' });
     const notModified = await fetch('GET /api/v1/object/{id}', { params: { id: 'sample' } });
     assert.deepEqual(notModified, { status: 304, kind: 'empty', headers: { ETag: 'sample', 'Cache-Control': 'private' } });

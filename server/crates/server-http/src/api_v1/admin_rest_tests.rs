@@ -516,7 +516,7 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
             ),
             (
                 "store",
-                Principal::Session(Session::new(
+                Principal::Session(Session::synthetic(
                     Role::Admin,
                     SessionStage::Authenticated,
                     SessionClass::Store,
@@ -553,7 +553,6 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
                 ])),
                 probe,
             ),
-            ("setup", table().0.get("setup").unwrap().clone(), probe),
             ("anonymous", Principal::Anonymous, probe),
         ] {
             let expected = if allowed {
@@ -578,7 +577,7 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
 }
 
 #[test]
-fn admin_rest_router_gates_every_route_and_preserves_setup_probe_access() {
+fn admin_rest_router_gates_every_route_and_preserves_probe_access() {
     let router = router();
     for (method, path, name, _, _, _, _, _, _) in REST_ROUTES {
         let probe = name == "probe";
@@ -618,11 +617,6 @@ fn admin_rest_router_gates_every_route_and_preserves_setup_probe_access() {
             (
                 "broad system",
                 Some(bearer("tok-admin")),
-                if probe { 501 } else { 403 },
-            ),
-            (
-                "setup",
-                Some(bearer("setup")),
                 if probe { 501 } else { 403 },
             ),
             ("anonymous", None, if probe { 501 } else { 401 }),

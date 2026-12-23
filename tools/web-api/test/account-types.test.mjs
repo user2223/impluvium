@@ -28,6 +28,8 @@ const globals = `
     function definePageMeta(meta: { layout: false | "admin" }): void;
     function useHead(head: { title: string }): void;
     function completeSignin(): Promise<void>;
+    function navigateTo(path: string): Promise<void>;
+    function useSigninError(): (error: unknown) => Promise<string>;
     function createError(details: { statusCode: number; message?: string; statusMessage?: string; fatal?: boolean; cause?: unknown }): Error;
     const ModalType: { Notification: symbol };
     function createModal(type: symbol, props: { title: string; description: string }, onClose: (value: unknown, close: () => void) => void): void;
@@ -117,7 +119,7 @@ for (const [module, before, after, consumers] of [
   ['shapes/CurrentUser.ts', 'UserAccount | null', 'UserAccount', ['currentUser']],
   ['shapes/PasskeySummary.ts', 'created: Timestamp', 'created: number', ['security']],
   ['shapes/MfaMethod.ts', '"TOTP"', '"NewFactor"', ['mfa']],
-  ['shapes/AssertionResponse.ts', 'signature: string', 'signedData: string', ['simple', 'mfaWebAuthn']],
+  ['shapes/AssertionResponse.ts', 'signature: string', 'signedData: string', ['mfaWebAuthn']],
   ['shapes/AttestationResponse.ts', 'attestationObject: string', 'attestation: string', ['setupWebAuthn']],
   ['shapes/AdminSettingsPatch.ts', 'generalSettings?: GeneralSettings', 'generalSettings: GeneralSettings', ['storeSettings']],
   ['shapes/GeneralSettings.ts', 'mLogoObjectId: string | null', 'mLogoObjectId?: string', ['generalSettings']],

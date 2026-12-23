@@ -23,6 +23,11 @@
       "title": "Notifications",
       "unread": "Unread Notifications"
     },
+    "overview": {
+      "administrator": "Administrator",
+      "role": "Role",
+      "user": "User"
+    },
     "security": {
       "2fa": {
         "superlevelHint": {
@@ -134,16 +139,17 @@
     },
     "signin": {
       "externalProvider": "external provider",
-      "forgot": "Forgot password?",
       "noAccount": "Don't have an account? Ask an admin to create one for you.",
       "noAccountProtected": "We need you to sign in again for security reasons while attempting to access more sensitive actions.",
       "or": "OR",
       "pageTitle": "Sign in to impluvium",
       "rememberMe": "Remember me",
+      "setupRequired": "This server has no administrator yet. Its log shows the address of the setup page.",
       "signin": "Sign in",
       "signinWithExternalProvider": "Sign in with {externalProvider} {arrow}",
       "title": "Sign in to your account",
-      "titleProtected": "Sign in to access protected action"
+      "titleProtected": "Sign in to access protected action",
+      "wrongAddress": "This page is open under another address than the server expects. Open {address} instead."
     },
     "signout": "Signout",
     "username": "Username"
@@ -683,36 +689,16 @@
     }
   },
   "setup": {
-    "auth": {
-      "description": "Authentication in impluvium happens through multiple configured 'providers'. Each one can allow users to sign-in through their method. To get started, have at least one authentication provider enabled, and create an account through it.",
-      "docs": "Documentation {arrow}",
-      "enabled": "Enabled?",
-      "openid": {
-        "description": "OpenID Connect (OIDC) is an OAuth2 extension commonly supported. impluvium requires OIDC configuration to be done via environment variables.",
-        "skip": "I have a user with OIDC",
-        "title": "OpenID Connect"
-      },
-      "simple": {
-        "description": "Simple authentication uses username/password to authentication users. It is enabled by default if no other authentication provider is enabled.",
-        "register": "Register as admin {arrow}",
-        "title": "Simple authentication"
-      },
-      "title": "Authentication"
-    },
-    "finish": "Let's go {arrow}",
-    "noPage": "no page",
-    "stages": {
-      "account": {
-        "description": "You need at least one account to start using impluvium.",
-        "name": "Setup your admin account."
-      },
-      "library": {
-        "description": "Add at least one library source to use impluvium.",
-        "name": "Create a library."
-      }
-    },
-    "welcome": "Hey there.",
-    "welcomeDescription": "Welcome to impluvium setup wizard. It will walk you through configuring impluvium for the first time, and how it works."
+    "description": "Create the first administrator account. You can add more accounts later.",
+    "differentPasswords": "The two passwords are different.",
+    "displayName": "Name to show",
+    "email": "Email address",
+    "invalid": "Please check these fields: {fields}.",
+    "missingCode": "Open the address from the log of the server. It contains the code that this page needs.",
+    "repeatPassword": "Repeat the password",
+    "rules": "At least five characters for the username and eight for the password.",
+    "submit": "Create account",
+    "title": "Set up impluvium"
   },
   "store": {
     "ageRating": "Age Rating",

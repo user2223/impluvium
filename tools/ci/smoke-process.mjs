@@ -23,7 +23,7 @@ export function launch(command, args, options = {}) {
       if (error.code !== 'ESRCH') throw error;
     }
   }
-  return { child, result, signal, get done() { return done; } };
+  return { child, result, signal, get done() { return done; }, get stderr() { return stderr; } };
 }
 
 export async function deadline(promise, ms, label, signal) {

@@ -159,6 +159,7 @@ export interface RegistryRouteMap {
   "POST /api/v1/auth/passkey/finish": Route<"POST", "/api/v1/auth/passkey/finish", never, never, RequestBody<"json", S.WebAuthnAssertion>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "POST /api/v1/auth/passkey/start": Route<"POST", "/api/v1/auth/passkey/start", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.WebAuthnRequestOptions, undefined>>>;
   "POST /api/v1/auth/signin/simple": Route<"POST", "/api/v1/auth/signin/simple", never, never, RequestBody<"json", S.SigninRequest>, Answer<200, "json", Exclude<S.SigninResponse, undefined>>>;
+  "POST /api/v1/auth/signout": Route<"POST", "/api/v1/auth/signout", never, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/auth/signup/simple": Route<"GET", "/api/v1/auth/signup/simple", never, S.SignupQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.SignupInvitation, undefined>>>;
   "POST /api/v1/auth/signup/simple": Route<"POST", "/api/v1/auth/signup/simple", never, never, RequestBody<"json", S.SignupRequest>, Answer<200, "json", Exclude<S.SignupAccount, undefined>>>;
   "GET /api/v1/client/auth": Route<"GET", "/api/v1/client/auth", never, S.PairingClientId, RequestBody<"none", never>, Answer<200, "json", Exclude<S.PairingClient, undefined>>, false>;
@@ -194,7 +195,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/screenshots/{id}": Route<"GET", "/api/v1/screenshots/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.Screenshot, undefined>>>;
   "DELETE /api/v1/screenshots/{id}": Route<"DELETE", "/api/v1/screenshots/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/settings": Route<"GET", "/api/v1/settings", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ServerSettings, undefined>>>;
-  "POST /api/v1/setup": Route<"POST", "/api/v1/setup", never, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
+  "POST /api/v1/setup": Route<"POST", "/api/v1/setup", never, never, RequestBody<"json", S.SetupRequest>, Answer<204, "empty", never>>;
   "GET /api/v1/store": Route<"GET", "/api/v1/store", never, S.StoreQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.StoreResponse, undefined>>>;
   "GET /api/v1/store/featured": Route<"GET", "/api/v1/store/featured", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.FeaturedGames, undefined>>>;
   "GET /api/v1/store/tags": Route<"GET", "/api/v1/store/tags", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CatalogTags, undefined>>>;
@@ -638,13 +639,11 @@ export const registryRoutes = {
     "path": "/api/v1/admin/library/sources",
     "policy": {
       "access": "protected",
-      "any_rights": [
-        "library:sources:delete",
-        "setup:run"
-      ],
       "fresh_login_within_secs": null,
       "mfa": "not_required",
-      "rights": [],
+      "rights": [
+        "library:sources:delete"
+      ],
       "session": "administration"
     },
     "query": {
@@ -2430,13 +2429,11 @@ export const registryRoutes = {
     "path": "/api/v1/admin/library/sources",
     "policy": {
       "access": "protected",
-      "any_rights": [
-        "library:sources:read",
-        "setup:run"
-      ],
       "fresh_login_within_secs": null,
       "mfa": "not_required",
-      "rights": [],
+      "rights": [
+        "library:sources:read"
+      ],
       "session": "administration"
     },
     "query": {
@@ -3056,6 +3053,10 @@ export const registryRoutes = {
       {
         "headers": [
           {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
             "descriptor": "wire media type",
             "name": "Content-Type"
           }
@@ -3074,7 +3075,7 @@ export const registryRoutes = {
       "timeout_ms": 10000
     },
     "method": "GET",
-    "no_store": false,
+    "no_store": true,
     "params": [],
     "path": "/api/v1/auth",
     "policy": {
@@ -5482,13 +5483,11 @@ export const registryRoutes = {
     "path": "/api/v1/admin/library/sources",
     "policy": {
       "access": "protected",
-      "any_rights": [
-        "library:sources:update",
-        "setup:run"
-      ],
       "fresh_login_within_secs": null,
       "mfa": "not_required",
-      "rights": [],
+      "rights": [
+        "library:sources:update"
+      ],
       "session": "administration"
     },
     "query": {
@@ -6284,13 +6283,11 @@ export const registryRoutes = {
     "path": "/api/v1/admin/library/sources",
     "policy": {
       "access": "protected",
-      "any_rights": [
-        "library:sources:new",
-        "setup:run"
-      ],
       "fresh_login_within_secs": null,
       "mfa": "not_required",
-      "rights": [],
+      "rights": [
+        "library:sources:new"
+      ],
       "session": "administration"
     },
     "query": {
@@ -6900,6 +6897,60 @@ export const registryRoutes = {
       "secure_name": "__Host-impluvium_session"
     }
   },
+  "POST /api/v1/auth/signout": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "session cookie mutation",
+            "name": "Set-Cookie"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/auth/signout",
+    "policy": {
+      "access": "public",
+      "reason": "ends the session of the browser; without one it answers the same"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": {
+      "http_only": true,
+      "max_age": "seconds",
+      "path": "/",
+      "plain_name": "impluvium_session",
+      "same_site": "Lax",
+      "secure": "external-https",
+      "secure_name": "__Host-impluvium_session"
+    }
+  },
   "POST /api/v1/auth/signup/simple": {
     "answers": [
       {
@@ -7463,7 +7514,16 @@ export const registryRoutes = {
   "POST /api/v1/setup": {
     "answers": [
       {
-        "headers": [],
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "session cookie mutation",
+            "name": "Set-Cookie"
+          }
+        ],
         "kind": "empty",
         "shape": null,
         "status": 204
@@ -7474,21 +7534,16 @@ export const registryRoutes = {
     },
     "head": false,
     "limits": {
-      "max_body_bytes": 0,
+      "max_body_bytes": 65536,
       "timeout_ms": 10000
     },
     "method": "POST",
-    "no_store": false,
+    "no_store": true,
     "params": [],
     "path": "/api/v1/setup",
     "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "setup:run"
-      ],
-      "session": "token"
+      "access": "public",
+      "reason": "creates the first administrator; the code from the log of the server is the proof"
     },
     "query": {
       "codec": "url-encoded",
@@ -7496,11 +7551,19 @@ export const registryRoutes = {
       "shape": null
     },
     "request": {
-      "codec": "none",
+      "codec": "json",
       "headers": [],
-      "shape": null
+      "shape": "SetupRequest"
     },
-    "session_cookie": null
+    "session_cookie": {
+      "http_only": true,
+      "max_age": "seconds",
+      "path": "/",
+      "plain_name": "impluvium_session",
+      "same_site": "Lax",
+      "secure": "external-https",
+      "secure_name": "__Host-impluvium_session"
+    }
   },
   "POST /api/v1/user/mfa/totp/finish": {
     "answers": [

@@ -11,6 +11,7 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::permissions::{RightSet, role_rights};
 use server_domain::policy::Right;
+use server_domain::ports::accounts::{Accounts, NoAccounts};
 use server_domain::principal::{
     Principal, Role, Session, SessionClass, SessionStage, Token, TokenKind,
 };
@@ -26,6 +27,8 @@ const SESSION: &str = "__Host-impluvium_session";
 const ORIGIN: &str = "https://app.example.test";
 const PAIRING_CLAIM: &str = "/api/v1/client/auth";
 
+#[path = "accounts_tests.rs"]
+mod accounts_tests;
 #[path = "admin_catalog_tests.rs"]
 mod admin_catalog_tests;
 #[path = "admin_rest_tests.rs"]
@@ -52,7 +55,7 @@ impl CredentialPort for Table {
 }
 
 fn session(role: Role, stage: SessionStage) -> Principal {
-    Principal::Session(Session::new(role, stage, SessionClass::Browser, 5))
+    Principal::Session(Session::synthetic(role, stage, SessionClass::Browser, 5))
 }
 
 fn token(granted: &[&'static str], owner: RightSet) -> Principal {
@@ -75,7 +78,6 @@ fn personal_token(granted: &[&'static str], owner: RightSet) -> Principal {
 
 fn table() -> Table {
     let done = SessionStage::Authenticated;
-    let setup = RightSet::from_rights(&[Right::new("setup:run").unwrap()]);
     let mut entries = HashMap::new();
     entries.insert("user", session(Role::User, done));
     entries.insert("admin", session(Role::Admin, done));
@@ -107,14 +109,13 @@ fn table() -> Table {
     );
     entries.insert(
         "store",
-        Principal::Session(Session::new(
+        Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Store,
             5,
         )),
     );
-    entries.insert("setup", token(&["setup:run"], setup));
     entries.insert(
         "tok-library-add",
         personal_token(&["library:add"], role_rights(Role::User)),
@@ -147,7 +148,7 @@ fn table() -> Table {
     // changed in.
     entries.insert(
         "old",
-        Principal::Session(Session::new(
+        Principal::Session(Session::synthetic(
             Role::User,
             SessionStage::Authenticated,
             SessionClass::Browser,
@@ -186,8 +187,12 @@ fn table() -> Table {
 }
 
 fn built() -> Registry {
+    built_with(Arc::new(NoAccounts))
+}
+
+fn built_with(accounts: Arc<dyn Accounts>) -> Registry {
     let mut registry = Registry::new();
-    for route in routes() {
+    for route in routes(&accounts) {
         registry.register(route).unwrap();
     }
     for socket in sockets::routes() {
@@ -234,7 +239,10 @@ fn send(router: &Router, method: &str, target: &str, headers: &[(&str, String)])
     for (name, value) in headers {
         builder = builder.header(*name, value);
     }
-    let request = builder.body(Body::empty()).unwrap();
+    receive(router, builder.body(Body::empty()).unwrap())
+}
+
+fn receive(router: &Router, request: Request<Body>) -> Reply {
     let router = router.clone();
     tokio::runtime::Builder::new_current_thread()
         .build()
@@ -295,7 +303,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 139] = [
+const ROUTES: [(&str, &str, bool); 140] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -341,7 +349,7 @@ const ROUTES: [(&str, &str, bool); 139] = [
     ("POST", "/api/v1/admin/task", false),
     ("GET", "/api/v1", true),
     ("GET", "/api/v1/settings", false),
-    ("POST", "/api/v1/setup", false),
+    ("POST", "/api/v1/setup", true),
     ("GET", "/api/v1/auth", true),
     ("GET", "/api/v1/auth/mfa", false),
     ("POST", "/api/v1/auth/mfa/totp", false),
@@ -352,6 +360,7 @@ const ROUTES: [(&str, &str, bool); 139] = [
     ("POST", "/api/v1/auth/passkey/start", true),
     ("POST", "/api/v1/auth/passkey/finish", true),
     ("POST", "/api/v1/auth/signin/simple", true),
+    ("POST", "/api/v1/auth/signout", true),
     ("GET", "/api/v1/auth/signup/simple", true),
     ("POST", "/api/v1/auth/signup/simple", true),
     ("GET", "/api/v1/admin/auth", false),
@@ -437,6 +446,16 @@ const ROUTES: [(&str, &str, bool); 139] = [
     ("DELETE", "/api/v1/admin/library/sources", false),
 ];
 
+/// The routes that have a handler. Their behaviour is tested in `accounts_tests`.
+const HANDLED: [(&str, &str); 6] = [
+    ("GET", "/api/v1"),
+    ("POST", "/api/v1/setup"),
+    ("GET", "/api/v1/auth"),
+    ("POST", "/api/v1/auth/signin/simple"),
+    ("POST", "/api/v1/auth/signout"),
+    ("GET", "/api/v1/user"),
+];
+
 /// Method, path, response kind, success status, request body, request shape, query shape,
 /// response shape.
 type Expected = (
@@ -452,7 +471,7 @@ type Expected = (
 
 #[test]
 fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
-    let expected: [Expected; 19] = [
+    let expected: [Expected; 20] = [
         (
             "GET",
             "/api/v1",
@@ -476,6 +495,16 @@ fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
         (
             "POST",
             "/api/v1/setup",
+            "empty",
+            204,
+            "json",
+            Some("SetupRequest"),
+            None,
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/auth/signout",
             "empty",
             204,
             "none",
@@ -716,6 +745,9 @@ fn every_named_shape_is_an_exported_type() {
 fn public_routes_answer_anonymous_callers_with_the_missing_implementation() {
     let router = router();
     for (method, path, public) in ROUTES.iter().filter(|route| route.2) {
+        if HANDLED.contains(&(*method, *path)) {
+            continue;
+        }
         let reply = call(&router, method, path, None);
         assert_eq!(
             reply.status,
@@ -768,8 +800,7 @@ fn second_factor_routes_accept_only_a_pending_session() {
 }
 
 #[test]
-fn administration_routes_pin_todays_rule_the_admin_right_without_the_setup_token() {
-    // Today's rule, not the final one: how the first-run setup reaches these routes is open.
+fn administration_of_sign_in_needs_the_admin_right() {
     let router = router();
     let paths = [
         ("GET", "/api/v1/admin/auth"),
@@ -785,7 +816,6 @@ fn administration_routes_pin_todays_rule_the_admin_right_without_the_setup_token
             ("admin device", bearer("device-catalog-admin"), 403),
             ("user", cookie("user"), 403),
             ("pending admin", cookie("admin-pending"), 403),
-            ("setup token", bearer("setup"), 403),
         ] {
             let reply = call(&router, method, path, Some(credential));
             assert_eq!(reply.status.as_u16(), status, "{method} {path} {who}");
@@ -832,7 +862,7 @@ fn admin_auth_policies_refuse_personal_tokens_and_devices_with_admin_manage() {
 }
 
 #[test]
-fn settings_need_their_right_and_setup_needs_the_setup_token() {
+fn settings_need_their_right() {
     let router = router();
     for (who, credential, status) in [
         ("user", cookie("user"), 501),
@@ -849,16 +879,6 @@ fn settings_need_their_right_and_setup_needs_the_setup_token() {
         ("pending", cookie("pending"), 403),
     ] {
         let reply = call(&router, "GET", "/api/v1/settings", Some(credential));
-        assert_eq!(reply.status.as_u16(), status, "{who}");
-    }
-    for (who, credential, status) in [
-        ("setup token", bearer("setup"), 501),
-        ("admin token", bearer("tok-admin"), 403),
-        ("admin personal token", bearer("tok-catalog-personal"), 403),
-        ("admin session", cookie("admin"), 403),
-        ("user session", cookie("user"), 403),
-    ] {
-        let reply = call(&router, "POST", "/api/v1/setup", Some(credential));
         assert_eq!(reply.status.as_u16(), status, "{who}");
     }
 }
@@ -891,6 +911,8 @@ fn only_the_sign_in_routes_set_the_session_cookie() {
         ("POST", "/api/v1/auth/passkey/start"),
         ("POST", "/api/v1/auth/passkey/finish"),
         ("POST", "/api/v1/auth/signin/simple"),
+        ("POST", "/api/v1/auth/signout"),
+        ("POST", "/api/v1/setup"),
     ]
     .into_iter()
     .map(|(method, path)| (method, path.to_owned()))
@@ -1739,18 +1761,16 @@ fn profiles_devices_and_the_store_window_follow_their_rights() {
 }
 
 #[test]
-fn the_current_user_and_the_granted_rights_are_public_for_every_credential() {
+fn the_granted_rights_are_public_for_every_credential() {
     let router = router();
-    for path in ["/api/v1/user", "/api/v1/token"] {
-        for credential in [
-            None,
-            Some(cookie("user")),
-            Some(cookie("pending")),
-            Some(bearer("tok-emoji")),
-        ] {
-            let reply = call(&router, "GET", path, credential);
-            assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED, "{path}");
-        }
+    for credential in [
+        None,
+        Some(cookie("user")),
+        Some(cookie("pending")),
+        Some(bearer("tok-emoji")),
+    ] {
+        let reply = call(&router, "GET", "/api/v1/token", credential);
+        assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED);
     }
 }
 
@@ -1798,7 +1818,6 @@ fn administration_of_accounts_needs_the_scoped_system_right() {
             ("user", Some("user"), true, 403),
             ("store window", Some("store"), true, 403),
             ("pending admin", Some("admin-pending"), true, 403),
-            ("setup", Some("setup"), false, 403),
             ("anonymous", None, true, 401),
         ];
         assert_matrix(&router, &[(method, path)], &callers);
@@ -1840,6 +1859,11 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/client/auth/callback"),
         ("GET", "/api/v1/client/auth/code"),
         ("POST", "/api/v1/client/auth/code"),
+        // Signing in and out, and whether the setup is still open.
+        ("GET", "/api/v1/auth"),
+        ("POST", "/api/v1/auth/signin/simple"),
+        ("POST", "/api/v1/auth/signout"),
+        ("POST", "/api/v1/setup"),
         // Account notification answers, including empty mutations.
         ("GET", "/api/v1/notifications"),
         ("GET", "/api/v1/notifications/{id}"),
@@ -1944,9 +1968,9 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
     let router = router();
     for (method, path) in &expected {
         let allowed = call(&router, method, path, Some(cookie("admin")));
-        assert_eq!(
-            allowed.status,
-            StatusCode::NOT_IMPLEMENTED,
+        assert!(
+            allowed.status == StatusCode::NOT_IMPLEMENTED
+                || HANDLED.contains(&(method, path.as_str())),
             "{method} {path}"
         );
         assert_eq!(cache_control(&allowed), Some("no-store"), "{method} {path}");

@@ -17,6 +17,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use server_domain::policy::Policy;
+use server_domain::ports::accounts::{Accounts, NoAccounts};
 
 pub use path::{PathError, PathTemplate};
 pub use route::{
@@ -264,28 +265,38 @@ fn reserve_connect_path(path: &PathTemplate) -> Result<(), RegistryError> {
 /// here: the health probes, the routes under `/auth`, the contracts of the server, sign-in and
 /// administration routes, public catalog and library contracts, objects, screenshots and emoji pictures.
 /// This variant has no dependencies to wait for, so the readiness probe always
-/// answers ready, and it holds no emoji pictures.
+/// answers ready, and it holds no emoji pictures and no accounts.
 pub fn application() -> Registry {
-    application_with(Arc::new(NoDependencies), Arc::new(EmojiFiles::empty()))
+    application_with(
+        Arc::new(NoDependencies),
+        Arc::new(EmojiFiles::empty()),
+        Arc::new(NoAccounts),
+    )
 }
 
 /// The registry of the running server with the readiness port that the
-/// readiness probe consults and the emoji pictures the emoji route serves.
-pub fn application_with(readiness: Arc<dyn ReadinessPort>, emoji: Arc<EmojiFiles>) -> Registry {
-    application_with_connect(readiness, emoji, connect::pending_routes())
+/// readiness probe consults, the emoji pictures the emoji route serves and the
+/// accounts that people sign in to.
+pub fn application_with(
+    readiness: Arc<dyn ReadinessPort>,
+    emoji: Arc<EmojiFiles>,
+    accounts: Arc<dyn Accounts>,
+) -> Registry {
+    application_with_connect(readiness, emoji, accounts, connect::pending_routes())
 }
 
 /// Builds the application with its protected Connect services and policy.
 pub fn application_with_connect(
     readiness: Arc<dyn ReadinessPort>,
     emoji: Arc<EmojiFiles>,
+    accounts: Arc<dyn Accounts>,
     connect: ConnectRoutes,
 ) -> Registry {
     let mut registry = Registry::new();
     let routes = health::routes(readiness)
         .into_iter()
         .chain(auth_paths::routes())
-        .chain(api_v1::routes())
+        .chain(api_v1::routes(&accounts))
         .chain(emoji::routes(emoji));
     for route in routes {
         registry

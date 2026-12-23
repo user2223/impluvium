@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO password_credentials (user_id, hash_algorithm, password_hash)\n                VALUES ($1::text::uuid, 'argon2id', $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "613cd27a0fc870b11e369c69f933396cc14a524a2b9fa6b9e6cd842bcfd898d3"
+}

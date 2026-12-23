@@ -47,11 +47,27 @@ export async function completeSignin() {
   advanceSessionContext();
   user.value = undefined;
   const generation = sessionContext().generation;
-  const { body: value } = await $registryFetch("GET /api/v1/user", {
-    timeout: 15000,
-  });
+  let value: CurrentUser;
+  try {
+    ({ body: value } = await $registryFetch("GET /api/v1/user", {
+      timeout: 15000,
+    }));
+  } catch {
+    // The session has begun, so the form must not look as if signing in had
+    // failed. A fresh start loads the account or says what is wrong.
+    window.location.assign("/");
+    return;
+  }
   if (generation !== sessionContext().generation) return;
   confirmSessionContext(value);
   user.value = value;
   await router.push(route.query.redirect?.toString() ?? "/");
+}
+
+/** Fails without any change when the server could not end the session. */
+export async function signOut() {
+  await $registryFetch("POST /api/v1/auth/signout");
+  advanceSessionContext();
+  useUser().value = null;
+  await navigateTo("/auth/signin");
 }

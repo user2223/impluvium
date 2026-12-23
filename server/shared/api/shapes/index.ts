@@ -243,6 +243,7 @@ export type { ScreenshotList } from "./ScreenshotList";
 export type { ScreenshotParams } from "./ScreenshotParams";
 export type { ServerInfo } from "./ServerInfo";
 export type { ServerSettings } from "./ServerSettings";
+export type { SetupRequest } from "./SetupRequest";
 export type { SigninRequest } from "./SigninRequest";
 export type { SigninResponse } from "./SigninResponse";
 export type { SigninResult } from "./SigninResult";

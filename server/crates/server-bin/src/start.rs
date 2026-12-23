@@ -11,7 +11,8 @@
 //! 4. check the PostgreSQL version;
 //! 5. run the database start guard (lock, identity checks, backup, recovery, migration, first start);
 //! 6. connect the product pool;
-//! 7. build the router, with readiness tied to the database lock;
+//! 7. read whether there is an administrator, and build the router, with readiness tied to the
+//!    database lock;
 //! 8. bind the listener, start the background jobs and serve until a signal arrives or the
 //!    database lock is lost.
 //!
@@ -27,6 +28,7 @@
 use std::cell::Cell;
 use std::future::{Future, poll_fn};
 use std::io::Write;
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::ExitCode;
@@ -45,7 +47,9 @@ use server_db::{
     Database, DatabaseUrl, FileObjectStore, NEWEST_TESTED_MAJOR, OLDEST_SUPPORTED_MAJOR,
     PoolOptions, VersionVerdict, judge_server_version, read_server_version_num,
 };
-use server_domain::credential::NoCredentials;
+use server_domain::credential::CredentialPort;
+use server_domain::ports::accounts::Accounts;
+use server_domain::record_id::UserId;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
 use server_http::emoji::EmojiFiles;
 use server_http::observe::{RequestLogEntry, RequestLogSink};
@@ -54,6 +58,7 @@ use server_http::registry;
 use server_http::router::{AppOptions, build_with};
 use server_http::serve::{BoundListener, serve};
 
+use crate::accounts::AccountService;
 use crate::config::{
     self, BackupMode as ConfiguredBackup, Cidr, Config, ExternalUrl, LogFormat, Scheme, Source,
 };
@@ -118,6 +123,14 @@ pub(crate) struct Console {
     json: Option<Arc<JsonLogger>>,
 }
 
+const fn word(level: Level) -> &'static str {
+    match level {
+        Level::Info => "info",
+        Level::Warn => "warn",
+        Level::Error => "error",
+    }
+}
+
 impl Console {
     pub(crate) fn new(format: LogFormat) -> Self {
         match format {
@@ -134,12 +147,59 @@ impl Console {
         match &self.json {
             Some(logger) => logger.log(level, message, None, Map::new()),
             None => {
-                let word = match level {
-                    Level::Info => "info",
-                    Level::Warn => "warn",
-                    Level::Error => "error",
-                };
-                let _ = writeln!(std::io::stderr(), "{word} {}", logging::redact(message));
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "{} {}",
+                    word(level),
+                    logging::redact(message)
+                );
+            }
+        }
+    }
+
+    /// Something that happened to an account, with the values that identify who
+    /// and where. An account id looks like a secret to the redaction, so these
+    /// values, which the server made itself, go past it. A typed name never
+    /// belongs here: people type passwords into the wrong field.
+    pub(crate) fn account_event(
+        &self,
+        level: Level,
+        message: &str,
+        address: Option<IpAddr>,
+        account: Option<UserId>,
+    ) {
+        let values = [
+            ("address", address.map(|address| address.to_string())),
+            ("account", account.map(|account| account.to_string())),
+        ];
+        let values = values
+            .into_iter()
+            .filter_map(|(name, value)| Some((name, value?)));
+        match &self.json {
+            Some(logger) => {
+                let fields = values.map(|(name, value)| (name.to_owned(), value.into()));
+                logger.log_own(level, message, fields.collect());
+            }
+            None => {
+                let mut line = format!("{} {message}", word(level));
+                for (name, value) in values {
+                    line.push_str(&format!(" {name}={value}"));
+                }
+                let _ = writeln!(std::io::stderr(), "{line}");
+            }
+        }
+    }
+
+    /// The one secret that goes to the log: whoever reads it runs the server.
+    fn setup_link(&self, link: &str) {
+        let message = "there is no administrator yet; open this address to create one";
+        match &self.json {
+            Some(logger) => {
+                let fields = Map::from_iter([("setup".to_owned(), link.into())]);
+                logger.log_own(Level::Warn, message, fields);
+            }
+            None => {
+                let _ = writeln!(std::io::stderr(), "warn {message}: {link}");
             }
         }
     }
@@ -467,7 +527,11 @@ async fn run_owned(
         Arc::new(FileObjectStore::new(database.clone(), &config.data_dir)),
         console.clone(),
     );
-    let exit = serve_owned(config, spa, emoji, console, &owner, readiness, &jobs).await;
+    let services = Services {
+        jobs,
+        database: database.clone(),
+    };
+    let exit = serve_owned(config, spa, emoji, console, &owner, readiness, &services).await;
     // Do not wait long for connections that an abandoned request or a job still holds.
     let _ = tokio::time::timeout(Duration::from_secs(5), database.close()).await;
     if exit == Exit::OwnershipLost {
@@ -479,6 +543,12 @@ async fn run_owned(
     exit
 }
 
+/// What the server works with while it runs.
+struct Services {
+    jobs: Arc<Jobs>,
+    database: Database,
+}
+
 async fn serve_owned(
     config: &Config,
     spa: SpaArtifact,
@@ -486,14 +556,24 @@ async fn serve_owned(
     console: &Console,
     owner: &OwnerGuard,
     readiness: Arc<Readiness>,
-    jobs: &Arc<Jobs>,
+    services: &Services,
 ) -> Exit {
+    let Services { jobs, database } = services;
     let (Ok(origin), Ok(proxies)) = (
         external_origin(&config.external_url),
         trusted_proxies(&config.trusted_proxies),
     ) else {
         console.error("IMPLUVIUM_EXTERNAL_URL or IMPLUVIUM_TRUSTED_PROXIES cannot be used");
         return Exit::Failed;
+    };
+    let store = Arc::new(database.clone());
+    let external = origin.as_str().to_owned();
+    let accounts = match AccountService::open(store, external, console.clone()).await {
+        Ok(accounts) => Arc::new(accounts),
+        Err(error) => {
+            console.error(&error.to_string());
+            return Exit::Failed;
+        }
     };
     let app_options = AppOptions {
         log_sink: console.request_sink(),
@@ -504,8 +584,13 @@ async fn serve_owned(
         registry::application_with(
             Arc::clone(&readiness) as Arc<dyn server_http::health::ReadinessPort>,
             emoji,
+            Arc::clone(&accounts) as Arc<dyn Accounts>,
         ),
-        SecurityContext::new(origin, proxies, Arc::new(NoCredentials)),
+        SecurityContext::new(
+            origin,
+            proxies,
+            Arc::clone(&accounts) as Arc<dyn CredentialPort>,
+        ),
         &app_options,
     );
     let listener = match BoundListener::bind(config.listen_addr).await {
@@ -529,6 +614,9 @@ async fn serve_owned(
     match listener.local_addr() {
         Ok(address) => console.info(&format!("listening on {address}")),
         Err(_) => console.info("listening"),
+    }
+    if let Some(link) = accounts.setup_link() {
+        console.setup_link(&link);
     }
     jobs.start();
 

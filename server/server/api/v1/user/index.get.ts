@@ -8,5 +8,8 @@ export default defineEventHandler(async (h3) => {
     await send(h3, "null", "application/json");
     return null;
   }
-  return user;
+  // Accounts of the Rust server can be without a picture.
+  return user as Omit<typeof user, "profilePictureObjectId"> & {
+    profilePictureObjectId: string | null;
+  };
 });

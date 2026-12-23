@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT server_name, logo_object_id::text AS \"logo?\" FROM server_settings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "server_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "server_settings",
+            "name": "server_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "logo?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "de096319771d9e13b130621d11fc849fb408a20de9d5f597cde686a1cc0c758b"
+}

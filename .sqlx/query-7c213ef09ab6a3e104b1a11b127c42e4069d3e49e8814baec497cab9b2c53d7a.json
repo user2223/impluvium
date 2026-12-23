@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name.normalized AS \"normalized!\", c.user_id::text AS \"user_id?\",\n                    c.password_hash AS \"password_hash?\", trunc(c.revision)::text AS \"revision?\"\n                FROM (SELECT lower(normalize($1, NFC)) AS normalized) AS name\n                LEFT JOIN users u ON u.username_normalized = name.normalized\n                LEFT JOIN password_credentials c ON c.user_id = u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "normalized!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "password_hash?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "password_credentials",
+            "name": "password_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "revision?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "7c213ef09ab6a3e104b1a11b127c42e4069d3e49e8814baec497cab9b2c53d7a"
+}

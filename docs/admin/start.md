@@ -38,7 +38,8 @@ before starting it, including after a restore.
 6. **Connection pool,** sized by `IMPLUVIUM_DB_POOL_MAX` and `IMPLUVIUM_DB_TIMEOUT_SECS`.
 7. **Listener.** The server binds `IMPLUVIUM_LISTEN` (default `127.0.0.1:8080`; a container needs an address
    other than loopback) and answers requests. `GET /api/health/ready` returns `200` from this point on. The
-   [background jobs](#background-jobs) start as well.
+   [background jobs](#background-jobs) start as well. Without an administrator, the log shows the address for
+   the [setup](#the-first-administrator).
 
 ## What a refusal means
 
@@ -166,6 +167,23 @@ ignored in every other situation, and a different identifier is refused.
 A restart needs no setting. When data directory, database and instance key match, the server starts as a
 normal start, applying pending migrations after the backup. An interrupted first start continues where it
 stopped.
+
+## The first administrator
+
+As long as there is no administrator, every start writes a line like this to the log:
+
+```text
+warn there is no administrator yet; open this address to create one: https://games.example.test/setup#code=…
+```
+
+Open the address and fill in the form. You are then signed in. The code works once and only until the next
+start. Whoever can read the log can use it, so create the account soon after the first start. A browser that
+has the server open under another address than `IMPLUVIUM_EXTERNAL_URL` cannot create an account or sign in;
+the page then names the right address.
+
+Signing in is limited to 10 attempts for each address and 50 for each account. Used attempts come back one by
+one, and right ones do not count. Addresses in private networks only have the limit for each address. A
+restart clears both limits.
 
 ## Stopping
 

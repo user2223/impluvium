@@ -17,4 +17,9 @@ enabledAuthProviders: Array<AuthProvider>,
 /**
  * The name of the identity provider as it should be shown; absent when none is configured.
  */
-oidcProviderName?: string, };
+oidcProviderName?: string, 
+/**
+ * Whether the first administrator is still missing. The log of the server has the address of
+ * the setup page.
+ */
+setupRequired: boolean, };

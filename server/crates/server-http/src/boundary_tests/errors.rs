@@ -241,7 +241,7 @@ fn uncoded_errors_keep_their_status_and_status_headers() {
     error_of(
         &throttled,
         StatusCode::TOO_MANY_REQUESTS,
-        ErrorCode::BadRequest,
+        ErrorCode::TooManyAttempts,
     );
     assert_eq!(throttled.headers[header::RETRY_AFTER], "7");
     let range = get(&router, "/api/v1/out-of-range");

@@ -13,6 +13,7 @@ use crate::registry;
 use crate::router::AppOptions;
 use axum::http::StatusCode;
 use server_domain::credential::BoxFuture;
+use server_domain::ports::accounts::NoAccounts;
 
 struct Switch(AtomicBool);
 
@@ -27,7 +28,11 @@ impl ReadinessPort for Switch {
 fn ready_follows_the_dependencies_while_live_stays_up() {
     let switch = Arc::new(Switch(AtomicBool::new(false)));
     let router = router_with(
-        registry::application_with(switch.clone(), Arc::new(EmojiFiles::empty())),
+        registry::application_with(
+            switch.clone(),
+            Arc::new(EmojiFiles::empty()),
+            Arc::new(NoAccounts),
+        ),
         &AppOptions::default(),
     );
     let live = get(&router, "/api/health/live");
@@ -138,6 +143,7 @@ fn probes_are_public_and_listed_in_the_inventory() {
             ("POST", "/api/v1/auth/passkey/finish"),
             ("POST", "/api/v1/auth/passkey/start"),
             ("POST", "/api/v1/auth/signin/simple"),
+            ("POST", "/api/v1/auth/signout"),
             ("GET", "/api/v1/auth/signup/simple"),
             ("POST", "/api/v1/auth/signup/simple"),
             ("GET", "/api/v1/client/auth"),

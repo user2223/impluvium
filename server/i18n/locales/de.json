@@ -23,6 +23,11 @@
       "title": "Benachrichtigungen",
       "unread": "Ungelesene Benachrichtigungen"
     },
+    "overview": {
+      "administrator": "Administrator",
+      "role": "Rolle",
+      "user": "Nutzer"
+    },
     "security": {
       "title": "Sicherheit"
     },
@@ -83,14 +88,15 @@
     },
     "signin": {
       "externalProvider": "Externer Anbieter",
-      "forgot": "Passwort vergessen?",
       "noAccount": "Noch kein Konto? Bitte den Admin, eines für dich zu erstellen.",
       "or": "ODER",
       "pageTitle": "Bei impluvium anmelden",
       "rememberMe": "Erinnere mich",
+      "setupRequired": "Dieser Server hat noch kein Administratorkonto. Die Adresse der Einrichtungsseite steht in seinem Log.",
       "signin": "Anmelden",
       "signinWithExternalProvider": "Bei externem Anbieter anmelden {arrow}",
-      "title": "Melde dich bei deinem Konto an"
+      "title": "Melde dich bei deinem Konto an",
+      "wrongAddress": "Diese Seite ist unter einer anderen Adresse geöffnet, als der Server erwartet. Öffne stattdessen {address}."
     },
     "signout": "Ausloggen",
     "username": "Nutzername"
@@ -560,36 +566,16 @@
     }
   },
   "setup": {
-    "auth": {
-      "description": "Die Authentifizierung in impluvium erfolgt über mehrere konfigurierte ‚Provider‘. Jeder Provider ermöglicht es Nutzern, sich über seine Methode anzumelden. Um zu starten, sollte mindestens ein Authentifizierungs-Provider aktiviert sein und ein Konto über diesen erstellt werden.",
-      "docs": "Dokumentation {arrow}",
-      "enabled": "Aktiviert?",
-      "openid": {
-        "description": "OpenID Connect (OIDC) ist eine oft unterstützte OAuth2 Erweiterung. impluvium erfordert die Konfiguration von OIDC über Umgebungsvariablen.",
-        "skip": "Ich habe ein OIDC Nutzer",
-        "title": "OpenID Connect"
-      },
-      "simple": {
-        "description": "Die einfache Authentifizierung verwendet Nutzername und Password zur Authentifizierung von Benutzern. Sie ist standartmäßig aktiviert, wenn kein anderer Authentifizierungsanbieter aktiviert ist.",
-        "register": "Als Admin registrieren {arrow}",
-        "title": "Einfache Authentifizierung"
-      },
-      "title": "Authentifizierung"
-    },
-    "finish": "Los geht's {arrow}",
-    "noPage": "keine Seite",
-    "stages": {
-      "account": {
-        "description": "Du benötigst mindestens ein Konto, um impluvium zu benutzen.",
-        "name": "Richte dein Administratorkonto ein."
-      },
-      "library": {
-        "description": "Füge mindestens eine Bibliotheksquelle hinzu, um impluvium zu nutzen.",
-        "name": "Erstelle eine Bibliothek."
-      }
-    },
-    "welcome": "Hallo.",
-    "welcomeDescription": "Willkommen zum impluvium Einrichtungsassistenten. Er führt dich durch die erstmalige Konfiguration von impluvium und erklärt dir, wie es funktioniert."
+    "description": "Lege das erste Administratorkonto an. Weitere Konten kannst du später hinzufügen.",
+    "differentPasswords": "Die beiden Passwörter sind verschieden.",
+    "displayName": "Angezeigter Name",
+    "email": "E-Mail-Adresse",
+    "invalid": "Bitte prüfe diese Felder: {fields}.",
+    "missingCode": "Öffne die Adresse aus dem Log des Servers. Sie enthält den Code, den diese Seite braucht.",
+    "repeatPassword": "Passwort wiederholen",
+    "rules": "Mindestens fünf Zeichen für den Nutzernamen und acht für das Passwort.",
+    "submit": "Konto anlegen",
+    "title": "impluvium einrichten"
   },
   "store": {
     "about": "Über",

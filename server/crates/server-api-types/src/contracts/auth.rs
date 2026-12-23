@@ -23,6 +23,9 @@ pub struct AuthInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub oidc_provider_name: Option<String>,
+    /// Whether the first administrator is still missing. The log of the server has the address of
+    /// the setup page.
+    pub setup_required: bool,
 }
 
 /// `GET /api/v1/auth/mfa`: the second factors of the account; the body is the bare array.

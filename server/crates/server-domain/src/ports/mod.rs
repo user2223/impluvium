@@ -7,6 +7,7 @@
 use core::fmt;
 use std::error::Error;
 
+pub mod accounts;
 pub mod jobs;
 pub mod library;
 pub mod objects;

@@ -40,6 +40,26 @@
     "message": "The username or password is invalid."
   },
   {
+    "code": "too_many_attempts",
+    "status": 429,
+    "message": "Too many attempts. Try again later."
+  },
+  {
+    "code": "second_factor_unavailable",
+    "status": 403,
+    "message": "This account needs a second factor, which this version cannot check yet."
+  },
+  {
+    "code": "invalid_setup_code",
+    "status": 403,
+    "message": "The setup code is not valid."
+  },
+  {
+    "code": "setup_finished",
+    "status": 409,
+    "message": "The setup is already finished."
+  },
+  {
     "code": "account_disabled",
     "status": 403,
     "message": "This account is disabled."

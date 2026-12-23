@@ -9,6 +9,8 @@
 //! when it issues the session.
 
 use crate::permissions::{RightSet, role_rights, store_session_rights};
+use crate::ports::accounts::{SessionKey, StoredSession};
+use crate::record_id::UserId;
 
 /// The role of a user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +44,8 @@ pub enum SessionClass {
 /// An interactive session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
+    /// The account and the session itself. Only synthetic sessions lack them.
+    owner: Option<(UserId, SessionKey)>,
     role: Role,
     stage: SessionStage,
     class: SessionClass,
@@ -49,15 +53,43 @@ pub struct Session {
 }
 
 impl Session {
-    /// A session of a user with the given role. `login_age_secs` is the time
-    /// since the last interactive sign-in.
-    pub fn new(role: Role, stage: SessionStage, class: SessionClass, login_age_secs: u32) -> Self {
+    /// The browser session of a person who has signed in completely.
+    pub fn browser(session: StoredSession) -> Self {
         Self {
+            owner: Some((session.user, session.key)),
+            role: session.role,
+            stage: SessionStage::Authenticated,
+            class: SessionClass::Browser,
+            login_age_secs: session.login_age_secs,
+        }
+    }
+
+    /// A session without an account, for tests. `login_age_secs` is the time
+    /// since the last interactive sign-in.
+    #[doc(hidden)]
+    pub fn synthetic(
+        role: Role,
+        stage: SessionStage,
+        class: SessionClass,
+        login_age_secs: u32,
+    ) -> Self {
+        Self {
+            owner: None,
             role,
             stage,
             class,
             login_age_secs,
         }
+    }
+
+    /// The account of the session.
+    pub fn account(&self) -> Option<UserId> {
+        self.owner.map(|(user, _)| user)
+    }
+
+    /// The session itself, to end or replace it.
+    pub fn key(&self) -> Option<SessionKey> {
+        self.owner.map(|(_, key)| key)
     }
 
     /// Role of the user.
@@ -182,7 +214,7 @@ mod tests {
     }
 
     fn session(role: Role, stage: SessionStage, class: SessionClass, age: u32) -> Principal {
-        Principal::Session(Session::new(role, stage, class, age))
+        Principal::Session(Session::synthetic(role, stage, class, age))
     }
 
     fn browser(role: Role) -> Principal {

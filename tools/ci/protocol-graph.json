@@ -92290,6 +92290,19 @@
       ],
       [
         "dependency",
+        "argon2",
+        "argon2",
+        "normal",
+        null,
+        false,
+        false,
+        [
+          "alloc",
+          "password-hash"
+        ]
+      ],
+      [
+        "dependency",
         "impluvium-protocol",
         "impluvium-protocol",
         "normal",
@@ -93556,15 +93569,15 @@
       ],
       [
         "server/crates/server-bin/Cargo.toml",
+        102
+      ],
+      [
+        "server/crates/server-bin/Cargo.toml",
         97
       ],
       [
         "server/crates/server-bin/Cargo.toml",
         98
-      ],
-      [
-        "server/crates/server-bin/Cargo.toml",
-        102
       ],
       [
         "server/crates/server-bin/Cargo.toml",
@@ -93583,6 +93596,10 @@
         106
       ],
       [
+        "server/crates/server-bin/Cargo.toml",
+        107
+      ],
+      [
         "server/crates/server-db/Cargo.toml",
         97
       ],
@@ -93592,11 +93609,7 @@
       ],
       [
         "server/crates/server-db/Cargo.toml",
-        103
-      ],
-      [
-        "server/crates/server-db/Cargo.toml",
-        107
+        104
       ],
       [
         "server/crates/server-db/Cargo.toml",
@@ -93611,7 +93624,7 @@
         110
       ],
       [
-        "server/crates/server-http/Cargo.toml",
+        "server/crates/server-db/Cargo.toml",
         111
       ],
       [
@@ -93644,11 +93657,11 @@
       ],
       [
         "server/crates/server-http/Cargo.toml",
-        97
+        119
       ],
       [
         "server/crates/server-http/Cargo.toml",
-        119
+        97
       ],
       [
         "server/crates/server-http/Cargo.toml",
@@ -93660,11 +93673,11 @@
       ],
       [
         "server/crates/server-http/Cargo.toml",
-        103
+        122
       ],
       [
         "server/crates/server-http/Cargo.toml",
-        122
+        104
       ],
       [
         "server/crates/server-http/Cargo.toml",
@@ -93675,20 +93688,20 @@
         124
       ],
       [
-        "tools/server-xtask/Cargo.toml",
+        "server/crates/server-http/Cargo.toml",
         125
       ],
       [
         "tools/server-xtask/Cargo.toml",
-        121
-      ],
-      [
-        "tools/server-xtask/Cargo.toml",
-        104
-      ],
-      [
-        "tools/server-xtask/Cargo.toml",
         126
+      ],
+      [
+        "tools/server-xtask/Cargo.toml",
+        122
+      ],
+      [
+        "tools/server-xtask/Cargo.toml",
+        105
       ],
       [
         "tools/server-xtask/Cargo.toml",
@@ -93697,6 +93710,10 @@
       [
         "tools/server-xtask/Cargo.toml",
         128
+      ],
+      [
+        "tools/server-xtask/Cargo.toml",
+        129
       ],
       [
         "torrential/Cargo.toml",
@@ -93708,7 +93725,7 @@
       ],
       [
         "torrential/Cargo.toml",
-        129
+        130
       ],
       [
         "torrential/Cargo.toml",
@@ -93716,15 +93733,11 @@
       ],
       [
         "torrential/Cargo.toml",
-        130
+        131
       ],
       [
         "torrential/Cargo.toml",
         61
-      ],
-      [
-        "torrential/Cargo.toml",
-        131
       ],
       [
         "torrential/Cargo.toml",
@@ -93736,15 +93749,15 @@
       ],
       [
         "torrential/Cargo.toml",
+        134
+      ],
+      [
+        "torrential/Cargo.toml",
         66
       ],
       [
         "torrential/Cargo.toml",
         21
-      ],
-      [
-        "torrential/Cargo.toml",
-        134
       ],
       [
         "torrential/Cargo.toml",
@@ -93772,6 +93785,10 @@
       ],
       [
         "torrential/Cargo.toml",
+        141
+      ],
+      [
+        "torrential/Cargo.toml",
         31
       ],
       [
@@ -93780,15 +93797,7 @@
       ],
       [
         "torrential/Cargo.toml",
-        141
-      ],
-      [
-        "torrential/Cargo.toml",
         142
-      ],
-      [
-        "torrential/Cargo.toml",
-        46
       ],
       [
         "torrential/Cargo.toml",
@@ -93796,7 +93805,15 @@
       ],
       [
         "torrential/Cargo.toml",
+        46
+      ],
+      [
+        "torrential/Cargo.toml",
         144
+      ],
+      [
+        "torrential/Cargo.toml",
+        145
       ],
       [
         "torrential/Cargo.toml",
@@ -93804,7 +93821,7 @@
       ],
       [
         "torrential/Cargo.toml",
-        145
+        146
       ]
     ]
   },

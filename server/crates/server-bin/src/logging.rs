@@ -97,6 +97,15 @@ impl JsonLogger {
         let _ = out.flush();
     }
 
+    /// Writes an entry without redaction. Only for texts and values that the
+    /// server made itself, never for anything from a request.
+    pub(crate) fn log_own(&self, level: Level, message: &str, fields: Map<String, Value>) {
+        let line = render_raw(now(), level, message, None, fields);
+        let mut out = self.out.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+
     /// Logs a panic by its code location only. The payload is not read.
     pub(crate) fn panic_at(&self, location: Option<(&str, u32, u32)>) {
         let mut fields = Map::new();

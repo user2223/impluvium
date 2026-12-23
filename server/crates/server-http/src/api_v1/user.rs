@@ -16,10 +16,9 @@
 //! - `GET /api/v1/user` answers `null` to a caller that is not signed in, and the web interface
 //!   relies on that. It also answers `null` to a session that still owes its second factor and
 //!   to a caller without `profile:read`; a browser session or the store window that holds the
-//!   right gets the account, and so does a personal token that holds `profile:read`. A service
-//!   token has no account and gets `null`. A policy cannot say "answer nothing" yet, so the
-//!   route is public and its handler must resolve the credential itself, apply these rules and
-//!   never answer more than `null` otherwise.
+//!   right gets the account, and so will a personal token that holds `profile:read` once tokens
+//!   exist. A service token has no account and gets `null`. A policy cannot say "answer nothing",
+//!   so the route is public and its handler applies these rules.
 //!
 //! Rules for the handlers that come later:
 //!
@@ -33,16 +32,23 @@
 //! - The `created` field of a passkey is a timestamp string; the handler converts the
 //!   milliseconds it stores today. This is a deliberate change of the wire form.
 
+use std::sync::Arc;
+
+use server_api_types::ErrorCode;
 use server_api_types::contracts::auth::TotpRequest;
 use server_api_types::contracts::user::{
     ClientList, CurrentUser, MfaStatus, PasskeyDelete, PasskeyName, SuperlevelStatus, TotpSetup,
-    UserAuth, UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
+    UserAccount, UserAuth, UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
 };
-use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
+use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
+use server_domain::ports::accounts::Accounts;
+use server_domain::principal::{Principal, Role};
 
 use super::{JSON_BODY_LIMIT, account_right, limits, public, session_only};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+    Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, PathInput, bind,
+    placeholder,
 };
 use crate::registry::{Csrf, Method, Route};
 
@@ -71,7 +77,7 @@ fn recent_sign_in() -> Policy {
 
 crate::endpoint! {
     GetUser {
-        state: (),
+        state: Arc<dyn Accounts>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -88,6 +94,38 @@ crate::endpoint! {
         no_store: true,
         query_fields: [],
     }
+}
+
+async fn get_user(
+    context: Context<GetUser>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<CurrentUser>, HttpError> {
+    let principal = context.principal.principal();
+    let right = Right::new(PROFILE_RIGHT).expect("the right is valid");
+    let account = match principal {
+        Principal::Session(session) if principal.rights().contains(right) => session.account(),
+        _ => None,
+    };
+    let Some(id) = account else {
+        return Ok(JsonReply(CurrentUser(None)));
+    };
+    let profile = context
+        .state
+        .profile(id)
+        .await
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(CurrentUser(profile.map(|profile| UserAccount {
+        admin: profile.role == Role::Admin,
+        display_name: profile.display_name,
+        email: profile.email,
+        // A session of a disabled account does not get here.
+        enabled: true,
+        id: profile.id.to_string(),
+        profile_picture_object_id: profile.avatar.map(|avatar| avatar.to_string()),
+        username: profile.username,
+    }))))
 }
 
 crate::endpoint! {
@@ -299,12 +337,12 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
     let mut routes = Vec::new();
     let mut add = |route: Result<Route, crate::registry::RegistryError>| {
         routes.push(route.expect("the route is valid"));
     };
-    add(placeholder::<GetUser>());
+    add(bind::<GetUser>(Arc::clone(accounts), get_user));
     add(placeholder::<GetUserId>());
     add(placeholder::<GetUserAuth>());
     add(placeholder::<GetUserClient>());

@@ -22,5 +22,8 @@ export default defineEventHandler(async (h3) => {
   if (!user)
     throw createError({ statusCode: 404, statusMessage: "User not found." });
 
-  return user;
+  // Accounts of the Rust server can be without a picture.
+  return user as Omit<typeof user, "profilePictureObjectId"> & {
+    profilePictureObjectId: string | null;
+  };
 });

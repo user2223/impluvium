@@ -172,6 +172,22 @@ pub fn create_new(path: &Path) -> Result<InstanceKey, KeyFileError> {
     sys::read_validated(path).map(InstanceKey)
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Random bytes from the operating system.
+pub fn random<const N: usize>() -> Result<[u8; N], KeyFileError> {
+    let mut bytes = [0; N];
+    sys::fill_random(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// A secret of 32 random bytes that fits into a cookie and an address.
+pub fn random_token() -> Result<String, KeyFileError> {
+    random::<KEY_LEN>().map(|bytes| hex(&bytes))
+}
+
 #[cfg(unix)]
 mod sys {
     use std::fs::{self, File, OpenOptions};
@@ -181,7 +197,7 @@ mod sys {
 
     use zeroize::Zeroizing;
 
-    use super::{KEY_LEN, KeyFileError};
+    use super::{KEY_LEN, KeyFileError, hex};
 
     fn io(operation: &'static str) -> impl FnOnce(std::io::Error) -> KeyFileError {
         move |source| KeyFileError::Io { operation, source }
@@ -256,14 +272,10 @@ mod sys {
         unsafe { libc::geteuid() }
     }
 
-    fn fill_random(buffer: &mut [u8]) -> Result<(), KeyFileError> {
+    pub fn fill_random(buffer: &mut [u8]) -> Result<(), KeyFileError> {
         File::open("/dev/urandom")
             .and_then(|mut source| source.read_exact(buffer))
             .map_err(io("read random bytes"))
-    }
-
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
     /// Publishes a fresh random key at `path` unless a file is already there.
@@ -322,6 +334,10 @@ mod sys {
     use zeroize::Zeroizing;
 
     use super::{KEY_LEN, KeyFileError};
+
+    pub fn fill_random(_buffer: &mut [u8]) -> Result<(), KeyFileError> {
+        Err(KeyFileError::UnsupportedPlatform)
+    }
 
     pub fn read_validated(_path: &Path) -> Result<Zeroizing<[u8; KEY_LEN]>, KeyFileError> {
         Err(KeyFileError::UnsupportedPlatform)

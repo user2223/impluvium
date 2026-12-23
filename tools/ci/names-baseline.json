@@ -12,7 +12,6 @@
   "server/README.md": {"word":1},
   "server/build/launch.sh": {"word":1},
   "server/components/Selector/Language.vue": {"oss":1},
-  "server/components/Setup/Account.vue": {"oss":2},
   "server/components/SourceTable.vue": {"oss":2},
   "server/components/UserFooter.vue": {"oss":5},
   "server/deploy-template/compose.yml": {"oss":1},

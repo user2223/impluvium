@@ -52,3 +52,21 @@ pub struct StoreSettings {
     /// Whether game panels show the text decoration.
     pub show_game_panel_text_decoration: bool,
 }
+
+/// `POST /api/v1/setup`: the first administrator. The session cookie comes with the answer.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SetupRequest {
+    /// The code from the address in the log of the server.
+    pub code: String,
+    /// The user name, at least five characters.
+    pub username: String,
+    /// The email address.
+    pub email: String,
+    /// The name to show.
+    pub display_name: String,
+    /// The password, at least eight characters.
+    pub password: String,
+}
+
+redacted_debug!(SetupRequest, shown: [], hidden: [code, username, email, display_name, password]);

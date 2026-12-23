@@ -19,7 +19,7 @@ use super::{
     BodyKind, Contract, Csrf, HeaderSpec, Limits, Method, ParamSpec, ParamType, RegistryError,
     ResponseKind, Route,
 };
-use crate::auth::{CurrentPrincipal, ExternalOrigin, SecurityContext};
+use crate::auth::{ClientIp, CurrentPrincipal, ExternalOrigin, SecurityContext};
 use crate::error::HttpError;
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 
@@ -287,6 +287,23 @@ impl BodyInput for BinaryBody {
         Ok(server_api_types::contracts::object::BinaryUpload {
             bytes: bytes.to_vec(),
         })
+    }
+}
+
+/// The address of the client, as the policy gate has resolved it.
+pub struct ClientAddress;
+impl sealed::Parts for ClientAddress {}
+impl PartsInput for ClientAddress {
+    type Value = std::net::IpAddr;
+    fn describe(contract: Contract) -> Contract {
+        contract
+    }
+    async fn extract(parts: &mut Parts) -> Result<Self::Value, HttpError> {
+        parts
+            .extensions
+            .get::<ClientIp>()
+            .map(|address| address.0)
+            .ok_or_else(|| HttpError::new(ErrorCode::InternalError))
     }
 }
 

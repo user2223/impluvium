@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (token_hash, user_id, kind, stage, origin, recent_auth_at,\n            credential_version, mfa_version, revocation_version,\n            created_at, idle_expires_at, expires_at)\n        SELECT $1, id, 'browser', 'authenticated', 'password', now,\n            credential_version, mfa_version, revocation_version,\n            now, now + $3::bigint * interval '1 second', now + $3::bigint * interval '1 second'\n        FROM users, clock_timestamp() AS now WHERE id = $2::text::uuid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "72fdb86d000263e6718448e3d833fd53edfedab69cf7e72ad53b977dd155c123"
+}

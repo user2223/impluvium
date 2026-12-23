@@ -38,8 +38,11 @@ export const $registryFetch: RegistryFetch = async <K extends RegistryKey>(
   const url = registryURL(route, options.params, options.query);
   const headers = new Headers(options.headers);
   const body = registryBody(route.request.codec, options.body, headers);
+  // Signing out changes the session only when it succeeds; signOut() ends the
+  // context then.
   if (
     route.method === "POST" &&
+    route.path !== "/api/v1/auth/signout" &&
     (route.path.startsWith("/api/v1/auth/") || route.path === "/api/v1/setup")
   ) {
     advanceSessionContext();

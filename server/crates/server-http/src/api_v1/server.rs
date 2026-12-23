@@ -3,21 +3,35 @@
 
 //! `GET /api/v1`, `GET /api/v1/settings` and `POST /api/v1/setup`.
 
-use server_api_types::contracts::server::{ServerInfo, ServerSettings};
-use server_domain::policy::{Policy, Requirement, Right, SessionKind};
+use std::sync::Arc;
 
-use super::{account_right, limits, public};
-use crate::registry::typed::{JsonReply, NoContent, NoCookies, NoHeaders, Nothing, placeholder};
+use server_api_types::contracts::server::{ServerInfo, ServerSettings, SetupRequest};
+use server_api_types::{ErrorCode, FieldError};
+use server_domain::ports::accounts::{
+    AccountField, Accounts, NewAccount, SetupAttempt, SetupError, TypedPassword,
+};
+
+use super::{JSON_BODY_LIMIT, account_right, limits, public};
+use crate::error::HttpError;
+use crate::registry::typed::{
+    ClientAddress, Context, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
+    WithSession, bind, placeholder,
+};
 use crate::registry::{Csrf, Method, Route};
 
 const SETTINGS_RIGHT: &str = "settings:read";
 
-/// The right of the one-time setup token. No role carries it.
-pub(super) const SETUP_RIGHT: &str = "setup:run";
+/// The source revision, if the build was told.
+const GIT_REF: &str = match option_env!("IMPLUVIUM_GIT_REF") {
+    Some(revision) => revision,
+    None => "unknown",
+};
+
+type State = Arc<dyn Accounts>;
 
 crate::endpoint! {
     GetServer {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -32,6 +46,27 @@ crate::endpoint! {
         no_store: false,
         query_fields: [],
     }
+}
+
+async fn get_server(
+    context: Context<GetServer>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<ServerInfo>, HttpError> {
+    let server = context
+        .state
+        .server_identity()
+        .await
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(ServerInfo {
+        app_name: "impluvium".to_owned(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        git_ref: format!("#{GIT_REF}"),
+        external: context.state.external_address().to_owned(),
+        server_name: server.name,
+        m_logo_object_id: server.logo.map(|logo| logo.to_string()),
+    }))
 }
 
 crate::endpoint! {
@@ -55,36 +90,72 @@ crate::endpoint! {
 
 crate::endpoint! {
     PostSetup {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
+        body: JsonBody<SetupRequest>,
+        headers: ClientAddress,
         cookies: NoCookies,
-        reply: NoContent,
+        reply: WithSession<NoContent>,
         method: Method::Post,
         path: "/api/v1/setup",
-        policy: Policy::protected(
-            Requirement::authenticated()
-                .require_rights(&[Right::new(SETUP_RIGHT).expect("the right name is valid")])
-                .expect("the list of rights is not empty")
-                .require_session(SessionKind::Token),
-        ),
-        limits: limits(0),
+        policy: public("creates the first administrator; the code from the log of the server is the proof"),
+        limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
-    let info = placeholder::<GetServer>().expect("the server information route is valid");
+fn field_error(field: AccountField) -> FieldError {
+    let (name, code) = match field {
+        AccountField::Username => ("username", "too_short"),
+        AccountField::Email => ("email", "invalid"),
+        AccountField::DisplayName => ("displayName", "invalid"),
+        AccountField::Password => ("password", "too_short"),
+    };
+    FieldError::new(name, code)
+}
+
+async fn set_up(
+    context: Context<PostSetup>,
+    (): (),
+    (): (),
+    body: SetupRequest,
+) -> Result<WithSession<NoContent>, HttpError> {
+    let attempt = SetupAttempt {
+        code: TypedPassword(body.code),
+        account: NewAccount {
+            username: body.username,
+            email: body.email,
+            display_name: body.display_name,
+        },
+        password: TypedPassword(body.password),
+        address: context.headers,
+    };
+    match context.state.set_up(attempt).await {
+        Ok(session) => Ok(WithSession(NoContent, super::auth::session_cookie(session))),
+        Err(error) => Err(match error {
+            SetupError::Finished => HttpError::new(ErrorCode::SetupFinished),
+            SetupError::WrongCode => HttpError::new(ErrorCode::InvalidSetupCode),
+            SetupError::Invalid(fields) => HttpError::with_fields(
+                ErrorCode::InvalidRequestBody,
+                fields.into_iter().map(field_error).collect(),
+            ),
+            SetupError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
+            SetupError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
+}
+
+pub(super) fn routes(accounts: &State) -> Vec<Route> {
+    let info = bind::<GetServer>(Arc::clone(accounts), get_server);
     // Needs the right `settings:read`: users, administrators and the store window of the desktop
     // client hold it; a token needs it explicitly.
-    let settings = placeholder::<GetSettings>().expect("the settings route is valid");
-    // Only the one-time setup token may finish the setup; it is deleted afterwards. No body, and
-    // an empty 204 answer. How the first-run setup reaches this route is still open and is
-    // decided together with the setup credential; this is today's rule, not the final one.
-    let setup = placeholder::<PostSetup>().expect("the setup route is valid");
-    vec![info, settings, setup]
+    let settings = placeholder::<GetSettings>();
+    let setup = bind::<PostSetup>(Arc::clone(accounts), set_up);
+    [info, settings, setup]
+        .into_iter()
+        .map(|route| route.expect("the route is valid"))
+        .collect()
 }

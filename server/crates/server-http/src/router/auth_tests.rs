@@ -57,7 +57,7 @@ fn right(name: &'static str) -> Right {
 }
 
 fn session(role: Role, stage: SessionStage, class: SessionClass) -> Principal {
-    Principal::Session(Session::new(role, stage, class, 5))
+    Principal::Session(Session::synthetic(role, stage, class, 5))
 }
 
 fn table() -> Arc<Table> {

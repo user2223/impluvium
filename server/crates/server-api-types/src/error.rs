@@ -82,6 +82,14 @@ error_codes! {
     SignInMethodDisabled => ("sign_in_method_disabled", 403, "This sign-in method is disabled."),
     /// Username or password is wrong.
     InvalidUsernameOrPassword => ("invalid_username_or_password", 401, "The username or password is invalid."),
+    /// Too many attempts; the answer says how long to wait.
+    TooManyAttempts => ("too_many_attempts", 429, "Too many attempts. Try again later."),
+    /// The account has a second factor and this version cannot check it.
+    SecondFactorUnavailable => ("second_factor_unavailable", 403, "This account needs a second factor, which this version cannot check yet."),
+    /// The code of the setup page is wrong or belongs to an earlier start.
+    InvalidSetupCode => ("invalid_setup_code", 403, "The setup code is not valid."),
+    /// The first administrator exists already.
+    SetupFinished => ("setup_finished", 409, "The setup is already finished."),
     /// The account is disabled.
     AccountDisabled => ("account_disabled", 403, "This account is disabled."),
     /// The stored password cannot be used to sign in.

@@ -6,18 +6,26 @@
 //! Routes that start or finish a sign-in carry the session cookie: see
 //! [`WithSession`].
 
+use std::sync::Arc;
+
+use server_api_types::ErrorCode;
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::auth::{
-    AuthInfo, MfaMethods, OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse, SigninRequest,
-    SigninResponse, SignupAccount, SignupInvitation, SignupQuery, SignupRequest, TotpRequest,
-    WebAuthnAssertion, WebAuthnRequestOptions,
+    AuthInfo, AuthProvider, MfaMethods, OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse,
+    SigninRequest, SigninResponse, SigninResult, SignupAccount, SignupInvitation, SignupQuery,
+    SignupRequest, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
 use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
+use server_domain::ports::accounts::{
+    Accounts, SessionKey, SignInAttempt, SignInError, StartedSession, TypedPassword,
+};
+use server_domain::principal::Principal;
 
 use super::{JSON_BODY_LIMIT, limits, public};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    FormBody, JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, Redirect,
-    WithSession, placeholder,
+    ClientAddress, Context, FormBody, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders,
+    Nothing, QueryInput, Redirect, SessionAction, WithSession, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, ParamType, Route};
 
@@ -30,9 +38,11 @@ fn mfa_pending() -> Policy {
     )
 }
 
+type State = Arc<dyn Accounts>;
+
 crate::endpoint! {
     GetAuth {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -44,9 +54,22 @@ crate::endpoint! {
         policy: public("tells the sign-in page which methods are on"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
+}
+
+async fn get_auth(
+    context: Context<GetAuth>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<AuthInfo>, HttpError> {
+    Ok(JsonReply(AuthInfo {
+        enabled_auth_providers: vec![AuthProvider::Simple],
+        oidc_provider_name: None,
+        setup_required: context.state.setup_required(),
+    }))
 }
 
 crate::endpoint! {
@@ -207,11 +230,11 @@ crate::endpoint! {
 
 crate::endpoint! {
     PostAuthSigninSimple {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: JsonBody<SigninRequest>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
         reply: WithSession<JsonReply<SigninResponse>>,
         method: Method::Post,
@@ -219,9 +242,95 @@ crate::endpoint! {
         policy: public("signs in with a name and a password"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
+}
+
+/// The session that the browser presented, if it is still valid.
+fn current_session(principal: &Principal) -> Option<SessionKey> {
+    match principal {
+        Principal::Session(session) => session.key(),
+        _ => None,
+    }
+}
+
+/// The cookie of a session that has just begun.
+pub(super) fn session_cookie(session: StartedSession) -> SessionAction {
+    SessionAction::Set {
+        token: session.token,
+        max_age_secs: session.lifetime_secs,
+    }
+}
+
+async fn sign_in(
+    context: Context<PostAuthSigninSimple>,
+    (): (),
+    (): (),
+    body: SigninRequest,
+) -> Result<WithSession<JsonReply<SigninResponse>>, HttpError> {
+    let attempt = SignInAttempt {
+        username: body.username,
+        password: TypedPassword(body.password),
+        remember: body.remember_me.unwrap_or(false),
+        address: context.headers,
+        previous: current_session(context.principal.principal()),
+    };
+    match context.state.sign_in(attempt).await {
+        Ok(session) => {
+            let answer = SigninResponse {
+                result: SigninResult::Signin,
+                user_id: session.user.to_string(),
+            };
+            Ok(WithSession(JsonReply(answer), session_cookie(session)))
+        }
+        Err(error) => Err(match error {
+            SignInError::WrongPassword => HttpError::new(ErrorCode::InvalidUsernameOrPassword),
+            SignInError::Disabled => HttpError::new(ErrorCode::AccountDisabled),
+            SignInError::SecondFactor => HttpError::new(ErrorCode::SecondFactorUnavailable),
+            SignInError::TooManyAttempts { retry_after_secs } => {
+                HttpError::new(ErrorCode::TooManyAttempts).retry_after(retry_after_secs)
+            }
+            SignInError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
+}
+
+crate::endpoint! {
+    PostAuthSignout {
+        state: State,
+        params: Nothing,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: WithSession<NoContent>,
+        method: Method::Post,
+        path: "/api/v1/auth/signout",
+        policy: public("ends the session of the browser; without one it answers the same"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+/// Removes the cookie only after the session has ended. After a failure the
+/// person is still signed in, sees that, and can try again.
+async fn sign_out(
+    context: Context<PostAuthSignout>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<WithSession<NoContent>, HttpError> {
+    if let Some(session) = current_session(context.principal.principal()) {
+        context
+            .state
+            .sign_out(session)
+            .await
+            .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    }
+    Ok(WithSession(NoContent, SessionAction::Clear))
 }
 
 crate::endpoint! {
@@ -264,12 +373,12 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+pub(super) fn routes(accounts: &State) -> Vec<Route> {
     let mut routes = Vec::new();
     let mut add = |route: Result<Route, crate::registry::RegistryError>| {
         routes.push(route.expect("the route is valid"));
     };
-    add(placeholder::<GetAuth>());
+    add(bind::<GetAuth>(Arc::clone(accounts), get_auth));
     add(placeholder::<GetAuthMfa>());
     add(placeholder::<PostAuthMfaTotp>());
     add(placeholder::<PostAuthMfaWebauthnStart>());
@@ -278,7 +387,8 @@ pub(super) fn routes() -> Vec<Route> {
     add(placeholder::<PostAuthOidcLogout>());
     add(placeholder::<PostAuthPasskeyStart>());
     add(placeholder::<PostAuthPasskeyFinish>());
-    add(placeholder::<PostAuthSigninSimple>());
+    add(bind::<PostAuthSigninSimple>(Arc::clone(accounts), sign_in));
+    add(bind::<PostAuthSignout>(Arc::clone(accounts), sign_out));
     add(placeholder::<GetAuthSignupSimple>());
     add(placeholder::<PostAuthSignupSimple>());
     routes

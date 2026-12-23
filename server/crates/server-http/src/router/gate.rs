@@ -9,7 +9,7 @@ use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 use server_api_types::ErrorCode;
-use server_domain::credential::Credential;
+use server_domain::credential::{Credential, CredentialError};
 use server_domain::policy::{Decision, Policy};
 use server_domain::principal::Principal;
 
@@ -89,7 +89,7 @@ async fn admit(state: &GateState, mut request: Request) -> Result<Request, Rejec
         check_csrf(&request, &context)?;
     }
     let resolved = match &credential {
-        Some(credential) => resolve(&context, credential).await,
+        Some(credential) => resolve(&context, credential).await?,
         None => None,
     };
     if needs_check && is_bearer && resolved.is_none() {
@@ -117,8 +117,19 @@ fn check_csrf(request: &Request, context: &SecurityContext) -> Result<(), Reject
 /// Resolves a credential. Unknown, expired and revoked credentials give no
 /// principal, and neither does an answer of the wrong kind: a cookie only
 /// resolves to a session, a bearer token only to a token or a device.
-async fn resolve(context: &SecurityContext, credential: &Credential) -> Option<Principal> {
-    let principal = context.credentials().resolve(credential).await.ok()?;
+///
+/// When nobody can say whether the credential is valid, the request fails. A
+/// person who is signed in must not look signed out because the database is
+/// down for a moment.
+async fn resolve(
+    context: &SecurityContext,
+    credential: &Credential,
+) -> Result<Option<Principal>, Reject> {
+    let principal = match context.credentials().resolve(credential).await {
+        Ok(principal) => principal,
+        Err(CredentialError::Unavailable) => return Err(Reject(ErrorCode::NotReady)),
+        Err(_) => return Ok(None),
+    };
     let fits = matches!(
         (credential, &principal),
         (Credential::SessionCookie(_), Principal::Session(_))
@@ -127,7 +138,7 @@ async fn resolve(context: &SecurityContext, credential: &Credential) -> Option<P
                 Principal::Token(_) | Principal::Device(_)
             )
     );
-    fits.then_some(principal)
+    Ok(fits.then_some(principal))
 }
 
 /// Outermost layer: a response without the marker means some path reached

@@ -12,7 +12,7 @@
           v-model="username"
           name="username"
           type="username"
-          autocomplete="username webauthn"
+          autocomplete="username"
           required
           class="block w-full rounded-md border-0 py-1.5 px-3 shadow-sm bg-zinc-950/20 text-zinc-300 ring-1 ring-inset ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
         />
@@ -53,14 +53,6 @@
           >{{ $t("auth.signin.rememberMe") }}</label
         >
       </div>
-
-      <div class="text-sm leading-6">
-        <NuxtLink
-          to="#"
-          class="font-semibold text-blue-600 hover:text-blue-500"
-          >{{ $t("auth.signin.forgot") }}</NuxtLink
-        >
-      </div>
     </div>
 
     <div>
@@ -86,65 +78,25 @@
 
 <script setup lang="ts">
 import { XCircleIcon } from "@heroicons/vue/20/solid";
-import {
-  startAuthentication,
-  browserSupportsWebAuthn,
-} from "@simplewebauthn/browser";
-import { failureText } from "~/shared/api/error";
 
 const username = ref("");
 const password = ref("");
 const rememberMe = ref(false);
 const loading = ref(false);
-
-async function passkeyAutofill() {
-  let silentWebauthnOptions;
-  try {
-    const { body } = await $registryFetch("POST /api/v1/auth/passkey/start");
-    silentWebauthnOptions = body;
-  } catch {
-    return;
-  }
-
-  const result = await startAuthentication({
-    optionsJSON: silentWebauthnOptions,
-    useBrowserAutofill: true,
-  });
-
-  loading.value = true;
-
-  await $registryFetch("POST /api/v1/auth/passkey/finish", { body: result });
-
-  await completeSignin();
-}
-
-onMounted(async () => {
-  if (browserSupportsWebAuthn()) {
-    try {
-      await passkeyAutofill();
-    } catch (e) {
-      error.value = failureText(
-        e,
-        e instanceof Error ? e.message : t("errors.unknown"),
-      );
-    } finally {
-      loading.value = false;
-    }
-  }
-});
-
 const error = ref<string | undefined>();
 
 const router = useRouter();
 const route = useRoute();
-const { t } = useI18n();
+const signinError = useSigninError();
 
 async function signin_wrapper() {
+  if (loading.value) return;
   loading.value = true;
+  error.value = undefined;
   try {
     await signin();
   } catch (e) {
-    error.value = failureText(e, t("errors.unknown"));
+    error.value = await signinError(e);
   } finally {
     loading.value = false;
   }

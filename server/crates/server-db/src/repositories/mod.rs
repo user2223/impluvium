@@ -12,6 +12,7 @@
 //! the start of the transaction, so waiting for another writer does not leave
 //! an earlier time than that writer recorded.
 
+mod accounts;
 mod games;
 mod jobs;
 pub(crate) mod objects;
@@ -199,7 +200,10 @@ impl Database {
     /// Waits for shared write access and begins a transaction.
     pub async fn begin_write(&self) -> Result<WriteTransaction, StoreError> {
         let permit = self.write_access().shared().await;
-        self.write_transaction(permit, "BEGIN").await
+        // Statements must see what was committed while they waited for a lock,
+        // also when the database has another default.
+        self.write_transaction(permit, "BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await
     }
 
     /// Waits until no other write transaction runs and begins one that keeps

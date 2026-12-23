@@ -11,12 +11,11 @@
 //! as a store session or device, never as a service token. Otherwise account_right routes
 //! would lock the store window out of its settings, profile, catalog and collection controls.
 //!
-//! These routes carry their contracts (who may call, which body, which answer) but no behaviour
-//! yet: every handler answers with the API error for a missing implementation and changes
-//! nothing. The policies and the request and response shapes are the intended rules, except that
-//! how the first-run setup reaches `POST /api/v1/setup`, `GET /api/v1/admin/auth` and
-//! `POST /api/v1/admin/auth/invitation` is still open and is decided together with the setup
-//! credential. The routes of the signed-in account, of tokens and of the account administration
+//! Signing in with a password, signing out, the setup of the first administrator, the server
+//! information and the signed-in account have handlers. The other routes carry their contracts
+//! (who may call, which body, which answer) but no behaviour yet: they answer with the API error
+//! for a missing implementation and change nothing. The policies and the request and response
+//! shapes are the intended rules. The routes of the signed-in account, of tokens and of the account administration
 //! follow the rules their handlers have today; where a rule cannot be written as a policy yet,
 //! the module of the route says so.
 
@@ -48,9 +47,11 @@ mod store;
 mod token;
 mod user;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
+use server_domain::ports::accounts::Accounts;
 
 use crate::registry::{Limits, Route};
 
@@ -77,19 +78,17 @@ fn account_right(name: &'static str) -> Policy {
 /// Nitro system ACLs require an admin browser session or a system token with a named ACL.
 /// The session's account must have Role::Admin in addition to the required scoped rights,
 /// even when a named right is also carried by ordinary users.
-/// System tokens receive only their mapped scoped rights, with legacy setup mapped to
-/// setup:run. Never grant an implicit admin:manage to system tokens or grant it to personal
-/// tokens: older administration routes still accept that broad right.
-fn admin_system(right: &'static str, setup: bool) -> Policy {
+/// System tokens receive only their mapped scoped rights. Never grant an implicit admin:manage
+/// to system tokens or grant it to personal tokens: older administration routes still accept
+/// that broad right.
+fn admin_system(right: &'static str) -> Policy {
     let named = Right::new(right).expect("the right is valid");
-    let requirement = Requirement::authenticated().require_session(SessionKind::Administration);
-    let requirement = if setup {
-        requirement
-            .require_any_rights(&[named, Right::new("setup:run").expect("the right is valid")])
-    } else {
-        requirement.require_rights(&[named])
-    };
-    Policy::protected(requirement.expect("the list of rights is not empty"))
+    Policy::protected(
+        Requirement::authenticated()
+            .require_session(SessionKind::Administration)
+            .require_rights(&[named])
+            .expect("the list of rights is not empty"),
+    )
 }
 
 fn limits(max_body_bytes: u64) -> Limits {
@@ -113,13 +112,13 @@ fn session_only() -> Policy {
 ///
 /// Never in practice: paths, policies and contracts are fixed and valid, which the tests of this
 /// module check.
-pub fn routes() -> Vec<Route> {
-    server::routes()
+pub fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
+    server::routes(accounts)
         .into_iter()
-        .chain(auth::routes())
+        .chain(auth::routes(accounts))
         .chain(pairing::routes())
         .chain(admin_auth::routes())
-        .chain(user::routes())
+        .chain(user::routes(accounts))
         .chain(token::routes())
         .chain(admin_users::routes())
         .chain(admin_game::routes())

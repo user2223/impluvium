@@ -100,6 +100,9 @@ export async function readNitroInventory(root) {
   return inventory;
 }
 
+/** Routes of the Rust server that the inherited server never had. */
+const newRoutes = new Set(['POST /api/v1/auth/signout']);
+
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
   const http = new Map();
@@ -108,7 +111,7 @@ export function registryHandlers(inventory, registry) {
     (route.kind === 'websocket' ? sockets : http).set(`${route.method} ${route.path}`, route);
   }
   return [
-    ...Object.entries(registry.routes).map(([key, { path }]) => {
+    ...Object.entries(registry.routes).filter(([key]) => !newRoutes.has(key)).map(([key, { path }]) => {
       const route = http.get(key) ?? http.get(`* ${path}`);
       if (!route) throw new Error(`Registry route has no Nitro handler: ${key}`);
       return [key, route];

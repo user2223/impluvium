@@ -15,7 +15,14 @@
                 : $t("auth.signin.title")
             }}
           </h2>
-          <p class="mt-2 text-sm leading-6 text-zinc-400">
+          <p
+            v-if="setupRequired"
+            role="status"
+            class="mt-2 text-sm leading-6 text-zinc-100"
+          >
+            {{ $t("auth.signin.setupRequired") }}
+          </p>
+          <p v-else class="mt-2 text-sm leading-6 text-zinc-400">
             {{
               superlevel
                 ? $t("auth.signin.noAccountProtected")
@@ -58,7 +65,7 @@ import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const { t } = useI18n();
 const {
-  body: { enabledAuthProviders, oidcProviderName },
+  body: { enabledAuthProviders, oidcProviderName, setupRequired },
 } = await $registryFetch("GET /api/v1/auth").catch(throwAccountLoadError);
 
 const route = useRoute();

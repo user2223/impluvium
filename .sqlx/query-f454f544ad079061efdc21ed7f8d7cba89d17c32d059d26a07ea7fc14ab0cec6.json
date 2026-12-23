@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.user_id::text AS \"user_id!\", u.admin,\n                    extract(epoch FROM now() - s.recent_auth_at)::bigint AS login_age\n                FROM sessions s JOIN users u ON u.id = s.user_id\n                WHERE s.token_hash = $1 AND s.kind = 'browser' AND s.stage = 'authenticated'\n                    AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.expires_at > now()\n                    AND u.disabled_at IS NULL AND s.revocation_version = u.revocation_version",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "admin"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "login_age",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      null
+    ]
+  },
+  "hash": "f454f544ad079061efdc21ed7f8d7cba89d17c32d059d26a07ea7fc14ab0cec6"
+}

@@ -4,7 +4,7 @@
     "server/components/Auth/Simple.vue",
     "server/components/Modal/CreateToken.vue",
     "server/components/Modal/DeleteUser.vue",
-    "server/components/Setup/Account.vue",
+    "server/composables/signin-error.ts",
     "server/composables/user.ts",
     "server/composables/users.ts",
     "server/layouts/admin.vue",
