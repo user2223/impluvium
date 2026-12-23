@@ -5,7 +5,7 @@
 //! schedule adds each daily job once.
 
 use server_db::domain::ports::jobs::{
-    ClaimedJob, JobFailure, JobKind, JobLogLevel, JobLogLine, JobStore, JobWork,
+    ClaimedJob, JobFailure, JobKind, JobLogLevel, JobLogLine, JobState, JobStore, JobWork,
 };
 use server_db::domain::ports::objects::CleanupLimit;
 use server_db::domain::record_id::JobId;
@@ -195,4 +195,71 @@ async fn the_schedule_adds_a_job_once_for_each_time_it_is_due() {
         .await;
     assert!(due().await.is_some());
     assert_eq!(due().await, None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn the_administration_reads_jobs_and_their_logs() {
+    let test = TestDb::migrated().await;
+    let kinds = [KIND];
+    assert_eq!(test.db.jobs(&kinds).await, Ok(vec![]));
+
+    // The one that ended last comes first, and only 32 of them.
+    test.run(
+        "INSERT INTO jobs (id, kind, key, payload, state, created_at, started_at, ended_at)
+        SELECT ('60000000-0000-0000-0000-0000000000' || n)::uuid, 'cleanup:objects', '', '{}',
+            'succeeded', at, at, at
+        FROM (SELECT n, now() - n * interval '1 minute' AS at FROM generate_series(10, 50) AS n)
+            AS ended",
+    )
+    .await;
+    enqueue(&test).await;
+    let job = claimed(&test).await;
+    let sessions = test.db.enqueue(&JobWork::CleanUpSessions).await;
+    let list = test.db.jobs(&kinds).await.expect("the jobs");
+    assert_eq!(list.len(), 1 + 32);
+    assert_eq!((list[0].id, list[0].state), (job.id, JobState::Running));
+    let ids: Vec<String> = list[1..].iter().map(|job| job.id.to_string()).collect();
+    assert!(ids[0].ends_with("10") && ids[31].ends_with("41"), "{ids:?}");
+    let list = test.db.jobs(&JobKind::ALL).await.expect("the jobs");
+    assert_eq!(list.len(), 2 + 32);
+    assert_eq!(
+        (Ok(list[1].id), list[1].state),
+        (sessions, JobState::Waiting)
+    );
+
+    let detail = test.db.job(job.id, 0).await.expect("a lookup");
+    let detail = detail.expect("the job");
+    assert_eq!((detail.job.state, detail.more), (JobState::Running, false));
+    assert!(detail.log.is_empty());
+    let failure = JobFailure {
+        code: "example",
+        title: "Example",
+        description: "Text".into(),
+    };
+    let log: Vec<_> = (1..=501)
+        .map(|number| JobLogLine {
+            at: PAST + number,
+            level: JobLogLevel::Warn,
+            message: number.to_string(),
+        })
+        .collect();
+    let ended = test.db.finish(&job, &log, Err(&failure)).await;
+    assert_eq!(ended, Ok(()));
+    for (after, lines, more) in [(0, 1..=500, true), (500, 501..=501, false)] {
+        let detail = test.db.job(job.id, after).await.expect("a lookup");
+        let detail = detail.expect("the job");
+        let error = detail.job.failure.expect("the failure");
+        assert_eq!(
+            (detail.job.state, error.code.as_str()),
+            (JobState::Failed, "example")
+        );
+        assert_eq!(detail.more, more);
+        let expected: Vec<_> = lines
+            .map(|number: u32| (number, log[number as usize - 1].clone()))
+            .collect();
+        assert_eq!(detail.log, expected);
+    }
+    let unknown = JobId::parse("60000000-0000-0000-0000-000000000009").expect("an id");
+    assert_eq!(test.db.job(unknown, 0).await, Ok(None));
 }

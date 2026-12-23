@@ -33,6 +33,10 @@ impl JobKind {
             Self::CleanUpSessions => "cleanup:sessions",
         }
     }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
 }
 
 /// What a job is to do.
@@ -85,6 +89,12 @@ impl JobLogLevel {
             Self::Error => "error",
         }
     }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        [Self::Info, Self::Warn, Self::Error]
+            .into_iter()
+            .find(|level| level.as_str() == name)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,7 +113,105 @@ pub struct JobFailure {
     pub description: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobState {
+    Waiting,
+    Running,
+    Succeeded,
+    Failed,
+}
+
+impl JobState {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "waiting" => Some(Self::Waiting),
+            "running" => Some(Self::Running),
+            "succeeded" => Some(Self::Succeeded),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+
+    pub const fn has_ended(self) -> bool {
+        matches!(self, Self::Succeeded | Self::Failed)
+    }
+}
+
+/// A [`JobFailure`] as it was recorded, perhaps by an earlier version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecordedFailure {
+    pub code: String,
+    pub title: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobSummary {
+    pub id: JobId,
+    pub kind: JobKind,
+    pub state: JobState,
+    /// In percent.
+    pub progress: u8,
+    /// Present when the job failed.
+    pub failure: Option<RecordedFailure>,
+}
+
+/// A job with a part of its log.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JobDetail {
+    pub job: JobSummary,
+    /// The lines with their numbers, which count from one.
+    pub log: Vec<(u32, JobLogLine)>,
+    /// There are further lines.
+    pub more: bool,
+}
+
+/// What the administration can do with jobs. Whoever asks has checked which
+/// kinds the caller may see.
+pub trait JobControl: Send + Sync {
+    /// The open jobs of these kinds, oldest first, and then the last 32 that
+    /// ended, latest first.
+    fn jobs<'a>(
+        &'a self,
+        kinds: &'a [JobKind],
+    ) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>>;
+
+    /// A job with up to 500 lines of its log after the one with this number.
+    fn job(&self, id: JobId, after: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>>;
+
+    /// Starts a job soon, or gives the one of the same kind and key that is
+    /// open.
+    fn start(&self, work: JobWork) -> BoxFuture<'_, Result<JobId, StoreError>>;
+}
+
+/// A server without jobs, for tests and the list of routes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoJobs;
+
+impl JobControl for NoJobs {
+    fn jobs<'a>(&'a self, _: &'a [JobKind]) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn job(&self, _: JobId, _: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn start(&self, _: JobWork) -> BoxFuture<'_, Result<JobId, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+}
+
 pub trait JobStore: Send + Sync {
+    /// See [`JobControl::jobs`].
+    fn jobs<'a>(
+        &'a self,
+        kinds: &'a [JobKind],
+    ) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>>;
+
+    /// See [`JobControl::job`].
+    fn job(&self, id: JobId, after: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>>;
+
     /// Adds a job, or gives the one of the same kind and key that is open.
     fn enqueue<'a>(&'a self, work: &'a JobWork) -> BoxFuture<'a, Result<JobId, StoreError>>;
 

@@ -47,13 +47,11 @@ mod store;
 mod token;
 mod user;
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
-use server_domain::ports::accounts::Accounts;
 
-use crate::registry::{Limits, Route};
+use crate::registry::{Limits, Route, Services};
 
 /// Default JSON body limit, in bytes.
 const JSON_BODY_LIMIT: u64 = 64 * 1024;
@@ -112,7 +110,8 @@ fn session_only() -> Policy {
 ///
 /// Never in practice: paths, policies and contracts are fixed and valid, which the tests of this
 /// module check.
-pub fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
+pub fn routes(services: &Services) -> Vec<Route> {
+    let Services { accounts, jobs } = services;
     server::routes(accounts)
         .into_iter()
         .chain(auth::routes(accounts))
@@ -130,7 +129,7 @@ pub fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
         .chain(admin_import::routes())
         .chain(admin_settings::routes())
         .chain(admin_system::routes())
-        .chain(admin_tasks::routes())
+        .chain(admin_tasks::routes(jobs))
         .chain(admin_news::routes())
         .chain(store::routes())
         .chain(catalog::routes())

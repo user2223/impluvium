@@ -54,14 +54,12 @@ const stopContext = onSessionContext((session) => {
 
 const stopSessionWatch = startSessionWatch();
 const stopNotifications = startNotificationConnection();
-const stopTasks = startTaskConnection();
 const stopSystem = startSystemConnection();
 const notificationStatus = useNotificationConnection();
-const taskStatus = useTaskConnection();
 const systemStatus = useSystemConnection();
 const connectionInterrupted = computed(() =>
-  [notificationStatus.value, taskStatus.value, systemStatus.value].some(
-    (value) => ["interrupted", "unauthenticated"].includes(value),
+  [notificationStatus.value, systemStatus.value].some((value) =>
+    ["interrupted", "unauthenticated"].includes(value),
   ),
 );
 
@@ -94,7 +92,6 @@ onScopeDispose(() => {
   stopContext();
   stopSessionWatch();
   stopNotifications();
-  stopTasks();
   stopSystem();
 });
 

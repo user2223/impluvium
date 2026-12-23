@@ -101,7 +101,7 @@ export async function readNitroInventory(root) {
 }
 
 /** Routes of the Rust server that the inherited server never had. */
-const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password']);
+const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
@@ -141,6 +141,7 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
     }
     const reason = route.path.startsWith('/auth/') ? 'Browser navigation outside the fetch registry.'
       : key === 'HEAD /api/v1/object/{id}' ? 'HEAD is covered by the object GET contract.'
+        : route.path === '/api/v1/task' ? 'The registry follows tasks over HTTP.'
         : route.kind === 'websocket' ? 'Desktop pairing socket has no registry socket contract.'
           : 'Classified desktop route with no fetch registry DTO.';
     results.push([key, reason]);

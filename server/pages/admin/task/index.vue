@@ -4,28 +4,20 @@
       <h2 class="text-sm font-medium text-zinc-400">
         {{ $t("tasks.admin.runningTasksTitle") }}
       </h2>
-      <p
-        v-if="taskStatus === 'unavailable'"
-        role="status"
-        class="mt-4 text-sm text-zinc-400"
-      >
-        {{ $t("errors.liveDataUnavailable") }}
-      </p>
       <ul
-        v-else
         role="list"
         class="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-3 lg:grid-cols-4"
       >
         <li
-          v-for="task in liveRunningTasks"
-          :key="task.value?.id"
+          v-for="id in tasks.runningTasks"
+          :key="id"
           class="col-span-1 divide-y divide-gray-200 rounded-lg bg-zinc-800 border border-zinc-700 shadow-sm"
         >
-          <TaskWidget :task="task.value" :active="true" />
+          <TaskWidget :id="id" @ended="refresh" />
         </li>
       </ul>
       <div
-        v-if="taskStatus !== 'unavailable' && liveRunningTasks.length == 0"
+        v-if="tasks.runningTasks.length === 0"
         class="text-zinc-500 text-sm font-semibold"
       >
         {{ $t("tasks.admin.noTasksRunning") }}
@@ -41,43 +33,20 @@
           class="mt-4 grid grid-cols-1 gap-2 lg:grid-cols-4 overflow-y-scroll max-h-[80vh]"
         >
           <li
-            v-for="task in historicalTasks"
+            v-for="task in tasks.historicalTasks"
             :key="task.id"
             class="col-span-1 divide-y divide-gray-200 rounded-lg bg-zinc-800 border border-zinc-700 shadow-sm"
           >
             <div class="flex w-full items-center justify-between space-x-6 p-2">
               <div class="flex-1 truncate">
                 <div class="flex items-center space-x-1">
-                  <div>
-                    <CheckCircleIcon
-                      v-if="task.success"
-                      class="size-5 text-green-600"
-                    />
-                    <XMarkIcon
-                      v-else-if="task.error !== null"
-                      class="size-5 text-red-600"
-                    />
-                    <div
-                      v-else
-                      class="size-2 bg-blue-600 rounded-full animate-pulse m-1"
-                    />
-                  </div>
+                  <TaskStateIcon
+                    :state="task.success ? 'succeeded' : 'failed'"
+                  />
                   <h3 class="truncate text-sm font-medium text-zinc-100">
                     {{ task.name }}
                   </h3>
                 </div>
-                <ul
-                  v-if="task.actions.length"
-                  class="mt-1 flex flex-row gap-x-2"
-                >
-                  <NuxtLink
-                    v-for="{ name, link } in task.actions"
-                    :key="link"
-                    :href="link"
-                    class="text-xs text-zinc-100 bg-blue-900 p-1 rounded"
-                    >{{ name }}</NuxtLink
-                  >
-                </ul>
                 <NuxtLink
                   type="button"
                   :href="`/admin/task/${task.id}`"
@@ -104,7 +73,7 @@
         </h2>
         <ul role="list" class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <li
-            v-for="task in dailyTasks"
+            v-for="task in tasks.dailyTasks"
             :key="task"
             class="col-span-1 divide-y divide-gray-200 rounded-lg bg-zinc-800 border border-zinc-700 shadow-sm"
           >
@@ -142,7 +111,7 @@
         </h2>
         <ul role="list" class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <li
-            v-for="task in weeklyTasks"
+            v-for="task in tasks.weeklyTasks"
             :key="task"
             class="col-span-1 divide-y divide-gray-200 rounded-lg bg-zinc-800 border border-zinc-700 shadow-sm"
           >
@@ -180,7 +149,7 @@
         </h2>
         <ul role="list" class="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
           <li
-            v-for="task in other"
+            v-for="task in tasks.other"
             :key="task"
             class="col-span-1 divide-y divide-gray-200 rounded-lg bg-zinc-800 border border-zinc-700 shadow-sm"
           >
@@ -218,7 +187,6 @@
   </div>
 </template>
 <script lang="ts" setup>
-import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/24/solid";
 import { PlayIcon } from "@heroicons/vue/24/outline";
 import { sessionContext } from "~/composables/session-context";
 import {
@@ -238,8 +206,6 @@ definePageMeta({
 });
 
 const { t } = useI18n();
-const taskStatus = useTaskConnection();
-const scope = getCurrentScope();
 const nuxtApp = useNuxtApp();
 
 // Preserve the overview's single retry for transient HTTP and network errors.
@@ -267,15 +233,18 @@ const { body } = await loadTasks().catch((error: unknown) => {
     message: failureText(error, t("errors.unknown")),
   });
 });
-const { runningTasks, dailyTasks, weeklyTasks, other } = body;
-const historicalTasks = body.historicalTasks.map((task) => ({
-  ...task,
-  actions: parseTaskActions(task.actions),
-}));
+const tasks = ref(body);
 
-const liveRunningTasks = ref(
-  scope?.active ? (scope.run(() => runningTasks.map(useTask)) ?? []) : [],
-);
+// A task has ended. Without an answer the page stays as it is.
+let refreshes = 0;
+async function refresh() {
+  const { signal } = sessionContext();
+  const turn = ++refreshes;
+  const answer = await loadTasks().catch(() => undefined);
+  if (answer && turn === refreshes && !signal.aborted) {
+    tasks.value = answer.body;
+  }
+}
 
 const scheduledTasks = {
   "cleanup:invitations": {
@@ -314,10 +283,11 @@ async function startTask(taskGroup: TaskGroup) {
     const { body: task } = await $registryFetch("POST /api/v1/admin/task", {
       body: { taskGroup },
     });
-    if (signal.aborted || !scope?.active) return;
-    scope.run(() => {
-      liveRunningTasks.value.push(useTask(task.id));
-    });
+    // From here on the task says for itself how it goes on.
+    const { runningTasks } = tasks.value;
+    if (!signal.aborted && !runningTasks.includes(task.id)) {
+      runningTasks.push(task.id);
+    }
   } catch (error) {
     if (
       signal.aborted ||

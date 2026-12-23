@@ -985,7 +985,7 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
 
     use serde::de::{IntoDeserializer, value};
     use server_api_types::contracts::{
-        admin_import, admin_library, admin_system, auth, pairing, store,
+        admin_import, admin_library, admin_system, admin_tasks, auth, pairing, store,
     };
 
     #[derive(Default)]
@@ -1117,6 +1117,7 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
             "AdminImportSearchQuery" => fields::<admin_import::AdminImportSearchQuery>(),
             "AdminImportVersionQuery" => fields::<admin_import::AdminImportVersionQuery>(),
             "AdminVersionPreloadQuery" => fields::<admin_import::AdminVersionPreloadQuery>(),
+            "AdminTaskQuery" => fields::<admin_tasks::AdminTaskQuery>(),
             shape => panic!("query field coverage missing for {shape}"),
         };
         let mut declared: Vec<_> = route
@@ -1141,5 +1142,5 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         }
         seen.insert(shape.to_owned());
     }
-    assert_eq!(seen.len(), 11);
+    assert_eq!(seen.len(), 12);
 }

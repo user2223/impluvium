@@ -141,28 +141,17 @@ fn sockets_export_directional_payloads_without_http_fetch_keys() {
     let files = files(&registry).unwrap();
     let document: Value = serde_json::from_str(&files["inventory.json"]).unwrap();
     let sockets = document["websockets"].as_object().unwrap();
-    assert_eq!(sockets.len(), 3);
-    for (path, right, server_text, server_json, client_text) in [
+    assert_eq!(sockets.len(), 2);
+    for (path, right, server_json) in [
         (
             "/api/v1/admin/system-data/ws",
-            Some("system-data:listen"),
-            "SocketUnauthenticated",
+            "system-data:listen",
             "SystemData",
-            None,
         ),
         (
             "/api/v1/notifications/ws",
-            Some("notifications:listen"),
-            "SocketUnauthenticated",
+            "notifications:listen",
             "Notification",
-            None,
-        ),
-        (
-            "/api/v1/task",
-            None,
-            "TaskServerText",
-            "TaskMessage",
-            Some("TaskClientText"),
         ),
     ] {
         let entry = &sockets[path];
@@ -171,54 +160,28 @@ fn sockets_export_directional_payloads_without_http_fetch_keys() {
         assert_eq!(entry["transport"], "websocket");
         assert_eq!(entry["upgrade_status"], 101);
         assert_eq!(entry["csrf"]["mode"], "required");
-        assert_eq!(
-            entry["policy"]["rights"],
-            json!(right.into_iter().collect::<Vec<_>>())
-        );
-        assert_eq!(
-            entry["policy"]["session"],
-            if right.is_some() { "account" } else { "any" }
-        );
+        assert_eq!(entry["policy"]["rights"], json!([right]));
+        assert_eq!(entry["policy"]["session"], "account");
         assert_eq!(
             entry["server_to_client"],
-            json!({ "text": server_text, "json": server_json })
+            json!({ "text": "SocketUnauthenticated", "json": server_json })
         );
         assert_eq!(
             entry["client_to_server"],
-            json!({ "text": client_text, "json": null })
+            json!({ "text": null, "json": null })
         );
         let key = format!("GET {path}");
         assert!(document["routes"].get(key.as_str()).is_none());
         assert!(!files["routes.ts"].contains(path));
-        let client = shape_type(client_text);
         assert!(files["sockets.ts"].contains(&format!(
-            "SocketContract<{path:?}, SocketMessages<S.{server_text}, S.{server_json}>, SocketMessages<{client}, never>>"
+            "SocketContract<{path:?}, SocketMessages<S.SocketUnauthenticated, S.{server_json}>, SocketMessages<never, never>>"
         )));
     }
     let directory =
         std::env::temp_dir().join(format!("registry-socket-shapes-{}", std::process::id()));
     export_shapes(&registry, &directory).unwrap();
-    for name in [
-        "Notification",
-        "SystemData",
-        "TaskMessage",
-        "TaskLog",
-        "SocketUnauthenticated",
-        "TaskServerText",
-        "TaskClientText",
-    ] {
+    for name in ["Notification", "SystemData", "SocketUnauthenticated"] {
         assert!(directory.join(format!("{name}.ts")).is_file(), "{name}");
-    }
-    let client_text = std::fs::read_to_string(directory.join("TaskClientText.ts")).unwrap();
-    assert!(client_text.contains("`connect/${string}`"));
-    let server_text = std::fs::read_to_string(directory.join("TaskServerText.ts")).unwrap();
-    for frame in [
-        "\"connect\"",
-        "\"unauthenticated\"",
-        "`disconnect/${string}`",
-        "`error/${string}/${string}/${string}`",
-    ] {
-        assert!(server_text.contains(frame), "{frame}");
     }
     std::fs::remove_dir_all(directory).unwrap();
 }

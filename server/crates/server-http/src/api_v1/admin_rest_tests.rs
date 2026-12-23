@@ -19,7 +19,7 @@ type ExpectedRest = (
     bool,
 );
 
-const REST_ROUTES: [ExpectedRest; 27] = [
+const REST_ROUTES: [ExpectedRest; 28] = [
     (
         "GET",
         "/api/v1/admin",
@@ -317,6 +317,17 @@ const REST_ROUTES: [ExpectedRest; 27] = [
         &[],
         true,
     ),
+    (
+        "GET",
+        "/api/v1/admin/task/{id}",
+        "task:read",
+        None,
+        "none",
+        "AdminTaskDetail",
+        Some("AdminTaskQuery"),
+        &["after"],
+        true,
+    ),
 ];
 
 fn scoped_names(name: &'static str) -> Vec<&'static str> {
@@ -329,7 +340,7 @@ fn scoped_names(name: &'static str) -> Vec<&'static str> {
 }
 
 #[test]
-fn admin_rest_contracts_register_exactly_twenty_seven_keys() {
+fn admin_rest_contracts_are_registered() {
     let inventory = built().inventory();
     for (method, path, name, request, body, answer, query, params, no_store) in REST_ROUTES {
         let info = inventory
@@ -621,11 +632,12 @@ fn admin_rest_router_gates_every_route_and_preserves_probe_access() {
             ),
             ("anonymous", None, if probe { 501 } else { 401 }),
         ] {
-            assert_eq!(
-                call(&router, method, path, credential).status.as_u16(),
-                expected,
-                "{method} {path} {who}"
-            );
+            let status = call(&router, method, path, credential).status.as_u16();
+            if expected == 501 && HANDLED.contains(&(method, path)) {
+                assert!(![401, 403].contains(&status), "{method} {path} {who}");
+            } else {
+                assert_eq!(status, expected, "{method} {path} {who}");
+            }
         }
     }
 }
@@ -754,7 +766,9 @@ fn administrative_reads_and_json_or_empty_members_answers_are_not_cached() {
     for (method, path, _, _, _, _, _, _, no_store) in REST_ROUTES {
         if no_store {
             let reply = call(&router, method, path, Some(cookie("admin")));
-            assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED);
+            assert!(
+                reply.status == StatusCode::NOT_IMPLEMENTED || HANDLED.contains(&(method, path))
+            );
             assert_eq!(cache_control(&reply), Some("no-store"));
         }
     }

@@ -276,6 +276,11 @@ mod tests {
                 "/api/v1/user/password",
                 "The inherited server cannot change a password.",
             ),
+            (
+                "GET",
+                "/api/v1/admin/task/{id}",
+                "The inherited server sends a task and its log over the socket /api/v1/task.",
+            ),
         ];
         for (method, path, reason) in new {
             let key = (method.to_owned(), path.to_owned());
@@ -301,19 +306,19 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 147);
-        assert_eq!(upgrades.len(), 3);
+        assert_eq!(registered.len(), 148);
+        assert_eq!(upgrades.len(), 2);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            142
+            143
         );
         assert_eq!(inventory.intersection(&registered).count(), 142);
-        assert_eq!(classified.len(), 37);
+        assert_eq!(classified.len(), 38);
         for (category, count) in [
-            (Category::WebSocket, 1),
+            (Category::WebSocket, 2),
             (Category::DesktopConnect, 34),
             (Category::Removed, 1),
             (Category::RouterHead, 1),
@@ -327,7 +332,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 3);
+        assert_eq!(new.len(), 4);
     }
 
     #[test]
@@ -415,6 +420,7 @@ mod tests {
                 ("DELETE", "/api/v1/admin/tags/{id}"),
                 ("GET", "/api/v1/admin/task"),
                 ("POST", "/api/v1/admin/task"),
+                ("GET", "/api/v1/admin/task/{id}"),
                 ("GET", "/api/v1/admin/token"),
                 ("POST", "/api/v1/admin/token"),
                 ("GET", "/api/v1/admin/token/acls"),

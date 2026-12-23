@@ -31,7 +31,6 @@ use impluvium_protocol::{
 };
 use serde_json::{Value, json};
 use server_domain::credential::NoCredentials;
-use server_domain::ports::accounts::NoAccounts;
 use tower::ServiceExt;
 
 use super::{ConnectRoutes, PREFIX};
@@ -284,7 +283,7 @@ fn application_with_response(probe: &Arc<Probe>, response_bytes: Bytes) -> Appli
     let registry = registry::application_with_connect(
         Arc::new(NoDependencies),
         Arc::new(EmojiFiles::empty()),
-        Arc::new(NoAccounts),
+        &registry::Services::default(),
         routes,
     );
     router::build(registry, context())

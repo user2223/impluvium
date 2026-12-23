@@ -35,7 +35,7 @@ impl InheritedMethod {
 /// Why a route receives no separate contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Category {
-    /// A later authenticated streaming implementation.
+    /// An inherited stream that is left out or comes later in another form.
     WebSocket,
     /// A later desktop-client Connect contract.
     DesktopConnect,
@@ -65,6 +65,12 @@ pub const ROUTES: &[ClassifiedRoute] = &[
         path: "/api/v1/client/auth/code/ws",
         category: Category::WebSocket,
         reason: "A valid temporary pairing code in Authorization opens one listener and receives the pairing token; invalid or duplicate codes send an error and close.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Get,
+        path: "/api/v1/task",
+        category: Category::WebSocket,
+        reason: "The web interface follows a task with GET /api/v1/admin/task/{id}.",
     },
     ClassifiedRoute {
         method: InheritedMethod::Post,

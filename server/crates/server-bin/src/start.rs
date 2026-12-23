@@ -49,6 +49,7 @@ use server_db::{
 };
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::Accounts;
+use server_domain::ports::jobs::JobControl;
 use server_domain::record_id::UserId;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
 use server_http::emoji::EmojiFiles;
@@ -585,7 +586,10 @@ async fn serve_owned(
         registry::application_with(
             Arc::clone(&readiness) as Arc<dyn server_http::health::ReadinessPort>,
             emoji,
-            Arc::clone(&accounts) as Arc<dyn Accounts>,
+            &registry::Services {
+                accounts: Arc::clone(&accounts) as Arc<dyn Accounts>,
+                jobs: Arc::clone(jobs) as Arc<dyn JobControl>,
+            },
         ),
         SecurityContext::new(
             origin,

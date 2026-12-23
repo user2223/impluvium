@@ -142,6 +142,7 @@ export interface RegistryRouteMap {
   "DELETE /api/v1/admin/tags/{id}": Route<"DELETE", "/api/v1/admin/tags/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/admin/task": Route<"GET", "/api/v1/admin/task", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminTasks, undefined>>>;
   "POST /api/v1/admin/task": Route<"POST", "/api/v1/admin/task", never, never, RequestBody<"json", S.AdminTaskStart>, Answer<200, "json", Exclude<S.AdminTaskStarted, undefined>>>;
+  "GET /api/v1/admin/task/{id}": Route<"GET", "/api/v1/admin/task/{id}", { "id": string }, S.AdminTaskQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminTaskDetail, undefined>>>;
   "GET /api/v1/admin/token": Route<"GET", "/api/v1/admin/token", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ApiTokenList, undefined>>>;
   "POST /api/v1/admin/token": Route<"POST", "/api/v1/admin/token", never, never, RequestBody<"json", S.TokenCreate>, Answer<200, "json", Exclude<S.NewApiToken, undefined>>>;
   "GET /api/v1/admin/token/acls": Route<"GET", "/api/v1/admin/token/acls", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AclDescriptions, undefined>>>;
@@ -2846,6 +2847,72 @@ export const registryRoutes = {
       "codec": "url-encoded",
       "fields": [],
       "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "GET /api/v1/admin/task/{id}": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "AdminTaskDetail",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "not_applicable"
+    },
+    "head": true,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "GET",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/task/{id}",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "task:read"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "after",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "AdminTaskQuery"
     },
     "request": {
       "codec": "none",

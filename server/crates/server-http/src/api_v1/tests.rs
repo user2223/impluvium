@@ -11,7 +11,6 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::permissions::{RightSet, role_rights};
 use server_domain::policy::Right;
-use server_domain::ports::accounts::{Accounts, NoAccounts};
 use server_domain::principal::{
     Principal, Role, Session, SessionClass, SessionStage, Token, TokenKind,
 };
@@ -20,7 +19,7 @@ use tower::ServiceExt;
 use super::{routes, sockets};
 use crate::auth::{ExternalOrigin, PeerAddress, Scheme, SecurityContext};
 use crate::proxy::TrustedProxies;
-use crate::registry::{self, Registry};
+use crate::registry::{self, Registry, Services};
 use crate::router::{AppOptions, build_with};
 
 const SESSION: &str = "__Host-impluvium_session";
@@ -37,6 +36,8 @@ mod admin_rest_tests;
 mod catalog_tests;
 #[path = "news_tests.rs"]
 mod news_tests;
+#[path = "tasks_tests.rs"]
+mod tasks_tests;
 
 struct Table(HashMap<&'static str, Principal>);
 
@@ -187,12 +188,12 @@ fn table() -> Table {
 }
 
 fn built() -> Registry {
-    built_with(Arc::new(NoAccounts))
+    built_with(&Services::default())
 }
 
-fn built_with(accounts: Arc<dyn Accounts>) -> Registry {
+fn built_with(services: &Services) -> Registry {
     let mut registry = Registry::new();
-    for route in routes(&accounts) {
+    for route in routes(services) {
         registry.register(route).unwrap();
     }
     for socket in sockets::routes() {
@@ -303,7 +304,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 141] = [
+const ROUTES: [(&str, &str, bool); 142] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -347,6 +348,7 @@ const ROUTES: [(&str, &str, bool); 141] = [
     ("POST", "/api/v1/admin/settings/logo", false),
     ("GET", "/api/v1/admin/task", false),
     ("POST", "/api/v1/admin/task", false),
+    ("GET", "/api/v1/admin/task/{id}", false),
     ("GET", "/api/v1", true),
     ("GET", "/api/v1/settings", false),
     ("POST", "/api/v1/setup", true),
@@ -447,8 +449,8 @@ const ROUTES: [(&str, &str, bool); 141] = [
     ("DELETE", "/api/v1/admin/library/sources", false),
 ];
 
-/// The routes that have a handler. Their behaviour is tested in `accounts_tests`.
-const HANDLED: [(&str, &str); 8] = [
+/// The routes that have a handler. Their behaviour is tested in `accounts_tests` and `tasks_tests`.
+const HANDLED: [(&str, &str); 11] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -457,6 +459,9 @@ const HANDLED: [(&str, &str); 8] = [
     ("POST", "/api/v1/auth/signout"),
     ("GET", "/api/v1/user"),
     ("POST", "/api/v1/user/password"),
+    ("GET", "/api/v1/admin/task"),
+    ("POST", "/api/v1/admin/task"),
+    ("GET", "/api/v1/admin/task/{id}"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -1548,27 +1553,18 @@ fn browser_pairing_rejects_pending_mfa_before_the_placeholder() {
 #[test]
 fn websocket_upgrades_use_their_own_paths_and_policies() {
     let router = router();
-    for (path, token, other_token, other_status, allow) in [
+    for (path, token, other_token, allow) in [
         (
             "/api/v1/admin/system-data/ws",
             "tok-system-data-listen",
             "tok-notifications-listen",
-            403,
             "GET",
         ),
         (
             "/api/v1/notifications/ws",
             "tok-notifications-listen",
             "tok-system-data-listen",
-            403,
             "DELETE, GET, HEAD",
-        ),
-        (
-            "/api/v1/task",
-            "tok-system-data-listen",
-            "tok-notifications-listen",
-            501,
-            "GET",
         ),
     ] {
         for (mut headers, status) in [
@@ -1576,8 +1572,8 @@ fn websocket_upgrades_use_their_own_paths_and_policies() {
             (vec![origin(), cookie("pending")], 403),
             (vec![origin()], 401),
             (vec![bearer(token)], 501),
-            (vec![bearer(other_token)], other_status),
-            (vec![bearer("service-notifications-listen")], other_status),
+            (vec![bearer(other_token)], 403),
+            (vec![bearer("service-notifications-listen")], 403),
         ] {
             headers.extend(websocket_headers());
             let reply = send(&router, "GET", path, &headers);
@@ -1912,6 +1908,7 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("GET", "/api/v1/admin/settings/dummy-data"),
         ("GET", "/api/v1/admin/task"),
         ("POST", "/api/v1/admin/task"),
+        ("GET", "/api/v1/admin/task/{id}"),
         ("GET", "/api/v1/user"),
         ("GET", "/api/v1/token"),
         // Age-filtered catalog answers and account-owned library/screenshot answers.

@@ -28,7 +28,6 @@ type SocketMetadata = { [Path in keyof RegistrySocketMap]: {
 export interface RegistrySocketMap {
   "/api/v1/admin/system-data/ws": SocketContract<"/api/v1/admin/system-data/ws", SocketMessages<S.SocketUnauthenticated, S.SystemData>, SocketMessages<never, never>>;
   "/api/v1/notifications/ws": SocketContract<"/api/v1/notifications/ws", SocketMessages<S.SocketUnauthenticated, S.Notification>, SocketMessages<never, never>>;
-  "/api/v1/task": SocketContract<"/api/v1/task", SocketMessages<S.TaskServerText, S.TaskMessage>, SocketMessages<S.TaskClientText, never>>;
 }
 
 export const registrySockets = {
@@ -80,30 +79,6 @@ export const registrySockets = {
     "server_to_client": {
       "json": "Notification",
       "text": "SocketUnauthenticated"
-    },
-    "transport": "websocket",
-    "upgrade_status": 101
-  },
-  "/api/v1/task": {
-    "client_to_server": {
-      "json": null,
-      "text": "TaskClientText"
-    },
-    "csrf": {
-      "mode": "required"
-    },
-    "method": "GET",
-    "path": "/api/v1/task",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [],
-      "session": "any"
-    },
-    "server_to_client": {
-      "json": "TaskMessage",
-      "text": "TaskServerText"
     },
     "transport": "websocket",
     "upgrade_status": 101

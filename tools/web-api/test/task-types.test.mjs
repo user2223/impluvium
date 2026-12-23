@@ -12,9 +12,9 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const page = join(root, 'server/pages/admin/task/index.vue');
 const consumer = page.replace(/\.vue$/, '.task-consumer.ts');
 const fixture = fileURLToPath(new URL('./fixtures/task-types.ts', import.meta.url));
-const roots = [consumer, fixture];
+const roots = [consumer, fixture, join(root, 'server/composables/task.ts')];
 const pageDiagnostic = /server\/pages\/admin\/task\/index\.task-consumer\.ts/;
-const socketDiagnostic = /server\/composables\/task\.ts/;
+const followDiagnostic = /server\/composables\/task\.ts/;
 
 async function taskSources() {
   const vue = await readFile(page, 'utf8');
@@ -33,13 +33,11 @@ test('task type fixtures and the task page compile against the generated contrac
 
 for (const [file, before, after, diagnostic] of [
   ['shapes/TaskGroup.ts', '"import:check-integrity";', '"import:check-integrity" | "cleanup:cache";', pageDiagnostic],
-  ['shapes/AdminTasks.ts', 'historicalTasks:', 'completedTasks:', pageDiagnostic],
+  ['shapes/AdminTasks.ts', 'runningTasks:', 'openTasks:', pageDiagnostic],
   ['shapes/AdminTaskStart.ts', 'taskGroup:', 'group:', pageDiagnostic],
-  ['shapes/AdminTaskStarted.ts', 'id: string', 'id: number', pageDiagnostic],
-  ['generated/sockets.ts', '/api/v1/task', '/api/v1/tasks', socketDiagnostic],
-  ['shapes/TaskMessage.ts', 'log: Array<string>', 'entries: Array<string>', socketDiagnostic],
-  ['shapes/TaskClientText.ts', 'connect/', 'subscribe/', socketDiagnostic],
-  ['shapes/TaskServerText.ts', '"connect"', '"ready"', socketDiagnostic],
+  ['shapes/AdminTaskDetail.ts', 'log: Array<AdminTaskLine>', 'entries: Array<AdminTaskLine>', followDiagnostic],
+  ['shapes/AdminTaskLine.ts', 'line: number', 'number: number', followDiagnostic],
+  ['shapes/AdminTaskState.ts', '"succeeded"', '"done"', followDiagnostic],
 ]) test(`task mutation in ${file} fails its consumer and restoration passes`, async () => {
   const sources = await taskSources();
   const path = join(root, 'server/shared/api', file);

@@ -38,10 +38,10 @@ async function registryCalls() {
   await fetchRegistry("GET /api/v1/client/auth", {
     query: { id: clientId }, headers: { "X-Impluvium-Pairing": "claim" },
   });
-  type TaskClientText = RegistrySocketMap["/api/v1/task"]["clientToServer"]["text"];
-  const subscription: TaskClientText = "connect/sample";
-  // @ts-expect-error The task socket accepts only subscription commands.
-  const disconnect: TaskClientText = "disconnect/sample";
+  type NotificationText = RegistrySocketMap["/api/v1/notifications/ws"]["serverToClient"]["text"];
+  const refusal: NotificationText = "unauthenticated";
+  // @ts-expect-error The socket sends no other text.
+  const greeting: NotificationText = "connect";
   // @ts-expect-error Socket upgrades are absent from the HTTP fetch map.
   await fetchRegistry("GET /api/v1/notifications/ws");
   // @ts-expect-error Registry templates use braces.

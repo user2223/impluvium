@@ -57,10 +57,8 @@ async function sources() {
       declare function clearNuxtState(keys: string[]): void;
       declare function startSessionWatch(): () => void;
       declare function startNotificationConnection(): () => void;
-      declare function startTaskConnection(): () => void;
       declare function startSystemConnection(): () => void;
       declare function useNotificationConnection(): { value: string };
-      declare function useTaskConnection(): { value: string };
       declare function useSystemConnection(): { value: string };
       declare function createError(error: { statusCode: number; fatal: boolean; statusMessage: string; cause: unknown }): Error;
       declare function micromark(markdown: string): string;

@@ -7,15 +7,11 @@ import { loadRegistryWrapper } from '../../web-api/test/wrapper.mjs';
 import { WebSocketHandler } from '../../../server/composables/ws.ts';
 import { advanceSessionContext, confirmSessionContext } from '../../../server/composables/session-context.ts';
 import { startNotificationConnection, useNotifications, useNotificationConnection } from '../../../server/composables/notifications.ts';
-import { startTaskConnection, useTask, useTaskReady, useTaskConnection } from '../../../server/composables/task.ts';
 import { startSystemConnection, useSystemData, useSystemConnection } from '../../../server/composables/admin-home.ts';
 import { formatRamBytes, getRamBarColor } from '../../../server/utils/ram.ts';
 import { notification as notificationRow, systemSample } from '../../web-api/test/fixtures/socket-consumer-types.mts';
-import { taskSocketFixture } from './server-fixture.mjs';
 
-function taskFrame(id, log, progress) {
-  return JSON.stringify({ id, name: 'Task', success: false, progress, log, actions: [] });
-}
+const systemFrame = JSON.stringify({ totalRam: 100, freeRam: 20, cpuLoad: 5, cpuCores: 4 });
 
 async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/5.0') {
   const originals = new Map();
@@ -84,10 +80,10 @@ async function connectionFixture(run, protocol = 'https:', userAgent = 'Mozilla/
     const app = await readFile(new URL('../../../server/app.vue', import.meta.url), 'utf8');
     const warning = app.match(/const connectionInterrupted = computed\([\s\S]*?\n\);/);
     assert.ok(warning, 'The app must compute its live update warning');
-    const interrupted = new Function('computed', 'notificationStatus', 'taskStatus', 'systemStatus',
+    const interrupted = new Function('computed', 'notificationStatus', 'systemStatus',
       `${warning[0]}\nreturn connectionInterrupted;`)(
       (getter) => ({ get value() { return getter(); } }),
-      useNotificationConnection(), useTaskConnection(), useSystemConnection(),
+      useNotificationConnection(), useSystemConnection(),
     );
     await run({ sockets, timers, scheduledTimers, deadlines, pendingLists, disposers, retry, interrupted, install });
   } finally {
@@ -110,7 +106,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     let resets = 0;
     const statuses = [];
     const frames = [];
-    const channel = new WebSocketHandler('/api/v1/task', (user) => user.admin,
+    const channel = new WebSocketHandler('/api/v1/sample', (user) => user.admin,
       (status) => statuses.push(status), () => { resets++; });
     disposers.push(() => channel.dispose());
     channel.listen((frame) => frames.push(frame));
@@ -121,7 +117,7 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
     assert.equal(sockets.length, 1);
     const old = sockets.at(-1);
-    assert.equal(old.url, 'wss://example.invalid/api/v1/task');
+    assert.equal(old.url, 'wss://example.invalid/api/v1/sample');
     old.open();
     assert.deepEqual(old.sent, []);
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
@@ -151,19 +147,11 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     advanceSessionContext();
 
     // Exercise the production consumers, not only the socket wrapper.
-    disposers.push(startNotificationConnection(), startTaskConnection(), startSystemConnection());
+    disposers.push(startNotificationConnection(), startSystemConnection());
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
     const notification = sockets.findLast((socket) => socket.url.endsWith('/notifications/ws'));
-    const task = sockets.findLast((socket) => socket.url.endsWith('/task'));
     const system = sockets.findLast((socket) => socket.url.endsWith('/system-data/ws'));
-    notification.open(); task.open(); system.open();
-    const watched = useTask('synthetic-task');
-    assert.deepEqual(task.sent, ['connect/synthetic-task']);
-    task.message('connect');
-    assert.equal(useTaskReady().value, true);
-    task.message(taskFrame('synthetic-task', ['first'], 1));
-    task.message(taskFrame('synthetic-task', ['second'], 2));
-    assert.deepEqual(watched.value.log, ['first', 'second']);
+    notification.open(); system.open();
     const live = notificationRow('live', 'Live');
     const tied = notificationRow('tied');
     const lastTied = notificationRow('last-tied');
@@ -180,26 +168,10 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     await flush();
     assert.deepEqual(useNotifications().value, [live, lastTied, tied, missed, older]);
     assert.equal(useNotificationConnection().value, 'connected');
-    system.message(JSON.stringify({ totalRam: 100, freeRam: 20, cpuLoad: 5, cpuCores: 4 }));
+    system.message(systemFrame);
     assert.equal(useSystemData().value.freeRam, 20n);
     assert.equal(useSystemConnection().value, 'connected');
 
-    task.close();
-    retry();
-    const recovered = sockets.at(-1);
-    recovered.open();
-    assert.equal(watched.value, undefined);
-    assert.deepEqual(recovered.sent, ['connect/synthetic-task']);
-    recovered.message(taskFrame('synthetic-task', ['first', 'second', 'third'], 3));
-    assert.deepEqual(watched.value.log, ['first', 'second', 'third']);
-    recovered.message('disconnect/synthetic-task');
-    assert.equal(watched.value.progress, 3);
-    assert.strictEqual(useTask('synthetic-task'), watched);
-    recovered.close();
-    retry();
-    sockets.at(-1).open();
-    assert.deepEqual(sockets.at(-1).sent, [], 'Completed tasks must not be resubscribed');
-    assert.deepEqual(watched.value.log, ['first', 'second', 'third']);
     notification.close();
     retry();
     const recoveredNotification = sockets.at(-1);
@@ -242,7 +214,6 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     assert.equal(timers.size, 1);
     advanceSessionContext();
     assert.equal(timers.size, 0, 'Logout must cancel a scheduled list recovery');
-    assert.equal(watched.value, undefined, 'Logout must clear completed task snapshots too');
     for (const status of [401, 403]) {
       confirmSessionContext({ id: 'synthetic-admin', admin: true });
       const denied = sockets.findLast((socket) => socket.url.endsWith('/notifications/ws'));
@@ -265,19 +236,10 @@ test('channels follow sessions, reconnect with capped backoff and stop on auth f
     advanceSessionContext();
     assert.equal(oldList.options.signal.aborted, true);
     assert.deepEqual(useNotifications().value, []);
-    assert.equal(watched.value, undefined);
-    assert.equal(useTaskReady().value, false);
     oldList.resolve([notificationRow('old-session', 'Old')]);
     notification.message(JSON.stringify(notificationRow('old-frame')));
     await flush();
     assert.deepEqual(useNotifications().value, []);
-    confirmSessionContext({ id: 'synthetic-admin', admin: true });
-    const newTask = sockets.findLast((socket) => socket.url.endsWith('/task'));
-    newTask.open();
-    assert.deepEqual(newTask.sent, []);
-    const next = useTask('new-task');
-    newTask.message(taskFrame('new-task', ['new'], 10));
-    assert.deepEqual(next.value.log, ['new']);
   });
 });
 
@@ -509,48 +471,6 @@ test('admin RAM uses exact color thresholds and keeps TiB as the largest label u
   assert.equal(formatRamBytes(9_007_199_254_740_991n), '8192.00 TiB');
 });
 
-test('the task server authentication frame stops the task consumer until a new signin', async () => {
-  const server = await taskSocketFixture();
-  await connectionFixture(async ({ sockets, timers, scheduledTimers, disposers }) => {
-    disposers.push(startTaskConnection());
-    const session = { id: 'sample-admin', admin: true };
-    confirmSessionContext(session);
-    let socket = sockets.at(-1);
-    socket.open();
-    let peer = server.peer(new Headers(), (frame) => socket.message(frame));
-    await server.route.open(peer);
-    assert.equal(useTaskConnection().value, 'unauthenticated');
-    assert.equal(useTaskReady().value, false);
-    assert.equal(timers.size, 0);
-    assert.deepEqual(scheduledTimers, []);
-    confirmSessionContext(session);
-    assert.equal(sockets.length, 1, 'Session confirmation cannot restart a blocked channel');
-
-    advanceSessionContext();
-    server.signIn();
-    confirmSessionContext(session);
-    assert.equal(sockets.length, 2, 'A new signin restarts the task channel');
-    socket = sockets.at(-1);
-    socket.open();
-    peer = server.peer(new Headers(), (frame) => socket.message(frame));
-    await server.route.open(peer);
-    const task = useTask('sample-task');
-    await server.route.message(peer, { text: () => socket.sent.at(-1) });
-    assert.equal(task.value.error.title, 'Unknown task');
-    assert.equal(useTaskConnection().value, 'connected', 'A task ACL denial is not an authentication failure');
-
-    server.state.session = undefined;
-    await server.route.message(peer, { text: () => 'connect/sample-task' });
-    assert.equal(useTaskConnection().value, 'unauthenticated');
-    assert.equal(useTaskReady().value, false);
-    assert.equal(timers.size, 0);
-    assert.deepEqual(scheduledTimers, [], 'Authentication failure must schedule zero reconnects');
-    confirmSessionContext(session);
-    assert.equal(sockets.length, 2);
-    await server.route.close(peer);
-  });
-});
-
 for (const [protocol, userAgent] of [
   ['server:', 'Mozilla/5.0'],
   ['file:', 'Mozilla/5.0'],
@@ -562,21 +482,18 @@ for (const [protocol, userAgent] of [
         location.host = 'server.localhost';
         location.href = 'http://server.localhost/store';
       }
-      disposers.push(startNotificationConnection(), startTaskConnection(), startSystemConnection());
+      disposers.push(startNotificationConnection(), startSystemConnection());
       const session = { id: 'synthetic-admin', admin: true };
       const assertUnavailable = () => {
         assert.equal(sockets.length, 0);
         assert.equal(timers.size, 0);
         assert.deepEqual(scheduledTimers, [], 'Unavailable channels must never schedule a timer');
         assert.equal(useNotificationConnection().value, 'unavailable');
-        assert.equal(useTaskConnection().value, 'unavailable');
         assert.equal(useSystemConnection().value, 'unavailable');
-        assert.equal(useTaskReady().value, false);
         assert.deepEqual(useSystemData().value, { totalRam: 0n, freeRam: 0n, cpuLoad: 0, cpuCores: 0 });
         assert.equal(interrupted.value, false);
       };
       confirmSessionContext(session);
-      assert.equal(useTask('unavailable-task').value, undefined);
       assertUnavailable();
       assert.equal(pendingLists.length, 1, 'Notifications still load one HTTP snapshot');
       pendingLists.at(-1).resolve([notificationRow('snapshot', 'Snapshot')]);
@@ -616,7 +533,7 @@ for (const [protocol, userAgent] of [
       assertUnavailable();
       advanceSessionContext();
       confirmSessionContext(session);
-      assert.equal(sockets.length, 3, 'A new session must re-evaluate transport availability');
+      assert.equal(sockets.length, 2, 'A new session must re-evaluate transport availability');
       assert.ok(sockets.every((socket) => socket.url.startsWith('ws://')));
       assert.equal(interrupted.value, false);
       assert.equal(timers.size, 0);
@@ -627,40 +544,39 @@ for (const [protocol, userAgent] of [
 for (const [protocol, scheme] of [['http:', 'ws:'], ['https:', 'wss:']]) {
   test(`${protocol} only warns after a failure and throughout recovery`, async () => {
     await connectionFixture(async ({ sockets, timers, pendingLists, disposers, retry, interrupted }) => {
-      disposers.push(startNotificationConnection(), startTaskConnection(), startSystemConnection());
+      disposers.push(startNotificationConnection(), startSystemConnection());
       assert.equal(interrupted.value, false);
       confirmSessionContext({ id: 'synthetic-admin', admin: true });
-      assert.equal(sockets.length, 3);
+      assert.equal(sockets.length, 2);
       assert.ok(sockets.every((socket) => socket.url.startsWith(`${scheme}//example.invalid/`)));
       assert.equal(useNotificationConnection().value, 'connecting');
-      assert.equal(useTaskConnection().value, 'connecting');
       assert.equal(useSystemConnection().value, 'connecting');
       assert.equal(interrupted.value, false, 'The first connection attempt must not warn');
       assert.equal(timers.size, 0);
 
-      const [notification, task, system] = sockets;
-      notification.open(); system.open();
+      const [notification, system] = sockets;
+      notification.open();
       assert.equal(interrupted.value, false, 'Initial snapshot recovery must not warn');
       pendingLists.at(-1).resolve([]);
       await flush();
-      const systemFrame = JSON.stringify({ totalRam: 100, freeRam: 20, cpuLoad: 5, cpuCores: 4 });
-      system.message(systemFrame);
 
-      task.close();
+      system.close();
       assert.equal(interrupted.value, true, 'A failed first connection must warn');
       retry();
       assert.equal(interrupted.value, true);
       sockets.at(-1).open();
       assert.equal(interrupted.value, true, 'A handshake alone does not restore the channel');
-      sockets.at(-1).message('connect');
+      sockets.at(-1).message(systemFrame);
       assert.equal(interrupted.value, false);
 
-      sockets.at(-1).close();
+      const recovered = sockets.at(-1);
+      recovered.close();
       assert.equal(interrupted.value, true, 'A dropped established connection must warn');
       retry();
       assert.equal(interrupted.value, true);
-      sockets.at(-1).open();
-      sockets.at(-1).message('connect');
+      const current = sockets.at(-1);
+      current.open();
+      current.message(systemFrame);
       assert.equal(interrupted.value, false);
 
       notification.close();
@@ -672,7 +588,7 @@ for (const [protocol, scheme] of [['http:', 'ws:'], ['https:', 'wss:']]) {
       await flush();
       assert.equal(interrupted.value, false);
 
-      system.onerror();
+      current.onerror();
       assert.equal(interrupted.value, true);
       retry();
       sockets.at(-1).open();
@@ -696,7 +612,7 @@ test('a constructor failure warns until a retry restores application state', asy
     install('WebSocket', class {
       constructor() { throw new Error('Connection failed'); }
     });
-    disposers.push(startTaskConnection());
+    disposers.push(startSystemConnection());
     confirmSessionContext({ id: 'synthetic-admin', admin: true });
     assert.equal(sockets.length, 0);
     assert.equal(timers.size, 1);
@@ -705,7 +621,7 @@ test('a constructor failure warns until a retry restores application state', asy
     assert.equal(retry(), 1000);
     assert.equal(interrupted.value, true);
     sockets.at(-1).open();
-    sockets.at(-1).message('connect');
+    sockets.at(-1).message(systemFrame);
     assert.equal(interrupted.value, false);
   });
 });

@@ -21,7 +21,6 @@ const pairingDifference = 'Nitro pending-client metadata types three capability 
 
 // The SPA server tests exercise these send paths with captured frames.
 const socketPayloads = new Map([
-  ['/api/v1/task', 'TaskMessage'],
   ['/api/v1/notifications/ws', 'NotificationModel'],
   ['/api/v1/admin/system-data/ws', 'SystemData'],
 ]);
@@ -71,10 +70,8 @@ async function checkNitro() {
   const source = [
     'import type { RegistryRouteMap } from "../shared/api/generated/routes";',
     'import type { RegistrySocketMap } from "../shared/api/generated/sockets";',
-    'import type { TaskLog, TaskMessage } from "./internal/tasks";',
     'import type { SystemData } from "./internal/system-data";',
     'import type { NotificationModel } from "../prisma/client/models";',
-    'import type { TaskLog as WireTaskLog } from "../shared/api/shapes/TaskLog";',
     comparisonTypes,
     bodyOfAnswer,
     ...routes.flatMap(([key, handler], index) => handler.kind === 'websocket' || transportChecks.has(key)
@@ -83,8 +80,6 @@ async function checkNitro() {
       `type SocketReply${index} = RegistrySocketMap[${JSON.stringify(path)}]["serverToClient"]["json"];`,
       `type NitroSocket${index} = ${type};`,
     ]),
-    'type NitroTaskLog = typeof TaskLog.infer;',
-    'type ExpectedTaskLog = WireTaskLog;',
   ].join('\n');
 
   const typescript = compiler(root);
@@ -133,8 +128,6 @@ async function checkNitro() {
     const differences = compare(aliases.get(`SocketReply${index}`), aliases.get(`NitroSocket${index}`));
     if (differences.length) problems.push(responseMismatch(`GET ${path}`, differences));
   }
-  const logDifferences = compare(aliases.get('ExpectedTaskLog'), aliases.get('NitroTaskLog'));
-  if (logDifferences.length) problems.push(responseMismatch('GET /api/v1/task (log lines)', logDifferences));
 
   for (const key of [...transportChecks.keys(), pairing]) {
     if (!Object.hasOwn(registry.routes, key)) problems.push(`Stale Nitro comparison entry: ${key}`);

@@ -632,6 +632,7 @@
   "tasks": {
     "admin": {
       "back": "{arrow} Zurück zu den Aufgaben",
+      "cleanUpAnyway": "Trotzdem aufräumen",
       "completedTasksTitle": "Abgeschlossene Aufgaben",
       "dailyScheduledTitle": "Tägliche Aufgaben",
       "execute": "{arrow} Ausführen",

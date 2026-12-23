@@ -24,10 +24,7 @@ async function pageRenderer(file) {
     const app = createSSRApp({
       render,
       setup: () => ({
-        taskStatus: status, systemStatus: status,
-        task: undefined, liveRunningTasks: [],
-        historicalTasks: [{ id: 'completed', name: 'Completed HTTP task', success: true, actions: [] }],
-        dailyTasks: [], weeklyTasks: [], other: [], scheduledTasks: {},
+        systemStatus: status,
         systemData: { totalRam: 0n, freeRam: 0n, cpuLoad: 0, cpuCores: 0 },
         usedRam: 0n, ramPercentage: 0, ramBarColor: 'blue',
         home: { version: '0.0.0', gameCount: 0, sources: [], userStats: {} }, pieChartData: [],
@@ -43,27 +40,19 @@ async function pageRenderer(file) {
   };
 }
 
-for (const [file, normalContent] of [
-  ['server/pages/admin/task/[id]/index.vue', 'animate-spin'],
-  ['server/pages/admin/task/index.vue', 'tasks.admin.noTasksRunning'],
-  ['server/pages/admin/index.vue', 'home.admin.numberCores'],
-]) {
-  test(`${file} replaces unavailable live data with a local notice`, async () => {
-    const render = await pageRenderer(file);
-    const unavailable = await render('unavailable');
-    assert.ok(unavailable.includes(key));
-    assert.ok(unavailable.includes('role="status"'));
-    assert.ok(!unavailable.includes(normalContent));
-    if (file.endsWith('/task/index.vue')) {
-      assert.ok(unavailable.includes('Completed HTTP task'), 'HTTP task history remains visible');
-    }
-    for (const status of ['connecting', 'connected', 'interrupted']) {
-      const available = await render(status);
-      assert.ok(!available.includes(key));
-      assert.ok(available.includes(normalContent));
-    }
-  });
-}
+test('the start page of the administration replaces unavailable live data with a local notice', async () => {
+  const render = await pageRenderer('server/pages/admin/index.vue');
+  const normalContent = 'home.admin.numberCores';
+  const unavailable = await render('unavailable');
+  assert.ok(unavailable.includes(key));
+  assert.ok(unavailable.includes('role="status"'));
+  assert.ok(!unavailable.includes(normalContent));
+  for (const status of ['connecting', 'connected', 'interrupted']) {
+    const available = await render(status);
+    assert.ok(!available.includes(key));
+    assert.ok(available.includes(normalContent));
+  }
+});
 
 test('the local live data notice is translated in English and German', async () => {
   for (const [locale, expected] of [

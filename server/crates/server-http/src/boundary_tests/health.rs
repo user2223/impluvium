@@ -13,7 +13,6 @@ use crate::registry;
 use crate::router::AppOptions;
 use axum::http::StatusCode;
 use server_domain::credential::BoxFuture;
-use server_domain::ports::accounts::NoAccounts;
 
 struct Switch(AtomicBool);
 
@@ -31,7 +30,7 @@ fn ready_follows_the_dependencies_while_live_stays_up() {
         registry::application_with(
             switch.clone(),
             Arc::new(EmojiFiles::empty()),
-            Arc::new(NoAccounts),
+            &registry::Services::default(),
         ),
         &AppOptions::default(),
     );
@@ -126,6 +125,7 @@ fn probes_are_public_and_listed_in_the_inventory() {
             ("DELETE", "/api/v1/admin/tags/{id}"),
             ("GET", "/api/v1/admin/task"),
             ("POST", "/api/v1/admin/task"),
+            ("GET", "/api/v1/admin/task/{id}"),
             ("GET", "/api/v1/admin/token"),
             ("POST", "/api/v1/admin/token"),
             ("GET", "/api/v1/admin/token/acls"),

@@ -13,12 +13,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::SessionCleanup;
 use server_domain::ports::jobs::{
-    ClaimedJob, JobFailure, JobKind, JobLogLevel, JobLogLine, JobStore, JobWork,
+    ClaimedJob, JobControl, JobDetail, JobFailure, JobKind, JobLogLevel, JobLogLine, JobStore,
+    JobSummary, JobWork,
 };
 use server_domain::ports::objects::{CleanupLimit, ObjectCleanup};
+use server_domain::record_id::JobId;
 use tokio::sync::watch;
 
 use crate::logging::Level;
@@ -222,6 +225,28 @@ impl Jobs {
 
     fn warn(&self, message: &str) {
         self.console.log(Level::Warn, &format!("jobs: {message}"));
+    }
+}
+
+impl JobControl for Jobs {
+    fn jobs<'a>(
+        &'a self,
+        kinds: &'a [JobKind],
+    ) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>> {
+        self.store.jobs(kinds)
+    }
+
+    fn job(&self, id: JobId, after: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>> {
+        self.store.job(id, after)
+    }
+
+    fn start(&self, work: JobWork) -> BoxFuture<'_, Result<JobId, StoreError>> {
+        Box::pin(async move {
+            let added = self.store.enqueue(&work).await;
+            // Also without an answer: the job may be there.
+            self.wake.send_replace(());
+            added
+        })
     }
 }
 

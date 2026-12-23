@@ -12,7 +12,7 @@ import type { TaskGroup } from "./TaskGroup";
  */
 export type AdminTasks = { 
 /**
- * Running task ids, as the inherited handler returns them.
+ * The ids of the tasks that wait or run.
  */
 runningTasks: Array<string>, 
 /**

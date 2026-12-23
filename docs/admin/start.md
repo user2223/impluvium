@@ -206,12 +206,14 @@ Jobs that ended more than 30 days ago are removed.
 | `cleanup:objects` | daily at 03:00 UTC | Moves pictures, saves and manifests that are older than seven days and that nothing uses to `trash` in DATA, and removes them for good after 14 days there. |
 | `cleanup:sessions` | daily at 03:00 UTC | Removes sessions that have ended. |
 
-If the server was off at that time, it catches up once, about ten minutes after the start. The log of the
-server has the result. Two results need attention:
+If the server was off at that time, it catches up once, about ten minutes after the start.
+
+The administration shows the jobs with their logs under **Tasks** and starts one by hand. The log of the server
+has the result as well. Two results need attention:
 
 - `Files are missing`: objects have lost their files. Restore `objects` and `trash` from a [backup](backup.md).
 - `The cleanup needs a confirmation`: more than 50 objects and more than a fifth of all are unused, so nothing
-  was moved.
+  was moved. If that is right, open the task and choose **Clean up anyway**. This counts once.
 
 ## Losing the database lock
 

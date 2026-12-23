@@ -276,6 +276,19 @@ fn task_history_redacts_nullable_json_and_uses_distinct_start_answers() {
         );
     }
     let _: AdminTaskStart = round_trip(json!({ "taskGroup": "check:update" }));
+    let _: AdminTaskStart =
+        round_trip(json!({ "taskGroup": "cleanup:objects", "ignoreLimit": true }));
+    for error in [
+        Value::Null,
+        json!({ "code": "cleanup_held_back", "title": "Title", "description": "Text" }),
+    ] {
+        let _: AdminTaskDetail = round_trip(json!({
+            "id": "task", "name": "Task", "taskGroup": "cleanup:objects", "state": "failed",
+            "progress": 0, "error": error, "more": false, "log": [
+                { "line": 1, "time": "2026-01-02T03:04:05.678Z", "level": "info", "message": "x" }
+            ],
+        }));
+    }
     let _: AdminTaskStarted = round_trip(json!({ "id": "task" }));
     assert!(serde_json::from_value::<AdminTaskStart>(json!({ "taskGroup": "unknown" })).is_err());
     let _: AdminAccess = round_trip(json!(false));

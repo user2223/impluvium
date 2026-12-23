@@ -26,8 +26,7 @@ use ts_rs::{Config, TS, TypeVisitor};
 use crate::contracts::{
     EmptyObject, admin_auth, admin_company, admin_depot, admin_game, admin_groups, admin_import,
     admin_library, admin_settings, admin_system, admin_tags, admin_tasks, admin_users, auth,
-    catalog, collection, news, notifications, object, screenshot, server, sockets, store, token,
-    user,
+    catalog, collection, news, notifications, object, screenshot, server, store, token, user,
 };
 use crate::enums::runtime_enums;
 use crate::error::ApiError;
@@ -319,6 +318,11 @@ shape_roots!(
     admin_tasks::AdminTasks,
     admin_tasks::AdminTaskStart,
     admin_tasks::AdminTaskStarted,
+    admin_tasks::AdminTaskState,
+    admin_tasks::AdminTaskError,
+    admin_tasks::AdminTaskLine,
+    admin_tasks::AdminTaskDetail,
+    admin_tasks::AdminTaskQuery,
     news::NewsParams,
     news::NewsQuery,
     news::NewsAuthor,
@@ -330,7 +334,6 @@ shape_roots!(
     notifications::NotificationParams,
     notifications::Notification,
     notifications::NotificationList,
-    sockets::TaskLog,
 );
 
 /// The TypeScript name of a shape, as a route contract refers to it.

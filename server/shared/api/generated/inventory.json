@@ -2661,6 +2661,72 @@
       },
       "session_cookie": null
     },
+    "GET /api/v1/admin/task/{id}": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "AdminTaskDetail",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "not_applicable"
+      },
+      "head": true,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "GET",
+      "no_store": true,
+      "params": [
+        {
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "path": "/api/v1/admin/task/{id}",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "task:read"
+        ],
+        "session": "administration"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "after",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "AdminTaskQuery"
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": null
+    },
     "GET /api/v1/admin/token": {
       "answers": [
         {
@@ -7703,30 +7769,6 @@
       "server_to_client": {
         "json": "Notification",
         "text": "SocketUnauthenticated"
-      },
-      "transport": "websocket",
-      "upgrade_status": 101
-    },
-    "/api/v1/task": {
-      "client_to_server": {
-        "json": null,
-        "text": "TaskClientText"
-      },
-      "csrf": {
-        "mode": "required"
-      },
-      "method": "GET",
-      "path": "/api/v1/task",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [],
-        "session": "any"
-      },
-      "server_to_client": {
-        "json": "TaskMessage",
-        "text": "TaskServerText"
       },
       "transport": "websocket",
       "upgrade_status": 101

@@ -99,12 +99,12 @@ test('matching the registered GET leaves the inherited wildcard methods classifi
 });
 
 test('promoting a classified socket requires a Nitro payload check for that socket', () => {
-  const paths = ['/api/v1/task', '/api/v1/notifications/ws', '/api/v1/admin/system-data/ws'];
+  const paths = ['/api/v1/notifications/ws', '/api/v1/admin/system-data/ws'];
   const registry = { websockets: Object.fromEntries(paths.map(path => [path, { method: 'GET' }])) };
   assert.deepEqual(checkedSockets(registry).map(([path]) => path), paths);
   registry.websockets['/api/v1/client/auth/code/ws'] = { method: 'GET' };
   assert.throws(() => checkedSockets(registry), /no Nitro payload check: \/api\/v1\/client\/auth\/code\/ws/);
   delete registry.websockets['/api/v1/client/auth/code/ws'];
-  delete registry.websockets['/api/v1/task'];
-  assert.throws(() => checkedSockets(registry), /Stale Nitro socket payload check: \/api\/v1\/task/);
+  delete registry.websockets['/api/v1/notifications/ws'];
+  assert.throws(() => checkedSockets(registry), /Stale Nitro socket payload check: \/api\/v1\/notifications\/ws/);
 });

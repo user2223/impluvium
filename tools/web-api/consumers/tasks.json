@@ -2,11 +2,9 @@
   "area": "tasks",
   "consumers": [
     "server/components/LogLine.vue",
-    "server/components/TaskWidget.vue",
+    "server/components/TaskStateIcon.vue",
     "server/composables/task.ts",
     "server/pages/admin/task/[id]/index.vue",
-    "server/pages/admin/task/index.vue",
-    "server/utils/parseTaskLog.ts",
-    "server/utils/task-presentation.ts"
+    "server/pages/admin/task/index.vue"
   ]
 }

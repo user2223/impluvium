@@ -750,10 +750,10 @@
   "tasks": {
     "admin": {
       "back": "{arrow} Back to Tasks",
+      "cleanUpAnyway": "Clean up anyway",
       "completedTasksTitle": "Completed tasks",
       "dailyScheduledTitle": "Daily scheduled tasks",
       "execute": "{arrow} Execute",
-      "noActions": "No actions",
       "noTasksRunning": "No tasks currently running",
       "progress": "{0}%",
       "runningTasksTitle": "Running tasks",

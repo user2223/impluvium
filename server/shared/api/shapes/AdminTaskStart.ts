@@ -13,4 +13,8 @@ export type AdminTaskStart = {
 /**
  * The group to start.
  */
-taskGroup: TaskGroup, };
+taskGroup: TaskGroup, 
+/**
+ * Confirms that `cleanup:objects` may move any number of objects to the trash, once.
+ */
+ignoreLimit?: boolean, };

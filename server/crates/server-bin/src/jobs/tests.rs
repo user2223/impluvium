@@ -28,6 +28,7 @@ struct Script {
     running: bool,
     attempts: i32,
     ended: Vec<Ending>,
+    enqueue_failures: VecDeque<StoreError>,
     claim_failures: VecDeque<StoreError>,
     finish_failures: VecDeque<StoreError>,
     schedule_checks: usize,
@@ -48,8 +49,20 @@ impl FakeStore {
 }
 
 impl JobStore for FakeStore {
-    fn enqueue<'a>(&'a self, _: &'a JobWork) -> BoxFuture<'a, Result<JobId, StoreError>> {
-        unreachable!("only the web application adds other jobs")
+    fn jobs<'a>(&'a self, _: &'a [JobKind]) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>> {
+        unreachable!("only the web application reads jobs")
+    }
+
+    fn job(&self, _: JobId, _: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>> {
+        unreachable!("only the web application reads jobs")
+    }
+
+    fn enqueue<'a>(&'a self, work: &'a JobWork) -> BoxFuture<'a, Result<JobId, StoreError>> {
+        assert_eq!(*work, RESPECT);
+        let mut script = self.script();
+        script.waiting += 1;
+        let failure = script.enqueue_failures.pop_front();
+        Box::pin(async move { failure.map_or(Ok(id()), Err) })
     }
 
     fn enqueue_daily<'a>(
@@ -291,6 +304,37 @@ fn the_schedule_adds_due_jobs_and_wakes_the_workers() {
         script.ended.len() == 2
     });
     assert!(checks.get() < Some(store.script().schedule_checks));
+}
+
+#[test]
+fn a_job_that_a_person_starts_runs_at_once_also_without_an_answer_of_the_database() {
+    let store = FakeStore::with(Script {
+        enqueue_failures: [StoreError::OutcomeUnknown].into(),
+        ..Script::default()
+    });
+    let cleanup = FakeCleanup::answering([done(), done()]);
+    let mut jobs = jobs(&store, &cleanup);
+    // The schedule does not wake anybody in this test.
+    Arc::get_mut(&mut jobs).unwrap().pace.check = Duration::from_secs(3600);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        jobs.start();
+        for (ended, answer) in [(1, Err(StoreError::OutcomeUnknown)), (2, Ok(id()))] {
+            // The workers wait before anything is there.
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            assert_eq!(JobControl::start(jobs.as_ref(), RESPECT).await, answer);
+            tokio::time::timeout(Duration::from_secs(20), async {
+                while store.script().ended.len() < ended {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            })
+            .await
+            .expect("the job runs");
+        }
+    });
 }
 
 #[test]

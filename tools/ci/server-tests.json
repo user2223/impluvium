@@ -1,10 +1,10 @@
 {
   "version": 1,
   "packages": {
-    "server-api-types": { "tests": { "exact": 120 }, "docTests": { "exact": 0 } },
+    "server-api-types": { "tests": { "exact": 119 }, "docTests": { "exact": 0 } },
     "server-domain": { "tests": { "exact": 39 }, "docTests": { "exact": 0 } },
     "server-db": { "tests": { "exact": 70 }, "docTests": { "exact": 0 } },
-    "server-http": { "tests": { "exact": 243 }, "docTests": { "exact": 11 } },
-    "server-bin": { "tests": { "exact": 178 }, "docTests": { "exact": 0 } }
+    "server-http": { "tests": { "exact": 247 }, "docTests": { "exact": 11 } },
+    "server-bin": { "tests": { "exact": 179 }, "docTests": { "exact": 0 } }
   }
 }

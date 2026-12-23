@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, InstanceSettings, PasswordChange, PasswordChangeError,
+    AccountField, AccountProfile, Accounts, InstanceSettings, PasswordChange, PasswordChangeError,
     SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
     StoredSession,
 };
@@ -162,7 +162,10 @@ fn app(accounts: &Arc<FakeAccounts>) -> Router {
         TrustedProxies::default(),
         Arc::new(Sessions),
     );
-    let registry = built_with(Arc::clone(accounts) as Arc<dyn Accounts>);
+    let registry = built_with(&Services {
+        accounts: Arc::clone(accounts) as Arc<dyn Accounts>,
+        ..Services::default()
+    });
     build_with(registry, context, &AppOptions::default()).into_router()
 }
 

@@ -11,26 +11,18 @@
       </i18n-t>
     </NuxtLink>
 
-    <p
-      v-if="taskStatus === 'unavailable'"
-      role="status"
-      class="text-sm text-zinc-400"
-    >
-      {{ $t("errors.liveDataUnavailable") }}
+    <p v-if="refused" role="alert" class="text-sm text-zinc-400">
+      {{ failureText(refused, $t("errors.unknown")) }}
     </p>
     <div v-else-if="task" class="flex flex-col w-full gap-y-4">
       <h1
         class="inline-flex items-center gap-x-3 text-3xl text-zinc-100 font-bold font-display"
       >
-        <div>
-          <CheckCircleIcon v-if="task.success" class="size-8 text-green-600" />
-          <XMarkIcon v-else-if="hasError" class="size-8 text-red-600" />
-          <div v-else class="size-4 bg-blue-600 rounded-full animate-pulse" />
-        </div>
+        <TaskStateIcon :state="task.state" />
         {{ task.name }}
       </h1>
       <div
-        v-if="hasError"
+        v-if="task.error"
         class="rounded-md bg-red-500/15 p-4 outline outline-red-500/25"
       >
         <div class="flex">
@@ -39,39 +31,29 @@
           </div>
           <div class="ml-3">
             <h3 class="text-sm font-medium text-red-200">
-              {{ taskError?.title ?? $t("errors.unknown") }}
+              {{ task.error.title }}
             </h3>
-            <div
-              v-if="taskError?.description"
-              class="mt-2 text-sm text-red-200/80"
-            >
-              {{ taskError.description }}
+            <div class="mt-2 text-sm text-red-200/80">
+              {{ task.error.description }}
             </div>
+            <LoadingButton
+              v-if="task.error.code === 'cleanup_held_back'"
+              class="mt-4"
+              :loading="starting"
+              @click="cleanUpAnyway"
+              >{{ $t("tasks.admin.cleanUpAnyway") }}</LoadingButton
+            >
+            <p v-if="failure" role="alert" class="mt-2 text-sm text-red-200">
+              {{ failure }}
+            </p>
           </div>
         </div>
       </div>
-      <ul class="flex flex-row flex-wrap items-center h-12 gap-x-3">
-        <li v-for="{ name, link } in actions" :key="link">
-          <NuxtLink :href="link">
-            <LoadingButton :loading="false"> {{ name }} </LoadingButton>
-          </NuxtLink>
-        </li>
-        <li
-          v-if="actions.length === 0"
-          class="text-md uppercase font-display font-bold text-zinc-700"
-        >
-          {{ $t("tasks.admin.noActions") }}
-        </li>
-      </ul>
 
       <div
         class="bg-zinc-950 p-2 rounded-md h-[70vh] flex flex-col flex-col-reverse overflow-y-scroll gap-y-1"
       >
-        <LogLine
-          v-for="(_, idx) in task.log"
-          :key="idx"
-          :log="parseTaskLog(task.log.at(-(idx + 1)))"
-        />
+        <LogLine v-for="line in latestFirst" :key="line.line" :line="line" />
       </div>
       <ProgressBar :percentage="task.progress" />
     </div>
@@ -98,20 +80,36 @@
 </template>
 
 <script setup lang="ts">
-import { CheckCircleIcon } from "@heroicons/vue/24/solid";
-import { XMarkIcon, XCircleIcon } from "@heroicons/vue/24/outline";
+import { XCircleIcon } from "@heroicons/vue/24/outline";
+import { failureText } from "~/shared/api/error";
 
+const { t } = useI18n();
 const route = useRoute();
-const taskId = String(route.params.id);
+const router = useRouter();
 
-const task = useTask(taskId);
-const taskStatus = useTaskConnection();
-const hasError = computed(() => {
-  const error = task.value?.error;
-  return error !== null && error !== undefined;
-});
-const taskError = computed(() => readTaskError(task.value?.error));
-const actions = computed(() => parseTaskActions(task.value?.actions ?? []));
+const { task, refused } = useTask(String(route.params.id));
+// The box starts at its lower end, where the newest line is.
+const latestFirst = computed(() => task.value?.log.toReversed() ?? []);
+
+const starting = ref(false);
+const failure = ref<string>();
+
+/** Confirms the cleanup that the server held back. It becomes a new task. */
+async function cleanUpAnyway() {
+  if (starting.value) return;
+  starting.value = true;
+  failure.value = undefined;
+  try {
+    const { body } = await $registryFetch("POST /api/v1/admin/task", {
+      body: { taskGroup: "cleanup:objects", ignoreLimit: true },
+    });
+    await router.push(`/admin/task/${body.id}`);
+  } catch (error) {
+    failure.value = failureText(error, t("errors.unknown"));
+  } finally {
+    starting.value = false;
+  }
+}
 
 definePageMeta({
   layout: "admin",

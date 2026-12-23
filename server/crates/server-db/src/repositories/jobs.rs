@@ -7,7 +7,10 @@
 use serde_json::{Value, json};
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
-use server_domain::ports::jobs::{ClaimedJob, JobFailure, JobKind, JobLogLine, JobStore, JobWork};
+use server_domain::ports::jobs::{
+    ClaimedJob, JobDetail, JobFailure, JobKind, JobLogLevel, JobLogLine, JobState, JobStore,
+    JobSummary, JobWork, RecordedFailure,
+};
 use server_domain::ports::objects::CleanupLimit;
 use server_domain::record_id::JobId;
 
@@ -50,7 +53,115 @@ fn error_json(failure: &JobFailure) -> String {
     .to_string()
 }
 
+fn recorded_failure(json: &str) -> Option<RecordedFailure> {
+    let json: Value = serde_json::from_str(json).ok()?;
+    let text = |name| json.get(name)?.as_str().map(str::to_owned);
+    Some(RecordedFailure {
+        code: text("code")?,
+        title: text("title")?,
+        description: text("description")?,
+    })
+}
+
+struct JobRow {
+    id: String,
+    kind: String,
+    state: String,
+    progress: i16,
+    error: Option<String>,
+}
+
+impl JobRow {
+    fn summary(self) -> Result<JobSummary, StoreError> {
+        Ok(JobSummary {
+            id: stored(JobId::parse(&self.id))?,
+            kind: stored(JobKind::parse(&self.kind))?,
+            state: stored(JobState::parse(&self.state))?,
+            progress: stored(u8::try_from(self.progress).ok())?,
+            failure: self
+                .error
+                .map(|error| stored(recorded_failure(&error)))
+                .transpose()?,
+        })
+    }
+}
+
+/// The most lines of a log in one answer.
+const LINES_AT_ONCE: usize = 500;
+
 impl JobStore for Database {
+    fn jobs<'a>(
+        &'a self,
+        kinds: &'a [JobKind],
+    ) -> BoxFuture<'a, Result<Vec<JobSummary>, StoreError>> {
+        Box::pin(async move {
+            let kinds: Vec<String> = kinds.iter().map(|kind| kind.as_str().into()).collect();
+            // One statement, so that a job that ends right now is in one of the
+            // two parts.
+            let rows = sqlx::query_as!(
+                JobRow,
+                r#"SELECT id::text AS "id!", kind, state, progress, error::text FROM jobs
+                WHERE kind = ANY($1) AND (ended_at IS NULL OR id IN (
+                    SELECT id FROM jobs WHERE kind = ANY($1) AND ended_at IS NOT NULL
+                    ORDER BY ended_at DESC, id LIMIT 32))
+                ORDER BY ended_at DESC NULLS FIRST, created_at, id"#,
+                &kinds,
+            )
+            .fetch_all(self.pool())
+            .await
+            .map_err(failure)?;
+            rows.into_iter().map(JobRow::summary).collect()
+        })
+    }
+
+    fn job(&self, id: JobId, after: u32) -> BoxFuture<'_, Result<Option<JobDetail>, StoreError>> {
+        Box::pin(async move {
+            // The log is written with the end of the job. Whoever reads it after
+            // the state never sees an end without its log.
+            let row = sqlx::query_as!(
+                JobRow,
+                r#"SELECT id::text AS "id!", kind, state, progress, error::text
+                FROM jobs WHERE id = $1::text::uuid"#,
+                id.to_string(),
+            )
+            .fetch_optional(self.pool())
+            .await
+            .map_err(failure)?;
+            let Some(row) = row else {
+                return Ok(None);
+            };
+            let lines = sqlx::query!(
+                r#"SELECT line, (extract(epoch FROM logged_at) * 1000000)::bigint AS "at!",
+                    level, message
+                FROM job_log_lines WHERE job_id = $1::text::uuid AND line > $2
+                ORDER BY line LIMIT 501"#,
+                id.to_string(),
+                i32::try_from(after).unwrap_or(i32::MAX),
+            )
+            .fetch_all(self.pool())
+            .await
+            .map_err(failure)?;
+            let more = lines.len() > LINES_AT_ONCE;
+            let log = lines
+                .into_iter()
+                .take(LINES_AT_ONCE)
+                .map(|line| {
+                    let text = JobLogLine {
+                        at: line.at,
+                        level: stored(JobLogLevel::parse(&line.level))?,
+                        message: line.message,
+                    };
+                    Ok((stored(u32::try_from(line.line).ok())?, text))
+                })
+                .collect::<Result<_, StoreError>>()?;
+            Ok(Some(JobDetail {
+                job: row.summary()?,
+                log,
+                more,
+            }))
+        })
+    }
+
     fn enqueue<'a>(&'a self, work: &'a JobWork) -> BoxFuture<'a, Result<JobId, StoreError>> {
         Box::pin(async move {
             loop {

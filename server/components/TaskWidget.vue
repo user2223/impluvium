@@ -5,42 +5,17 @@
   >
     <div class="flex-1 truncate">
       <div class="flex items-center space-x-1">
-        <div>
-          <CheckCircleIcon v-if="task.success" class="size-5 text-green-600" />
-          <XMarkIcon
-            v-else-if="task.error !== null && task.error !== undefined"
-            class="size-5 text-red-600"
-          />
-          <div
-            v-else
-            class="size-2 bg-blue-600 rounded-full animate-pulse m-1"
-          />
-        </div>
+        <TaskStateIcon :state="task.state" />
         <h3 class="truncate text-sm font-medium text-zinc-100">
           {{ task.name }}
         </h3>
       </div>
-      <div
-        v-if="active"
-        class="mt-2 w-full rounded-full overflow-hidden bg-zinc-900"
-      >
+      <div class="mt-2 w-full rounded-full overflow-hidden bg-zinc-900">
         <div
           :style="{ width: `${task.progress}%` }"
           class="bg-blue-600 h-[3px] transition-all"
         />
       </div>
-      <div class="mt-2 bg-zinc-950 px-2 pb-1 rounded-sm">
-        <LogLine :short="true" :log="parseTaskLog(task.log.at(-1))" />
-      </div>
-      <ul v-if="actions.length" class="mt-1 flex flex-row gap-x-2">
-        <NuxtLink
-          v-for="{ name, link } in actions"
-          :key="link"
-          :href="link"
-          class="text-xs text-zinc-100 bg-blue-900 p-1 rounded"
-          >{{ name }}</NuxtLink
-        >
-      </ul>
       <NuxtLink
         type="button"
         :href="`/admin/task/${task.id}`"
@@ -54,18 +29,14 @@
       </NuxtLink>
     </div>
   </div>
-  <div v-else>
-    <!-- renders server side when we don't want to access the current tasks -->
-  </div>
 </template>
 
 <script setup lang="ts">
-import { CheckCircleIcon, XMarkIcon } from "@heroicons/vue/24/solid";
-import type { TaskMessage } from "~/shared/api/shapes";
+const props = defineProps<{ id: string }>();
+const emit = defineEmits<{ ended: [] }>();
 
-const props = defineProps<{
-  task: TaskMessage | undefined;
-  active?: boolean;
-}>();
-const actions = computed(() => parseTaskActions(props.task?.actions ?? []));
+const { task, refused } = useTask(props.id);
+watch([task, refused], () => {
+  if (refused.value || (task.value && hasTaskEnded(task.value))) emit("ended");
+});
 </script>
