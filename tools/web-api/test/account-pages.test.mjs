@@ -30,7 +30,6 @@ async function runPage(file, context, result = '') {
 }
 
 for (const [page, path, search, status, query] of [
-  ['pages/auth/register.vue', '/api/v1/auth/signup/simple', '?id=expired-invitation', 404, { id: 'expired-invitation' }],
   ['pages/account/devices.vue', '/api/v1/user/client', '', 403, {}],
 ]) test(`${page} raises a fatal HTTP ${status} with the registry cause during page navigation`, async () => {
   const { $registryFetch } = await loadRegistryWrapper();

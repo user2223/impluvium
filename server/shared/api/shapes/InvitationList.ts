@@ -7,6 +7,7 @@
 import type { Invitation } from "./Invitation";
 
 /**
- * `GET /api/v1/admin/auth/invitation`: all invitations; the body is the bare array.
+ * `GET /api/v1/admin/auth/invitation`: all open invitations, latest first; the body is the bare
+ * array.
  */
 export type InvitationList = Array<Invitation>;

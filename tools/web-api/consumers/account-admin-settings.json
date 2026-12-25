@@ -1,9 +1,13 @@
 {
   "area": "account-admin-settings",
   "consumers": [
+    "server/components/Auth/AccountForm.vue",
     "server/components/Auth/Simple.vue",
+    "server/components/Modal/CreateInvitation.vue",
     "server/components/Modal/CreateToken.vue",
     "server/components/Modal/DeleteUser.vue",
+    "server/composables/link.ts",
+    "server/composables/recent-signin.ts",
     "server/composables/session-watch.ts",
     "server/composables/signin-error.ts",
     "server/composables/user.ts",

@@ -7,11 +7,11 @@
 import type { Timestamp } from "./Timestamp";
 
 /**
- * An invitation to register, as an administrator sees it.
+ * An open invitation. Its link is only in the answer to its creation.
  */
 export type Invitation = { 
 /**
- * The id of the invitation; it is the secret of the invite link.
+ * Names the invitation to remove. It opens nothing.
  */
 id: string, 
 /**
@@ -27,10 +27,10 @@ username: string | null,
  */
 email: string | null, 
 /**
+ * When the invitation was made.
+ */
+created: Timestamp, 
+/**
  * When the invitation runs out.
  */
-expires: Timestamp, 
-/**
- * The address of the registration page for this invitation.
- */
-inviteUrl: string, };
+expires: Timestamp, };

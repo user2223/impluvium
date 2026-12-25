@@ -79,7 +79,10 @@
 <script setup lang="ts">
 import { XCircleIcon } from "@heroicons/vue/20/solid";
 
-const username = ref("");
+// Whoever has just used a link does not have to type the name again.
+const signinName = useSigninName();
+const username = ref(signinName.value);
+signinName.value = "";
 const password = ref("");
 const rememberMe = ref(false);
 const loading = ref(false);

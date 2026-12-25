@@ -204,7 +204,7 @@ Jobs that ended more than 30 days ago are removed.
 | Job | When | What it does |
 |---|---|---|
 | `cleanup:objects` | daily at 03:00 UTC | Moves pictures, saves and manifests that are older than seven days and that nothing uses to `trash` in DATA, and removes them for good after 14 days there. |
-| `cleanup:sessions` | daily at 03:00 UTC | Removes sessions that have ended. |
+| `cleanup:sessions` | daily at 03:00 UTC | Removes sessions that have ended, and invitations that have run out. |
 
 If the server was off at that time, it catches up once, about ten minutes after the start.
 

@@ -5,15 +5,15 @@
 
 use std::sync::Arc;
 
+use server_api_types::ErrorCode;
 use server_api_types::contracts::server::{
     GeneralSettings, ServerInfo, ServerSettings, SetupRequest, StoreSettings,
 };
-use server_api_types::{ErrorCode, FieldError};
 use server_domain::ports::accounts::{
-    AccountField, Accounts, NewAccount, SetupAttempt, SetupError, TypedPassword,
+    Accounts, NewAccount, SetupAttempt, SetupError, TypedPassword,
 };
 
-use super::{JSON_BODY_LIMIT, account_right, limits, public};
+use super::{JSON_BODY_LIMIT, account_right, invalid_fields, limits, public};
 use crate::error::HttpError;
 use crate::registry::typed::{
     ClientAddress, Context, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
@@ -131,16 +131,6 @@ crate::endpoint! {
     }
 }
 
-fn field_error(field: AccountField) -> FieldError {
-    let (name, code) = match field {
-        AccountField::Username => ("username", "too_short"),
-        AccountField::Email => ("email", "invalid"),
-        AccountField::DisplayName => ("displayName", "invalid"),
-        AccountField::Password => ("password", "too_short"),
-    };
-    FieldError::new(name, code)
-}
-
 async fn set_up(
     context: Context<PostSetup>,
     (): (),
@@ -162,10 +152,7 @@ async fn set_up(
         Err(error) => Err(match error {
             SetupError::Finished => HttpError::new(ErrorCode::SetupFinished),
             SetupError::WrongCode => HttpError::new(ErrorCode::InvalidSetupCode),
-            SetupError::Invalid(fields) => HttpError::with_fields(
-                ErrorCode::InvalidRequestBody,
-                fields.into_iter().map(field_error).collect(),
-            ),
+            SetupError::Invalid(fields) => invalid_fields(fields),
             SetupError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
             SetupError::Unavailable => HttpError::new(ErrorCode::NotReady),
         }),

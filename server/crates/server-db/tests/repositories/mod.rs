@@ -21,6 +21,7 @@ use super::{RELATIONSHIPS, TestDb, run_model_fixture};
 mod accounts;
 mod archive;
 mod cleanup;
+mod invitations;
 mod jobs;
 mod lists;
 mod objects;

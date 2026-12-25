@@ -3,6 +3,25 @@
 The first administrator is created with the address in the log, see
 [Starting the server](start.md#the-first-administrator). The limits for signing in are described there as well.
 
+## Inviting others
+
+An administrator makes an invitation under **Users**, **Authentication**, **Simple** and sends its link to the
+person, who then chooses a password. You can decide on the username and the email address beforehand, and
+whether the new account is an administrator. Nobody can create an account without an invitation.
+
+- The link works once and lasts from three days to a year, whatever you choose.
+- It is shown only when you make it. The server keeps no copy: if it gets lost, remove the invitation and make a
+  new one.
+- Whoever has the link can use it, so send it only to that person.
+- Making an invitation needs a sign-in from the last ten minutes. If yours is older, the page asks for your
+  password again.
+
+The page lists the invitations that nobody has used yet, with the time they were made. Removing one makes its
+link useless at once.
+
+If somebody else may have had access to an administrator account, look through the open invitations and the list
+of users as well. A new password for that account does not end the invitations that were made with it.
+
 ## Changing a password
 
 Everybody changes their own password on the account page, with the current one. This signs out all other

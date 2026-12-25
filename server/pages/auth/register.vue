@@ -1,184 +1,27 @@
+<!-- SPDX-FileCopyrightText: 2026 the impluvium contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
 <template>
   <div class="flex min-h-screen flex-1 bg-zinc-900">
     <div
-      class="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:flex-none lg:px-20 xl:px-24"
+      class="flex flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:flex-none lg:px-20 xl:px-24"
     >
       <div class="mx-auto w-full max-w-sm lg:w-96">
-        <div>
-          <ApplicationLogo class="h-8 w-auto" />
-          <h2
-            class="mt-4 text-2xl font-bold font-display leading-9 tracking-tight text-zinc-100"
-          >
-            {{ $t("auth.register.title") }}
-          </h2>
-          <p class="mt-1 text-sm leading-6 text-zinc-400">
-            {{ $t("auth.register.subheader") }}
-          </p>
-        </div>
-
-        <div class="mt-6">
-          <div class="bg-zinc-900">
-            <form class="space-y-4" @submit.prevent="() => register_wrapper()">
-              <div>
-                <label
-                  for="display-name"
-                  class="block text-sm font-medium leading-6 text-zinc-100"
-                  >{{ $t("auth.displayName") }}</label
-                >
-                <div class="mt-1">
-                  <input
-                    id="display-name"
-                    v-model="displayName"
-                    name="display-name"
-                    type="text"
-                    autocomplete="display-name"
-                    required
-                    placeholder="AwesomeDropGamer771"
-                    class="block w-full rounded-md border-0 py-1.5 px-3 bg-zinc-800 disabled:bg-zinc-900/80 text-zinc-100 disabled:text-zinc-400 shadow-sm ring-1 ring-inset ring-zinc-700 disabled:ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  for="email"
-                  class="block text-sm font-medium leading-6 text-zinc-100"
-                  >{{ $t("auth.email") }}</label
-                >
-                <p
-                  :class="[
-                    validEmail ? 'text-blue-400' : 'text-red-500',
-                    'block text-xs font-medium leading-6',
-                  ]"
-                >
-                  {{ $t("auth.register.emailFormat") }}
-                </p>
-                <div class="mt-1">
-                  <input
-                    id="email"
-                    v-model="email"
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    required
-                    :disabled="!!invitation?.email"
-                    placeholder="me@example.com"
-                    class="block w-full rounded-md border-0 py-1.5 px-3 bg-zinc-800 disabled:bg-zinc-900/80 text-zinc-100 disabled:text-zinc-400 shadow-sm ring-1 ring-inset ring-zinc-700 disabled:ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
-                  />
-                </div>
-              </div>
-
-              <div class="w-full h-px bg-zinc-700" />
-
-              <div>
-                <label
-                  for="username"
-                  class="block text-sm font-medium leading-6 text-zinc-100"
-                  >{{ $t("auth.username") }}</label
-                >
-                <p
-                  :class="[
-                    validUsername ? 'text-blue-400' : 'text-red-500',
-                    'block text-xs font-medium leading-6',
-                  ]"
-                >
-                  {{ $t("auth.register.usernameFormat") }}
-                </p>
-                <div class="mt-1">
-                  <input
-                    id="username"
-                    v-model="username"
-                    name="username"
-                    type="text"
-                    autocomplete="username"
-                    required
-                    :disabled="!!invitation?.username"
-                    placeholder="myUsername"
-                    class="block w-full rounded-md border-0 py-1.5 px-3 bg-zinc-800 disabled:bg-zinc-900/80 text-zinc-100 disabled:text-zinc-400 shadow-sm ring-1 ring-inset ring-zinc-700 disabled:ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
-                  />
-                </div>
-              </div>
-
-              <div class="w-full h-px bg-zinc-700" />
-
-              <div>
-                <label
-                  for="password"
-                  class="block text-sm font-medium leading-6 text-zinc-100"
-                  >{{ $t("auth.password") }}</label
-                >
-                <p
-                  :class="[
-                    validPassword ? 'text-blue-400' : 'text-red-500',
-                    'block text-xs font-medium leading-6',
-                  ]"
-                >
-                  {{ $t("auth.register.passwordFormat") }}
-                </p>
-                <div class="mt-1">
-                  <input
-                    id="password"
-                    v-model="password"
-                    name="password"
-                    type="password"
-                    autocomplete="password"
-                    required
-                    class="block w-full rounded-md border-0 py-1.5 px-3 bg-zinc-800 disabled:bg-zinc-900/80 text-zinc-100 disabled:text-zinc-400 shadow-sm ring-1 ring-inset ring-zinc-700 disabled:ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  for="confirm-password"
-                  class="block text-sm font-medium leading-6 text-zinc-100"
-                  >{{ $t("auth.confirmPassword") }}</label
-                >
-                <p
-                  :class="[
-                    validConfirmPassword ? 'text-blue-400' : 'text-red-500',
-                    'block text-xs font-medium leading-6',
-                  ]"
-                >
-                  {{ $t("auth.register.confirmPasswordFormat") }}
-                </p>
-                <div class="mt-1">
-                  <input
-                    id="confirm-password"
-                    v-model="confirmPassword"
-                    name="confirm-password"
-                    type="password"
-                    autocomplete="confirm-password"
-                    required
-                    class="block w-full rounded-md border-0 py-1.5 px-3 bg-zinc-800 disabled:bg-zinc-900/80 text-zinc-100 disabled:text-zinc-400 shadow-sm ring-1 ring-inset ring-zinc-700 disabled:ring-zinc-800 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <LoadingButton type="submit" :loading="loading" class="w-full">
-                  {{ $t("common.create") }}
-                </LoadingButton>
-              </div>
-
-              <div v-if="error" class="mt-1 rounded-md bg-red-600/10 p-3">
-                <div class="flex">
-                  <div class="flex-shrink-0">
-                    <XCircleIcon
-                      class="h-5 w-5 text-red-600"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div class="ml-3">
-                    <h3 class="text-sm font-medium text-red-600">
-                      {{ error }}
-                    </h3>
-                  </div>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ApplicationLogo class="h-10 w-auto" />
+        <h1
+          class="mt-8 text-2xl font-bold font-display leading-9 tracking-tight text-zinc-100"
+        >
+          {{ $t("auth.register.title") }}
+        </h1>
+        <SelectorLanguageListbox :show-text="false" class="mt-4 max-w-sm" />
+        <AuthAccountForm
+          v-if="link"
+          :create="create"
+          :explain="explain"
+          :fixed="fixed"
+          >{{ $t("auth.register.subheader") }}</AuthAccountForm
+        >
+        <AuthLinkProblem v-else :problem="problem" :retry="canRetry && open" />
       </div>
     </div>
     <div class="relative hidden w-0 flex-1 lg:block">
@@ -192,90 +35,47 @@
 </template>
 
 <script setup lang="ts">
-import { XCircleIcon } from "@heroicons/vue/24/solid";
-import { failureText } from "~/shared/api/error";
-import { throwAccountLoadError } from "~/utils/account-load-error";
-import {
-  isRegistrationEmail,
-  isRegistrationUsername,
-  isRegistrationPassword,
-} from "~/utils/browser-validation";
-
-const { t } = useI18n();
-
-const route = useRoute();
-const router = useRouter();
-const invitationId = route.query.id?.toString() ?? "";
-if (!invitationId)
-  throw createError({
-    statusCode: 400,
-    statusMessage: t("errors.inviteRequired"),
-  });
-
-const { body: invitation } = await $registryFetch(
-  "GET /api/v1/auth/signup/simple",
-  { query: { id: invitationId } },
-).catch(throwAccountLoadError);
-
-const email = ref(invitation?.email ?? "");
-const displayName = ref("");
-const username = ref(invitation?.username ?? "");
-const password = ref("");
-const confirmPassword = ref(undefined);
-
-const validEmail = computed(() => isRegistrationEmail(email.value));
-const validUsername = computed(() => isRegistrationUsername(username.value));
-const validPassword = computed(() => isRegistrationPassword(password.value));
-const validConfirmPassword = computed(
-  () => password.value == confirmPassword.value,
-);
-
-const loading = ref(false);
-const error = ref<string | undefined>(undefined);
-
-async function register() {
-  await $registryFetch("POST /api/v1/auth/signup/simple", {
-    body: {
-      invitation: invitationId,
-      username: username.value,
-      password: password.value,
-      email: email.value,
-      displayName: displayName.value,
-    },
-  });
-}
-
-function register_wrapper() {
-  if (
-    !validEmail.value ||
-    !validUsername.value ||
-    !validPassword.value ||
-    !validConfirmPassword.value
-  )
-    return;
-
-  loading.value = true;
-  register()
-    .then(() => {
-      if (route.query.after == "close") {
-        window.close();
-        return;
-      }
-      router.push("/auth/signin");
-    })
-    .catch((e) => {
-      error.value = failureText(e, t("errors.unknown"));
-    })
-    .finally(() => {
-      loading.value = false;
-    });
-}
+import type { RegistrationRequest } from "~/shared/api/shapes/RegistrationRequest";
+import { readFailure } from "~/shared/api/error";
 
 definePageMeta({
   layout: false,
 });
 
+const { t } = useI18n();
+const router = useRouter();
+const signinName = useSigninName();
+
 useHead({
   title: t("auth.register.title"),
 });
+
+const code = await takeCode();
+const { link, problem, canRetry, open } = useOneTimeLink(code);
+await open();
+
+const fixed = computed(() => {
+  const { username, email } = link.value ?? {};
+  return { ...(username && { username }), ...(email && { email }) };
+});
+
+function explain(failure: unknown) {
+  if (isInvalidLink(failure)) return t("auth.link.invalid");
+  const reading = readFailure(failure);
+  const isTaken =
+    reading?.kind === "api" && reading.error.code === "username_taken";
+  // Nobody can choose another name with this invitation.
+  return isTaken && fixed.value.username
+    ? t("auth.register.nameTaken")
+    : undefined;
+}
+
+async function create(account: Omit<RegistrationRequest, "code">) {
+  await $registryFetch("POST /api/v1/auth/link/account", {
+    body: { code, ...account },
+    timeout: 15000,
+  });
+  signinName.value = account.username;
+  await router.push("/auth/signin");
+}
 </script>

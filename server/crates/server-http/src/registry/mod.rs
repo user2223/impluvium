@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use server_domain::policy::Policy;
 use server_domain::ports::accounts::{Accounts, NoAccounts};
+use server_domain::ports::invitations::{Invitations, NoInvitations};
 use server_domain::ports::jobs::{JobControl, NoJobs};
 
 pub use path::{PathError, PathTemplate};
@@ -280,6 +281,8 @@ pub fn application() -> Registry {
 pub struct Services {
     /// The accounts that people sign in to.
     pub accounts: Arc<dyn Accounts>,
+    /// The links with which others create an account.
+    pub invitations: Arc<dyn Invitations>,
     /// The background jobs.
     pub jobs: Arc<dyn JobControl>,
     /// Tells open pages what has changed.
@@ -291,6 +294,7 @@ impl Default for Services {
     fn default() -> Self {
         Self {
             accounts: Arc::new(NoAccounts),
+            invitations: Arc::new(NoInvitations),
             jobs: Arc::new(NoJobs),
             events: Arc::default(),
         }

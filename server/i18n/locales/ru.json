@@ -58,11 +58,7 @@
       "requestedAccess": "\"{name}\" запросил доступ к вашей учетной записи impluvium.",
       "success": "Успешно!"
     },
-    "email": "Элетронная почка",
     "password": "Пароль",
-    "register": {
-      "confirmPasswordFormat": "Должно совпадать с выше."
-    },
     "signin": {
       "noAccount": "Нет аккаунта? Попросите администратора создать его для вас.",
       "or": "Или",

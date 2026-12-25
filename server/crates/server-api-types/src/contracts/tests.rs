@@ -7,14 +7,14 @@ use serde_json::{Value, json};
 
 use super::EmptyObject;
 use super::admin_auth::{
-    AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList,
+    AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList, NewInvitation,
     OidcConfiguration, UsernameClaim,
 };
 use super::admin_users::{AdminUser, AdminUserList, UserDeleted};
 use super::auth::{
-    AuthInfo, AuthProvider, MfaMethod, MfaMethods, OidcCallbackQuery, OidcLogoutForm,
-    OidcLogoutResponse, SigninRequest, SigninResponse, SignupAccount, SignupInvitation,
-    SignupQuery, SignupRequest, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
+    AuthInfo, AuthProvider, LinkInfo, LinkRequest, MfaMethod, MfaMethods, OidcCallbackQuery,
+    OidcLogoutForm, OidcLogoutResponse, RegistrationRequest, SigninRequest, SigninResponse,
+    TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
 use super::server::{GeneralSettings, ServerInfo, ServerSettings, StoreSettings};
 use super::token::{
@@ -112,46 +112,48 @@ fn admin_auth_info_has_the_method_names_as_keys_and_omits_a_missing_single_sign_
 }
 
 #[test]
-fn invitations_are_listed_as_a_bare_array_with_canonical_timestamps() {
+fn open_invitations_are_listed_without_their_links() {
     let list: InvitationList = round_trip(json!([
         {
             "id": "i1", "isAdmin": true, "username": null, "email": null,
-            "expires": "2030-01-02T03:04:05.006Z", "inviteUrl": "https://g.example.test/auth/register?id=i1",
+            "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
         },
         {
             "id": "i2", "isAdmin": false, "username": "alice", "email": "a@example.test",
-            "expires": "2030-01-02T03:04:05.006Z", "inviteUrl": "u",
+            "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
         },
     ]));
     let first: &Invitation = &list.0[0];
     assert!(first.is_admin && first.username.is_none() && first.email.is_none());
-    assert!(
-        serde_json::from_value::<Invitation>(json!({
-            "id": "i", "isAdmin": false, "username": null, "email": null,
-            "expires": "2030-01-02T03:04:05+00:00", "inviteUrl": "u",
-        }))
-        .is_err()
-    );
     let _: InvitationList = round_trip(json!([]));
 }
 
 #[test]
-fn invitation_create_has_three_optional_fields_and_a_free_form_expiry() {
-    let minimal: InvitationCreate =
-        round_trip(json!({ "expires": "2030-01-02T04:04:05.006+01:00" }));
+fn an_invitation_has_its_link_only_in_the_answer_to_its_creation() {
+    let new = NewInvitation {
+        invitation: round_trip(json!({
+            "id": "i1", "isAdmin": true, "username": null, "email": null,
+            "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
+        })),
+        link: "https://games.example.test/auth/register#code=inv-s3cret".into(),
+    };
+    assert_redacted(&new, &["inv-s3cret"]);
+    let _: NewInvitation = round_trip(serde_json::to_value(&new).unwrap());
+}
+
+#[test]
+fn a_new_invitation_needs_only_its_end() {
+    let minimal: InvitationCreate = round_trip(json!({ "expires": STAMP }));
     assert!(minimal.username.is_none() && minimal.email.is_none() && minimal.is_admin.is_none());
     let full: InvitationCreate = round_trip(json!({
-        "username": "alice", "email": "a@example.test", "expires": "e", "isAdmin": true,
+        "username": "alice", "email": "a@example.test", "expires": STAMP, "isAdmin": true,
     }));
     assert_eq!(full.is_admin, Some(true));
     // `null` reads as absent and is written back as absent.
     let null: InvitationCreate =
-        serde_json::from_value(json!({ "expires": "e", "isAdmin": null, "email": null })).unwrap();
-    assert!(null.is_admin.is_none() && null.email.is_none());
-    assert_eq!(
-        serde_json::to_value(&null).unwrap(),
-        json!({ "expires": "e" })
-    );
+        serde_json::from_value(json!({ "expires": STAMP, "isAdmin": null, "email": null }))
+            .unwrap();
+    assert_eq!(null, minimal);
     assert!(serde_json::from_value::<InvitationCreate>(json!({})).is_err());
     let _: InvitationDelete = round_trip(json!({ "id": "i1" }));
     assert!(serde_json::from_value::<InvitationDelete>(json!({})).is_err());
@@ -274,33 +276,27 @@ fn single_sign_on_bodies_round_trip() {
 }
 
 #[test]
-fn registration_bodies_round_trip() {
-    let query: SignupQuery = round_trip(json!({ "id": "i1" }));
-    assert_eq!(query.id, "i1");
+fn an_invitation_names_only_what_it_decides() {
     for (username, email) in [
         (json!(null), json!(null)),
         (json!("alice"), json!("a@example.test")),
     ] {
-        let invitation: SignupInvitation = round_trip(json!({
-            "id": "i1", "isAdmin": false, "username": username, "email": email,
-            "expires": "2030-01-02T03:04:05.006Z",
-        }));
-        assert_eq!(invitation.username.is_none(), username.is_null());
+        let info: LinkInfo = round_trip(json!({ "username": username, "email": email }));
+        assert_eq!(info.username.is_none(), username.is_null());
     }
-    let minimal: SignupRequest = round_trip(json!({
-        "invitation": "i1", "username": "alice", "email": "a@example.test", "password": "password1",
+    let undecided = json!({ "username": null });
+    assert!(serde_json::from_value::<LinkInfo>(undecided).is_err());
+}
+
+#[test]
+fn registration_bodies_round_trip() {
+    let link: LinkRequest = round_trip(json!({ "code": "inv-s3cret" }));
+    assert_redacted(&link, &["inv-s3cret"]);
+    let request: RegistrationRequest = round_trip(json!({
+        "code": "inv-s3cret", "username": "alice", "email": "a@example.test",
+        "displayName": "Alice", "password": "pw-s3cret",
     }));
-    assert!(minimal.display_name.is_none());
-    let named: SignupRequest = round_trip(json!({
-        "invitation": "i1", "username": "alice", "email": "a@example.test",
-        "password": "password1", "displayName": "Alice",
-    }));
-    assert_eq!(named.display_name.as_deref(), Some("Alice"));
-    let account: SignupAccount = round_trip(json!({
-        "id": "u1", "username": "alice", "admin": false, "enabled": true,
-        "email": "a@example.test", "displayName": "Alice", "profilePictureObjectId": "o1",
-    }));
-    assert!(account.enabled);
+    assert_redacted(&request, &["inv-s3cret", "pw-s3cret"]);
 }
 
 /// The debug text of `value` shows `[redacted]` and none of the secrets.
@@ -352,47 +348,6 @@ fn a_password_change_names_both_passwords_and_debug_hides_them() {
         "currentPassword": "old-s3cret", "newPassword": "new-s3cret",
     }));
     assert_redacted(&request, &["old-s3cret", "new-s3cret"]);
-}
-
-#[test]
-fn debug_hides_the_registration_secrets() {
-    let request = SignupRequest {
-        invitation: "inv-s3cret".into(),
-        username: "alice".into(),
-        email: "a@example.test".into(),
-        password: "pw-s3cret".into(),
-        display_name: None,
-    };
-    assert_redacted(&request, &["inv-s3cret", "pw-s3cret"]);
-    assert_redacted(
-        &SignupQuery {
-            id: "inv-s3cret".into(),
-        },
-        &["inv-s3cret"],
-    );
-    let invitation: SignupInvitation = serde_json::from_value(json!({
-        "id": "inv-s3cret", "isAdmin": false, "username": null, "email": null,
-        "expires": "2030-01-02T03:04:05.006Z",
-    }))
-    .unwrap();
-    assert_redacted(&invitation, &["inv-s3cret"]);
-}
-
-#[test]
-fn debug_hides_the_invitation_id() {
-    let invitation: Invitation = serde_json::from_value(json!({
-        "id": "inv-s3cret", "isAdmin": true, "username": null, "email": null,
-        "expires": "2030-01-02T03:04:05.006Z",
-        "inviteUrl": "https://g.example.test/auth/register?id=inv-s3cret",
-    }))
-    .unwrap();
-    assert_redacted(&invitation, &["inv-s3cret"]);
-    assert_redacted(
-        &InvitationDelete {
-            id: "inv-s3cret".into(),
-        },
-        &["inv-s3cret"],
-    );
 }
 
 const STAMP: &str = "2030-01-02T03:04:05.006Z";

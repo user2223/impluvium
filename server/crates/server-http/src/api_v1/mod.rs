@@ -50,8 +50,11 @@ mod user;
 
 use std::time::Duration;
 
+use server_api_types::{ErrorCode, FieldError};
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
+use server_domain::ports::accounts::AccountField;
 
+use crate::error::HttpError;
 use crate::registry::{Limits, Route, Services};
 
 /// Default JSON body limit, in bytes.
@@ -105,6 +108,23 @@ fn session_only() -> Policy {
     Policy::protected(Requirement::authenticated().require_session(SessionKind::Interactive))
 }
 
+/// Names the fields of a new account that do not follow the rules.
+fn invalid_fields(fields: Vec<AccountField>) -> HttpError {
+    let error = |field| {
+        let (name, code) = match field {
+            AccountField::Username => ("username", "too_short"),
+            AccountField::Email => ("email", "invalid"),
+            AccountField::DisplayName => ("displayName", "invalid"),
+            AccountField::Password => ("password", "too_short"),
+        };
+        FieldError::new(name, code)
+    };
+    HttpError::with_fields(
+        ErrorCode::InvalidRequestBody,
+        fields.into_iter().map(error).collect(),
+    )
+}
+
 /// All routes of this module.
 ///
 /// # Panics
@@ -114,17 +134,18 @@ fn session_only() -> Policy {
 pub fn routes(services: &Services) -> Vec<Route> {
     let Services {
         accounts,
+        invitations,
         jobs,
         events,
     } = services;
     server::routes(accounts)
         .into_iter()
-        .chain(auth::routes(accounts))
+        .chain(auth::routes(accounts, invitations))
         .chain(pairing::routes())
-        .chain(admin_auth::routes())
+        .chain(admin_auth::routes(invitations))
         .chain(user::routes(accounts))
         .chain(token::routes())
-        .chain(admin_users::routes())
+        .chain(admin_users::routes(accounts))
         .chain(admin_game::routes())
         .chain(admin_company::routes())
         .chain(admin_tags::routes())

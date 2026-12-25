@@ -49,17 +49,9 @@
       "description": "Use the secret map to dock ye ship when lacking a web surfer.",
       "title": "Dock ye ship"
     },
-    "confirmPassword": "Confirm @:auth.password",
-    "displayName": "Yer Scallywag Name",
-    "email": "Salty Mail",
     "password": "Secret Word",
     "register": {
-      "confirmPasswordFormat": "Must be the same as above, savvy?",
-      "emailFormat": "Must be in the fashion of a true scallywag {'@'} example.com",
-      "passwordFormat": "Must be 8 or more marks, ye landlubber!",
-      "subheader": "Fill in yer details below to make yer mark.",
-      "title": "Forge yer impluvium Mark",
-      "usernameFormat": "Must be 5 or more marks, and all lowercase, argh!"
+      "title": "Forge yer impluvium Mark"
     },
     "signin": {
       "externalProvider": "Sign in with another ship's captain {arrow}",
@@ -170,7 +162,6 @@
       }
     },
     "invalidBody": "Invalid request, ye barnacle-encrusted body: {0}",
-    "inviteRequired": "Invitation demanded to sign up, ye landlubber.",
     "library": {
       "add": {
         "desc": "impluvium couldn't add this game to yer treasure hoard: {0}",
@@ -527,7 +518,6 @@
       "simple": {
         "adminInvitation": "Cap'n's Invitation",
         "createInvitation": "Forge Invitation",
-        "description": "Simple passage uses a system of 'invitations' to create crew. Ye can forge an invitation, and optionally name a crew name or salty mail for the crew, then it'll make a magic scroll that can be used to make a mark.",
         "expires": "Expires: {expiry}",
         "invitationTitle": "Invitations",
         "invite3Days": "3 suns",
@@ -535,20 +525,15 @@
         "inviteAdminSwitchDescription": "Make this crewman a cap'n, argh!",
         "inviteAdminSwitchLabel": "Cap'n's invitation",
         "inviteButton": "Invite, ye dog!",
-        "inviteDescription": "impluvium will make a scroll ye can send to the scallywag ye want to invite. Ye can optionally name a crew name or salty mail for them to use.",
-        "inviteEmailDescription": "Must be in the fashion of a scallywag {'@'} example.com",
         "inviteEmailLabel": "Salty mail address (optional)",
         "inviteEmailPlaceholder": "me{'@'}example.com",
         "inviteExpiryLabel": "Expires",
         "inviteMonth": "1 moon",
-        "inviteNever": "Never",
         "inviteTitle": "Invite crew to impluvium",
-        "inviteUsernameFormat": "Must be 5 or more marks",
         "inviteUsernameLabel": "Crew Name (optional)",
         "inviteUsernamePlaceholder": "myScallywagName",
         "inviteWeek": "1 week",
         "inviteYear": "1 year",
-        "neverExpires": "Never expires, savvy.",
         "noEmailEnforced": "No salty mail forced, matey.",
         "noInvitations": "No invitations, argh.",
         "noUsernameEnforced": "No crew name forced, argh.",

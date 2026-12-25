@@ -42,7 +42,7 @@ use server_api_types::contracts::user::{
     WebAuthnRegistration,
 };
 use server_api_types::{ErrorCode, FieldError};
-use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
+use server_domain::policy::{Decision, MfaLevel, Policy, Requirement, Right, SessionKind};
 use server_domain::ports::accounts::{
     Accounts, PasswordChange, PasswordChangeError, TypedPassword,
 };
@@ -63,7 +63,7 @@ const CLIENTS_REVOKE_RIGHT: &str = "clients:revoke";
 
 /// How long after any sign-in, the first one included, a second factor may be changed, in
 /// seconds.
-const SUPERLEVEL_SECS: u32 = 10 * 60;
+pub(super) const SUPERLEVEL_SECS: u32 = 10 * 60;
 
 fn with_right(name: &'static str) -> Policy {
     account_right(name)
@@ -398,9 +398,20 @@ crate::endpoint! {
         policy: session_only(),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
+}
+
+/// Whether the actions that need a recent sign-in are open right now.
+async fn superlevel(
+    context: Context<GetUserSuperlevel>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<SuperlevelStatus>, HttpError> {
+    let is_recent = recent_sign_in().decide(context.principal.principal()) == Decision::Allow;
+    Ok(JsonReply(SuperlevelStatus(is_recent)))
 }
 
 pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
@@ -424,6 +435,6 @@ pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
     add(placeholder::<PostUserMfaWebauthnFinish>());
     add(placeholder::<DeleteUserMfaWebauthn>());
     // The handler today answers every method; only the web interface's `GET` is kept.
-    add(placeholder::<GetUserSuperlevel>());
+    add(bind::<GetUserSuperlevel>((), superlevel));
     routes
 }

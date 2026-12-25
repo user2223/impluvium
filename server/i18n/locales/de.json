@@ -86,17 +86,15 @@
       "description": "Verwende einen Code, um dein impluvium Client zu verbinden, wenn dein Gerät kein Webbrowser öffnen kann.",
       "title": "Verbinde deinen impluvium Client"
     },
-    "confirmPassword": "Bestätige @:auth.password",
-    "displayName": "Anzeigename",
-    "email": "E-Mail",
+    "link": {
+      "invalid": "Dieser Link gilt nicht oder nicht mehr: Er wurde benutzt, ist abgelaufen oder wurde zurückgezogen. Hast du ihn selbst schon benutzt, melde dich an. Sonst bitte um einen neuen.",
+      "retry": "Noch einmal versuchen"
+    },
     "password": "Passwort",
     "register": {
-      "confirmPasswordFormat": "Muss mit oben genanntem übereinstimmen",
-      "emailFormat": "Muss im Format nutzer{'@'}beispiel.de sein",
-      "passwordFormat": "Muss mindestens 8 Zeichen enthalten",
-      "subheader": "Gebe unten deine Daten ein, um dein Konto zu erstellen.",
-      "title": "Erstelle dein impluvium Konto",
-      "usernameFormat": "Muss mindestens 5 Zeichen enthalten und aus Kleinbuchstaben bestehen"
+      "nameTaken": "Der Nutzername, der für dich festgelegt wurde, gehört inzwischen jemand anderem. Bitte um eine neue Einladung.",
+      "subheader": "Du wurdest auf diesen Server eingeladen. Lege fest, wie du dich anmelden willst.",
+      "title": "Erstelle dein impluvium Konto"
     },
     "signin": {
       "externalProvider": "Externer Anbieter",
@@ -218,7 +216,6 @@
       }
     },
     "invalidBody": "Ungültiger Anfragenkörper: {0}",
-    "inviteRequired": "Registrierung nur mit Einladung möglich.",
     "library": {
       "add": {
         "desc": "impluvium konnte dieses Spiel nicht zu deiner Bibliothek hinzufügen: {0}",
@@ -553,6 +550,13 @@
     "subheader": "Bleibe auf dem Laufenden über die neuesten Updates und Ankündigungen.",
     "title": "Neueste Neuigkeiten"
   },
+  "oneTimeLink": {
+    "copied": "Kopiert",
+    "copy": "Kopieren",
+    "done": "Ausblenden",
+    "hint": "Er wird nur jetzt angezeigt und funktioniert einmal. Wer ihn hat, kann ihn benutzen. Schicke ihn also nur dieser Person.",
+    "label": "Link"
+  },
   "options": "Einstellungen",
   "selectLanguage": "Sprache auswählen",
   "services": {
@@ -731,7 +735,8 @@
       "simple": {
         "adminInvitation": "Admin Einladung",
         "createInvitation": "Einladung erstellen",
-        "description": "Die einfache Authentifizierung verwendet ein Einladungssystem zur Erstellung von Benutzern. Du kannst eine Einladung erstellen und optional einen Benutzernamen oder eine E-Mail-Adresse für den Benutzer angeben. Daraufhin wird eine magische URL generiert, mit der ein Konto erstellt werden kann.",
+        "created": "Erstellt: {time}",
+        "description": "Lade andere mit einem Link ein, der einmal funktioniert. Ihr Passwort legen sie selbst fest. Nutzername und E-Mail-Adresse kannst du vorher bestimmen.",
         "expires": "Läuft ab: {expiry}",
         "invitationTitle": "Einladungen",
         "invite3Days": "3 Tage",
@@ -739,20 +744,19 @@
         "inviteAdminSwitchDescription": "Erstelle diesen Benutzer als Administrator",
         "inviteAdminSwitchLabel": "Admin Einladung",
         "inviteButton": "Einladung",
-        "inviteDescription": "impluvium erstellt eine URL, die du an die Person senden kannst, die du einladen möchtest. Du kannst optional einen Benutzernamen oder eine E-Mail-Adresse angeben, die sie verwenden soll.",
-        "inviteEmailDescription": "Muss im Format nutzer{'@'}beispiel.de sein",
+        "inviteDescription": "Lass ein Feld leer, damit die Person selbst wählen kann.",
+        "inviteEmailDescription": "Das ist keine E-Mail-Adresse.",
         "inviteEmailLabel": "E-Mail-Adresse (optional)",
         "inviteEmailPlaceholder": "ich{'@'}beispiel.de",
         "inviteExpiryLabel": "Läuft ab",
         "inviteMonth": "1 Monat",
-        "inviteNever": "Niemals",
         "inviteTitle": "Ein Benutzer zu impluvium einladen",
-        "inviteUsernameFormat": "Muss mindestens 5 Zeichen lang sein",
+        "inviteUsernameFormat": "Der Nutzername braucht mindestens fünf Zeichen und keine Leerzeichen am Rand.",
         "inviteUsernameLabel": "Nutzername (optional)",
         "inviteUsernamePlaceholder": "meinNutzername",
         "inviteWeek": "1 Woche",
         "inviteYear": "1 Jahr",
-        "neverExpires": "Läuft niemals ab.",
+        "linkReady": "Die Einladung ist fertig. Schicke der Person diesen Link.",
         "noEmailEnforced": "Keine E-Mail erforderlich.",
         "noInvitations": "Keine Einladungen.",
         "noUsernameEnforced": "Kein Nutzername erforderlich.",

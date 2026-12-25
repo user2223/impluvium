@@ -127,12 +127,29 @@ const JOBS: Format = Format {
     ..OBJECT_TRASH
 };
 
+/// Gives invitations their final form.
+const INVITATIONS: Format = Format {
+    migrations: &[
+        BASELINE,
+        PURGE_CONFIRMATIONS.migrations[1],
+        OBJECT_FILES.migrations[2],
+        OBJECT_TRASH.migrations[3],
+        JOBS.migrations[4],
+        MigrationStamp {
+            version: 6,
+            checksum: "8e6feb9d577589d1c575518b3260282503a5292652a42e08d528bd009f9bf9df7f0468b56d6d80ffb190d6a4edf532ce",
+        },
+    ],
+    ..OBJECT_TRASH
+};
+
 const FORMATS: &[Format] = &[
     DOMAIN_BASELINE,
     PURGE_CONFIRMATIONS,
     OBJECT_FILES,
     OBJECT_TRASH,
     JOBS,
+    INVITATIONS,
 ];
 
 pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {

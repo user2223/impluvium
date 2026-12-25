@@ -11,17 +11,18 @@ use std::sync::Arc;
 use server_api_types::ErrorCode;
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::auth::{
-    AuthInfo, AuthProvider, MfaMethods, OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse,
-    SigninRequest, SigninResponse, SigninResult, SignupAccount, SignupInvitation, SignupQuery,
-    SignupRequest, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
+    AuthInfo, AuthProvider, LinkInfo, LinkRequest, MfaMethods, OidcCallbackQuery, OidcLogoutForm,
+    OidcLogoutResponse, RegistrationRequest, SigninRequest, SigninResponse, SigninResult,
+    TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
 use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
 use server_domain::ports::accounts::{
-    Accounts, SessionKey, SignInAttempt, SignInError, StartedSession, TypedPassword,
+    Accounts, NewAccount, SessionKey, SignInAttempt, SignInError, StartedSession, TypedPassword,
 };
+use server_domain::ports::invitations::{Invitations, Registration, RegistrationError};
 use server_domain::principal::Principal;
 
-use super::{JSON_BODY_LIMIT, limits, public};
+use super::{JSON_BODY_LIMIT, invalid_fields, limits, public};
 use crate::error::HttpError;
 use crate::registry::typed::{
     ClientAddress, Context, FormBody, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders,
@@ -335,46 +336,93 @@ async fn sign_out(
 }
 
 crate::endpoint! {
-    GetAuthSignupSimple {
-        state: (),
-        params: Nothing,
-        query: QueryInput<SignupQuery>,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<SignupInvitation>,
-        method: Method::Get,
-        path: "/api/v1/auth/signup/simple",
-        policy: public(
-            "shows the registration page what its invitation fixes; the invitation id is the secret",
-        ),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: true,
-        query_fields: [scalar("id", ParamType::String)],
-    }
-}
-
-crate::endpoint! {
-    PostAuthSignupSimple {
-        state: (),
+    PostAuthLink {
+        state: Arc<dyn Invitations>,
         params: Nothing,
         query: Nothing,
-        body: JsonBody<SignupRequest>,
+        body: JsonBody<LinkRequest>,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<SignupAccount>,
+        reply: JsonReply<LinkInfo>,
         method: Method::Post,
-        path: "/api/v1/auth/signup/simple",
-        policy: public("registers an account with an invitation; the invitation id is the secret"),
+        path: "/api/v1/auth/link",
+        policy: public("shows the registration page what its link has decided; the code is the secret"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
 }
 
-pub(super) fn routes(accounts: &State) -> Vec<Route> {
+async fn open_link(
+    context: Context<PostAuthLink>,
+    (): (),
+    (): (),
+    body: LinkRequest,
+) -> Result<JsonReply<LinkInfo>, HttpError> {
+    let terms = context
+        .state
+        .terms(TypedPassword(body.code))
+        .await
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?
+        .ok_or_else(|| HttpError::new(ErrorCode::InvalidInvite))?;
+    Ok(JsonReply(LinkInfo {
+        username: terms.username,
+        email: terms.email,
+    }))
+}
+
+crate::endpoint! {
+    PostAuthLinkAccount {
+        state: Arc<dyn Invitations>,
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<RegistrationRequest>,
+        headers: ClientAddress,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/auth/link/account",
+        policy: public("creates an account with an invitation; the code is the secret"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+/// Starts no session: the person signs in afterwards.
+async fn register(
+    context: Context<PostAuthLinkAccount>,
+    (): (),
+    (): (),
+    body: RegistrationRequest,
+) -> Result<NoContent, HttpError> {
+    let registration = Registration {
+        code: TypedPassword(body.code),
+        account: NewAccount {
+            username: body.username,
+            email: body.email,
+            display_name: body.display_name,
+        },
+        password: TypedPassword(body.password),
+        address: context.headers.address,
+    };
+    match context.state.register(registration).await {
+        Ok(()) => Ok(NoContent),
+        Err(error) => Err(match error {
+            RegistrationError::InvalidCode => HttpError::new(ErrorCode::InvalidInvite),
+            RegistrationError::Invalid(fields) => invalid_fields(fields),
+            RegistrationError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
+            RegistrationError::TooManyAttempts { retry_after_secs } => {
+                HttpError::new(ErrorCode::TooManyAttempts).retry_after(retry_after_secs)
+            }
+            RegistrationError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
+}
+
+pub(super) fn routes(accounts: &State, invitations: &Arc<dyn Invitations>) -> Vec<Route> {
     let mut routes = Vec::new();
     let mut add = |route: Result<Route, crate::registry::RegistryError>| {
         routes.push(route.expect("the route is valid"));
@@ -390,7 +438,10 @@ pub(super) fn routes(accounts: &State) -> Vec<Route> {
     add(placeholder::<PostAuthPasskeyFinish>());
     add(bind::<PostAuthSigninSimple>(Arc::clone(accounts), sign_in));
     add(bind::<PostAuthSignout>(Arc::clone(accounts), sign_out));
-    add(placeholder::<GetAuthSignupSimple>());
-    add(placeholder::<PostAuthSignupSimple>());
+    add(bind::<PostAuthLink>(Arc::clone(invitations), open_link));
+    add(bind::<PostAuthLinkAccount>(
+        Arc::clone(invitations),
+        register,
+    ));
     routes
 }

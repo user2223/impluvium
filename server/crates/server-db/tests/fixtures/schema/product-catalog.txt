@@ -18,9 +18,6 @@ column articles.id rank=1 type=uuid notnull=true default= identity= generated=
 column articles.image_object_id rank=5 type=uuid notnull=false default= identity= generated=
 column articles.published_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
 column articles.title rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
-column auth_throttles.failures rank=2 type=integer notnull=true default=0 identity= generated=
-column auth_throttles.key_hash rank=1 type=bytea notnull=true default= identity= generated=
-column auth_throttles.locked_until rank=3 type=timestamp with time zone notnull=false default= identity= generated=
 column banned_age_ratings.group_id rank=2 type=uuid notnull=true default= identity= generated=
 column banned_age_ratings.id rank=1 type=uuid notnull=true default= identity= generated=
 column banned_age_ratings.organization rank=3 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
@@ -125,11 +122,11 @@ column instance_initialisation.started_at rank=3 type=timestamp with time zone n
 column instance_initialisation.state rank=2 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
 column invitations.admin rank=3 type=boolean notnull=true default=false identity= generated=
 column invitations.code_hash rank=2 type=bytea notnull=true default= identity= generated=
-column invitations.consumed_at rank=8 type=timestamp with time zone notnull=false default= identity= generated=
 column invitations.created_at rank=6 type=timestamp with time zone notnull=true default=now() identity= generated=
 column invitations.email rank=5 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
 column invitations.expires_at rank=7 type=timestamp with time zone notnull=true default= identity= generated=
 column invitations.id rank=1 type=uuid notnull=true default= identity= generated=
+column invitations.user_id rank=8 type=uuid notnull=false default= identity= generated=
 column invitations.username rank=4 type=text notnull=false default= identity= generated= collation=pg_catalog."default"
 column job_log_lines.job_id rank=1 type=uuid notnull=true default= identity= generated=
 column job_log_lines.level rank=4 type=text notnull=true default= identity= generated= collation=pg_catalog."default"
@@ -388,9 +385,6 @@ constraint article_tag_links.article_tag_links_pk type=p validated=true PRIMARY 
 constraint articles.articles_fk_author type=f validated=true FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT
 constraint articles.articles_fk_image type=f validated=true FOREIGN KEY (image_object_id) REFERENCES stored_objects(id) ON DELETE RESTRICT
 constraint articles.articles_pk type=p validated=true PRIMARY KEY (id)
-constraint auth_throttles.auth_throttles_ck_failures type=c validated=true CHECK ((failures >= 0))
-constraint auth_throttles.auth_throttles_ck_hash type=c validated=true CHECK ((octet_length(key_hash) = 32))
-constraint auth_throttles.auth_throttles_pk type=p validated=true PRIMARY KEY (key_hash)
 constraint banned_age_ratings.banned_age_ratings_ck_organization type=c validated=true CHECK ((organization = ANY (ARRAY['ESRB'::text, 'PEGI'::text, 'CERO'::text, 'USK'::text, 'GRAC'::text, 'ClassInd'::text, 'ACB'::text])))
 constraint banned_age_ratings.banned_age_ratings_fk_group type=f validated=true FOREIGN KEY (group_id) REFERENCES user_groups(id) ON DELETE RESTRICT
 constraint banned_age_ratings.banned_age_ratings_pk type=p validated=true PRIMARY KEY (id)
@@ -476,9 +470,12 @@ constraint instance_initialisation.instance_initialisation_ck_singleton type=c v
 constraint instance_initialisation.instance_initialisation_ck_state type=c validated=true CHECK ((state = ANY (ARRAY['started'::text, 'completed'::text])))
 constraint instance_initialisation.instance_initialisation_pk type=p validated=true PRIMARY KEY (singleton)
 constraint invitations.invitations_ck_hash type=c validated=true CHECK ((octet_length(code_hash) = 32))
-constraint invitations.invitations_ck_times type=c validated=true CHECK (((expires_at > created_at) AND ((consumed_at IS NULL) OR ((consumed_at >= created_at) AND (consumed_at < expires_at)))))
+constraint invitations.invitations_ck_kind type=c validated=true CHECK (((user_id IS NULL) OR ((NOT admin) AND (username IS NULL) AND (email IS NULL))))
+constraint invitations.invitations_ck_times type=c validated=true CHECK ((expires_at > created_at))
+constraint invitations.invitations_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 constraint invitations.invitations_pk type=p validated=true PRIMARY KEY (id)
 constraint invitations.invitations_uq_hash type=u validated=true UNIQUE (code_hash)
+constraint invitations.invitations_uq_user type=u validated=true UNIQUE (user_id)
 constraint job_log_lines.job_log_lines_ck_level type=c validated=true CHECK ((level = ANY (ARRAY['info'::text, 'warn'::text, 'error'::text])))
 constraint job_log_lines.job_log_lines_fk_job type=f validated=true FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT
 constraint job_log_lines.job_log_lines_pk type=p validated=true PRIMARY KEY (job_id, line)
@@ -750,7 +747,6 @@ index article_tag_links CREATE UNIQUE INDEX article_tag_links_pk ON public.artic
 index articles CREATE INDEX articles_ix_author ON public.articles USING btree (author_id)
 index articles CREATE INDEX articles_ix_image ON public.articles USING btree (image_object_id)
 index articles CREATE UNIQUE INDEX articles_pk ON public.articles USING btree (id)
-index auth_throttles CREATE UNIQUE INDEX auth_throttles_pk ON public.auth_throttles USING btree (key_hash)
 index banned_age_ratings CREATE UNIQUE INDEX banned_age_ratings_pk ON public.banned_age_ratings USING btree (id)
 index banned_age_ratings CREATE UNIQUE INDEX banned_age_ratings_uq_rating ON public.banned_age_ratings USING btree (group_id, organization, rating)
 index collection_entries CREATE INDEX collection_entries_ix_game ON public.collection_entries USING btree (game_id)
@@ -798,6 +794,7 @@ index instance_identity CREATE UNIQUE INDEX instance_identity_pk ON public.insta
 index instance_initialisation CREATE UNIQUE INDEX instance_initialisation_pk ON public.instance_initialisation USING btree (singleton)
 index invitations CREATE UNIQUE INDEX invitations_pk ON public.invitations USING btree (id)
 index invitations CREATE UNIQUE INDEX invitations_uq_hash ON public.invitations USING btree (code_hash)
+index invitations CREATE UNIQUE INDEX invitations_uq_user ON public.invitations USING btree (user_id)
 index job_log_lines CREATE UNIQUE INDEX job_log_lines_pk ON public.job_log_lines USING btree (job_id, line)
 index jobs CREATE UNIQUE INDEX jobs_pk ON public.jobs USING btree (id)
 index jobs CREATE UNIQUE INDEX jobs_uq_open ON public.jobs USING btree (kind, key) WHERE (state = ANY (ARRAY['waiting'::text, 'running'::text]))
@@ -877,7 +874,6 @@ relation S content_key_binding_binding_id_seq persistence=p rls=false options=
 relation r api_tokens persistence=p rls=false options=
 relation r article_tag_links persistence=p rls=false options=
 relation r articles persistence=p rls=false options=
-relation r auth_throttles persistence=p rls=false options=
 relation r banned_age_ratings persistence=p rls=false options=
 relation r collection_entries persistence=p rls=false options=
 relation r collections persistence=p rls=false options=

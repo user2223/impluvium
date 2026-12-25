@@ -69,17 +69,9 @@
       "description": "Utiliser un code pour vous connecter à votre client impluvium si vous ne pouvez pas ouvrir un navigateur web sur votre appareil.",
       "title": "Connecter votre client impluvium"
     },
-    "confirmPassword": "Confirmez @:auth.password",
-    "displayName": "Nom d'Affichage",
-    "email": "Email",
     "password": "Mot de passe",
     "register": {
-      "confirmPasswordFormat": "Doit être pareil qu'au dessus",
-      "emailFormat": "Doit être au format utilisateur{'@'}exemple.com",
-      "passwordFormat": "Doit être au moins 8 caractères ou plus",
-      "subheader": "Remplissez vos coordonnées pour créer votre compte.",
-      "title": "Créer votre compte impluvium",
-      "usernameFormat": "Doit être au moins 5 caractères et en minuscules"
+      "title": "Créer votre compte impluvium"
     },
     "signin": {
       "externalProvider": "un fournisseur externe",
@@ -199,7 +191,6 @@
       }
     },
     "invalidBody": "Corps de requête non valide : {0}",
-    "inviteRequired": "Invitation requise pour créer un compte.",
     "library": {
       "add": {
         "desc": "impluvium n'a pas pu ajouter ce jeu à votre bibliothèque : {0}",
@@ -696,7 +687,6 @@
       "simple": {
         "adminInvitation": "Invitation adminstrateur",
         "createInvitation": "Créer invitation",
-        "description": "L'authentification simple utilise un système d'invitations pour créer les utilisateurs. Tu peux créer une invitation et optionnellement spécifier le nom d'utilisateur ou email de cet utilisateur, et un lien magique sera généré un lien magique qui peut être utilisé pour créer le compte.",
         "expires": "Expire : {expiry}",
         "invitationTitle": "Invitations",
         "invite3Days": "3 jours",
@@ -704,20 +694,15 @@
         "inviteAdminSwitchDescription": "Créer cet utilisateur en tant qu'adminstrateur",
         "inviteAdminSwitchLabel": "Invitation adminstrateur",
         "inviteButton": "Invitation",
-        "inviteDescription": "impluvium va générer une adresse que vous pouvez envoyer à la personne que vous voulez inviter. Vous pouvez optionnellement spécifier un nom d'utilisateur ou une adresse e-mail qu'elle pourra utiliser.",
-        "inviteEmailDescription": "Doit être dans le format utilisateur{'@'}exemple.com",
         "inviteEmailLabel": "E-mail adresse (optionnel)",
         "inviteEmailPlaceholder": "moi{'@'}exemple.com",
         "inviteExpiryLabel": "Expire",
         "inviteMonth": "1 mois",
-        "inviteNever": "Jamais",
         "inviteTitle": "Inviter l'utilisateur sur impluvium",
-        "inviteUsernameFormat": "Doit être 5 caractères ou plus",
         "inviteUsernameLabel": "Nom d'utilisateur (optionnel)",
         "inviteUsernamePlaceholder": "monNomDUtilisateur",
         "inviteWeek": "1 semaine",
         "inviteYear": "1 an",
-        "neverExpires": "N'expire jamais.",
         "noEmailEnforced": "Pas d'e-mail imposé.",
         "noInvitations": "Pas d'invitation.",
         "noUsernameEnforced": "Pas de nom d'utilisateur imposé.",

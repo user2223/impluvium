@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users\n                    (id, username, username_normalized, email, display_name, admin, updated_at)\n                VALUES (gen_random_uuid(), $1, lower(normalize($1, NFC)), $2, $3, $4, now())\n                RETURNING id::text AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "170a56832a0d9f0098877cada4dd6ee25516d0073cce26ced554589dab6192cb"
+}

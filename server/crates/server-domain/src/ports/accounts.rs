@@ -121,6 +121,14 @@ pub struct AccountProfile {
     pub avatar: Option<ObjectId>,
 }
 
+/// An account in the list of the administration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountEntry {
+    pub profile: AccountProfile,
+    pub disabled: bool,
+    pub has_password: bool,
+}
+
 /// The settings that are not only for administrators.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceSettings {
@@ -191,10 +199,13 @@ pub trait AccountStore: Send + Sync {
 
     fn profile(&self, id: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>>;
 
+    /// All accounts, ordered by user name.
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>>;
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
 
-/// Removes sessions that open nothing any more.
+/// Removes sessions and invitations that open nothing any more.
 pub trait SessionCleanup: Send + Sync {
     /// Gives the number of sessions that are gone.
     fn remove_ended_sessions(&self) -> BoxFuture<'_, Result<u64, StoreError>>;
@@ -296,7 +307,7 @@ pub enum PasswordChangeError {
     Unavailable,
 }
 
-/// A field of the setup page.
+/// A field of a new account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountField {
     Username,
@@ -340,6 +351,9 @@ pub trait Accounts: Send + Sync {
 
     fn profile(&self, id: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>>;
 
+    /// All accounts, ordered by user name.
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>>;
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
 
@@ -376,6 +390,10 @@ impl Accounts for NoAccounts {
     }
 
     fn profile(&self, _: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 

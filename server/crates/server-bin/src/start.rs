@@ -49,6 +49,7 @@ use server_db::{
 };
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::Accounts;
+use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
@@ -597,6 +598,7 @@ async fn serve_owned(
             emoji,
             &registry::Services {
                 accounts: Arc::clone(&accounts) as Arc<dyn Accounts>,
+                invitations: Arc::clone(&accounts) as Arc<dyn Invitations>,
                 jobs: Arc::clone(jobs) as Arc<dyn JobControl>,
                 events: Arc::clone(events),
             },

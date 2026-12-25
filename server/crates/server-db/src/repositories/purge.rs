@@ -204,6 +204,8 @@ const ACCOUNT_STEPS: &[Step] = &[
         "t.user_id = ANY ($1::text[]::uuid[])"
     ),
     delete!(User, "devices", "t.user_id = ANY ($1::text[]::uuid[])"),
+    // A link for a new password.
+    delete!(unseen User, "invitations", "t.user_id = ANY ($1::text[]::uuid[])"),
     // Previews this account has made of other targets.
     delete!(unseen User, "purge_confirmations", "t.actor_id = ANY ($1::text[]::uuid[])"),
     // What the account published stays. Its personal objects can no longer be

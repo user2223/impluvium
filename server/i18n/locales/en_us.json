@@ -137,17 +137,15 @@
       "description": "Use a code to connect your impluvium client if you are unable to open a web browser on your device.",
       "title": "Connect your impluvium client"
     },
-    "confirmPassword": "Confirm @:auth.password",
-    "displayName": "Display Name",
-    "email": "Email",
+    "link": {
+      "invalid": "This link is not valid, or not any more: it was used, has run out or was withdrawn. If you have used it yourself, sign in. Otherwise ask for a new one.",
+      "retry": "Try again"
+    },
     "password": "Password",
     "register": {
-      "confirmPasswordFormat": "Must be the same as above",
-      "emailFormat": "Must be in the format user{'@'}example.com",
-      "passwordFormat": "Must be 8 or more characters",
-      "subheader": "Fill in your details below to create your account.",
-      "title": "Create your impluvium account",
-      "usernameFormat": "Must be 5 or more characters, and lowercase"
+      "nameTaken": "The username that was chosen for you now belongs to somebody else. Ask for a new invitation.",
+      "subheader": "You were invited to this server. Choose how you want to sign in.",
+      "title": "Create your impluvium account"
     },
     "signin": {
       "externalProvider": "external provider",
@@ -277,7 +275,6 @@
       }
     },
     "invalidBody": "Invalid request body: {0}",
-    "inviteRequired": "Invitation required to sign up.",
     "library": {
       "add": {
         "desc": "impluvium couldn't add this game to your library: {0}",
@@ -666,6 +663,13 @@
     "subheader": "Stay up to date with the latest updates and announcements.",
     "title": "Latest News"
   },
+  "oneTimeLink": {
+    "copied": "Copied",
+    "copy": "Copy",
+    "done": "Hide",
+    "hint": "It is shown only now and works once. Whoever has it can use it, so send it only to that person.",
+    "label": "Link"
+  },
   "options": "Options",
   "selectLanguage": "Select language",
   "services": {
@@ -850,7 +854,8 @@
       "simple": {
         "adminInvitation": "Admin invitation",
         "createInvitation": "Create invitation",
-        "description": "Simple authentication uses a system of 'invitations' to create users. You can create an invitation, and optionally specify a username or email for the user, and then it will generate a magic URL that can be used to create an account.",
+        "created": "Created: {time}",
+        "description": "Invite others with a link that works once. They choose their own password. You can decide on the username and the email address beforehand.",
         "expires": "Expires: {expiry}",
         "invitationTitle": "Invitations",
         "invite3Days": "3 days",
@@ -858,20 +863,19 @@
         "inviteAdminSwitchDescription": "Create this user as an administrator",
         "inviteAdminSwitchLabel": "Admin invitation",
         "inviteButton": "Invite",
-        "inviteDescription": "impluvium will generate a URL that you can send to the person you want to invite. You can optionally specify a username or email for them to use.",
-        "inviteEmailDescription": "Must be in the format user{'@'}example.com",
+        "inviteDescription": "Leave a field empty to let the person choose.",
+        "inviteEmailDescription": "This is not an email address.",
         "inviteEmailLabel": "Email address (optional)",
         "inviteEmailPlaceholder": "me{'@'}example.com",
         "inviteExpiryLabel": "Expires",
         "inviteMonth": "1 month",
-        "inviteNever": "Never",
         "inviteTitle": "Invite user to impluvium",
-        "inviteUsernameFormat": "Must be 5 or more characters",
+        "inviteUsernameFormat": "The username needs at least five characters and no spaces around it.",
         "inviteUsernameLabel": "Username (optional)",
         "inviteUsernamePlaceholder": "myUsername",
         "inviteWeek": "1 week",
         "inviteYear": "1 year",
-        "neverExpires": "Never expires.",
+        "linkReady": "The invitation is ready. Send this link to the person.",
         "noEmailEnforced": "No email enforced.",
         "noInvitations": "No invitations.",
         "noUsernameEnforced": "No username enforced.",

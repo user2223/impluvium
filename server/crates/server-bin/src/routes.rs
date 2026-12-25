@@ -282,6 +282,16 @@ mod tests {
                 "The inherited server sends a task and its log over the socket /api/v1/task.",
             ),
             (
+                "POST",
+                "/api/v1/auth/link",
+                "The inherited server shows an invitation with GET /api/v1/auth/signup/simple, which has its secret in the address.",
+            ),
+            (
+                "POST",
+                "/api/v1/auth/link/account",
+                "The inherited server creates an account with POST /api/v1/auth/signup/simple.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -320,12 +330,12 @@ mod tests {
                 .count(),
             144
         );
-        assert_eq!(inventory.intersection(&registered).count(), 142);
-        assert_eq!(classified.len(), 38);
+        assert_eq!(inventory.intersection(&registered).count(), 140);
+        assert_eq!(classified.len(), 40);
         for (category, count) in [
             (Category::WebSocket, 2),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 1),
+            (Category::Removed, 3),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -337,7 +347,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 5);
+        assert_eq!(new.len(), 7);
     }
 
     #[test]
@@ -434,6 +444,8 @@ mod tests {
                 ("GET", "/api/v1/admin/users/{id}"),
                 ("DELETE", "/api/v1/admin/users/{id}"),
                 ("GET", "/api/v1/auth"),
+                ("POST", "/api/v1/auth/link"),
+                ("POST", "/api/v1/auth/link/account"),
                 ("GET", "/api/v1/auth/mfa"),
                 ("POST", "/api/v1/auth/mfa/totp"),
                 ("POST", "/api/v1/auth/mfa/webauthn/finish"),
@@ -444,8 +456,6 @@ mod tests {
                 ("POST", "/api/v1/auth/passkey/start"),
                 ("POST", "/api/v1/auth/signin/simple"),
                 ("POST", "/api/v1/auth/signout"),
-                ("GET", "/api/v1/auth/signup/simple"),
-                ("POST", "/api/v1/auth/signup/simple"),
                 ("GET", "/api/v1/client/auth"),
                 ("POST", "/api/v1/client/auth/callback"),
                 ("GET", "/api/v1/client/auth/code"),
@@ -529,14 +539,14 @@ mod tests {
                 ("GET", "/api/v1"),
                 ("GET", "/api/v1/admin"),
                 ("GET", "/api/v1/auth"),
+                ("POST", "/api/v1/auth/link"),
+                ("POST", "/api/v1/auth/link/account"),
                 ("GET", "/api/v1/auth/oidc/callback"),
                 ("POST", "/api/v1/auth/oidc/logout"),
                 ("POST", "/api/v1/auth/passkey/finish"),
                 ("POST", "/api/v1/auth/passkey/start"),
                 ("POST", "/api/v1/auth/signin/simple"),
                 ("POST", "/api/v1/auth/signout"),
-                ("GET", "/api/v1/auth/signup/simple"),
-                ("POST", "/api/v1/auth/signup/simple"),
                 ("GET", "/api/v1/object/{id}"),
                 ("POST", "/api/v1/setup"),
                 ("GET", "/api/v1/token"),
@@ -618,13 +628,13 @@ mod tests {
         .request_body(BodyKind::Json)
         .csrf(Csrf::Required)
         .request_shape::<server_http::api_types::contracts::auth::SigninRequest>()
-        .query_shape::<server_http::api_types::contracts::auth::SignupQuery>()
+        .query_shape::<server_http::api_types::contracts::auth::OidcCallbackQuery>()
         .response_shape::<server_http::api_types::contracts::auth::SigninResponse>()
         .sets_session_cookie()
         .no_store();
         let entry = contract_json(&contract);
         assert_eq!(entry["request_shape"], "SigninRequest");
-        assert_eq!(entry["query_shape"], "SignupQuery");
+        assert_eq!(entry["query_shape"], "OidcCallbackQuery");
         assert_eq!(entry["response_shape"], "SigninResponse");
         assert_eq!(entry["sets_session_cookie"], true);
         assert_eq!(entry["no_store"], true);

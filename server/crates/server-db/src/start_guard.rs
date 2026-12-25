@@ -669,7 +669,6 @@ async fn verify_pristine_domain(conn: &mut PgConnection) -> Result<(), StartErro
             NOT EXISTS (SELECT 1 FROM api_tokens)
             AND NOT EXISTS (SELECT 1 FROM article_tag_links)
             AND NOT EXISTS (SELECT 1 FROM articles)
-            AND NOT EXISTS (SELECT 1 FROM auth_throttles)
             AND NOT EXISTS (SELECT 1 FROM banned_age_ratings)
             AND NOT EXISTS (SELECT 1 FROM collection_entries)
             AND NOT EXISTS (SELECT 1 FROM collections)

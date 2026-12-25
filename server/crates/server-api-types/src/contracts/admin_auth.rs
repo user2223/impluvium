@@ -58,29 +58,32 @@ pub enum UsernameClaim {
     Sub,
 }
 
-/// An invitation to register, as an administrator sees it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// An open invitation. Its link is only in the answer to its creation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Invitation {
-    /// The id of the invitation; it is the secret of the invite link.
+    /// Names the invitation to remove. It opens nothing.
     pub id: String,
     /// Whether the new account becomes an administrator.
     pub is_admin: bool,
     /// The user name the invitation fixes; `null` when the invitee chooses.
+    #[serde(deserialize_with = "super::required_nullable")]
     pub username: Option<String>,
     /// The email address the invitation fixes; `null` when the invitee chooses.
+    #[serde(deserialize_with = "super::required_nullable")]
     pub email: Option<String>,
+    /// When the invitation was made.
+    pub created: Timestamp,
     /// When the invitation runs out.
     pub expires: Timestamp,
-    /// The address of the registration page for this invitation.
-    pub invite_url: String,
 }
 
-/// `GET /api/v1/admin/auth/invitation`: all invitations; the body is the bare array.
+/// `GET /api/v1/admin/auth/invitation`: all open invitations, latest first; the body is the bare
+/// array.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct InvitationList(pub Vec<Invitation>);
 
-/// `POST /api/v1/admin/auth/invitation`: creates an invitation. The answer is an [`Invitation`].
+/// `POST /api/v1/admin/auth/invitation`: creates an invitation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationCreate {
@@ -92,24 +95,29 @@ pub struct InvitationCreate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub email: Option<String>,
-    /// When the invitation runs out, as an RFC 3339 date and time. Any UTC offset is accepted
-    /// here (the web interface sends its local one); the answer always has the canonical form.
-    pub expires: String,
+    /// When the invitation runs out, a year from now at most. A later time counts as that.
+    pub expires: Timestamp,
     /// Whether the new account becomes an administrator; absent or `null` means `false`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub is_admin: Option<bool>,
 }
 
-/// `DELETE /api/v1/admin/auth/invitation`: the invitation to remove. The answer is `{}`.
+/// The answer to a new invitation, the only one that has its link.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct NewInvitation {
+    /// The invitation as in the list.
+    pub invitation: Invitation,
+    /// The address of the registration page, with the code after the `#`.
+    pub link: String,
+}
+
+redacted_debug!(NewInvitation, shown: [invitation], hidden: [link]);
+
+/// `DELETE /api/v1/admin/auth/invitation`: the invitation to remove. The answer is `{}`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationDelete {
     /// The id of the invitation.
     pub id: String,
 }
-
-// The invite link carries the id, so it is hidden too.
-redacted_debug!(Invitation, shown: [is_admin, username, email, expires], hidden: [id, invite_url]);
-
-redacted_debug!(InvitationDelete, shown: [], hidden: [id]);

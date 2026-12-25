@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Signing in with a password, changing it, the first administrator, and the
-//! sessions that the other requests present.
+//! Signing in with a password, changing it, the first administrator, invitations,
+//! and the sessions that the other requests present.
 //!
 //! A password is checked before its account is locked, because that takes long.
 //! The transaction that starts the session therefore looks again: whoever
@@ -11,6 +11,7 @@
 //! An attempt that has begun runs to its end, also when the browser gives up.
 //! Otherwise its place in the limits would depend on the moment it did.
 
+mod invitations;
 mod limits;
 mod passwords;
 pub(crate) mod reset;
@@ -25,12 +26,13 @@ use std::time::{Duration, Instant};
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, AccountStore, Accounts, InstanceSettings, NewAccount, NewSession,
-    PasswordChange, PasswordChangeError, SessionKey, SessionStart, SetupAttempt, SetupError,
-    SignInAttempt, SignInError, StartedSession, TypedPassword,
+    AccountEntry, AccountField, AccountProfile, AccountStore, Accounts, InstanceSettings,
+    NewAccount, NewSession, PasswordChange, PasswordChangeError, SessionKey, SessionStart,
+    SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession, TypedPassword,
 };
+use server_domain::ports::invitations::InvitationStore;
 use server_domain::principal::{Principal, Session};
-use server_domain::record_id::UserId;
+use server_domain::record_id::{InvitationId, UserId};
 
 use crate::keys::{self, KeyFileError};
 use crate::logging::Level;
@@ -49,6 +51,10 @@ const PER_ACCOUNT: (u32, Duration) = (50, Duration::from_secs(18));
 /// Attempts to change the password of an account. They are counted on their own,
 /// so that strangers who try to sign in cannot use them up.
 const CHANGES: (u32, Duration) = (10, Duration::from_secs(90));
+
+/// Attempts to create an account with an invitation. Only a valid code counts,
+/// and only what keeps a password thread busy.
+const REGISTRATIONS: (u32, Duration) = (10, Duration::from_secs(90));
 
 /// The web interface gives up after 15 seconds. It should have an answer by
 /// then, also when the database does not answer.
@@ -84,16 +90,21 @@ fn is_long_enough(password: &TypedPassword) -> bool {
     password.0.chars().count() >= 8
 }
 
+fn is_name(text: &str, least: usize) -> bool {
+    text.trim() == text
+        && text.len() <= MAX_NAME_BYTES
+        && text.chars().count() >= least
+        && !text.contains(char::is_control)
+}
+
+fn is_username(text: &str) -> bool {
+    is_name(text, 5)
+}
+
 /// The fields that do not follow the rules for new accounts.
 fn invalid_fields(account: &NewAccount, password: &TypedPassword) -> Vec<AccountField> {
-    let is_name = |text: &str, least: usize| {
-        text.trim() == text
-            && text.len() <= MAX_NAME_BYTES
-            && text.chars().count() >= least
-            && !text.contains(char::is_control)
-    };
     [
-        (AccountField::Username, is_name(&account.username, 5)),
+        (AccountField::Username, is_username(&account.username)),
         (AccountField::Email, is_email(&account.email)),
         (AccountField::DisplayName, is_name(&account.display_name, 1)),
         (AccountField::Password, is_long_enough(password)),
@@ -107,10 +118,12 @@ pub(crate) struct AccountService(Arc<Inner>);
 
 struct Inner {
     store: Arc<dyn AccountStore>,
+    invitations: Arc<dyn InvitationStore>,
     passwords: Passwords,
     addresses: Mutex<Limit<Network>>,
     names: Mutex<Limit<u64>>,
     changes: Mutex<Limit<UserId>>,
+    registrations: Mutex<Limit<InvitationId>>,
     /// Turns a name into its key in `names`.
     name_keys: RandomState,
     /// Present until there is an administrator.
@@ -161,22 +174,27 @@ where
 
 impl AccountService {
     /// Prepares the setup if there is no administrator yet.
-    pub(crate) async fn open(
-        store: Arc<dyn AccountStore>,
+    pub(crate) async fn open<S>(
+        store: Arc<S>,
         external: String,
         console: Console,
-    ) -> Result<Self, OpenError> {
+    ) -> Result<Self, OpenError>
+    where
+        S: AccountStore + InvitationStore + 'static,
+    {
         let setup_code = if store.has_administrator().await.map_err(OpenError::Store)? {
             None
         } else {
             Some(keys::random_token().map_err(OpenError::Random)?)
         };
         Ok(Self(Arc::new(Inner {
+            invitations: Arc::clone(&store) as Arc<dyn InvitationStore>,
             store,
             passwords: Passwords::start().map_err(OpenError::Threads)?,
             addresses: Mutex::new(Limit::new(PER_ADDRESS.0, PER_ADDRESS.1)),
             names: Mutex::new(Limit::new(PER_ACCOUNT.0, PER_ACCOUNT.1)),
             changes: Mutex::new(Limit::new(CHANGES.0, CHANGES.1)),
+            registrations: Mutex::new(Limit::new(REGISTRATIONS.0, REGISTRATIONS.1)),
             name_keys: RandomState::new(),
             setup_code: Mutex::new(setup_code),
             proxy_reported: AtomicBool::new(false),
@@ -526,6 +544,10 @@ impl Accounts for AccountService {
 
     fn profile(&self, id: UserId) -> BoxFuture<'_, Result<Option<AccountProfile>, StoreError>> {
         self.0.store.profile(id)
+    }
+
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
+        self.0.store.accounts()
     }
 
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {

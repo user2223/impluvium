@@ -18,5 +18,8 @@ export default defineEventHandler(async (h3) => {
     },
   });
 
-  return users;
+  // Accounts of the Rust server can be without a picture.
+  return users as (Omit<(typeof users)[number], "profilePictureObjectId"> & {
+    profilePictureObjectId: string | null;
+  })[];
 });

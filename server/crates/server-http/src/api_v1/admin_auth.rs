@@ -5,22 +5,38 @@
 //!
 //! The caller needs the right `admin:manage` and an Administration credential: an administrator's
 //! browser session or a service token. Personal tokens and devices are refused even with that
-//! right. The first-run setup also calls the method overview and the creation of an invitation
-//! with the setup token. How the setup credential reaches these routes is still open; until
-//! that decision is made, the setup token is not accepted here.
+//! right.
 //!
-//! The list of invitations and the creation of one carry invitation ids and links, so both are
-//! marked `no_store`.
+//! Making an invitation needs more: a browser session whose sign-in is recent. Whoever got hold
+//! of an older cookie, or of a token, must not be able to make an account of their own with it.
+
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::admin_auth::{
-    AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList,
+    AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList, NewInvitation,
 };
-use server_domain::policy::{Policy, Requirement, Right, SessionKind};
+use server_api_types::time::Timestamp;
+use server_api_types::{ErrorCode, FieldError};
+use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
+use server_domain::ports::UnixMicros;
+use server_domain::ports::invitations::{
+    Actor, InvitationTerms, Invitations, InviteError, OpenInvitation,
+};
+use server_domain::principal::{Principal, Role};
+use server_domain::record_id::InvitationId;
 
-use super::{JSON_BODY_LIMIT, limits};
-use crate::registry::typed::{JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, placeholder};
+use super::user::SUPERLEVEL_SECS;
+use super::{JSON_BODY_LIMIT, invalid_fields, limits};
+use crate::auth::ClientIp;
+use crate::error::HttpError;
+use crate::registry::typed::{
+    ClientAddress, Context, JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, bind,
+};
 use crate::registry::{Csrf, Method, Route};
+
+type State = Arc<dyn Invitations>;
 
 const ADMIN_RIGHT: &str = "admin:manage";
 const PATH: &str = "/api/v1/admin/auth";
@@ -36,8 +52,19 @@ pub(super) fn admin() -> Policy {
     )
 }
 
-// How the first-run setup reaches the method overview and the invitation creation below is still
-// open and is decided together with the setup credential; the policy here is today's rule.
+/// An administrator in the browser who signed in a moment ago.
+fn recent_admin() -> Policy {
+    let right = Right::new(ADMIN_RIGHT).expect("the right name is valid");
+    Policy::protected(
+        Requirement::authenticated()
+            .require_session(SessionKind::Interactive)
+            .require_mfa(MfaLevel::Completed)
+            .require_rights(&[right])
+            .and_then(|requirement| requirement.require_fresh_login_within(SUPERLEVEL_SECS))
+            .expect("there is a right, and the freshness is not zero"),
+    )
+}
+
 crate::endpoint! {
     GetAdminAuth {
         state: (),
@@ -59,7 +86,7 @@ crate::endpoint! {
 
 crate::endpoint! {
     GetAdminAuthInvitation {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -78,16 +105,16 @@ crate::endpoint! {
 
 crate::endpoint! {
     PostAdminAuthInvitation {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: JsonBody<InvitationCreate>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
-        reply: JsonReply<Invitation>,
+        reply: JsonReply<NewInvitation>,
         method: Method::Post,
         path: INVITATION_PATH,
-        policy: admin(),
+        policy: recent_admin(),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,
@@ -97,11 +124,11 @@ crate::endpoint! {
 
 crate::endpoint! {
     DeleteAdminAuthInvitation {
-        state: (),
+        state: State,
         params: Nothing,
         query: Nothing,
         body: JsonBody<InvitationDelete>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
         reply: JsonReply<EmptyObject>,
         method: Method::Delete,
@@ -109,17 +136,133 @@ crate::endpoint! {
         policy: admin(),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
-    let info = placeholder::<GetAdminAuth>().expect("the method overview route is valid");
-    let list = placeholder::<GetAdminAuthInvitation>().expect("the invitation list route is valid");
-    let create =
-        placeholder::<PostAdminAuthInvitation>().expect("the invitation creation route is valid");
-    let delete =
-        placeholder::<DeleteAdminAuthInvitation>().expect("the invitation removal route is valid");
-    vec![info, list, create, delete]
+async fn info(
+    _: Context<GetAdminAuth>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<AdminAuthInfo>, HttpError> {
+    Ok(JsonReply(AdminAuthInfo {
+        simple: true,
+        open_id: None,
+    }))
+}
+
+fn time(micros: UnixMicros) -> Timestamp {
+    Timestamp::from_unix_millis(micros / 1000)
+        .or_else(|| Timestamp::from_unix_millis(0))
+        .expect("the epoch is in range")
+}
+
+fn listed(invitation: OpenInvitation) -> Invitation {
+    Invitation {
+        id: invitation.id.to_string(),
+        is_admin: invitation.terms.role == Role::Admin,
+        username: invitation.terms.username,
+        email: invitation.terms.email,
+        created: time(invitation.created),
+        expires: time(invitation.expires),
+    }
+}
+
+fn actor(principal: &Principal, client: ClientIp) -> Actor {
+    Actor {
+        account: match principal {
+            Principal::Session(session) => session.account(),
+            _ => None,
+        },
+        address: client.address,
+    }
+}
+
+async fn list(
+    context: Context<GetAdminAuthInvitation>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<InvitationList>, HttpError> {
+    let invitations = context.state.open_invitations().await;
+    let invitations = invitations.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(InvitationList(
+        invitations.into_iter().map(listed).collect(),
+    )))
+}
+
+/// The time from now on, nothing if it has passed.
+fn seconds_until(time: Timestamp) -> Option<u32> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?;
+    let left = u128::try_from(time.unix_millis())
+        .ok()?
+        .checked_sub(now.as_millis())?;
+    let left = u32::try_from(left / 1000).unwrap_or(u32::MAX);
+    (left > 0).then_some(left)
+}
+
+async fn create(
+    context: Context<PostAdminAuthInvitation>,
+    (): (),
+    (): (),
+    body: InvitationCreate,
+) -> Result<JsonReply<NewInvitation>, HttpError> {
+    let terms = InvitationTerms {
+        role: if body.is_admin.unwrap_or(false) {
+            Role::Admin
+        } else {
+            Role::User
+        },
+        username: body.username,
+        email: body.email,
+    };
+    let lifetime_secs = seconds_until(body.expires).ok_or_else(|| {
+        HttpError::with_fields(
+            ErrorCode::InvalidRequestBody,
+            vec![FieldError::new("expires", "past")],
+        )
+    })?;
+    let by = actor(context.principal.principal(), context.headers);
+    match context.state.invite(terms, lifetime_secs, by).await {
+        Ok(new) => Ok(JsonReply(NewInvitation {
+            invitation: listed(new.invitation),
+            link: new.link,
+        })),
+        Err(error) => Err(match error {
+            InviteError::Invalid(fields) => invalid_fields(fields),
+            InviteError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
+            InviteError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
+}
+
+async fn delete(
+    context: Context<DeleteAdminAuthInvitation>,
+    (): (),
+    (): (),
+    body: InvitationDelete,
+) -> Result<JsonReply<EmptyObject>, HttpError> {
+    let not_found = || HttpError::new(ErrorCode::NotFound);
+    let id = InvitationId::parse(&body.id).ok_or_else(not_found)?;
+    let by = actor(context.principal.principal(), context.headers);
+    let removed = context.state.remove_invitation(id, by).await;
+    if removed.map_err(|_| HttpError::new(ErrorCode::NotReady))? {
+        Ok(JsonReply(EmptyObject {}))
+    } else {
+        Err(not_found())
+    }
+}
+
+pub(super) fn routes(invitations: &State) -> Vec<Route> {
+    [
+        bind::<GetAdminAuth>((), info),
+        bind::<GetAdminAuthInvitation>(Arc::clone(invitations), list),
+        bind::<PostAdminAuthInvitation>(Arc::clone(invitations), create),
+        bind::<DeleteAdminAuthInvitation>(Arc::clone(invitations), delete),
+    ]
+    .into_iter()
+    .map(|route| route.expect("the route is valid"))
+    .collect()
 }

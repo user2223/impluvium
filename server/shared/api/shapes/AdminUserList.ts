@@ -7,6 +7,6 @@
 import type { AdminUser } from "./AdminUser";
 
 /**
- * `GET /api/v1/admin/users`: all accounts except the system account; the body is the bare array.
+ * `GET /api/v1/admin/users`: all accounts, ordered by user name; the body is the bare array.
  */
 export type AdminUserList = Array<AdminUser>;

@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (\n            NOT EXISTS (SELECT 1 FROM api_tokens)\n            AND NOT EXISTS (SELECT 1 FROM article_tag_links)\n            AND NOT EXISTS (SELECT 1 FROM articles)\n            AND NOT EXISTS (SELECT 1 FROM banned_age_ratings)\n            AND NOT EXISTS (SELECT 1 FROM collection_entries)\n            AND NOT EXISTS (SELECT 1 FROM collections)\n            AND NOT EXISTS (SELECT 1 FROM companies)\n            AND NOT EXISTS (SELECT 1 FROM device_access_tokens)\n            AND NOT EXISTS (SELECT 1 FROM device_challenges)\n            AND NOT EXISTS (SELECT 1 FROM devices)\n            AND NOT EXISTS (SELECT 1 FROM external_identities)\n            AND NOT EXISTS (SELECT 1 FROM game_age_ratings)\n            AND NOT EXISTS (SELECT 1 FROM game_companies)\n            AND NOT EXISTS (SELECT 1 FROM game_images)\n            AND NOT EXISTS (SELECT 1 FROM game_ratings)\n            AND NOT EXISTS (SELECT 1 FROM game_tag_links)\n            AND NOT EXISTS (SELECT 1 FROM game_tags)\n            AND NOT EXISTS (SELECT 1 FROM games)\n            AND NOT EXISTS (SELECT 1 FROM invitations)\n            AND NOT EXISTS (SELECT 1 FROM launch_keys)\n            AND NOT EXISTS (SELECT 1 FROM launch_options)\n            AND NOT EXISTS (SELECT 1 FROM library_sources)\n            AND NOT EXISTS (SELECT 1 FROM library_tombstones)\n            AND NOT EXISTS (SELECT 1 FROM news_tags)\n            AND NOT EXISTS (SELECT 1 FROM oidc_auth_flows)\n            AND NOT EXISTS (SELECT 1 FROM pairing_requests)\n            AND NOT EXISTS (SELECT 1 FROM passkey_credentials)\n            AND NOT EXISTS (SELECT 1 FROM password_credentials)\n            AND NOT EXISTS (SELECT 1 FROM playtime)\n            AND NOT EXISTS (SELECT 1 FROM save_slot_revisions)\n            AND NOT EXISTS (SELECT 1 FROM save_slots)\n            AND NOT EXISTS (SELECT 1 FROM screenshots)\n            AND NOT EXISTS (SELECT 1 FROM sessions)\n            AND NOT EXISTS (SELECT 1 FROM setup_steps)\n            AND NOT EXISTS (SELECT 1 FROM stored_objects)\n            AND NOT EXISTS (SELECT 1 FROM totp_credentials)\n            AND NOT EXISTS (SELECT 1 FROM totp_recovery_codes)\n            AND NOT EXISTS (SELECT 1 FROM user_group_memberships)\n            AND NOT EXISTS (SELECT 1 FROM user_groups)\n            AND NOT EXISTS (SELECT 1 FROM users)\n            AND NOT EXISTS (SELECT 1 FROM version_dependencies)\n            AND NOT EXISTS (SELECT 1 FROM version_source_files)\n            AND NOT EXISTS (SELECT 1 FROM version_sources)\n            AND NOT EXISTS (SELECT 1 FROM versions)\n            AND (SELECT count(*) = 1 AND COALESCE(bool_and(\n                singleton AND server_name = 'impluvium' AND metadata_providers = '{}'::text[]\n                AND save_slot_count_limit = 5 AND save_slot_size_limit = 10485760\n                AND save_slot_history_limit = 3 AND show_game_panel_text_decoration\n                AND logo_object_id IS NULL\n                AND updated_at = (SELECT installed_on FROM _sqlx_migrations WHERE version = 1)\n            ), false) FROM server_settings)\n        ) AS \"pristine!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pristine!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "06a32f87b5991293c1f2953c3533890a3d9b9fd1cef118023dca25b34f0f3a9a"
+}

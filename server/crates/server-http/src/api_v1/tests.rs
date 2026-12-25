@@ -36,6 +36,8 @@ mod admin_rest_tests;
 mod catalog_tests;
 #[path = "events_tests.rs"]
 mod events_tests;
+#[path = "invitations_tests.rs"]
+mod invitations_tests;
 #[path = "news_tests.rs"]
 mod news_tests;
 #[path = "tasks_tests.rs"]
@@ -153,6 +155,15 @@ fn table() -> Table {
         "old",
         Principal::Session(Session::synthetic(
             Role::User,
+            SessionStage::Authenticated,
+            SessionClass::Browser,
+            601,
+        )),
+    );
+    entries.insert(
+        "old-admin",
+        Principal::Session(Session::synthetic(
+            Role::Admin,
             SessionStage::Authenticated,
             SessionClass::Browser,
             601,
@@ -366,8 +377,8 @@ const ROUTES: [(&str, &str, bool); 143] = [
     ("POST", "/api/v1/auth/passkey/finish", true),
     ("POST", "/api/v1/auth/signin/simple", true),
     ("POST", "/api/v1/auth/signout", true),
-    ("GET", "/api/v1/auth/signup/simple", true),
-    ("POST", "/api/v1/auth/signup/simple", true),
+    ("POST", "/api/v1/auth/link", true),
+    ("POST", "/api/v1/auth/link/account", true),
     ("GET", "/api/v1/admin/auth", false),
     ("GET", "/api/v1/admin/auth/invitation", false),
     ("POST", "/api/v1/admin/auth/invitation", false),
@@ -452,9 +463,9 @@ const ROUTES: [(&str, &str, bool); 143] = [
     ("DELETE", "/api/v1/admin/library/sources", false),
 ];
 
-/// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`
-/// and `tasks_tests`.
-const HANDLED: [(&str, &str); 12] = [
+/// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
+/// `invitations_tests` and `tasks_tests`.
+const HANDLED: [(&str, &str); 20] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -467,6 +478,14 @@ const HANDLED: [(&str, &str); 12] = [
     ("POST", "/api/v1/admin/task"),
     ("GET", "/api/v1/admin/task/{id}"),
     ("GET", "/api/v1/events"),
+    ("GET", "/api/v1/admin/auth"),
+    ("GET", "/api/v1/admin/auth/invitation"),
+    ("POST", "/api/v1/admin/auth/invitation"),
+    ("DELETE", "/api/v1/admin/auth/invitation"),
+    ("GET", "/api/v1/admin/users"),
+    ("GET", "/api/v1/user/superlevel"),
+    ("POST", "/api/v1/auth/link"),
+    ("POST", "/api/v1/auth/link/account"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -626,24 +645,24 @@ fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
             Some("SigninResponse"),
         ),
         (
-            "GET",
-            "/api/v1/auth/signup/simple",
+            "POST",
+            "/api/v1/auth/link",
             "json",
             200,
-            "none",
+            "json",
+            Some("LinkRequest"),
             None,
-            Some("SignupQuery"),
-            Some("SignupInvitation"),
+            Some("LinkInfo"),
         ),
         (
             "POST",
-            "/api/v1/auth/signup/simple",
+            "/api/v1/auth/link/account",
+            "empty",
+            204,
             "json",
-            200,
-            "json",
-            Some("SignupRequest"),
+            Some("RegistrationRequest"),
             None,
-            Some("SignupAccount"),
+            None,
         ),
         (
             "GET",
@@ -673,7 +692,7 @@ fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
             "json",
             Some("InvitationCreate"),
             None,
-            Some("Invitation"),
+            Some("NewInvitation"),
         ),
         (
             "DELETE",
@@ -815,16 +834,17 @@ fn second_factor_routes_accept_only_a_pending_session() {
 #[test]
 fn administration_of_sign_in_needs_the_admin_right() {
     let router = router();
+    // Without a body the routes that need one refuse, but only after the policy.
     let paths = [
-        ("GET", "/api/v1/admin/auth"),
-        ("GET", "/api/v1/admin/auth/invitation"),
-        ("POST", "/api/v1/admin/auth/invitation"),
-        ("DELETE", "/api/v1/admin/auth/invitation"),
+        ("GET", "/api/v1/admin/auth", 200, 200),
+        ("GET", "/api/v1/admin/auth/invitation", 503, 503),
+        ("POST", "/api/v1/admin/auth/invitation", 415, 403),
+        ("DELETE", "/api/v1/admin/auth/invitation", 415, 415),
     ];
-    for (method, path) in paths {
+    for (method, path, admin, admin_token) in paths {
         for (who, credential, status) in [
-            ("admin", cookie("admin"), 501),
-            ("admin token", bearer("tok-admin"), 501),
+            ("admin", cookie("admin"), admin),
+            ("admin token", bearer("tok-admin"), admin_token),
             ("admin personal token", bearer("tok-catalog-personal"), 403),
             ("admin device", bearer("device-catalog-admin"), 403),
             ("user", cookie("user"), 403),
@@ -855,11 +875,18 @@ fn admin_auth_policies_refuse_personal_tokens_and_devices_with_admin_manage() {
             .unwrap()
             .policy;
         let requirement = policy.requirement().unwrap();
-        assert_eq!(requirement.session(), SessionKind::Administration);
         assert_eq!(requirement.rights(), &[right]);
+        // Making an invitation needs a person who signed in a moment ago.
+        let (kind, others) = if method == "POST" {
+            (SessionKind::Interactive, Decision::Forbidden)
+        } else {
+            (SessionKind::Administration, Decision::Allow)
+        };
+        assert_eq!(requirement.session(), kind);
         for (credential, expected) in [
             ("admin", Decision::Allow),
-            ("tok-admin", Decision::Allow),
+            ("old-admin", others),
+            ("tok-admin", others),
             ("tok-catalog-personal", Decision::Forbidden),
             ("device-catalog-admin", Decision::Forbidden),
         ] {
@@ -1304,7 +1331,6 @@ fn overview_and_token_routes_of_the_account_are_for_a_finished_browser_session_o
     let routes = [
         ("GET", "/api/v1/user/auth"),
         ("GET", "/api/v1/user/mfa"),
-        ("GET", "/api/v1/user/superlevel"),
         ("GET", "/api/v1/user/token"),
         ("POST", "/api/v1/user/token"),
         ("DELETE", "/api/v1/user/token/{id}"),
@@ -1793,13 +1819,14 @@ fn the_granted_rights_are_public_for_every_credential() {
 fn administration_of_accounts_needs_the_scoped_system_right() {
     let router = router();
     let inventory = built().inventory();
-    for (method, path, right, credential, wrong) in [
+    for (method, path, right, credential, wrong, answer) in [
         (
             "GET",
             "/api/v1/admin/users",
             "user:read",
             "tok-user-read",
             "tok-user-delete",
+            503,
         ),
         (
             "GET",
@@ -1807,6 +1834,7 @@ fn administration_of_accounts_needs_the_scoped_system_right() {
             "user:read",
             "tok-user-read",
             "tok-user-delete",
+            501,
         ),
         (
             "DELETE",
@@ -1814,6 +1842,7 @@ fn administration_of_accounts_needs_the_scoped_system_right() {
             "user:delete",
             "tok-user-delete",
             "tok-user-read",
+            501,
         ),
     ] {
         let info = inventory
@@ -1824,8 +1853,8 @@ fn administration_of_accounts_needs_the_scoped_system_right() {
         assert_eq!(requirement.rights(), [Right::new(right).unwrap()]);
         assert_eq!(requirement.session().as_str(), "administration");
         let callers = [
-            ("admin", Some("admin"), true, 501),
-            ("scoped system", Some(credential), false, 501),
+            ("admin", Some("admin"), true, answer),
+            ("scoped system", Some(credential), false, answer),
             ("other scope", Some(wrong), false, 403),
             ("broad system", Some("tok-admin"), false, 403),
             ("personal admin", Some("tok-catalog-personal"), false, 403),
@@ -1941,8 +1970,11 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/admin/token"),
         ("GET", "/api/v1/admin/auth/invitation"),
         ("POST", "/api/v1/admin/auth/invitation"),
-        // The invitation id of the registration page is a secret.
-        ("GET", "/api/v1/auth/signup/simple"),
+        ("DELETE", "/api/v1/admin/auth/invitation"),
+        ("GET", "/api/v1/admin/users"),
+        ("GET", "/api/v1/user/superlevel"),
+        ("POST", "/api/v1/auth/link"),
+        ("POST", "/api/v1/auth/link/account"),
         // The routes that set the session cookie are forced by it.
         ("GET", "/api/v1/auth/oidc/callback"),
         ("POST", "/api/v1/auth/passkey/start"),

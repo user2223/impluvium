@@ -88,6 +88,8 @@ record_ids! {
     UserId,
     /// A background job.
     JobId,
+    /// An invitation.
+    InvitationId,
 }
 
 #[cfg(test)]

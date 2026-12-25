@@ -8,9 +8,9 @@ use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountField, AccountProfile, Accounts, InstanceSettings, PasswordChange, PasswordChangeError,
-    SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
-    StoredSession,
+    AccountEntry, AccountField, AccountProfile, Accounts, InstanceSettings, PasswordChange,
+    PasswordChangeError, SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError,
+    StartedSession, StoredSession,
 };
 use server_domain::record_id::UserId;
 
@@ -119,6 +119,28 @@ impl Accounts for FakeAccounts {
                 role: Role::Admin,
                 avatar: None,
             }))
+        })
+    }
+
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
+        Box::pin(async {
+            let profile = self.profile(user()).await?.expect("the account");
+            let other = AccountProfile {
+                role: Role::User,
+                ..profile.clone()
+            };
+            Ok(vec![
+                AccountEntry {
+                    profile,
+                    disabled: false,
+                    has_password: true,
+                },
+                AccountEntry {
+                    profile: other,
+                    disabled: true,
+                    has_password: false,
+                },
+            ])
         })
     }
 
@@ -457,5 +479,23 @@ fn settings_show_what_every_account_may_know() {
             "generalSettings": { "serverName": "Example", "mLogoObjectId": null },
             "store": { "showGamePanelTextDecoration": true },
         })
+    );
+}
+
+#[test]
+fn the_administration_lists_all_accounts() {
+    let app = app(&Arc::new(FakeAccounts::default()));
+    let reply = send(&app, "GET", "/api/v1/admin/users", &[cookie("mine")]);
+    assert_eq!(reply.status, StatusCode::OK);
+    let account = |admin: bool| {
+        serde_json::json!({
+            "id": USER, "username": "example", "email": "example@example.test",
+            "displayName": "Example", "profilePictureObjectId": null, "admin": admin,
+            "enabled": admin, "authMecs": if admin { vec![serde_json::json!({ "mec": "Simple" })] } else { vec![] },
+        })
+    };
+    assert_eq!(
+        json(&reply),
+        serde_json::json!([account(true), account(false)])
     );
 }

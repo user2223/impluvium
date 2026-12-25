@@ -73,6 +73,18 @@ pub const ROUTES: &[ClassifiedRoute] = &[
         reason: "The web interface follows a task with GET /api/v1/admin/task/{id}.",
     },
     ClassifiedRoute {
+        method: InheritedMethod::Get,
+        path: "/api/v1/auth/signup/simple",
+        category: Category::Removed,
+        reason: "The code of an invitation is only in the body of POST /api/v1/auth/link.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Post,
+        path: "/api/v1/auth/signup/simple",
+        category: Category::Removed,
+        reason: "An invitation is used with POST /api/v1/auth/link/account.",
+    },
+    ClassifiedRoute {
         method: InheritedMethod::Post,
         path: "/api/v1/client/auth/handshake",
         category: Category::DesktopConnect,

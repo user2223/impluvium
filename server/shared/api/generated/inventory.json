@@ -33,6 +33,10 @@
         {
           "headers": [
             {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
               "descriptor": "wire media type",
               "name": "Content-Type"
             }
@@ -51,7 +55,7 @@
         "timeout_ms": 10000
       },
       "method": "DELETE",
-      "no_store": false,
+      "no_store": true,
       "params": [],
       "path": "/api/v1/admin/auth/invitation",
       "policy": {
@@ -2826,6 +2830,10 @@
         {
           "headers": [
             {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
               "descriptor": "wire media type",
               "name": "Content-Type"
             }
@@ -2844,7 +2852,7 @@
         "timeout_ms": 10000
       },
       "method": "GET",
-      "no_store": false,
+      "no_store": true,
       "params": [],
       "path": "/api/v1/admin/users",
       "policy": {
@@ -3085,60 +3093,6 @@
         "secure": "external-https",
         "secure_name": "__Host-impluvium_session"
       }
-    },
-    "GET /api/v1/auth/signup/simple": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "SignupInvitation",
-          "status": 200
-        }
-      ],
-      "csrf": {
-        "mode": "not_applicable"
-      },
-      "head": true,
-      "limits": {
-        "max_body_bytes": 0,
-        "timeout_ms": 10000
-      },
-      "method": "GET",
-      "no_store": true,
-      "params": [],
-      "path": "/api/v1/auth/signup/simple",
-      "policy": {
-        "access": "public",
-        "reason": "shows the registration page what its invitation fixes; the invitation id is the secret"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [
-          {
-            "codec": "scalar",
-            "name": "id",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          }
-        ],
-        "shape": "SignupQuery"
-      },
-      "request": {
-        "codec": "none",
-        "headers": [],
-        "shape": null
-      },
-      "session_cookie": null
     },
     "GET /api/v1/client/auth": {
       "answers": [
@@ -4665,6 +4619,10 @@
         {
           "headers": [
             {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
               "descriptor": "wire media type",
               "name": "Content-Type"
             }
@@ -4683,7 +4641,7 @@
         "timeout_ms": 10000
       },
       "method": "GET",
-      "no_store": false,
+      "no_store": true,
       "params": [],
       "path": "/api/v1/user/superlevel",
       "policy": {
@@ -5486,7 +5444,7 @@
             }
           ],
           "kind": "json",
-          "shape": "Invitation",
+          "shape": "NewInvitation",
           "status": 200
         }
       ],
@@ -5504,12 +5462,12 @@
       "path": "/api/v1/admin/auth/invitation",
       "policy": {
         "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
+        "fresh_login_within_secs": 600,
+        "mfa": "completed",
         "rights": [
           "admin:manage"
         ],
-        "session": "administration"
+        "session": "interactive"
       },
       "query": {
         "codec": "url-encoded",
@@ -6468,6 +6426,94 @@
       },
       "session_cookie": null
     },
+    "POST /api/v1/auth/link": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "LinkInfo",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 65536,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/auth/link",
+      "policy": {
+        "access": "public",
+        "reason": "shows the registration page what its link has decided; the code is the secret"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "LinkRequest"
+      },
+      "session_cookie": null
+    },
+    "POST /api/v1/auth/link/account": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 65536,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [],
+      "path": "/api/v1/auth/link/account",
+      "policy": {
+        "access": "public",
+        "reason": "creates an account with an invitation; the code is the secret"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "RegistrationRequest"
+      },
+      "session_cookie": null
+    },
     "POST /api/v1/auth/mfa/totp": {
       "answers": [
         {
@@ -6873,48 +6919,6 @@
         "secure": "external-https",
         "secure_name": "__Host-impluvium_session"
       }
-    },
-    "POST /api/v1/auth/signup/simple": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "SignupAccount",
-          "status": 200
-        }
-      ],
-      "csrf": {
-        "mode": "required"
-      },
-      "head": false,
-      "limits": {
-        "max_body_bytes": 65536,
-        "timeout_ms": 10000
-      },
-      "method": "POST",
-      "no_store": false,
-      "params": [],
-      "path": "/api/v1/auth/signup/simple",
-      "policy": {
-        "access": "public",
-        "reason": "registers an account with an invitation; the invitation id is the secret"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "json",
-        "headers": [],
-        "shape": "SignupRequest"
-      },
-      "session_cookie": null
     },
     "POST /api/v1/client/auth/callback": {
       "answers": [

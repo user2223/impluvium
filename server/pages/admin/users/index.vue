@@ -135,7 +135,7 @@
     <ModalDeleteUser v-model="userToDelete" />
 
     <!-- Groups Section -->
-    <div class="mt-12">
+    <div v-if="groups" class="mt-12">
       <div class="sm:flex sm:items-center">
         <div class="sm:flex-auto">
           <h2 class="text-base font-semibold text-zinc-100">
@@ -351,15 +351,14 @@ definePageMeta({
 const users = useUsers();
 const currentUser = useUser();
 
-if (!users.value) {
-  await fetchUsers().catch(throwAccountLoadError);
-}
+// Somebody may have used an invitation since the last visit.
+await fetchUsers().catch(throwAccountLoadError);
 
 const userToDelete = ref<AdminUser>();
 const setUserToDelete = (user: AdminUser) => (userToDelete.value = user);
 
 // Groups
-const groups = ref<AdminGroups>([]);
+const groups = ref<AdminGroups>();
 const showCreateGroup = ref(false);
 const newGroupName = ref("");
 const newGroupDescription = ref("");
@@ -369,7 +368,7 @@ const fetchGroups = async () => {
   groups.value = (await $registryFetch("GET /api/v1/admin/groups")).body;
 };
 
-await fetchGroups().catch(throwAccountLoadError);
+// The server has no groups yet. Once it does, the page calls fetchGroups() here.
 
 const createGroup = async () => {
   await $registryFetch("POST /api/v1/admin/groups", {

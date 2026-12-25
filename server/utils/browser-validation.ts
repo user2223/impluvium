@@ -1,23 +1,3 @@
-export function isRegistrationEmail(value: unknown): boolean {
-  // Match the email rule used by the API.
-  return (
-    typeof value === "string" &&
-    /^[\w%+.-]+@[\d.A-Za-z-]+\.[A-Za-z]{2,}$/.test(value)
-  );
-}
-
-export function isRegistrationUsername(value: unknown): boolean {
-  return (
-    typeof value === "string" &&
-    value.length >= 5 &&
-    /^[\dA-Za-z]*$/.test(value)
-  );
-}
-
-export function isRegistrationPassword(value: unknown): boolean {
-  return typeof value === "string" && value.length >= 8;
-}
-
 interface TokenCreatePayload {
   name?: string;
   acls?: string[];

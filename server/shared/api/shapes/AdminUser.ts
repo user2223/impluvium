@@ -35,9 +35,9 @@ enabled: boolean,
  */
 id: string, 
 /**
- * The object id of the profile picture.
+ * The object id of the profile picture; `null` without one.
  */
-profilePictureObjectId: string, 
+profilePictureObjectId: string | null, 
 /**
  * The user name.
  */

@@ -6,6 +6,10 @@ use std::collections::VecDeque;
 use server_domain::ports::accounts::{
     PasswordLookup, PasswordRecord, PasswordReset, StoredSession,
 };
+use server_domain::ports::invitations::{
+    Actor, InvitationTerms, Invitations, InviteError, OpenInvitation, Registration,
+    RegistrationError,
+};
 use server_domain::principal::Role;
 
 use super::*;
@@ -33,6 +37,7 @@ struct FakeStore {
     /// Every token and lifetime that was to be stored.
     tokens: Mutex<Vec<(String, u32)>>,
     ended: Mutex<Vec<SessionKey>>,
+    registered: Mutex<Vec<NewAccount>>,
 }
 
 impl FakeStore {
@@ -147,8 +152,69 @@ impl AccountStore for FakeStore {
         Box::pin(async { Ok(None) })
     }
 
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
+    }
+}
+
+fn open_invitation(terms: InvitationTerms) -> OpenInvitation {
+    OpenInvitation {
+        id: InvitationId::parse("70000000-0000-0000-0000-000000000001").unwrap(),
+        terms,
+        created: 0,
+        expires: 1,
+    }
+}
+
+impl InvitationStore for FakeStore {
+    fn invite<'a>(
+        &'a self,
+        terms: &'a InvitationTerms,
+        code: &'a str,
+        lifetime_secs: u32,
+    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>> {
+        locked(&self.tokens).push((code.to_owned(), lifetime_secs));
+        let taken = terms.username.as_deref() == Some("taken");
+        let made = (!taken).then(|| open_invitation(terms.clone()));
+        Box::pin(async move { Ok(made) })
+    }
+
+    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn remove_invitation(&self, _: InvitationId) -> BoxFuture<'_, Result<bool, StoreError>> {
+        Box::pin(async { Ok(true) })
+    }
+
+    /// The code `valid` fixes the name `max.mustermann`.
+    fn invitation<'a>(
+        &'a self,
+        code: &'a str,
+    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>> {
+        let terms = InvitationTerms {
+            role: Role::User,
+            username: Some("max.mustermann".into()),
+            email: None,
+        };
+        let found = (code == "valid").then(|| open_invitation(terms));
+        Box::pin(async move { Ok(found) })
+    }
+
+    fn create_invited_account<'a>(
+        &'a self,
+        code: &'a str,
+        account: &'a NewAccount,
+        password_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<UserId>, StoreError>> {
+        assert!(code == "valid" && password_hash.starts_with("$argon2id$"));
+        locked(&self.registered).push(account.clone());
+        let answer = locked(&self.created).pop_front();
+        Box::pin(async move { answer.unwrap_or(Ok(Some(user()))) })
     }
 }
 
@@ -162,7 +228,7 @@ fn run<T>(future: impl Future<Output = T>) -> T {
 
 async fn service(store: &Arc<FakeStore>) -> AccountService {
     AccountService::open(
-        Arc::clone(store) as Arc<dyn AccountStore>,
+        Arc::clone(store),
         "https://app.example.test".into(),
         Console::new(LogFormat::Text),
     )
@@ -575,5 +641,139 @@ fn a_proxy_that_hides_its_visitors_is_reported() {
         };
         let _ = service.sign_in(through_proxy).await;
         assert!(reported());
+    });
+}
+
+fn guest(code: &str, username: &str, password: &str) -> Registration {
+    Registration {
+        code: TypedPassword(code.into()),
+        account: NewAccount {
+            username: username.into(),
+            email: "max@example.test".into(),
+            display_name: "Max".into(),
+        },
+        password: TypedPassword(password.into()),
+        address: HOME.into(),
+    }
+}
+
+#[test]
+fn an_invitation_follows_the_rules_for_accounts_and_lasts_a_year_at_most() {
+    let store = Arc::new(FakeStore::default());
+    let by = Actor {
+        account: Some(user()),
+        address: HOME.into(),
+    };
+    run(async {
+        let service = service(&store).await;
+        for (username, email, expected) in [
+            (Some("anna"), None, vec![AccountField::Username]),
+            (
+                Some(" anna.b"),
+                Some("anna"),
+                vec![AccountField::Username, AccountField::Email],
+            ),
+        ] {
+            let terms = InvitationTerms {
+                role: Role::User,
+                username: username.map(str::to_owned),
+                email: email.map(str::to_owned),
+            };
+            let refused = service.invite(terms, 60, by).await;
+            assert_eq!(refused, Err(InviteError::Invalid(expected)));
+        }
+        assert!(locked(&store.tokens).is_empty());
+
+        for (username, lifetime, expected) in [
+            (None, 60, 60),
+            (Some("max.mustermann"), u32::MAX, 365 * 86_400),
+            (Some("Jürgen"), 60, 60),
+        ] {
+            let terms = InvitationTerms {
+                role: Role::User,
+                username: username.map(str::to_owned),
+                email: None,
+            };
+            let made = service.invite(terms, lifetime, by).await.unwrap();
+            let (code, stored) = locked(&store.tokens).pop().unwrap();
+            assert_eq!(stored, expected);
+            assert_eq!(code.len(), 64);
+            let link = format!("https://app.example.test/auth/register#code={code}");
+            assert_eq!(made.link, link);
+            assert!(!format!("{made:?}").contains(&code));
+        }
+        let taken = InvitationTerms {
+            role: Role::User,
+            username: Some("taken".into()),
+            email: None,
+        };
+        let refused = service.invite(taken, 60, by).await;
+        assert_eq!(refused, Err(InviteError::UsernameTaken));
+    });
+}
+
+#[test]
+fn an_account_gets_what_its_invitation_decides() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        for (registration, expected) in [
+            (
+                guest("other", "someone", RIGHT),
+                RegistrationError::InvalidCode,
+            ),
+            (
+                guest("valid", "someone", "1234567"),
+                RegistrationError::Invalid(vec![AccountField::Password]),
+            ),
+        ] {
+            assert_eq!(service.register(registration).await, Err(expected));
+        }
+        assert!(locked(&store.registered).is_empty());
+
+        // The name from the browser does not count, not even a wrong one.
+        assert_eq!(service.register(guest("valid", "x", RIGHT)).await, Ok(()));
+        let account = locked(&store.registered).pop().unwrap();
+        assert_eq!(account.username, "max.mustermann");
+        assert_eq!(account.email, "max@example.test");
+
+        for (answer, expected) in [
+            (Ok(None), RegistrationError::InvalidCode),
+            (Err(StoreError::Duplicate), RegistrationError::UsernameTaken),
+            (
+                Err(StoreError::OutcomeUnknown),
+                RegistrationError::Unavailable,
+            ),
+        ] {
+            locked(&store.created).push_back(answer);
+            let refused = service.register(guest("valid", "", RIGHT)).await;
+            assert_eq!(refused, Err(expected));
+        }
+    });
+}
+
+#[test]
+fn one_invitation_cannot_keep_the_password_threads_busy() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        // What is refused without a hash does not count.
+        for _ in 0..REGISTRATIONS.0 + 2 {
+            for (code, password) in [("valid", "short"), ("other", RIGHT)] {
+                assert!(service.register(guest(code, "", password)).await.is_err());
+            }
+        }
+        // Hashing is slow, so all attempts but one are taken directly.
+        let invitation = store.invitation("valid").await.unwrap().unwrap().id;
+        for _ in 1..REGISTRATIONS.0 {
+            let taken = locked(&service.0.registrations).take(invitation, Instant::now());
+            assert_eq!(taken, Ok(()));
+        }
+        assert_eq!(service.register(guest("valid", "", RIGHT)).await, Ok(()));
+        let refused = service.register(guest("valid", "", RIGHT)).await;
+        assert!(
+            matches!(refused, Err(RegistrationError::TooManyAttempts { .. })),
+            "{refused:?}"
+        );
     });
 }

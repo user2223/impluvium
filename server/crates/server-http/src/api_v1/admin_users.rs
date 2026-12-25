@@ -9,18 +9,27 @@
 //!
 //! `DELETE /api/v1/admin/users/{id}` refuses an unknown id and never removes a fallback account.
 
-use server_api_types::contracts::admin_users::{AdminUserList, UserDeleted};
+use std::sync::Arc;
+
+use server_api_types::ErrorCode;
+use server_api_types::contracts::admin_users::{
+    AdminUser, AdminUserList, LinkedAuthMethod, UserDeleted,
+};
+use server_api_types::contracts::auth::AuthProvider;
 use server_api_types::contracts::user::UserAccount;
+use server_domain::ports::accounts::{AccountEntry, Accounts};
+use server_domain::principal::Role;
 
 use super::{admin_system, limits};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+    Context, Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, Route};
 
 crate::endpoint! {
     GetAdminUsers {
-        state: (),
+        state: Arc<dyn Accounts>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -32,9 +41,43 @@ crate::endpoint! {
         policy: admin_system("user:read"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
-        no_store: false,
+        no_store: true,
         query_fields: [],
     }
+}
+
+fn listed(entry: AccountEntry) -> AdminUser {
+    let AccountEntry {
+        profile,
+        disabled,
+        has_password,
+    } = entry;
+    let password = has_password.then_some(LinkedAuthMethod {
+        mec: AuthProvider::Simple,
+    });
+    AdminUser {
+        admin: profile.role == Role::Admin,
+        auth_mecs: password.into_iter().collect(),
+        display_name: profile.display_name,
+        email: profile.email,
+        enabled: !disabled,
+        id: profile.id.to_string(),
+        profile_picture_object_id: profile.avatar.map(|avatar| avatar.to_string()),
+        username: profile.username,
+    }
+}
+
+async fn list(
+    context: Context<GetAdminUsers>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<AdminUserList>, HttpError> {
+    let accounts = context.state.accounts().await;
+    let accounts = accounts.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(AdminUserList(
+        accounts.into_iter().map(listed).collect(),
+    )))
 }
 
 crate::endpoint! {
@@ -75,8 +118,9 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
-    let list = placeholder::<GetAdminUsers>().expect("the account list route is valid");
+pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
+    let list =
+        bind::<GetAdminUsers>(Arc::clone(accounts), list).expect("the account list route is valid");
     let one = placeholder::<GetAdminUsersId>().expect("the account route is valid");
     let remove = placeholder::<DeleteAdminUsersId>().expect("the account removal route is valid");
     vec![list, one, remove]

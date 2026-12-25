@@ -531,9 +531,15 @@ fn scoped_system_tokens_respect_account_and_invitation_rights() {
         ("DELETE", "/api/v1/admin/users/{id}"),
         ("POST", "/api/v1/admin/auth/invitation"),
     ] {
+        // The invitation has a handler, which misses the body.
+        let expected = if path.ends_with("/invitation") {
+            StatusCode::UNSUPPORTED_MEDIA_TYPE
+        } else {
+            StatusCode::NOT_IMPLEMENTED
+        };
         assert_eq!(
             call(&router, method, path, Some(cookie("admin"))).status,
-            StatusCode::NOT_IMPLEMENTED,
+            expected,
             "{method} {path} admin browser"
         );
         for credential in ["tok-game-read", "tok-catalog-admin"] {

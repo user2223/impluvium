@@ -1109,7 +1109,6 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
             "NewsQuery" => fields::<NewsQuery>(),
             "StoreQuery" => fields::<store::StoreQuery>(),
             "OidcCallbackQuery" => fields::<auth::OidcCallbackQuery>(),
-            "SignupQuery" => fields::<auth::SignupQuery>(),
             "PairingClientId" => fields::<pairing::PairingClientId>(),
             "PairingCodeQuery" => fields::<pairing::PairingCodeQuery>(),
             "AdminGameSearchQuery" => fields::<admin_system::AdminGameSearchQuery>(),
@@ -1142,5 +1141,5 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         }
         seen.insert(shape.to_owned());
     }
-    assert_eq!(seen.len(), 12);
+    assert_eq!(seen.len(), 11);
 }

@@ -63,17 +63,9 @@
       "description": "Użyj kodu aby połączyć twojego klienta impluvium jeżeli nie jesteś w stanie otworzyć przeglądarki na swoim urządzeniu.",
       "title": "Połącz swojego klienta impluvium"
     },
-    "confirmPassword": "Potwierdź @:auth.password",
-    "displayName": "Nazwa Wyświetlana",
-    "email": "Email",
     "password": "Hasło",
     "register": {
-      "confirmPasswordFormat": "Musi być takie samo jak powyżej",
-      "emailFormat": "Musi być w formacie uzytkownik{'@'}example.com",
-      "passwordFormat": "Musi mieć conajmniej 8 znaków",
-      "subheader": "Wpisz poniżej swoje dane, aby utworzyć swoje konto.",
-      "title": "Stwórz swoje konto impluvium",
-      "usernameFormat": "Musi mieć co najmniej 5 znaków i małe litery"
+      "title": "Stwórz swoje konto impluvium"
     },
     "signin": {
       "externalProvider": "Zaloguj się za pomocą zewnętrznego dostawcy {arrow}",
@@ -190,7 +182,6 @@
       }
     },
     "invalidBody": "Nieprawidłowa treść żądania: {0}",
-    "inviteRequired": "Do rejestracji wymagane jest zaproszenie.",
     "library": {
       "add": {
         "desc": "impluvium nie mógł dodać tej gry do twojej biblioteki: {0}",
@@ -672,7 +663,6 @@
       "simple": {
         "adminInvitation": "Zaproszenie administratora",
         "createInvitation": "Utwórz zaproszenie",
-        "description": "Proste uwierzytelnianie wykorzystuje system 'zaproszeń' do tworzenia użytkowników. Możesz utworzyć zaproszenie i opcjonalnie podać nazwę użytkownika lub adres e-mail, a następnie system wygeneruje magiczny adres URL, którego można użyć do utworzenia konta.",
         "expires": "Wygasa: {expiry}",
         "invitationTitle": "Zaproszenia",
         "invite3Days": "3 dni",
@@ -680,20 +670,15 @@
         "inviteAdminSwitchDescription": "Utwórz tego użytkownika jako administratora",
         "inviteAdminSwitchLabel": "Zaproszenie administratora",
         "inviteButton": "Zaproś",
-        "inviteDescription": "impluvium wygeneruje adres URL, który możesz wysłać osobie, którą chcesz zaprosić. Opcjonalnie możesz podać jej nazwę użytkownika lub adres e-mail.",
-        "inviteEmailDescription": "Musi być w formacie uzytkownik{'@'}example.com",
         "inviteEmailLabel": "Adres e-mail (opcjonalny)",
         "inviteEmailPlaceholder": "ja{'@'}example.com",
         "inviteExpiryLabel": "Wygasa",
         "inviteMonth": "1 miesiąc",
-        "inviteNever": "Nigdy",
         "inviteTitle": "Zaproś użytkownika do impluvium",
-        "inviteUsernameFormat": "Musi mieć 5 lub więcej znaków",
         "inviteUsernameLabel": "Nazwa Użytkownika (opcjonalna)",
         "inviteUsernamePlaceholder": "mojaNazwa",
         "inviteWeek": "1 tydzień",
         "inviteYear": "1 rok",
-        "neverExpires": "Nigdy nie wygasa.",
         "noEmailEnforced": "Nie wymuszono adresu e-mail.",
         "noInvitations": "Brak zaproszeń.",
         "noUsernameEnforced": "Nie wymuszono Nazwy Użytkownika.",

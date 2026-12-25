@@ -19,7 +19,7 @@ use crate::record_id::JobId;
 pub enum JobKind {
     /// Removes stored objects that nothing uses.
     CleanUpObjects,
-    /// Removes sessions that have ended.
+    /// Removes sessions that have ended, and invitations that have run out.
     CleanUpSessions,
 }
 

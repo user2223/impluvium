@@ -80,7 +80,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin": Route<"GET", "/api/v1/admin", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminAccess, undefined>>>;
   "GET /api/v1/admin/auth": Route<"GET", "/api/v1/admin/auth", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminAuthInfo, undefined>>>;
   "GET /api/v1/admin/auth/invitation": Route<"GET", "/api/v1/admin/auth/invitation", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.InvitationList, undefined>>>;
-  "POST /api/v1/admin/auth/invitation": Route<"POST", "/api/v1/admin/auth/invitation", never, never, RequestBody<"json", S.InvitationCreate>, Answer<200, "json", Exclude<S.Invitation, undefined>>>;
+  "POST /api/v1/admin/auth/invitation": Route<"POST", "/api/v1/admin/auth/invitation", never, never, RequestBody<"json", S.InvitationCreate>, Answer<200, "json", Exclude<S.NewInvitation, undefined>>>;
   "DELETE /api/v1/admin/auth/invitation": Route<"DELETE", "/api/v1/admin/auth/invitation", never, never, RequestBody<"json", S.InvitationDelete>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "GET /api/v1/admin/company": Route<"GET", "/api/v1/admin/company", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminCompanyList, undefined>>>;
   "POST /api/v1/admin/company": Route<"POST", "/api/v1/admin/company", never, never, RequestBody<"json", S.AdminCompanyCreate>, Answer<200, "json", Exclude<S.CatalogCompany, undefined>>>;
@@ -151,6 +151,8 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/users/{id}": Route<"GET", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserAccount, undefined>>>;
   "DELETE /api/v1/admin/users/{id}": Route<"DELETE", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserDeleted, undefined>>>;
   "GET /api/v1/auth": Route<"GET", "/api/v1/auth", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AuthInfo, undefined>>>;
+  "POST /api/v1/auth/link": Route<"POST", "/api/v1/auth/link", never, never, RequestBody<"json", S.LinkRequest>, Answer<200, "json", Exclude<S.LinkInfo, undefined>>>;
+  "POST /api/v1/auth/link/account": Route<"POST", "/api/v1/auth/link/account", never, never, RequestBody<"json", S.RegistrationRequest>, Answer<204, "empty", never>>;
   "GET /api/v1/auth/mfa": Route<"GET", "/api/v1/auth/mfa", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.MfaMethods, undefined>>>;
   "POST /api/v1/auth/mfa/totp": Route<"POST", "/api/v1/auth/mfa/totp", never, never, RequestBody<"json", S.TotpRequest>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "POST /api/v1/auth/mfa/webauthn/finish": Route<"POST", "/api/v1/auth/mfa/webauthn/finish", never, never, RequestBody<"json", S.WebAuthnAssertion>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
@@ -161,8 +163,6 @@ export interface RegistryRouteMap {
   "POST /api/v1/auth/passkey/start": Route<"POST", "/api/v1/auth/passkey/start", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.WebAuthnRequestOptions, undefined>>>;
   "POST /api/v1/auth/signin/simple": Route<"POST", "/api/v1/auth/signin/simple", never, never, RequestBody<"json", S.SigninRequest>, Answer<200, "json", Exclude<S.SigninResponse, undefined>>>;
   "POST /api/v1/auth/signout": Route<"POST", "/api/v1/auth/signout", never, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
-  "GET /api/v1/auth/signup/simple": Route<"GET", "/api/v1/auth/signup/simple", never, S.SignupQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.SignupInvitation, undefined>>>;
-  "POST /api/v1/auth/signup/simple": Route<"POST", "/api/v1/auth/signup/simple", never, never, RequestBody<"json", S.SignupRequest>, Answer<200, "json", Exclude<S.SignupAccount, undefined>>>;
   "GET /api/v1/client/auth": Route<"GET", "/api/v1/client/auth", never, S.PairingClientId, RequestBody<"none", never>, Answer<200, "json", Exclude<S.PairingClient, undefined>>, false>;
   "POST /api/v1/client/auth/callback": Route<"POST", "/api/v1/client/auth/callback", never, never, RequestBody<"json", S.PairingClientId>, Answer<200, "json", Exclude<S.PairingCallback, undefined>>>;
   "GET /api/v1/client/auth/code": Route<"GET", "/api/v1/client/auth/code", never, S.PairingCodeQuery, RequestBody<"none", never>, Answer<200, "text", never>>;
@@ -228,6 +228,10 @@ export const registryRoutes = {
       {
         "headers": [
           {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
             "descriptor": "wire media type",
             "name": "Content-Type"
           }
@@ -246,7 +250,7 @@ export const registryRoutes = {
       "timeout_ms": 10000
     },
     "method": "DELETE",
-    "no_store": false,
+    "no_store": true,
     "params": [],
     "path": "/api/v1/admin/auth/invitation",
     "policy": {
@@ -3021,6 +3025,10 @@ export const registryRoutes = {
       {
         "headers": [
           {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
             "descriptor": "wire media type",
             "name": "Content-Type"
           }
@@ -3039,7 +3047,7 @@ export const registryRoutes = {
       "timeout_ms": 10000
     },
     "method": "GET",
-    "no_store": false,
+    "no_store": true,
     "params": [],
     "path": "/api/v1/admin/users",
     "policy": {
@@ -3280,60 +3288,6 @@ export const registryRoutes = {
       "secure": "external-https",
       "secure_name": "__Host-impluvium_session"
     }
-  },
-  "GET /api/v1/auth/signup/simple": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "SignupInvitation",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/auth/signup/simple",
-    "policy": {
-      "access": "public",
-      "reason": "shows the registration page what its invitation fixes; the invitation id is the secret"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [
-        {
-          "codec": "scalar",
-          "name": "id",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        }
-      ],
-      "shape": "SignupQuery"
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
   },
   "GET /api/v1/client/auth": {
     "answers": [
@@ -4860,6 +4814,10 @@ export const registryRoutes = {
       {
         "headers": [
           {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
             "descriptor": "wire media type",
             "name": "Content-Type"
           }
@@ -4878,7 +4836,7 @@ export const registryRoutes = {
       "timeout_ms": 10000
     },
     "method": "GET",
-    "no_store": false,
+    "no_store": true,
     "params": [],
     "path": "/api/v1/user/superlevel",
     "policy": {
@@ -5681,7 +5639,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "Invitation",
+        "shape": "NewInvitation",
         "status": 200
       }
     ],
@@ -5699,12 +5657,12 @@ export const registryRoutes = {
     "path": "/api/v1/admin/auth/invitation",
     "policy": {
       "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
+      "fresh_login_within_secs": 600,
+      "mfa": "completed",
       "rights": [
         "admin:manage"
       ],
-      "session": "administration"
+      "session": "interactive"
     },
     "query": {
       "codec": "url-encoded",
@@ -6663,6 +6621,94 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
+  "POST /api/v1/auth/link": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "LinkInfo",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/auth/link",
+    "policy": {
+      "access": "public",
+      "reason": "shows the registration page what its link has decided; the code is the secret"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "LinkRequest"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/auth/link/account": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/auth/link/account",
+    "policy": {
+      "access": "public",
+      "reason": "creates an account with an invitation; the code is the secret"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "RegistrationRequest"
+    },
+    "session_cookie": null
+  },
   "POST /api/v1/auth/mfa/totp": {
     "answers": [
       {
@@ -7068,48 +7114,6 @@ export const registryRoutes = {
       "secure": "external-https",
       "secure_name": "__Host-impluvium_session"
     }
-  },
-  "POST /api/v1/auth/signup/simple": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "SignupAccount",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 65536,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": false,
-    "params": [],
-    "path": "/api/v1/auth/signup/simple",
-    "policy": {
-      "access": "public",
-      "reason": "registers an account with an invitation; the invitation id is the secret"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "json",
-      "headers": [],
-      "shape": "SignupRequest"
-    },
-    "session_cookie": null
   },
   "POST /api/v1/client/auth/callback": {
     "answers": [

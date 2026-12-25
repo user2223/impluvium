@@ -7,8 +7,9 @@
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountProfile, AccountStore, InstanceSettings, NewAccount, NewSession, PasswordLookup,
-    PasswordRecord, PasswordReset, SessionCleanup, SessionKey, SessionStart, StoredSession,
+    AccountEntry, AccountProfile, AccountStore, InstanceSettings, NewAccount, NewSession,
+    PasswordLookup, PasswordRecord, PasswordReset, SessionCleanup, SessionKey, SessionStart,
+    StoredSession,
 };
 use server_domain::principal::Role;
 use server_domain::record_id::{ObjectId, UserId};
@@ -22,7 +23,7 @@ fn key(token: &str) -> SessionKey {
     SessionKey::new(Sha256::digest(token.as_bytes()).into())
 }
 
-const fn role(admin: bool) -> Role {
+pub(super) const fn role(admin: bool) -> Role {
     if admin { Role::Admin } else { Role::User }
 }
 
@@ -120,7 +121,7 @@ async fn is_current(
 
 /// Stores a password and ends all sessions, also the sign-ins under way, which
 /// find another revision. The caller holds the lock of the account.
-async fn replace_password(
+pub(super) async fn replace_password(
     connection: &mut PgConnection,
     user: &str,
     password_hash: &str,
@@ -386,6 +387,37 @@ impl AccountStore for Database {
         })
     }
 
+    fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
+        Box::pin(async move {
+            let rows = sqlx::query!(
+                r#"SELECT u.id::text AS "id!", username, email, display_name, admin,
+                    avatar_object_id::text AS "avatar?", disabled_at IS NOT NULL AS "disabled!",
+                    c.user_id IS NOT NULL AS "has_password!"
+                FROM users u LEFT JOIN password_credentials c ON c.user_id = u.id
+                ORDER BY username_normalized"#
+            )
+            .fetch_all(self.pool())
+            .await
+            .map_err(failure)?;
+            rows.into_iter()
+                .map(|row| {
+                    Ok(AccountEntry {
+                        profile: AccountProfile {
+                            id: stored(UserId::parse(&row.id))?,
+                            username: row.username,
+                            email: row.email,
+                            display_name: row.display_name,
+                            role: role(row.admin),
+                            avatar: object(row.avatar)?,
+                        },
+                        disabled: row.disabled,
+                        has_password: row.has_password,
+                    })
+                })
+                .collect()
+        })
+    }
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async move {
             let row = sqlx::query!(
@@ -416,6 +448,10 @@ impl SessionCleanup for Database {
             .execute(&mut *transaction.transaction)
             .await
             .map_err(failure)?;
+            sqlx::query!("DELETE FROM invitations WHERE expires_at <= now()")
+                .execute(&mut *transaction.transaction)
+                .await
+                .map_err(failure)?;
             transaction.commit().await?;
             Ok(removed.rows_affected())
         })

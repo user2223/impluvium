@@ -101,7 +101,11 @@ export async function readNitroInventory(root) {
 }
 
 /** Routes of the Rust server that the inherited server never had. */
-const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}', 'GET /api/v1/events']);
+const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}', 'GET /api/v1/events',
+  'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account']);
+
+/** Routes that the Rust server answers in another form than the inherited handler. */
+const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
@@ -111,7 +115,7 @@ export function registryHandlers(inventory, registry) {
     (route.kind === 'websocket' ? sockets : http).set(`${route.method} ${route.path}`, route);
   }
   return [
-    ...Object.entries(registry.routes).filter(([key]) => !newRoutes.has(key)).map(([key, { path }]) => {
+    ...Object.entries(registry.routes).filter(([key]) => !newRoutes.has(key) && !changedRoutes.has(key)).map(([key, { path }]) => {
       const route = http.get(key) ?? http.get(`* ${path}`);
       if (!route) throw new Error(`Registry route has no Nitro handler: ${key}`);
       return [key, route];
@@ -142,6 +146,7 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
     const reason = route.path.startsWith('/auth/') ? 'Browser navigation outside the fetch registry.'
       : key === 'HEAD /api/v1/object/{id}' ? 'HEAD is covered by the object GET contract.'
         : route.path === '/api/v1/task' ? 'The registry follows tasks over HTTP.'
+        : changedRoutes.has(key) || route.path === '/api/v1/auth/signup/simple' ? 'The registry keeps the secret of an invitation out of lists and addresses.'
         : route.kind === 'websocket' ? 'Desktop pairing socket has no registry socket contract.'
           : 'Classified desktop route with no fetch registry DTO.';
     results.push([key, reason]);

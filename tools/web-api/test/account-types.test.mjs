@@ -29,6 +29,7 @@ const globals = `
     function useHead(head: { title: string }): void;
     function completeSignin(): Promise<void>;
     function announceSessionChange(): void;
+    function useSigninName(): { value: string };
     function useSigninError(): (error: unknown) => Promise<string>;
     function createError(details: { statusCode: number; message?: string; statusMessage?: string; fatal?: boolean; cause?: unknown }): Error;
     const ModalType: { Notification: symbol };

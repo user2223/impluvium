@@ -9,8 +9,6 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::time::Timestamp;
-
 pub use crate::enums::{AuthProvider, MfaMethod};
 
 /// `GET /api/v1/auth`: how a visitor can sign in.
@@ -295,68 +293,39 @@ pub struct OidcLogoutResponse {
     pub success: bool,
 }
 
-/// `GET /api/v1/auth/signup/simple`: the invitation to look up.
+/// `POST /api/v1/auth/link`: the link that somebody has opened.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct SignupQuery {
-    /// The id of the invitation.
-    pub id: String,
+pub struct LinkRequest {
+    /// What came after `#code=` in the link.
+    pub code: String,
 }
 
-/// What a visitor learns about an invitation. The invite link address is not part of it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct SignupInvitation {
-    /// The id of the invitation.
-    pub id: String,
-    /// Whether the new account becomes an administrator.
-    pub is_admin: bool,
-    /// The user name the invitation fixes; `null` when the invitee chooses.
-    pub username: Option<String>,
-    /// The email address the invitation fixes; `null` when the invitee chooses.
-    pub email: Option<String>,
-    /// When the invitation runs out.
-    pub expires: Timestamp,
-}
-
-/// `POST /api/v1/auth/signup/simple`: registers with an invitation.
-///
-/// The user name and the email address are required even when the invitation fixes them; the
-/// fixed values win.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct SignupRequest {
-    /// The id of the invitation.
-    pub invitation: String,
-    /// The user name, at least 5 characters.
-    pub username: String,
-    /// The email address.
-    pub email: String,
-    /// The password, at least 8 characters.
-    pub password: String,
-    /// The name to show; absent or `null` uses the user name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub display_name: Option<String>,
-}
-
-/// The account that a registration created.
+/// What a link has decided already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct LinkInfo {
+    /// The user name of the new account; `null` when the person chooses.
+    #[serde(deserialize_with = "super::required_nullable")]
+    pub username: Option<String>,
+    /// The email address of the new account; `null` when the person chooses.
+    #[serde(deserialize_with = "super::required_nullable")]
+    pub email: Option<String>,
+}
+
+/// `POST /api/v1/auth/link/account`: creates an account with an invitation. What the invitation has
+/// decided counts, whatever the body says about it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct SignupAccount {
-    /// The id of the account.
-    pub id: String,
-    /// The user name.
+pub struct RegistrationRequest {
+    /// The code of the link.
+    pub code: String,
+    /// The user name, at least five characters.
     pub username: String,
-    /// Whether the account is an administrator.
-    pub admin: bool,
-    /// Whether the account may sign in.
-    pub enabled: bool,
     /// The email address.
     pub email: String,
     /// The name to show.
     pub display_name: String,
-    /// The object id of the profile picture.
-    pub profile_picture_object_id: String,
+    /// The password, at least eight characters.
+    pub password: String,
 }
 
 redacted_debug!(TotpRequest, shown: [], hidden: [code]);
@@ -367,8 +336,6 @@ redacted_debug!(OidcLogoutForm, shown: [], hidden: [logout_token]);
 
 redacted_debug!(SigninRequest, shown: [username, remember_me], hidden: [password]);
 
-redacted_debug!(SignupQuery, shown: [], hidden: [id]);
+redacted_debug!(LinkRequest, shown: [], hidden: [code]);
 
-redacted_debug!(SignupInvitation, shown: [is_admin, username, email, expires], hidden: [id]);
-
-redacted_debug!(SignupRequest, shown: [username, email, display_name], hidden: [invitation, password]);
+redacted_debug!(RegistrationRequest, shown: [username, email, display_name], hidden: [code, password]);
