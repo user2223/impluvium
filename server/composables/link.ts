@@ -26,7 +26,7 @@ export function isInvalidLink(failure: unknown) {
  * What the link behind this code has decided. The code is gone from the
  * address, so after a failure the page has to try again by itself.
  */
-export function useOneTimeLink(code: string) {
+export function useOneTimeLink(code: string, kind: LinkInfo["kind"]) {
   const { t } = useI18n();
   const link = ref<LinkInfo>();
   const problem = ref<string>();
@@ -40,7 +40,8 @@ export function useOneTimeLink(code: string) {
         body: { code },
         timeout: 15000,
       });
-      link.value = body;
+      if (body.kind === kind) link.value = body;
+      else problem.value = t("auth.link.invalid");
     } catch (failure) {
       canRetry.value = !isInvalidLink(failure);
       problem.value = canRetry.value
@@ -52,5 +53,5 @@ export function useOneTimeLink(code: string) {
   return { link, problem, canRetry, open };
 }
 
-/** The name that the sign-in page shows, after somebody has made an account. */
+/** The name that the sign-in page shows, after somebody has used a link. */
 export const useSigninName = () => useState("signin-name", () => "");

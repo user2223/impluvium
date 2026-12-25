@@ -32,6 +32,8 @@ async function browser(address, answer) {
     failureStatus, failureText, readFailure,
     throwAccountLoadError: (error) => { throw error; },
     ref: (value) => ({ value }),
+    reactive: (value) => value,
+    useSigninError: () => async () => 'other',
     computed: (get) => ({ get value() { return get(); } }),
     useState: () => state.signinName,
     useI18n: () => ({ t: (key) => key }),
@@ -60,7 +62,7 @@ const account = { username: 'max.mustermann', displayName: 'Max', email: 'max@ex
 
 test('the registration takes the code out of the address and sends it only in a body', async () => {
   const { context, requests, went, signinName } = await browser('/auth/register#code=c0de', (key) =>
-    key === 'POST /api/v1/auth/link' ? { username: 'max.mustermann', email: null } : undefined);
+    key === 'POST /api/v1/auth/link' ? { kind: 'invitation', username: 'max.mustermann', email: null } : undefined);
   const { fixed, create, explain } = await register(context);
   assert.deepEqual(went.splice(0), [['replace', { path: '/auth/register', hash: '' }]]);
   assert.deepEqual(fixed.value, { username: 'max.mustermann' });
@@ -78,7 +80,7 @@ test('the registration takes the code out of the address and sends it only in a 
 });
 
 test('somebody who may choose the name can choose another one', async () => {
-  const { context } = await browser('/auth/register#code=c0de', () => ({ username: null, email: null }));
+  const { context } = await browser('/auth/register#code=c0de', () => ({ kind: 'invitation', username: null, email: null }));
   const { fixed, explain } = await register(context);
   assert.deepEqual(fixed.value, {});
   assert.equal(explain(refused(409, 'username_taken')), undefined);
@@ -92,6 +94,42 @@ test('an invalid link is final, and any other failure can be tried again with th
   await open();
   assert.deepEqual([link.value, canRetry.value, problem.value], [undefined, false, 'auth.link.invalid']);
   assert.deepEqual(requests, Array(2).fill(['POST /api/v1/auth/link', { code: 'c0de' }]));
+});
+
+test('a link for a new password sets it and leads to the sign-in', async () => {
+  let failure;
+  const { context, requests, went, signinName } = await browser('/auth/reset#code=c0de', (key) => {
+    if (key === 'POST /api/v1/auth/link') return { kind: 'password', username: 'anna.b', email: null };
+    if (failure) throw failure;
+  });
+  const { passwords, submit, error } = await run('pages/auth/reset.vue', context, 'passwords, submit, error');
+  Object.assign(passwords, { password: 'a new password', repeated: 'a typo' });
+  await submit();
+  assert.equal(error.value, 'setup.differentPasswords');
+  passwords.repeated = 'a new password';
+  for (const [refusal, text] of [
+    [refused(400, 'invalid_invite'), 'auth.link.invalid'],
+    [refused(400, 'invalid_request_body', [{ field: 'password', code: 'too_short' }]), 'account.password.tooShort'],
+    [refused(503, 'not_ready'), 'other'],
+  ]) {
+    failure = refusal;
+    await submit();
+    assert.equal(error.value, text);
+  }
+  failure = undefined;
+  went.length = 0;
+  await submit();
+  assert.deepEqual(requests.at(-1), ['POST /api/v1/auth/link/password', { code: 'c0de', password: 'a new password' }]);
+  assert.deepEqual(went, [['push', '/auth/signin']]);
+  assert.equal(signinName.value, 'anna.b');
+});
+
+test('each page takes only links of its kind', async () => {
+  for (const [page, kind] of [['register', 'password'], ['reset', 'invitation']]) {
+    const { context } = await browser(`/auth/${page}#code=c0de`, () => ({ kind, username: 'anna.b', email: null }));
+    const { link, problem, canRetry } = await run(`pages/auth/${page}.vue`, context, 'link, problem, canRetry');
+    assert.deepEqual([link.value, problem.value, canRetry.value], [undefined, 'auth.link.invalid', false]);
+  }
 });
 
 test('an administrator with an old sign-in confirms it before the form opens, and also when it gets too old there', async () => {

@@ -150,9 +150,11 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/users": Route<"GET", "/api/v1/admin/users", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminUserList, undefined>>>;
   "GET /api/v1/admin/users/{id}": Route<"GET", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserAccount, undefined>>>;
   "DELETE /api/v1/admin/users/{id}": Route<"DELETE", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserDeleted, undefined>>>;
+  "POST /api/v1/admin/users/{id}/password-link": Route<"POST", "/api/v1/admin/users/{id}/password-link", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AccountLink, undefined>>>;
   "GET /api/v1/auth": Route<"GET", "/api/v1/auth", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AuthInfo, undefined>>>;
   "POST /api/v1/auth/link": Route<"POST", "/api/v1/auth/link", never, never, RequestBody<"json", S.LinkRequest>, Answer<200, "json", Exclude<S.LinkInfo, undefined>>>;
   "POST /api/v1/auth/link/account": Route<"POST", "/api/v1/auth/link/account", never, never, RequestBody<"json", S.RegistrationRequest>, Answer<204, "empty", never>>;
+  "POST /api/v1/auth/link/password": Route<"POST", "/api/v1/auth/link/password", never, never, RequestBody<"json", S.LinkPasswordRequest>, Answer<204, "empty", never>>;
   "GET /api/v1/auth/mfa": Route<"GET", "/api/v1/auth/mfa", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.MfaMethods, undefined>>>;
   "POST /api/v1/auth/mfa/totp": Route<"POST", "/api/v1/auth/mfa/totp", never, never, RequestBody<"json", S.TotpRequest>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "POST /api/v1/auth/mfa/webauthn/finish": Route<"POST", "/api/v1/auth/mfa/webauthn/finish", never, never, RequestBody<"json", S.WebAuthnAssertion>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
@@ -6621,6 +6623,64 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
+  "POST /api/v1/admin/users/{id}/password-link": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "AccountLink",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/users/{id}/password-link",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": 600,
+      "mfa": "completed",
+      "rights": [
+        "admin:manage"
+      ],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
   "POST /api/v1/auth/link": {
     "answers": [
       {
@@ -6653,7 +6713,7 @@ export const registryRoutes = {
     "path": "/api/v1/auth/link",
     "policy": {
       "access": "public",
-      "reason": "shows the registration page what its link has decided; the code is the secret"
+      "reason": "tells a page what its link is for and has decided; the code is the secret"
     },
     "query": {
       "codec": "url-encoded",
@@ -6706,6 +6766,48 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "RegistrationRequest"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/auth/link/password": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [],
+    "path": "/api/v1/auth/link/password",
+    "policy": {
+      "access": "public",
+      "reason": "sets a new password with a link from an administrator; the code is the secret"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "LinkPasswordRequest"
     },
     "session_cookie": null
   },

@@ -23,6 +23,21 @@
       </div>
     </div>
 
+    <p v-if="problem" role="alert" class="mt-4 text-sm text-red-600">
+      {{ problem }}
+    </p>
+    <OneTimeLink
+      v-if="passwordLink"
+      :key="passwordLink.link"
+      :link="passwordLink.link"
+      class="mt-5"
+      @done="passwordLink = undefined"
+    >
+      {{
+        $t("users.admin.passwordLinkReady", { username: passwordLink.username })
+      }}
+    </OneTimeLink>
+
     <!-- Users Table -->
     <div class="mt-8 flow-root">
       <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
@@ -115,8 +130,16 @@
                     </div>
                   </td>
                   <td
-                    class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6"
+                    class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6 space-x-2"
                   >
+                    <button
+                      v-if="user.id !== currentUser?.id && user.enabled"
+                      type="button"
+                      class="px-2 py-1 rounded bg-zinc-800 text-sm/6 font-semibold text-zinc-300 hover:text-zinc-100"
+                      @click="() => makePasswordLink(user)"
+                    >
+                      {{ $t("users.admin.passwordLink") }}
+                    </button>
                     <button
                       v-if="user.id !== currentUser?.id"
                       class="px-2 py-1 rounded bg-red-900/50 backdrop-blur-sm transition text-sm/6 font-semibold text-red-400 hover:text-red-100 inline-flex gap-x-2 items-center duration-200 hover:scale-105"
@@ -336,6 +359,7 @@
 
 <script setup lang="ts">
 import { useUsers } from "~/composables/users";
+import { failureText, readFailure } from "~/shared/api/error";
 import type { AdminGroups } from "~/shared/api/shapes/AdminGroups";
 import type { AdminUser } from "~/shared/api/shapes/AdminUser";
 import { throwAccountLoadError } from "~/utils/account-load-error";
@@ -353,6 +377,37 @@ const currentUser = useUser();
 
 // Somebody may have used an invitation since the last visit.
 await fetchUsers().catch(throwAccountLoadError);
+
+const { t } = useI18n();
+const { signInAgain } = useRecentSignin();
+const passwordLink = ref<{ link: string; username: string }>();
+const problem = ref<string>();
+const making = ref(false);
+
+/** A link with which somebody who forgot the password chooses a new one. */
+async function makePasswordLink({ id, username }: AdminUser) {
+  if (making.value) return;
+  making.value = true;
+  // Nobody should copy the link of somebody else meanwhile.
+  passwordLink.value = undefined;
+  problem.value = undefined;
+  try {
+    const { body } = await $registryFetch(
+      "POST /api/v1/admin/users/{id}/password-link",
+      { params: { id }, timeout: 15000 },
+    );
+    passwordLink.value = { link: body.link, username };
+  } catch (failure) {
+    const reading = readFailure(failure);
+    if (reading?.kind === "api" && reading.error.code === "forbidden") {
+      await signInAgain();
+    } else {
+      problem.value = failureText(failure, t("errors.unknown"));
+    }
+  } finally {
+    making.value = false;
+  }
+}
 
 const userToDelete = ref<AdminUser>();
 const setUserToDelete = (user: AdminUser) => (userToDelete.value = user);

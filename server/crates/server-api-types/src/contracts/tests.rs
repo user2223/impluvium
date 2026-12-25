@@ -10,11 +10,11 @@ use super::admin_auth::{
     AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList, NewInvitation,
     OidcConfiguration, UsernameClaim,
 };
-use super::admin_users::{AdminUser, AdminUserList, UserDeleted};
+use super::admin_users::{AccountLink, AdminUser, AdminUserList, UserDeleted};
 use super::auth::{
-    AuthInfo, AuthProvider, LinkInfo, LinkRequest, MfaMethod, MfaMethods, OidcCallbackQuery,
-    OidcLogoutForm, OidcLogoutResponse, RegistrationRequest, SigninRequest, SigninResponse,
-    TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
+    AuthInfo, AuthProvider, LinkInfo, LinkKind, LinkPasswordRequest, LinkRequest, MfaMethod,
+    MfaMethods, OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse, RegistrationRequest,
+    SigninRequest, SigninResponse, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
 use super::server::{GeneralSettings, ServerInfo, ServerSettings, StoreSettings};
 use super::token::{
@@ -112,14 +112,14 @@ fn admin_auth_info_has_the_method_names_as_keys_and_omits_a_missing_single_sign_
 }
 
 #[test]
-fn open_invitations_are_listed_without_their_links() {
+fn open_links_are_listed_without_their_address() {
     let list: InvitationList = round_trip(json!([
         {
-            "id": "i1", "isAdmin": true, "username": null, "email": null,
+            "id": "i1", "kind": "invitation", "isAdmin": true, "username": null, "email": null,
             "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
         },
         {
-            "id": "i2", "isAdmin": false, "username": "alice", "email": "a@example.test",
+            "id": "i2", "kind": "password", "isAdmin": false, "username": "alice", "email": "a@example.test",
             "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
         },
     ]));
@@ -132,7 +132,7 @@ fn open_invitations_are_listed_without_their_links() {
 fn an_invitation_has_its_link_only_in_the_answer_to_its_creation() {
     let new = NewInvitation {
         invitation: round_trip(json!({
-            "id": "i1", "isAdmin": true, "username": null, "email": null,
+            "id": "i1", "kind": "invitation", "isAdmin": true, "username": null, "email": null,
             "created": "2030-01-01T03:04:05.006Z", "expires": "2030-01-02T03:04:05.006Z",
         })),
         link: "https://games.example.test/auth/register#code=inv-s3cret".into(),
@@ -281,10 +281,12 @@ fn an_invitation_names_only_what_it_decides() {
         (json!(null), json!(null)),
         (json!("alice"), json!("a@example.test")),
     ] {
-        let info: LinkInfo = round_trip(json!({ "username": username, "email": email }));
+        let info: LinkInfo = round_trip(json!({
+            "kind": "invitation", "username": username, "email": email,
+        }));
         assert_eq!(info.username.is_none(), username.is_null());
     }
-    let undecided = json!({ "username": null });
+    let undecided = json!({ "kind": "invitation", "username": null });
     assert!(serde_json::from_value::<LinkInfo>(undecided).is_err());
 }
 
@@ -297,6 +299,18 @@ fn registration_bodies_round_trip() {
         "displayName": "Alice", "password": "pw-s3cret",
     }));
     assert_redacted(&request, &["inv-s3cret", "pw-s3cret"]);
+}
+
+#[test]
+fn a_link_for_a_new_password_and_the_password_stay_secret() {
+    let link: AccountLink = round_trip(json!({ "link": "u#code=inv-s3cret", "expires": STAMP }));
+    assert_redacted(&link, &["inv-s3cret"]);
+    let info: LinkInfo =
+        round_trip(json!({ "kind": "password", "username": "alice", "email": null }));
+    assert_eq!(info.kind, LinkKind::Password);
+    let password: LinkPasswordRequest =
+        round_trip(json!({ "code": "inv-s3cret", "password": "pw-s3cret" }));
+    assert_redacted(&password, &["inv-s3cret", "pw-s3cret"]);
 }
 
 /// The debug text of `value` shows `[redacted]` and none of the secrets.

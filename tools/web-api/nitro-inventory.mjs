@@ -102,7 +102,7 @@ export async function readNitroInventory(root) {
 
 /** Routes of the Rust server that the inherited server never had. */
 const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}', 'GET /api/v1/events',
-  'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account']);
+  'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account', 'POST /api/v1/auth/link/password', 'POST /api/v1/admin/users/{id}/password-link']);
 
 /** Routes that the Rust server answers in another form than the inherited handler. */
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation']);

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Invitations: links with which somebody creates an account of their own.
+//! Links that an administrator hands out: an invitation, with which somebody
+//! creates an account of their own, or a link for a new password.
 //!
 //! The code in a link is a secret like a password. It is shown once, in the
-//! answer to whoever made the link, and only its hash is stored. The id of an
-//! invitation is no secret: it only names the one to remove.
+//! answer to whoever made the link, and only its hash is stored. The id of a
+//! link is no secret: it only names the one to remove.
 
 use core::fmt;
 use std::net::IpAddr;
@@ -25,11 +26,22 @@ pub struct InvitationTerms {
     pub email: Option<String>,
 }
 
-/// An invitation that nobody has used and that has not run out.
+/// What somebody can do with a link.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenInvitation {
+pub enum LinkPurpose {
+    NewAccount(InvitationTerms),
+    /// Choose a new password for this account.
+    NewPassword {
+        user: UserId,
+        username: String,
+    },
+}
+
+/// A link that nobody has used and that has not run out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenLink {
     pub id: InvitationId,
-    pub terms: InvitationTerms,
+    pub purpose: LinkPurpose,
     pub created: UnixMicros,
     pub expires: UnixMicros,
 }
@@ -41,19 +53,28 @@ pub trait InvitationStore: Send + Sync {
         terms: &'a InvitationTerms,
         code: &'a str,
         lifetime_secs: u32,
-    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>>;
+    ) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>>;
 
-    /// All open invitations, latest first.
-    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>>;
-
-    /// `false` when there is no such invitation.
-    fn remove_invitation(&self, id: InvitationId) -> BoxFuture<'_, Result<bool, StoreError>>;
-
-    /// The open invitation with this code.
-    fn invitation<'a>(
+    /// Adds a link for a new password. It replaces the one that the account
+    /// has.
+    fn add_password_link<'a>(
         &'a self,
+        user: UserId,
         code: &'a str,
-    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>>;
+        lifetime_secs: u32,
+    ) -> BoxFuture<'a, Result<PasswordLink, StoreError>>;
+
+    /// All open links, latest first.
+    fn open_links(&self) -> BoxFuture<'_, Result<Vec<OpenLink>, StoreError>>;
+
+    /// `None` when there is no such link.
+    fn remove_link(
+        &self,
+        id: InvitationId,
+    ) -> BoxFuture<'_, Result<Option<RemovedLink>, StoreError>>;
+
+    /// The open link with this code. One for a disabled account does not count.
+    fn link<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>>;
 
     /// Creates the account and removes the invitation, both or neither. What
     /// the invitation decides comes from its record. `None` when the invitation
@@ -64,6 +85,29 @@ pub trait InvitationStore: Send + Sync {
         account: &'a NewAccount,
         password_hash: &'a str,
     ) -> BoxFuture<'a, Result<Option<UserId>, StoreError>>;
+
+    /// Sets the password and removes the link, both or neither. All sessions of
+    /// the account end. `None` when the link does not count any more.
+    fn set_password_with_link<'a>(
+        &'a self,
+        code: &'a str,
+        password_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<UserId>, StoreError>>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RemovedLink {
+    /// The account that would have got a new password.
+    pub account: Option<UserId>,
+}
+
+/// What became of a link for a new password.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasswordLink {
+    Added(OpenLink),
+    NoAccount,
+    /// Nobody could sign in with the new password.
+    Disabled,
 }
 
 /// Who does something in the administration. A token has no account.
@@ -73,18 +117,18 @@ pub struct Actor {
     pub address: IpAddr,
 }
 
-/// An invitation together with its link.
+/// A link together with its address, which has the code.
 #[derive(Clone, PartialEq, Eq)]
-pub struct NewInvitation {
-    pub invitation: OpenInvitation,
-    pub link: String,
+pub struct NewLink {
+    pub link: OpenLink,
+    pub address: String,
 }
 
-impl fmt::Debug for NewInvitation {
+impl fmt::Debug for NewLink {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
-            .debug_struct("NewInvitation")
-            .field("invitation", &self.invitation)
+            .debug_struct("NewLink")
+            .field("link", &self.link)
             .finish_non_exhaustive()
     }
 }
@@ -97,6 +141,15 @@ pub enum InviteError {
     Unavailable,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordLinkError {
+    NoAccount,
+    Disabled,
+    /// Everybody changes their own password with the current one.
+    OwnAccount,
+    Unavailable,
+}
+
 /// The account that somebody wants to create with an invitation.
 #[derive(Debug, Clone)]
 pub struct Registration {
@@ -106,14 +159,23 @@ pub struct Registration {
     pub address: IpAddr,
 }
 
+/// The password that somebody wants to set with a link.
+#[derive(Debug, Clone)]
+pub struct NewPassword {
+    pub code: TypedPassword,
+    pub password: TypedPassword,
+    pub address: IpAddr,
+}
+
+/// Why a link was not used.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RegistrationError {
+pub enum LinkError {
     /// The code is wrong, has run out or was used. The answer does not say
     /// which.
     InvalidCode,
     /// These fields do not follow the rules.
     Invalid(Vec<AccountField>),
-    /// The invitation stays open.
+    /// Only for a new account. The invitation stays open.
     UsernameTaken,
     TooManyAttempts {
         retry_after_secs: u32,
@@ -129,26 +191,34 @@ pub trait Invitations: Send + Sync {
         terms: InvitationTerms,
         lifetime_secs: u32,
         by: Actor,
-    ) -> BoxFuture<'_, Result<NewInvitation, InviteError>>;
+    ) -> BoxFuture<'_, Result<NewLink, InviteError>>;
 
-    /// All open invitations, latest first.
-    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>>;
-
-    /// `false` when there is no such invitation.
-    fn remove_invitation(
+    /// Makes a link with which somebody else can choose a new password. It
+    /// lasts a day and replaces the one before. Until it is used, nothing
+    /// changes for the account.
+    fn make_password_link(
         &self,
-        id: InvitationId,
+        user: UserId,
         by: Actor,
-    ) -> BoxFuture<'_, Result<bool, StoreError>>;
+    ) -> BoxFuture<'_, Result<NewLink, PasswordLinkError>>;
 
-    /// What an open invitation decides.
-    fn terms(
+    /// All open links, latest first.
+    fn open_links(&self) -> BoxFuture<'_, Result<Vec<OpenLink>, StoreError>>;
+
+    /// `false` when there is no such link.
+    fn remove_link(&self, id: InvitationId, by: Actor) -> BoxFuture<'_, Result<bool, StoreError>>;
+
+    /// What the open link with this code is for.
+    fn purpose(
         &self,
         code: TypedPassword,
-    ) -> BoxFuture<'_, Result<Option<InvitationTerms>, StoreError>>;
+    ) -> BoxFuture<'_, Result<Option<LinkPurpose>, StoreError>>;
 
     /// Creates an account with an invitation.
-    fn register(&self, registration: Registration) -> BoxFuture<'_, Result<(), RegistrationError>>;
+    fn register(&self, registration: Registration) -> BoxFuture<'_, Result<(), LinkError>>;
+
+    /// Sets a password with a link. All sessions of the account end.
+    fn set_password(&self, new: NewPassword) -> BoxFuture<'_, Result<(), LinkError>>;
 }
 
 /// A server without invitations, for tests and the list of routes.
@@ -161,30 +231,35 @@ impl Invitations for NoInvitations {
         _: InvitationTerms,
         _: u32,
         _: Actor,
-    ) -> BoxFuture<'_, Result<NewInvitation, InviteError>> {
+    ) -> BoxFuture<'_, Result<NewLink, InviteError>> {
         Box::pin(async { Err(InviteError::Unavailable) })
     }
 
-    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>> {
-        Box::pin(async { Err(StoreError::Unavailable) })
-    }
-
-    fn remove_invitation(
+    fn make_password_link(
         &self,
-        _: InvitationId,
+        _: UserId,
         _: Actor,
-    ) -> BoxFuture<'_, Result<bool, StoreError>> {
+    ) -> BoxFuture<'_, Result<NewLink, PasswordLinkError>> {
+        Box::pin(async { Err(PasswordLinkError::Unavailable) })
+    }
+
+    fn open_links(&self) -> BoxFuture<'_, Result<Vec<OpenLink>, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 
-    fn terms(
-        &self,
-        _: TypedPassword,
-    ) -> BoxFuture<'_, Result<Option<InvitationTerms>, StoreError>> {
+    fn remove_link(&self, _: InvitationId, _: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 
-    fn register(&self, _: Registration) -> BoxFuture<'_, Result<(), RegistrationError>> {
-        Box::pin(async { Err(RegistrationError::Unavailable) })
+    fn purpose(&self, _: TypedPassword) -> BoxFuture<'_, Result<Option<LinkPurpose>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn register(&self, _: Registration) -> BoxFuture<'_, Result<(), LinkError>> {
+        Box::pin(async { Err(LinkError::Unavailable) })
+    }
+
+    fn set_password(&self, _: NewPassword) -> BoxFuture<'_, Result<(), LinkError>> {
+        Box::pin(async { Err(LinkError::Unavailable) })
     }
 }

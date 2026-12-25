@@ -47,13 +47,12 @@
       >
         <div class="min-w-0 flex-auto">
           <p class="text-sm/6 font-semibold text-zinc-100">
-            {{
-              invitation.isAdmin
-                ? $t("users.admin.simple.adminInvitation")
-                : $t("users.admin.simple.userInvitation")
-            }}
+            {{ title(invitation) }}
           </p>
-          <p class="mt-1 text-xs/5 text-zinc-500">
+          <p
+            v-if="invitation.kind === 'invitation'"
+            class="mt-1 text-xs/5 text-zinc-500"
+          >
             {{
               invitation.username ?? $t("users.admin.simple.noUsernameEnforced")
             }}
@@ -107,6 +106,7 @@
 <script setup lang="ts">
 import { TrashIcon } from "@heroicons/vue/24/solid";
 import { failureStatus, failureText } from "~/shared/api/error";
+import type { Invitation } from "~/shared/api/shapes/Invitation";
 import type { NewInvitation } from "~/shared/api/shapes/NewInvitation";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
@@ -125,6 +125,15 @@ const { body } = await $registryFetch(
   "GET /api/v1/admin/auth/invitation",
 ).catch(throwAccountLoadError);
 const invitations = ref(body);
+
+function title({ kind, isAdmin, username }: Invitation) {
+  if (kind === "password") {
+    return t("users.admin.simple.passwordLink", { username });
+  }
+  return isAdmin
+    ? t("users.admin.simple.adminInvitation")
+    : t("users.admin.simple.userInvitation");
+}
 
 const latest = ref<NewInvitation>();
 const error = ref<string>();

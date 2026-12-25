@@ -145,7 +145,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_auth::routes(invitations))
         .chain(user::routes(accounts))
         .chain(token::routes())
-        .chain(admin_users::routes(accounts))
+        .chain(admin_users::routes(accounts, invitations))
         .chain(admin_game::routes())
         .chain(admin_company::routes())
         .chain(admin_tags::routes())

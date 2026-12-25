@@ -49,7 +49,7 @@ use server_db::{
 };
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::Accounts;
-use server_domain::ports::invitations::Invitations;
+use server_domain::ports::invitations::{Actor, Invitations};
 use server_domain::ports::jobs::JobControl;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
@@ -171,9 +171,26 @@ impl Console {
         address: Option<IpAddr>,
         account: Option<UserId>,
     ) {
+        self.event_between(level, message, address, account, None);
+    }
+
+    /// An administrator did something with a link, perhaps for another account.
+    pub(crate) fn link_event(&self, message: &str, by: Actor, target: Option<UserId>) {
+        self.event_between(Level::Info, message, Some(by.address), by.account, target);
+    }
+
+    fn event_between(
+        &self,
+        level: Level,
+        message: &str,
+        address: Option<IpAddr>,
+        account: Option<UserId>,
+        target: Option<UserId>,
+    ) {
         let values = [
             ("address", address.map(|address| address.to_string())),
             ("account", account.map(|account| account.to_string())),
+            ("target", target.map(|target| target.to_string())),
         ];
         let values = values
             .into_iter()

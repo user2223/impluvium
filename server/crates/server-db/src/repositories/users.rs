@@ -40,6 +40,33 @@ pub(super) async fn end_sessions(
     Ok(())
 }
 
+/// The caller holds the lock of the account.
+pub(super) async fn is_disabled(
+    connection: &mut PgConnection,
+    id: &str,
+) -> Result<bool, StoreError> {
+    sqlx::query_scalar!(
+        r#"SELECT disabled_at IS NOT NULL AS "disabled!" FROM users WHERE id = $1::text::uuid"#,
+        id,
+    )
+    .fetch_one(connection)
+    .await
+    .map_err(failure)
+}
+
+/// Removes the link with which somebody could set a new password. The caller
+/// holds the lock of the account.
+pub(super) async fn remove_password_link(
+    connection: &mut PgConnection,
+    id: &str,
+) -> Result<(), StoreError> {
+    sqlx::query!("DELETE FROM invitations WHERE user_id = $1::text::uuid", id)
+        .execute(connection)
+        .await
+        .map_err(failure)?;
+    Ok(())
+}
+
 pub(super) async fn disable(
     connection: &mut PgConnection,
     id: UserId,
@@ -68,6 +95,7 @@ pub(super) async fn disable(
     .execute(&mut *connection)
     .await
     .map_err(failure)?;
+    remove_password_link(connection, &id).await?;
     end_sessions(connection, &id).await?;
     Ok(change(updated.rows_affected()))
 }

@@ -51,7 +51,7 @@ useHead({
 });
 
 const code = await takeCode();
-const { link, problem, canRetry, open } = useOneTimeLink(code);
+const { link, problem, canRetry, open } = useOneTimeLink(code, "invitation");
 await open();
 
 const fixed = computed(() => {

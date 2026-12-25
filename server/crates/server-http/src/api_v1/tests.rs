@@ -317,7 +317,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 143] = [
+const ROUTES: [(&str, &str, bool); 145] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -379,6 +379,8 @@ const ROUTES: [(&str, &str, bool); 143] = [
     ("POST", "/api/v1/auth/signout", true),
     ("POST", "/api/v1/auth/link", true),
     ("POST", "/api/v1/auth/link/account", true),
+    ("POST", "/api/v1/auth/link/password", true),
+    ("POST", "/api/v1/admin/users/{id}/password-link", false),
     ("GET", "/api/v1/admin/auth", false),
     ("GET", "/api/v1/admin/auth/invitation", false),
     ("POST", "/api/v1/admin/auth/invitation", false),
@@ -465,7 +467,7 @@ const ROUTES: [(&str, &str, bool); 143] = [
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `invitations_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 20] = [
+const HANDLED: [(&str, &str); 22] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -486,6 +488,8 @@ const HANDLED: [(&str, &str); 20] = [
     ("GET", "/api/v1/user/superlevel"),
     ("POST", "/api/v1/auth/link"),
     ("POST", "/api/v1/auth/link/account"),
+    ("POST", "/api/v1/auth/link/password"),
+    ("POST", "/api/v1/admin/users/{id}/password-link"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -503,7 +507,7 @@ type Expected = (
 
 #[test]
 fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
-    let expected: [Expected; 20] = [
+    let expected: [Expected; 21] = [
         (
             "GET",
             "/api/v1",
@@ -661,6 +665,16 @@ fn the_server_and_sign_in_routes_are_registered_with_their_contracts() {
             204,
             "json",
             Some("RegistrationRequest"),
+            None,
+            None,
+        ),
+        (
+            "POST",
+            "/api/v1/auth/link/password",
+            "empty",
+            204,
+            "json",
+            Some("LinkPasswordRequest"),
             None,
             None,
         ),
@@ -1016,7 +1030,7 @@ type AccountExpected = (
 fn the_account_token_and_user_administration_routes_are_registered_with_their_contracts() {
     let id_string: &[(&str, &str)] = &[("id", "string")];
     let id_uuid: &[(&str, &str)] = &[("id", "uuid")];
-    let expected: [AccountExpected; 25] = [
+    let expected: [AccountExpected; 26] = [
         (
             "GET",
             "/api/v1/user",
@@ -1265,6 +1279,16 @@ fn the_account_token_and_user_administration_routes_are_registered_with_their_co
             "none",
             None,
             Some("UserDeleted"),
+            id_string,
+        ),
+        (
+            "POST",
+            "/api/v1/admin/users/{id}/password-link",
+            "json",
+            200,
+            "none",
+            None,
+            Some("AccountLink"),
             id_string,
         ),
     ];
@@ -1975,6 +1999,8 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("GET", "/api/v1/user/superlevel"),
         ("POST", "/api/v1/auth/link"),
         ("POST", "/api/v1/auth/link/account"),
+        ("POST", "/api/v1/auth/link/password"),
+        ("POST", "/api/v1/admin/users/{id}/password-link"),
         // The routes that set the session cookie are forced by it.
         ("GET", "/api/v1/auth/oidc/callback"),
         ("POST", "/api/v1/auth/passkey/start"),

@@ -33,6 +33,17 @@ with the old one.
 
 ## A forgotten password
 
+An administrator makes a link with **Password link** in the list of users and sends it to the person, who then
+chooses a new password. The link works once and lasts one day. It is shown only once, and like an invitation it
+needs a sign-in from the last ten minutes. Until it is used, the old password goes on working. Using it signs
+out all browsers of the account.
+
+A new link replaces the one before. A new password, set in whatever way, and disabling the account end the link
+as well. Open links are listed with the invitations and can be removed there.
+
+Nobody makes such a link for their own account. An administrator who forgot the password asks another one, or
+uses the command below.
+
 Whoever can run commands on the server can give an account a new password:
 
 ```sh

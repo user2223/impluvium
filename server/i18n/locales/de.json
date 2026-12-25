@@ -96,6 +96,11 @@
       "subheader": "Du wurdest auf diesen Server eingeladen. Lege fest, wie du dich anmelden willst.",
       "title": "Erstelle dein impluvium Konto"
     },
+    "reset": {
+      "description": "Für das Konto {username}. Mindestens acht Zeichen. Alle Browser, die mit diesem Konto angemeldet sind, werden abgemeldet.",
+      "submit": "Passwort setzen",
+      "title": "Neues Passwort festlegen"
+    },
     "signin": {
       "externalProvider": "Externer Anbieter",
       "noAccount": "Noch kein Konto? Bitte den Admin, eines für dich zu erstellen.",
@@ -732,6 +737,8 @@
         "unratedNote": "Spiele ohne Alterseinstufung werden für Benutzer in dieser Gruppe ebenfalls ausgeblendet."
       },
       "normalUserLabel": "Normaler Benutzer",
+      "passwordLink": "Passwort-Link",
+      "passwordLinkReady": "Mit diesem Link kann {username} ein neues Passwort festlegen. Er gilt einen Tag.",
       "simple": {
         "adminInvitation": "Admin Einladung",
         "createInvitation": "Einladung erstellen",
@@ -760,6 +767,7 @@
         "noEmailEnforced": "Keine E-Mail erforderlich.",
         "noInvitations": "Keine Einladungen.",
         "noUsernameEnforced": "Kein Nutzername erforderlich.",
+        "passwordLink": "Neues Passwort für {username}",
         "title": "Einfache Authentifizierung",
         "userInvitation": "Benutzereinladung"
       },

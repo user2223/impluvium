@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! `/api/v1/admin/auth`: the sign-in methods and the invitations.
+//! `/api/v1/admin/auth`: the sign-in methods, the invitations and the links for a new password.
 //!
 //! The caller needs the right `admin:manage` and an Administration credential: an administrator's
 //! browser session or a service token. Personal tokens and devices are refused even with that
@@ -17,12 +17,13 @@ use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::admin_auth::{
     AdminAuthInfo, Invitation, InvitationCreate, InvitationDelete, InvitationList, NewInvitation,
 };
+use server_api_types::contracts::auth::LinkKind;
 use server_api_types::time::Timestamp;
 use server_api_types::{ErrorCode, FieldError};
 use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
 use server_domain::ports::UnixMicros;
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, OpenInvitation,
+    Actor, InvitationTerms, Invitations, InviteError, LinkPurpose, OpenLink,
 };
 use server_domain::principal::{Principal, Role};
 use server_domain::record_id::InvitationId;
@@ -53,7 +54,7 @@ pub(super) fn admin() -> Policy {
 }
 
 /// An administrator in the browser who signed in a moment ago.
-fn recent_admin() -> Policy {
+pub(super) fn recent_admin() -> Policy {
     let right = Right::new(ADMIN_RIGHT).expect("the right name is valid");
     Policy::protected(
         Requirement::authenticated()
@@ -153,24 +154,36 @@ async fn info(
     }))
 }
 
-fn time(micros: UnixMicros) -> Timestamp {
+pub(super) fn time(micros: UnixMicros) -> Timestamp {
     Timestamp::from_unix_millis(micros / 1000)
         .or_else(|| Timestamp::from_unix_millis(0))
         .expect("the epoch is in range")
 }
 
-fn listed(invitation: OpenInvitation) -> Invitation {
+fn listed(link: OpenLink) -> Invitation {
+    let (kind, is_admin, username, email) = match link.purpose {
+        LinkPurpose::NewAccount(terms) => (
+            LinkKind::Invitation,
+            terms.role == Role::Admin,
+            terms.username,
+            terms.email,
+        ),
+        LinkPurpose::NewPassword { username, .. } => {
+            (LinkKind::Password, false, Some(username), None)
+        }
+    };
     Invitation {
-        id: invitation.id.to_string(),
-        is_admin: invitation.terms.role == Role::Admin,
-        username: invitation.terms.username,
-        email: invitation.terms.email,
-        created: time(invitation.created),
-        expires: time(invitation.expires),
+        id: link.id.to_string(),
+        kind,
+        is_admin,
+        username,
+        email,
+        created: time(link.created),
+        expires: time(link.expires),
     }
 }
 
-fn actor(principal: &Principal, client: ClientIp) -> Actor {
+pub(super) fn actor(principal: &Principal, client: ClientIp) -> Actor {
     Actor {
         account: match principal {
             Principal::Session(session) => session.account(),
@@ -186,7 +199,7 @@ async fn list(
     (): (),
     (): (),
 ) -> Result<JsonReply<InvitationList>, HttpError> {
-    let invitations = context.state.open_invitations().await;
+    let invitations = context.state.open_links().await;
     let invitations = invitations.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
     Ok(JsonReply(InvitationList(
         invitations.into_iter().map(listed).collect(),
@@ -227,8 +240,8 @@ async fn create(
     let by = actor(context.principal.principal(), context.headers);
     match context.state.invite(terms, lifetime_secs, by).await {
         Ok(new) => Ok(JsonReply(NewInvitation {
-            invitation: listed(new.invitation),
-            link: new.link,
+            invitation: listed(new.link),
+            link: new.address,
         })),
         Err(error) => Err(match error {
             InviteError::Invalid(fields) => invalid_fields(fields),
@@ -247,7 +260,7 @@ async fn delete(
     let not_found = || HttpError::new(ErrorCode::NotFound);
     let id = InvitationId::parse(&body.id).ok_or_else(not_found)?;
     let by = actor(context.principal.principal(), context.headers);
-    let removed = context.state.remove_invitation(id, by).await;
+    let removed = context.state.remove_link(id, by).await;
     if removed.map_err(|_| HttpError::new(ErrorCode::NotReady))? {
         Ok(JsonReply(EmptyObject {}))
     } else {

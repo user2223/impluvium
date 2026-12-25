@@ -11,15 +11,17 @@ use std::sync::Arc;
 use server_api_types::ErrorCode;
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::auth::{
-    AuthInfo, AuthProvider, LinkInfo, LinkRequest, MfaMethods, OidcCallbackQuery, OidcLogoutForm,
-    OidcLogoutResponse, RegistrationRequest, SigninRequest, SigninResponse, SigninResult,
-    TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
+    AuthInfo, AuthProvider, LinkInfo, LinkKind, LinkPasswordRequest, LinkRequest, MfaMethods,
+    OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse, RegistrationRequest, SigninRequest,
+    SigninResponse, SigninResult, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
 use server_domain::policy::{MfaLevel, Policy, Requirement, SessionKind};
 use server_domain::ports::accounts::{
     Accounts, NewAccount, SessionKey, SignInAttempt, SignInError, StartedSession, TypedPassword,
 };
-use server_domain::ports::invitations::{Invitations, Registration, RegistrationError};
+use server_domain::ports::invitations::{
+    Invitations, LinkError, LinkPurpose, NewPassword, Registration,
+};
 use server_domain::principal::Principal;
 
 use super::{JSON_BODY_LIMIT, invalid_fields, limits, public};
@@ -346,7 +348,7 @@ crate::endpoint! {
         reply: JsonReply<LinkInfo>,
         method: Method::Post,
         path: "/api/v1/auth/link",
-        policy: public("shows the registration page what its link has decided; the code is the secret"),
+        policy: public("tells a page what its link is for and has decided; the code is the secret"),
         limits: limits(JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,
@@ -360,15 +362,23 @@ async fn open_link(
     (): (),
     body: LinkRequest,
 ) -> Result<JsonReply<LinkInfo>, HttpError> {
-    let terms = context
+    let purpose = context
         .state
-        .terms(TypedPassword(body.code))
+        .purpose(TypedPassword(body.code))
         .await
         .map_err(|_| HttpError::new(ErrorCode::NotReady))?
         .ok_or_else(|| HttpError::new(ErrorCode::InvalidInvite))?;
-    Ok(JsonReply(LinkInfo {
-        username: terms.username,
-        email: terms.email,
+    Ok(JsonReply(match purpose {
+        LinkPurpose::NewAccount(terms) => LinkInfo {
+            kind: LinkKind::Invitation,
+            username: terms.username,
+            email: terms.email,
+        },
+        LinkPurpose::NewPassword { username, .. } => LinkInfo {
+            kind: LinkKind::Password,
+            username: Some(username),
+            email: None,
+        },
     }))
 }
 
@@ -391,6 +401,18 @@ crate::endpoint! {
     }
 }
 
+fn link_error(error: LinkError) -> HttpError {
+    match error {
+        LinkError::InvalidCode => HttpError::new(ErrorCode::InvalidInvite),
+        LinkError::Invalid(fields) => invalid_fields(fields),
+        LinkError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
+        LinkError::TooManyAttempts { retry_after_secs } => {
+            HttpError::new(ErrorCode::TooManyAttempts).retry_after(retry_after_secs)
+        }
+        LinkError::Unavailable => HttpError::new(ErrorCode::NotReady),
+    }
+}
+
 /// Starts no session: the person signs in afterwards.
 async fn register(
     context: Context<PostAuthLinkAccount>,
@@ -408,18 +430,42 @@ async fn register(
         password: TypedPassword(body.password),
         address: context.headers.address,
     };
-    match context.state.register(registration).await {
-        Ok(()) => Ok(NoContent),
-        Err(error) => Err(match error {
-            RegistrationError::InvalidCode => HttpError::new(ErrorCode::InvalidInvite),
-            RegistrationError::Invalid(fields) => invalid_fields(fields),
-            RegistrationError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
-            RegistrationError::TooManyAttempts { retry_after_secs } => {
-                HttpError::new(ErrorCode::TooManyAttempts).retry_after(retry_after_secs)
-            }
-            RegistrationError::Unavailable => HttpError::new(ErrorCode::NotReady),
-        }),
+    let registered = context.state.register(registration).await;
+    registered.map(|()| NoContent).map_err(link_error)
+}
+
+crate::endpoint! {
+    PostAuthLinkPassword {
+        state: Arc<dyn Invitations>,
+        params: Nothing,
+        query: Nothing,
+        body: JsonBody<LinkPasswordRequest>,
+        headers: ClientAddress,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/auth/link/password",
+        policy: public("sets a new password with a link from an administrator; the code is the secret"),
+        limits: limits(JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
     }
+}
+
+async fn set_password(
+    context: Context<PostAuthLinkPassword>,
+    (): (),
+    (): (),
+    body: LinkPasswordRequest,
+) -> Result<NoContent, HttpError> {
+    let new = NewPassword {
+        code: TypedPassword(body.code),
+        password: TypedPassword(body.password),
+        address: context.headers.address,
+    };
+    let set = context.state.set_password(new).await;
+    set.map(|()| NoContent).map_err(link_error)
 }
 
 pub(super) fn routes(accounts: &State, invitations: &Arc<dyn Invitations>) -> Vec<Route> {
@@ -442,6 +488,10 @@ pub(super) fn routes(accounts: &State, invitations: &Arc<dyn Invitations>) -> Ve
     add(bind::<PostAuthLinkAccount>(
         Arc::clone(invitations),
         register,
+    ));
+    add(bind::<PostAuthLinkPassword>(
+        Arc::clone(invitations),
+        set_password,
     ));
     routes
 }

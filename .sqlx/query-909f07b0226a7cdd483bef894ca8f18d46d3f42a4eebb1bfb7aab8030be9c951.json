@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id::text AS \"id!\", i.admin, i.email, i.user_id::text AS \"user_id?\",\n                    coalesce(u.username, i.username) AS username,\n                    (extract(epoch FROM i.created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM i.expires_at) * 1000000)::bigint AS \"expires!\"\n                FROM invitations i LEFT JOIN users u ON u.id = i.user_id\n                WHERE i.expires_at > now() AND u.disabled_at IS NULL\n                ORDER BY i.created_at DESC, i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "admin"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "username",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "expires!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      false,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "909f07b0226a7cdd483bef894ca8f18d46d3f42a4eebb1bfb7aab8030be9c951"
+}

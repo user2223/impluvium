@@ -52,8 +52,8 @@ const PER_ACCOUNT: (u32, Duration) = (50, Duration::from_secs(18));
 /// so that strangers who try to sign in cannot use them up.
 const CHANGES: (u32, Duration) = (10, Duration::from_secs(90));
 
-/// Attempts to create an account with an invitation. Only a valid code counts,
-/// and only what keeps a password thread busy.
+/// Attempts to use one link. Only a valid code counts, and only what keeps a
+/// password thread busy.
 const REGISTRATIONS: (u32, Duration) = (10, Duration::from_secs(90));
 
 /// The web interface gives up after 15 seconds. It should have an answer by

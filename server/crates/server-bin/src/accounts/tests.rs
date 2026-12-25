@@ -7,8 +7,8 @@ use server_domain::ports::accounts::{
     PasswordLookup, PasswordRecord, PasswordReset, StoredSession,
 };
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, OpenInvitation, Registration,
-    RegistrationError,
+    Actor, InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewPassword,
+    OpenLink, PasswordLink, PasswordLinkError, Registration, RemovedLink,
 };
 use server_domain::principal::Role;
 
@@ -161,10 +161,10 @@ impl AccountStore for FakeStore {
     }
 }
 
-fn open_invitation(terms: InvitationTerms) -> OpenInvitation {
-    OpenInvitation {
+fn open(purpose: LinkPurpose) -> OpenLink {
+    OpenLink {
         id: InvitationId::parse("70000000-0000-0000-0000-000000000001").unwrap(),
-        terms,
+        purpose,
         created: 0,
         expires: 1,
     }
@@ -176,33 +176,64 @@ impl InvitationStore for FakeStore {
         terms: &'a InvitationTerms,
         code: &'a str,
         lifetime_secs: u32,
-    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>> {
+    ) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>> {
         locked(&self.tokens).push((code.to_owned(), lifetime_secs));
         let taken = terms.username.as_deref() == Some("taken");
-        let made = (!taken).then(|| open_invitation(terms.clone()));
+        let made = (!taken).then(|| open(LinkPurpose::NewAccount(terms.clone())));
         Box::pin(async move { Ok(made) })
     }
 
-    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>> {
+    fn add_password_link<'a>(
+        &'a self,
+        user: UserId,
+        code: &'a str,
+        lifetime_secs: u32,
+    ) -> BoxFuture<'a, Result<PasswordLink, StoreError>> {
+        locked(&self.tokens).push((code.to_owned(), lifetime_secs));
+        let purpose = LinkPurpose::NewPassword {
+            user,
+            username: "anna.b".into(),
+        };
+        Box::pin(async move { Ok(PasswordLink::Added(open(purpose))) })
+    }
+
+    fn open_links(&self) -> BoxFuture<'_, Result<Vec<OpenLink>, StoreError>> {
         Box::pin(async { Ok(Vec::new()) })
     }
 
-    fn remove_invitation(&self, _: InvitationId) -> BoxFuture<'_, Result<bool, StoreError>> {
-        Box::pin(async { Ok(true) })
+    fn remove_link(
+        &self,
+        _: InvitationId,
+    ) -> BoxFuture<'_, Result<Option<RemovedLink>, StoreError>> {
+        Box::pin(async { Ok(None) })
     }
 
-    /// The code `valid` fixes the name `max.mustermann`.
-    fn invitation<'a>(
+    /// `valid` is an invitation for `max.mustermann`, `forgotten` a link for a
+    /// new password.
+    fn link<'a>(&'a self, code: &'a str) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>> {
+        let purpose = match code {
+            "valid" => Some(LinkPurpose::NewAccount(InvitationTerms {
+                role: Role::User,
+                username: Some("max.mustermann".into()),
+                email: None,
+            })),
+            "forgotten" => Some(LinkPurpose::NewPassword {
+                user: user(),
+                username: "anna.b".into(),
+            }),
+            _ => None,
+        };
+        Box::pin(async move { Ok(purpose.map(open)) })
+    }
+
+    fn set_password_with_link<'a>(
         &'a self,
         code: &'a str,
-    ) -> BoxFuture<'a, Result<Option<OpenInvitation>, StoreError>> {
-        let terms = InvitationTerms {
-            role: Role::User,
-            username: Some("max.mustermann".into()),
-            email: None,
-        };
-        let found = (code == "valid").then(|| open_invitation(terms));
-        Box::pin(async move { Ok(found) })
+        password_hash: &'a str,
+    ) -> BoxFuture<'a, Result<Option<UserId>, StoreError>> {
+        assert!(code == "forgotten" && password_hash.starts_with("$argon2id$"));
+        let answer = locked(&self.created).pop_front();
+        Box::pin(async move { answer.unwrap_or(Ok(Some(user()))) })
     }
 
     fn create_invited_account<'a>(
@@ -699,7 +730,7 @@ fn an_invitation_follows_the_rules_for_accounts_and_lasts_a_year_at_most() {
             assert_eq!(stored, expected);
             assert_eq!(code.len(), 64);
             let link = format!("https://app.example.test/auth/register#code={code}");
-            assert_eq!(made.link, link);
+            assert_eq!(made.address, link);
             assert!(!format!("{made:?}").contains(&code));
         }
         let taken = InvitationTerms {
@@ -718,13 +749,11 @@ fn an_account_gets_what_its_invitation_decides() {
     run(async {
         let service = service(&store).await;
         for (registration, expected) in [
-            (
-                guest("other", "someone", RIGHT),
-                RegistrationError::InvalidCode,
-            ),
+            (guest("other", "someone", RIGHT), LinkError::InvalidCode),
+            (guest("forgotten", "someone", RIGHT), LinkError::InvalidCode),
             (
                 guest("valid", "someone", "1234567"),
-                RegistrationError::Invalid(vec![AccountField::Password]),
+                LinkError::Invalid(vec![AccountField::Password]),
             ),
         ] {
             assert_eq!(service.register(registration).await, Err(expected));
@@ -738,12 +767,9 @@ fn an_account_gets_what_its_invitation_decides() {
         assert_eq!(account.email, "max@example.test");
 
         for (answer, expected) in [
-            (Ok(None), RegistrationError::InvalidCode),
-            (Err(StoreError::Duplicate), RegistrationError::UsernameTaken),
-            (
-                Err(StoreError::OutcomeUnknown),
-                RegistrationError::Unavailable,
-            ),
+            (Ok(None), LinkError::InvalidCode),
+            (Err(StoreError::Duplicate), LinkError::UsernameTaken),
+            (Err(StoreError::OutcomeUnknown), LinkError::Unavailable),
         ] {
             locked(&store.created).push_back(answer);
             let refused = service.register(guest("valid", "", RIGHT)).await;
@@ -764,7 +790,7 @@ fn one_invitation_cannot_keep_the_password_threads_busy() {
             }
         }
         // Hashing is slow, so all attempts but one are taken directly.
-        let invitation = store.invitation("valid").await.unwrap().unwrap().id;
+        let invitation = store.link("valid").await.unwrap().unwrap().id;
         for _ in 1..REGISTRATIONS.0 {
             let taken = locked(&service.0.registrations).take(invitation, Instant::now());
             assert_eq!(taken, Ok(()));
@@ -772,8 +798,59 @@ fn one_invitation_cannot_keep_the_password_threads_busy() {
         assert_eq!(service.register(guest("valid", "", RIGHT)).await, Ok(()));
         let refused = service.register(guest("valid", "", RIGHT)).await;
         assert!(
-            matches!(refused, Err(RegistrationError::TooManyAttempts { .. })),
+            matches!(refused, Err(LinkError::TooManyAttempts { .. })),
             "{refused:?}"
         );
+    });
+}
+
+#[test]
+fn an_administrator_makes_a_link_for_the_password_of_somebody_else() {
+    let store = Arc::new(FakeStore::default());
+    let other = UserId::parse("10000000-0000-0000-0000-000000000002").unwrap();
+    let by = |account| Actor {
+        account,
+        address: HOME.into(),
+    };
+    run(async {
+        let service = service(&store).await;
+        for account in [Some(user()), None] {
+            let refused = service.make_password_link(user(), by(account)).await;
+            assert_eq!(refused, Err(PasswordLinkError::OwnAccount));
+        }
+        assert!(locked(&store.tokens).is_empty());
+        let made = service.make_password_link(user(), by(Some(other))).await;
+        let made = made.unwrap();
+        let (code, lifetime) = locked(&store.tokens).pop().unwrap();
+        assert_eq!((code.len(), lifetime), (64, 86_400));
+        let link = format!("https://app.example.test/auth/reset#code={code}");
+        assert_eq!(made.address, link);
+    });
+}
+
+#[test]
+fn a_link_sets_a_password_that_follows_the_rules() {
+    let store = Arc::new(FakeStore::default());
+    let new = |code: &str, password: &str| NewPassword {
+        code: TypedPassword(code.into()),
+        password: TypedPassword(password.into()),
+        address: HOME.into(),
+    };
+    run(async {
+        let service = service(&store).await;
+        let short = LinkError::Invalid(vec![AccountField::Password]);
+        for (code, password, expected) in [
+            ("other", RIGHT, LinkError::InvalidCode),
+            ("valid", RIGHT, LinkError::InvalidCode),
+            ("forgotten", "1234567", short),
+        ] {
+            let refused = service.set_password(new(code, password)).await;
+            assert_eq!(refused, Err(expected), "{code}");
+        }
+        assert_eq!(service.set_password(new("forgotten", RIGHT)).await, Ok(()));
+        // Somebody else was faster.
+        locked(&store.created).push_back(Ok(None));
+        let refused = service.set_password(new("forgotten", RIGHT)).await;
+        assert_eq!(refused, Err(LinkError::InvalidCode));
     });
 }

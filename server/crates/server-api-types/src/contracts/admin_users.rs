@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::auth::AuthProvider;
+use crate::time::Timestamp;
 
 /// A sign-in method linked to an account, as the account list shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -41,6 +42,18 @@ pub struct AdminUser {
 /// `GET /api/v1/admin/users`: all accounts, ordered by user name; the body is the bare array.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AdminUserList(pub Vec<AdminUser>);
+
+/// `POST /api/v1/admin/users/:id/password-link`: a link with which the person chooses a new
+/// password. This is the only answer that has it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AccountLink {
+    /// The address of the page, with the code after the `#`.
+    pub link: String,
+    /// When the link runs out.
+    pub expires: Timestamp,
+}
+
+redacted_debug!(AccountLink, shown: [expires], hidden: [link]);
 
 /// `DELETE /api/v1/admin/users/:id`: the answer to a removed account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

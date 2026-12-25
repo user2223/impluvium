@@ -85,6 +85,11 @@
     "message": "This username is already taken."
   },
   {
+    "code": "own_account",
+    "status": 409,
+    "message": "This is not possible for your own account."
+  },
+  {
     "code": "unsupported_media_type",
     "status": 415,
     "message": "The content type of the request is not supported."

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Invitations and the list of accounts over HTTP.
+//! Invitations and links for a new password over HTTP.
 
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -12,16 +12,17 @@ use server_api_types::time::Timestamp;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{AccountField, TypedPassword};
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, NewInvitation, OpenInvitation, Registration,
-    RegistrationError,
+    Actor, InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewLink, NewPassword,
+    OpenLink, PasswordLinkError, Registration,
 };
-use server_domain::record_id::InvitationId;
+use server_domain::record_id::{InvitationId, UserId};
 
 use super::*;
 
 const INVITATIONS: &str = "/api/v1/admin/auth/invitation";
 const LINK: &str = "/api/v1/auth/link";
 const REGISTER: &str = "/api/v1/auth/link/account";
+const SET_PASSWORD: &str = "/api/v1/auth/link/password";
 const INVITATION: &str = "70000000-0000-0000-0000-000000000001";
 
 fn terms() -> InvitationTerms {
@@ -32,10 +33,17 @@ fn terms() -> InvitationTerms {
     }
 }
 
-fn invitation(terms: InvitationTerms) -> OpenInvitation {
-    OpenInvitation {
+fn new_password() -> LinkPurpose {
+    LinkPurpose::NewPassword {
+        user: UserId::parse(ID).unwrap(),
+        username: "anna.b".into(),
+    }
+}
+
+fn open(purpose: LinkPurpose) -> OpenLink {
+    OpenLink {
         id: InvitationId::parse(INVITATION).unwrap(),
-        terms,
+        purpose,
         created: 1_767_323_045_678_901,
         expires: 1_767_323_046_000_000,
     }
@@ -45,7 +53,8 @@ fn invitation(terms: InvitationTerms) -> OpenInvitation {
 #[derive(Default)]
 struct FakeInvitations {
     refusal: Option<InviteError>,
-    registration: Option<RegistrationError>,
+    password_link: Option<PasswordLinkError>,
+    used: Option<LinkError>,
     asked: Mutex<Vec<(InvitationTerms, u32, Actor)>>,
     seen: Mutex<Vec<String>>,
 }
@@ -56,12 +65,12 @@ impl Invitations for FakeInvitations {
         terms: InvitationTerms,
         lifetime_secs: u32,
         by: Actor,
-    ) -> BoxFuture<'_, Result<NewInvitation, InviteError>> {
+    ) -> BoxFuture<'_, Result<NewLink, InviteError>> {
         let answer = self.refusal.clone().map_or_else(
             || {
-                Ok(NewInvitation {
-                    invitation: invitation(terms.clone()),
-                    link: "https://app.example.test/auth/register#code=c0de".into(),
+                Ok(NewLink {
+                    link: open(LinkPurpose::NewAccount(terms.clone())),
+                    address: "https://app.example.test/auth/register#code=c0de".into(),
                 })
             },
             Err,
@@ -70,27 +79,44 @@ impl Invitations for FakeInvitations {
         Box::pin(async move { answer })
     }
 
-    fn open_invitations(&self) -> BoxFuture<'_, Result<Vec<OpenInvitation>, StoreError>> {
-        Box::pin(async { Ok(vec![invitation(terms())]) })
+    fn make_password_link(
+        &self,
+        user: UserId,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<NewLink, PasswordLinkError>> {
+        assert_eq!(user.to_string(), ID);
+        assert_eq!(by.address, IpAddr::from([192, 0, 2, 1]));
+        let made = NewLink {
+            link: open(new_password()),
+            address: "https://app.example.test/auth/reset#code=c0de".into(),
+        };
+        let answer = self.password_link.map_or(Ok(made), Err);
+        Box::pin(async move { answer })
     }
 
-    fn remove_invitation(
-        &self,
-        id: InvitationId,
-        by: Actor,
-    ) -> BoxFuture<'_, Result<bool, StoreError>> {
+    fn open_links(&self) -> BoxFuture<'_, Result<Vec<OpenLink>, StoreError>> {
+        let links = [LinkPurpose::NewAccount(terms()), new_password()];
+        Box::pin(async { Ok(links.map(open).to_vec()) })
+    }
+
+    fn remove_link(&self, id: InvitationId, by: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {
         assert_eq!(by.address, IpAddr::from([192, 0, 2, 1]));
         Box::pin(async move { Ok(id.to_string() == INVITATION) })
     }
 
-    fn terms(
+    fn purpose(
         &self,
         code: TypedPassword,
-    ) -> BoxFuture<'_, Result<Option<InvitationTerms>, StoreError>> {
-        Box::pin(async move { Ok((code.0 == "c0de").then(terms)) })
+    ) -> BoxFuture<'_, Result<Option<LinkPurpose>, StoreError>> {
+        let purpose = match code.0.as_str() {
+            "c0de" => Some(LinkPurpose::NewAccount(terms())),
+            "forgotten" => Some(new_password()),
+            _ => None,
+        };
+        Box::pin(async move { Ok(purpose) })
     }
 
-    fn register(&self, registration: Registration) -> BoxFuture<'_, Result<(), RegistrationError>> {
+    fn register(&self, registration: Registration) -> BoxFuture<'_, Result<(), LinkError>> {
         let Registration {
             code,
             account,
@@ -101,7 +127,14 @@ impl Invitations for FakeInvitations {
             "{} {} {} {} {} {address}",
             code.0, account.username, account.email, account.display_name, password.0
         ));
-        let answer = self.registration.clone().map_or(Ok(()), Err);
+        let answer = self.used.clone().map_or(Ok(()), Err);
+        Box::pin(async move { answer })
+    }
+
+    fn set_password(&self, new: NewPassword) -> BoxFuture<'_, Result<(), LinkError>> {
+        let seen = format!("{} {} {}", new.code.0, new.password.0, new.address);
+        self.seen.lock().unwrap().push(seen);
+        let answer = self.used.clone().map_or(Ok(()), Err);
         Box::pin(async move { answer })
     }
 }
@@ -153,7 +186,7 @@ fn an_administrator_makes_an_invitation_and_sees_its_link_once() {
     let invitations = Arc::new(FakeInvitations::default());
     let app = app(&invitations);
     let listed = json!({
-        "id": INVITATION, "isAdmin": true, "username": "max.mustermann", "email": null,
+        "id": INVITATION, "kind": "invitation", "isAdmin": true, "username": "max.mustermann", "email": null,
         "created": "2026-01-02T03:04:05.678Z", "expires": "2026-01-02T03:04:06.000Z",
     });
     let body = json!({
@@ -168,7 +201,11 @@ fn an_administrator_makes_an_invitation_and_sees_its_link_once() {
     assert_eq!(by.address, IpAddr::from([192, 0, 2, 1]));
 
     let list = ask(&app, "GET", INVITATIONS, Some(cookie("admin")), &json!({}));
-    assert_eq!(list, (200, json!([listed])));
+    let password = json!({
+        "id": INVITATION, "kind": "password", "isAdmin": false, "username": "anna.b", "email": null,
+        "created": "2026-01-02T03:04:05.678Z", "expires": "2026-01-02T03:04:06.000Z",
+    });
+    assert_eq!(list, (200, json!([listed, password])));
 
     // Without a choice the new account is an ordinary one.
     let body = json!({ "expires": in_seconds(60) });
@@ -276,7 +313,7 @@ fn a_code_shows_what_is_decided_and_creates_an_account() {
     let invitations = Arc::new(FakeInvitations::default());
     let router = app(&invitations);
     let shown = ask(&router, "POST", LINK, None, &json!({ "code": "c0de" }));
-    let decided = json!({ "username": "max.mustermann", "email": null });
+    let decided = json!({ "kind": "invitation", "username": "max.mustermann", "email": null });
     assert_eq!(shown, (200, decided));
     let (status, wrong) = ask(&router, "POST", LINK, None, &json!({ "code": "other" }));
     assert_eq!((status, &wrong["code"]), (400, &json!("invalid_invite")));
@@ -294,25 +331,73 @@ fn a_code_shows_what_is_decided_and_creates_an_account() {
         ["c0de someone max@example.test Max a long password 192.0.2.1"]
     );
 
-    let limited = RegistrationError::TooManyAttempts {
+    let password = json!({ "code": "forgotten", "password": "a new password" });
+    let limited = LinkError::TooManyAttempts {
         retry_after_secs: 90,
     };
     for (error, status, code) in [
-        (RegistrationError::InvalidCode, 400, "invalid_invite"),
+        (LinkError::InvalidCode, 400, "invalid_invite"),
         (
-            RegistrationError::Invalid(vec![AccountField::Password]),
+            LinkError::Invalid(vec![AccountField::Password]),
             400,
             "invalid_request_body",
         ),
-        (RegistrationError::UsernameTaken, 409, "username_taken"),
+        (LinkError::UsernameTaken, 409, "username_taken"),
         (limited, 429, "too_many_attempts"),
-        (RegistrationError::Unavailable, 503, "not_ready"),
+        (LinkError::Unavailable, 503, "not_ready"),
     ] {
         let app = app(&Arc::new(FakeInvitations {
-            registration: Some(error),
+            used: Some(error),
             ..FakeInvitations::default()
         }));
-        let (got, answer) = ask(&app, "POST", REGISTER, None, &body);
+        for (path, body) in [(REGISTER, &body), (SET_PASSWORD, &password)] {
+            let (got, answer) = ask(&app, "POST", path, None, body);
+            assert_eq!((got, &answer["code"]), (status, &json!(code)), "{path}");
+        }
+    }
+}
+
+#[test]
+fn a_link_for_a_new_password_is_made_for_somebody_else_and_shown_once() {
+    let router = app(&Arc::new(FakeInvitations::default()));
+    let path = format!("/api/v1/admin/users/{ID}/password-link");
+    let made = ask(&router, "POST", &path, Some(cookie("admin")), &json!({}));
+    let expected = json!({
+        "link": "https://app.example.test/auth/reset#code=c0de", "expires": "2026-01-02T03:04:06.000Z",
+    });
+    assert_eq!(made, (200, expected));
+    for credential in [cookie("old-admin"), bearer("tok-admin"), cookie("user")] {
+        assert_eq!(
+            ask(&router, "POST", &path, Some(credential), &json!({})).0,
+            403
+        );
+    }
+
+    for (refusal, status, code) in [
+        (PasswordLinkError::NoAccount, 404, "not_found"),
+        (PasswordLinkError::Disabled, 403, "account_disabled"),
+        (PasswordLinkError::OwnAccount, 409, "own_account"),
+        (PasswordLinkError::Unavailable, 503, "not_ready"),
+    ] {
+        let app = app(&Arc::new(FakeInvitations {
+            password_link: Some(refusal),
+            ..FakeInvitations::default()
+        }));
+        let (got, answer) = ask(&app, "POST", &path, Some(cookie("admin")), &json!({}));
         assert_eq!((got, &answer["code"]), (status, &json!(code)));
     }
+}
+
+#[test]
+fn a_link_for_a_new_password_names_the_account_and_sets_the_password() {
+    let invitations = Arc::new(FakeInvitations::default());
+    let app = app(&invitations);
+    let shown = ask(&app, "POST", LINK, None, &json!({ "code": "forgotten" }));
+    let info = json!({ "kind": "password", "username": "anna.b", "email": null });
+    assert_eq!(shown, (200, info));
+    let body = json!({ "code": "forgotten", "password": "a new password" });
+    let set = ask(&app, "POST", SET_PASSWORD, None, &body);
+    assert_eq!(set, (204, Value::Null));
+    let seen = invitations.seen.lock().unwrap();
+    assert_eq!(*seen, ["forgotten a new password 192.0.2.1"]);
 }

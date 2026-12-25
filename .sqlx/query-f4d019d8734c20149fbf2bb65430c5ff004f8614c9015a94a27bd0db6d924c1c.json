@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id::text AS \"id!\", admin, username, email,\n                    (extract(epoch FROM created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires!\"\n                FROM invitations\n                WHERE code_hash = $1 AND user_id IS NULL AND expires_at > now()",
+  "query": "INSERT INTO invitations (id, code_hash, user_id, expires_at)\n                SELECT gen_random_uuid(), $1, id, now() + $3::bigint * interval '1 second'\n                FROM users WHERE id = $2::text::uuid\n                RETURNING id::text AS \"id!\", admin, email, user_id::text AS \"user_id?\",\n                    (SELECT u.username FROM users u WHERE u.id = user_id) AS username,\n                    (extract(epoch FROM created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires!\"",
   "describe": {
     "columns": [
       {
@@ -22,17 +22,6 @@
       },
       {
         "ordinal": 2,
-        "name": "username",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "invitations",
-            "name": "username"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -43,13 +32,25 @@
         }
       },
       {
+        "ordinal": 3,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 4,
+        "name": "username",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "created!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -57,17 +58,20 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea"
+        "Bytea",
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
       null,
       false,
       true,
-      true,
+      null,
+      null,
       null,
       null
     ]
   },
-  "hash": "5a7c7396669b42e9111ee17c97df38f0778926a7ae70f439f1da925aabb78db8"
+  "hash": "f4d019d8734c20149fbf2bb65430c5ff004f8614c9015a94a27bd0db6d924c1c"
 }

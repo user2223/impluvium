@@ -120,7 +120,8 @@ async fn is_current(
 }
 
 /// Stores a password and ends all sessions, also the sign-ins under way, which
-/// find another revision. The caller holds the lock of the account.
+/// find another revision. A link for a new password ends as well. The caller
+/// holds the lock of the account.
 pub(super) async fn replace_password(
     connection: &mut PgConnection,
     user: &str,
@@ -137,6 +138,7 @@ pub(super) async fn replace_password(
     .execute(&mut *connection)
     .await
     .map_err(failure)?;
+    users::remove_password_link(connection, user).await?;
     users::end_sessions(connection, user).await
 }
 
@@ -441,6 +443,10 @@ impl SessionCleanup for Database {
     fn remove_ended_sessions(&self) -> BoxFuture<'_, Result<u64, StoreError>> {
         Box::pin(async move {
             let mut transaction = self.begin_write().await?;
+            sqlx::query!("DELETE FROM invitations WHERE expires_at <= now()")
+                .execute(&mut *transaction.transaction)
+                .await
+                .map_err(failure)?;
             let removed = sqlx::query!(
                 "DELETE FROM sessions
                 WHERE revoked_at IS NOT NULL OR idle_expires_at <= now() OR expires_at <= now()"
@@ -448,10 +454,6 @@ impl SessionCleanup for Database {
             .execute(&mut *transaction.transaction)
             .await
             .map_err(failure)?;
-            sqlx::query!("DELETE FROM invitations WHERE expires_at <= now()")
-                .execute(&mut *transaction.transaction)
-                .await
-                .map_err(failure)?;
             transaction.commit().await?;
             Ok(removed.rows_affected())
         })

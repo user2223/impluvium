@@ -100,6 +100,8 @@ error_codes! {
     InvalidInvite => ("invalid_invite", 400, "The invitation is invalid or no longer valid."),
     /// The username belongs to another account.
     UsernameTaken => ("username_taken", 409, "This username is already taken."),
+    /// The action is for the accounts of others.
+    OwnAccount => ("own_account", 409, "This is not possible for your own account."),
     /// The content type of the body is missing or not supported.
     UnsupportedMediaType => ("unsupported_media_type", 415, "The content type of the request is not supported."),
     /// The body exceeds the limit of the endpoint.

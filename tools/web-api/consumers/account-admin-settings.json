@@ -28,6 +28,7 @@
     "server/pages/auth/mfa/totp.vue",
     "server/pages/auth/mfa/webauthn.vue",
     "server/pages/auth/register.vue",
+    "server/pages/auth/reset.vue",
     "server/pages/auth/signin.vue",
     "server/pages/mfa/setup/totp.vue",
     "server/pages/mfa/setup/webauthn.vue",

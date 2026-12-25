@@ -22,6 +22,7 @@ export const errorCodes = [
   { code: "invite_id_required", status: 400 },
   { code: "invalid_invite", status: 400 },
   { code: "username_taken", status: 409 },
+  { code: "own_account", status: 409 },
   { code: "unsupported_media_type", status: 415 },
   { code: "payload_too_large", status: 413 },
   { code: "invalid_credentials", status: 401 },

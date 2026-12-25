@@ -300,10 +300,22 @@ pub struct LinkRequest {
     pub code: String,
 }
 
-/// What a link has decided already.
+/// What somebody can do with a link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkKind {
+    /// Create an account.
+    Invitation,
+    /// Choose a new password for an account.
+    Password,
+}
+
+/// What a link is for, and what it has decided already.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct LinkInfo {
-    /// The user name of the new account; `null` when the person chooses.
+    /// What the link is for.
+    pub kind: LinkKind,
+    /// The user name of the account; `null` when the person chooses it for a new one.
     #[serde(deserialize_with = "super::required_nullable")]
     pub username: Option<String>,
     /// The email address of the new account; `null` when the person chooses.
@@ -328,6 +340,16 @@ pub struct RegistrationRequest {
     pub password: String,
 }
 
+/// `POST /api/v1/auth/link/password`: sets a new password with a link. All sessions of the account
+/// end.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct LinkPasswordRequest {
+    /// The code of the link.
+    pub code: String,
+    /// The new password, at least eight characters.
+    pub password: String,
+}
+
 redacted_debug!(TotpRequest, shown: [], hidden: [code]);
 
 redacted_debug!(OidcCallbackQuery, shown: [], hidden: [code, state]);
@@ -337,5 +359,7 @@ redacted_debug!(OidcLogoutForm, shown: [], hidden: [logout_token]);
 redacted_debug!(SigninRequest, shown: [username, remember_me], hidden: [password]);
 
 redacted_debug!(LinkRequest, shown: [], hidden: [code]);
+
+redacted_debug!(LinkPasswordRequest, shown: [], hidden: [code, password]);
 
 redacted_debug!(RegistrationRequest, shown: [username, email, display_name], hidden: [code, password]);

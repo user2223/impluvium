@@ -88,7 +88,7 @@ record_ids! {
     UserId,
     /// A background job.
     JobId,
-    /// An invitation.
+    /// An invitation, or a link for a new password.
     InvitationId,
 }
 

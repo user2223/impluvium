@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::auth::LinkKind;
 use crate::time::Timestamp;
 
 /// `GET /api/v1/admin/auth`: which sign-in methods are on.
@@ -58,15 +59,19 @@ pub enum UsernameClaim {
     Sub,
 }
 
-/// An open invitation. Its link is only in the answer to its creation.
+/// An open invitation, or an open link for a new password. The link itself is only in the answer
+/// to its creation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Invitation {
-    /// Names the invitation to remove. It opens nothing.
+    /// Names the link to remove. It opens nothing.
     pub id: String,
+    /// What the link is for.
+    pub kind: LinkKind,
     /// Whether the new account becomes an administrator.
     pub is_admin: bool,
-    /// The user name the invitation fixes; `null` when the invitee chooses.
+    /// The user name the invitation fixes; `null` when the invitee chooses. For a new password the
+    /// name of the account.
     #[serde(deserialize_with = "super::required_nullable")]
     pub username: Option<String>,
     /// The email address the invitation fixes; `null` when the invitee chooses.
@@ -78,8 +83,7 @@ pub struct Invitation {
     pub expires: Timestamp,
 }
 
-/// `GET /api/v1/admin/auth/invitation`: all open invitations, latest first; the body is the bare
-/// array.
+/// `GET /api/v1/admin/auth/invitation`: all open links, latest first; the body is the bare array.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct InvitationList(pub Vec<Invitation>);
 
@@ -114,10 +118,10 @@ pub struct NewInvitation {
 
 redacted_debug!(NewInvitation, shown: [invitation], hidden: [link]);
 
-/// `DELETE /api/v1/admin/auth/invitation`: the invitation to remove. The answer is `{}`.
+/// `DELETE /api/v1/admin/auth/invitation`: the link to remove. The answer is `{}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationDelete {
-    /// The id of the invitation.
+    /// The id of the link.
     pub id: String,
 }

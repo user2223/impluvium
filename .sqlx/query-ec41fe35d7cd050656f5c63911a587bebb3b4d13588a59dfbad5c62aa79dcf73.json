@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO invitations (id, code_hash, admin, username, email, expires_at)\n                SELECT gen_random_uuid(), $1, $2, $3, $4, now() + $5::bigint * interval '1 second'\n                WHERE NOT EXISTS (\n                    SELECT 1 FROM users WHERE username_normalized = lower(normalize($3, NFC)))\n                RETURNING id::text AS \"id!\", admin, username, email,\n                    (extract(epoch FROM created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires!\"",
+  "query": "SELECT i.id::text AS \"id!\", i.admin, i.email, i.user_id::text AS \"user_id?\",\n                    coalesce(u.username, i.username) AS username,\n                    (extract(epoch FROM i.created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM i.expires_at) * 1000000)::bigint AS \"expires!\"\n                FROM invitations i LEFT JOIN users u ON u.id = i.user_id\n                WHERE i.code_hash = $1 AND i.expires_at > now() AND u.disabled_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -22,17 +22,6 @@
       },
       {
         "ordinal": 2,
-        "name": "username",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "invitations",
-            "name": "username"
-          }
-        }
-      },
-      {
-        "ordinal": 3,
         "name": "email",
         "type_info": "Text",
         "origin": {
@@ -43,13 +32,25 @@
         }
       },
       {
+        "ordinal": 3,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 4,
+        "name": "username",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "created!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -57,21 +58,18 @@
     ],
     "parameters": {
       "Left": [
-        "Bytea",
-        "Bool",
-        "Text",
-        "Text",
-        "Int8"
+        "Bytea"
       ]
     },
     "nullable": [
       null,
       false,
       true,
-      true,
+      null,
+      null,
       null,
       null
     ]
   },
-  "hash": "cff4b47141411d7b8ac16b25734f21f285af5675d28d208f88781184bc7de5e8"
+  "hash": "ec41fe35d7cd050656f5c63911a587bebb3b4d13588a59dfbad5c62aa79dcf73"
 }

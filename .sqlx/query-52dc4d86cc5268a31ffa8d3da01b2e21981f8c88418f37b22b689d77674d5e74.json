@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id::text AS \"id!\", admin, username, email,\n                    (extract(epoch FROM created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires!\"\n                FROM invitations WHERE user_id IS NULL AND expires_at > now()\n                ORDER BY created_at DESC, id",
+  "query": "INSERT INTO invitations (id, code_hash, admin, username, email, expires_at)\n                SELECT gen_random_uuid(), $1, $2, $3, $4, now() + $5::bigint * interval '1 second'\n                WHERE NOT EXISTS (\n                    SELECT 1 FROM users WHERE username_normalized = lower(normalize($3, NFC)))\n                RETURNING id::text AS \"id!\", admin, username, email, user_id::text AS \"user_id?\",\n                    (extract(epoch FROM created_at) * 1000000)::bigint AS \"created!\",\n                    (extract(epoch FROM expires_at) * 1000000)::bigint AS \"expires!\"",
   "describe": {
     "columns": [
       {
@@ -44,19 +44,31 @@
       },
       {
         "ordinal": 4,
+        "name": "user_id?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
         "name": "created!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "expires!",
         "type_info": "Int8",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Bytea",
+        "Bool",
+        "Text",
+        "Text",
+        "Int8"
+      ]
     },
     "nullable": [
       null,
@@ -64,8 +76,9 @@
       true,
       true,
       null,
+      null,
       null
     ]
   },
-  "hash": "af25e62d6603d4defdf023d17d6b5e86100e2a25c10afd63389394c1baab239e"
+  "hash": "52dc4d86cc5268a31ffa8d3da01b2e21981f8c88418f37b22b689d77674d5e74"
 }

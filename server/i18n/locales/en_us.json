@@ -147,6 +147,11 @@
       "subheader": "You were invited to this server. Choose how you want to sign in.",
       "title": "Create your impluvium account"
     },
+    "reset": {
+      "description": "For the account {username}. At least eight characters. All browsers that are signed in with this account are signed out.",
+      "submit": "Set password",
+      "title": "Choose a new password"
+    },
     "signin": {
       "externalProvider": "external provider",
       "noAccount": "Don't have an account? Ask an admin to create one for you.",
@@ -851,6 +856,8 @@
         "unratedNote": "Games without age ratings will also be hidden from users in this group."
       },
       "normalUserLabel": "Normal user",
+      "passwordLink": "Password link",
+      "passwordLinkReady": "With this link {username} can choose a new password. It works for one day.",
       "simple": {
         "adminInvitation": "Admin invitation",
         "createInvitation": "Create invitation",
@@ -879,6 +886,7 @@
         "noEmailEnforced": "No email enforced.",
         "noInvitations": "No invitations.",
         "noUsernameEnforced": "No username enforced.",
+        "passwordLink": "New password for {username}",
         "title": "Simple authentication",
         "userInvitation": "User invitation"
       },

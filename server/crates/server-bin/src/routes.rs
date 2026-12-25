@@ -292,6 +292,16 @@ mod tests {
                 "The inherited server creates an account with POST /api/v1/auth/signup/simple.",
             ),
             (
+                "POST",
+                "/api/v1/auth/link/password",
+                "The inherited server cannot set a new password.",
+            ),
+            (
+                "POST",
+                "/api/v1/admin/users/{id}/password-link",
+                "The inherited server cannot set a new password.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -321,14 +331,14 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 149);
+        assert_eq!(registered.len(), 151);
         assert_eq!(upgrades.len(), 2);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            144
+            146
         );
         assert_eq!(inventory.intersection(&registered).count(), 140);
         assert_eq!(classified.len(), 40);
@@ -347,7 +357,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 7);
+        assert_eq!(new.len(), 9);
     }
 
     #[test]
@@ -443,9 +453,11 @@ mod tests {
                 ("GET", "/api/v1/admin/users"),
                 ("GET", "/api/v1/admin/users/{id}"),
                 ("DELETE", "/api/v1/admin/users/{id}"),
+                ("POST", "/api/v1/admin/users/{id}/password-link"),
                 ("GET", "/api/v1/auth"),
                 ("POST", "/api/v1/auth/link"),
                 ("POST", "/api/v1/auth/link/account"),
+                ("POST", "/api/v1/auth/link/password"),
                 ("GET", "/api/v1/auth/mfa"),
                 ("POST", "/api/v1/auth/mfa/totp"),
                 ("POST", "/api/v1/auth/mfa/webauthn/finish"),
@@ -541,6 +553,7 @@ mod tests {
                 ("GET", "/api/v1/auth"),
                 ("POST", "/api/v1/auth/link"),
                 ("POST", "/api/v1/auth/link/account"),
+                ("POST", "/api/v1/auth/link/password"),
                 ("GET", "/api/v1/auth/oidc/callback"),
                 ("POST", "/api/v1/auth/oidc/logout"),
                 ("POST", "/api/v1/auth/passkey/finish"),
