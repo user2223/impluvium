@@ -261,6 +261,39 @@ fn settings_sections_are_optional_but_the_logo_is_required_and_nullable() {
 }
 
 #[test]
+fn a_task_shows_its_state_its_error_and_a_part_of_its_log() {
+    let task = |state: &str, error: Value| {
+        json!({
+            "id": "task", "name": "Task", "taskGroup": "cleanup:objects", "state": state,
+            "progress": 0, "error": error, "more": false, "log": [
+                { "line": 1, "time": "2026-01-02T03:04:05.678Z", "level": "info", "message": "x" }
+            ],
+        })
+    };
+    for (state, expected) in [
+        ("waiting", AdminTaskState::Waiting),
+        ("running", AdminTaskState::Running),
+        ("succeeded", AdminTaskState::Succeeded),
+        ("failed", AdminTaskState::Failed),
+    ] {
+        let detail: AdminTaskDetail = round_trip(task(state, Value::Null));
+        assert_eq!((detail.state, detail.error), (expected, None));
+    }
+    let held_back = json!({ "code": "cleanup_held_back", "title": "Title", "description": "Text" });
+    let detail: AdminTaskDetail = round_trip(task("failed", held_back));
+    assert_eq!(detail.error.unwrap().code, "cleanup_held_back");
+
+    // An error that is left out is no task without an error.
+    let mut incomplete = task("failed", Value::Null);
+    incomplete.as_object_mut().unwrap().remove("error");
+    assert!(serde_json::from_value::<AdminTaskDetail>(incomplete).is_err());
+    assert!(serde_json::from_value::<AdminTaskDetail>(task("Failed", Value::Null)).is_err());
+
+    let _: AdminTaskQuery = round_trip(json!({}));
+    let _: AdminTaskQuery = round_trip(json!({ "after": "500" }));
+}
+
+#[test]
 fn task_history_redacts_nullable_json_and_uses_distinct_start_answers() {
     for error in [Value::Null, json!({ "credential": "secret-marker" })] {
         let history = json!({ "id": "task", "name": "Task", "actions": ["secret-action-marker"], "error": error, "success": false });
@@ -278,17 +311,6 @@ fn task_history_redacts_nullable_json_and_uses_distinct_start_answers() {
     let _: AdminTaskStart = round_trip(json!({ "taskGroup": "check:update" }));
     let _: AdminTaskStart =
         round_trip(json!({ "taskGroup": "cleanup:objects", "ignoreLimit": true }));
-    for error in [
-        Value::Null,
-        json!({ "code": "cleanup_held_back", "title": "Title", "description": "Text" }),
-    ] {
-        let _: AdminTaskDetail = round_trip(json!({
-            "id": "task", "name": "Task", "taskGroup": "cleanup:objects", "state": "failed",
-            "progress": 0, "error": error, "more": false, "log": [
-                { "line": 1, "time": "2026-01-02T03:04:05.678Z", "level": "info", "message": "x" }
-            ],
-        }));
-    }
     let _: AdminTaskStarted = round_trip(json!({ "id": "task" }));
     assert!(serde_json::from_value::<AdminTaskStart>(json!({ "taskGroup": "unknown" })).is_err());
     let _: AdminAccess = round_trip(json!(false));
