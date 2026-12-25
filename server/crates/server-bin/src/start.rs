@@ -48,8 +48,8 @@ use server_db::{
     PoolOptions, VersionVerdict, judge_server_version, read_server_version_num,
 };
 use server_domain::credential::CredentialPort;
-use server_domain::ports::accounts::Accounts;
-use server_domain::ports::invitations::{Actor, Invitations};
+use server_domain::ports::accounts::{Accounts, Actor};
+use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
@@ -174,9 +174,15 @@ impl Console {
         self.event_between(level, message, address, account, None);
     }
 
-    /// An administrator did something with a link, perhaps for another account.
-    pub(crate) fn link_event(&self, message: &str, by: Actor, target: Option<UserId>) {
-        self.event_between(Level::Info, message, Some(by.address), by.account, target);
+    /// An administrator did something, perhaps to another account.
+    pub(crate) fn admin_event(&self, message: &str, by: Actor, target: Option<UserId>) {
+        self.event_between(Level::Info, message, Some(by.address), by.account(), target);
+    }
+
+    /// Something that an administrator wanted to do to an account failed.
+    pub(crate) fn admin_failure(&self, message: &str, by: Actor, target: UserId) {
+        let address = Some(by.address);
+        self.event_between(Level::Warn, message, address, by.account(), Some(target));
     }
 
     fn event_between(

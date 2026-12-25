@@ -26,7 +26,8 @@ use ts_rs::{Config, TS, TypeVisitor};
 use crate::contracts::{
     EmptyObject, admin_auth, admin_company, admin_depot, admin_game, admin_groups, admin_import,
     admin_library, admin_settings, admin_system, admin_tags, admin_tasks, admin_users, auth,
-    catalog, collection, news, notifications, object, screenshot, server, store, token, user,
+    catalog, collection, news, notifications, object, purge, screenshot, server, store, token,
+    user,
 };
 use crate::enums::runtime_enums;
 use crate::error::ApiError;
@@ -124,6 +125,10 @@ shape_roots!(
     admin_users::AdminUserList,
     admin_users::AccountLink,
     admin_users::UserDeleted,
+    purge::PurgeImpact,
+    purge::DependentGame,
+    purge::PurgePreview,
+    purge::PurgeConfirmation,
     token::TokenMode,
     token::ApiToken,
     token::ApiTokenList,

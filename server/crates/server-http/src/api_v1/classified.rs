@@ -289,6 +289,18 @@ pub const ROUTES: &[ClassifiedRoute] = &[
         reason: "Desktop account, library or store-window credential issuance awaits the Connect contract.",
     },
     ClassifiedRoute {
+        method: InheritedMethod::Get,
+        path: "/api/v1/admin/users/{id}",
+        category: Category::Removed,
+        reason: "The list of accounts has the same data.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Delete,
+        path: "/api/v1/admin/users/{id}",
+        category: Category::Removed,
+        reason: "An account is disabled first and then deleted with POST /api/v1/admin/users/{id}/purge.",
+    },
+    ClassifiedRoute {
         method: InheritedMethod::Any,
         path: "/api/v1/user/superlevel",
         category: Category::Removed,

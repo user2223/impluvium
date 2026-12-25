@@ -95,6 +95,12 @@
                     class="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-zinc-100 sm:pl-6"
                   >
                     {{ user.displayName }}
+                    <span
+                      v-if="!user.enabled"
+                      class="ml-2 inline-flex items-center rounded-md bg-red-400/10 px-2 py-1 text-xs font-medium text-red-400 ring-1 ring-inset ring-red-400/20"
+                    >
+                      {{ $t("users.admin.disabled") }}
+                    </span>
                   </td>
                   <td class="whitespace-nowrap px-3 py-4 text-sm text-zinc-400">
                     {{ user.username }}
@@ -132,21 +138,38 @@
                   <td
                     class="relative whitespace-nowrap py-4 pl-3 pr-4 text-right text-sm font-medium sm:pr-6 space-x-2"
                   >
-                    <button
-                      v-if="user.id !== currentUser?.id && user.enabled"
-                      type="button"
-                      class="px-2 py-1 rounded bg-zinc-800 text-sm/6 font-semibold text-zinc-300 hover:text-zinc-100"
-                      @click="() => makePasswordLink(user)"
-                    >
-                      {{ $t("users.admin.passwordLink") }}
-                    </button>
-                    <button
-                      v-if="user.id !== currentUser?.id"
-                      class="px-2 py-1 rounded bg-red-900/50 backdrop-blur-sm transition text-sm/6 font-semibold text-red-400 hover:text-red-100 inline-flex gap-x-2 items-center duration-200 hover:scale-105"
-                      @click="() => setUserToDelete(user)"
-                    >
-                      {{ $t("users.admin.delete") }}
-                    </button>
+                    <template v-if="user.id !== currentUser?.id">
+                      <button
+                        type="button"
+                        class="px-2 py-1 rounded bg-zinc-800 text-sm/6 font-semibold text-zinc-300 hover:text-zinc-100"
+                        @click="
+                          () =>
+                            user.enabled ? makePasswordLink(user) : enable(user)
+                        "
+                      >
+                        {{
+                          user.enabled
+                            ? $t("users.admin.passwordLink")
+                            : $t("users.admin.enable")
+                        }}
+                      </button>
+                      <button
+                        type="button"
+                        class="px-2 py-1 rounded bg-red-900/50 backdrop-blur-sm transition text-sm/6 font-semibold text-red-400 hover:text-red-100 inline-flex gap-x-2 items-center duration-200 hover:scale-105"
+                        @click="
+                          () =>
+                            user.enabled
+                              ? (userToDisable = user)
+                              : (userToDelete = user)
+                        "
+                      >
+                        {{
+                          user.enabled
+                            ? $t("users.admin.disable")
+                            : $t("users.admin.delete")
+                        }}
+                      </button>
+                    </template>
                   </td>
                 </tr>
               </tbody>
@@ -155,7 +178,18 @@
         </div>
       </div>
     </div>
-    <ModalDeleteUser v-model="userToDelete" />
+    <ModalDisableUser
+      v-if="userToDisable"
+      :key="userToDisable.id"
+      :user="userToDisable"
+      @close="userToDisable = undefined"
+    />
+    <ModalDeleteUser
+      v-if="userToDelete"
+      :key="userToDelete.id"
+      :user="userToDelete"
+      @close="userToDelete = undefined"
+    />
 
     <!-- Groups Section -->
     <div v-if="groups" class="mt-12">
@@ -359,7 +393,6 @@
 
 <script setup lang="ts">
 import { useUsers } from "~/composables/users";
-import { failureText, readFailure } from "~/shared/api/error";
 import type { AdminGroups } from "~/shared/api/shapes/AdminGroups";
 import type { AdminUser } from "~/shared/api/shapes/AdminUser";
 import { throwAccountLoadError } from "~/utils/account-load-error";
@@ -378,39 +411,32 @@ const currentUser = useUser();
 // Somebody may have used an invitation since the last visit.
 await fetchUsers().catch(throwAccountLoadError);
 
-const { t } = useI18n();
-const { signInAgain } = useRecentSignin();
+const { problem, act } = useUserAction();
 const passwordLink = ref<{ link: string; username: string }>();
-const problem = ref<string>();
-const making = ref(false);
+const userToDisable = ref<AdminUser>();
+const userToDelete = ref<AdminUser>();
 
 /** A link with which somebody who forgot the password chooses a new one. */
-async function makePasswordLink({ id, username }: AdminUser) {
-  if (making.value) return;
-  making.value = true;
-  // Nobody should copy the link of somebody else meanwhile.
-  passwordLink.value = undefined;
-  problem.value = undefined;
-  try {
+async function makePasswordLink(user: AdminUser) {
+  await act(user, async () => {
+    // Nobody should copy the link of somebody else meanwhile.
+    passwordLink.value = undefined;
     const { body } = await $registryFetch(
       "POST /api/v1/admin/users/{id}/password-link",
-      { params: { id }, timeout: 15000 },
+      { params: { id: user.id }, timeout: 15000 },
     );
-    passwordLink.value = { link: body.link, username };
-  } catch (failure) {
-    const reading = readFailure(failure);
-    if (reading?.kind === "api" && reading.error.code === "forbidden") {
-      await signInAgain();
-    } else {
-      problem.value = failureText(failure, t("errors.unknown"));
-    }
-  } finally {
-    making.value = false;
-  }
+    passwordLink.value = { link: body.link, username: user.username };
+  });
 }
 
-const userToDelete = ref<AdminUser>();
-const setUserToDelete = (user: AdminUser) => (userToDelete.value = user);
+async function enable(user: AdminUser) {
+  await act(user, () =>
+    $registryFetch("POST /api/v1/admin/users/{id}/enable", {
+      params: { id: user.id },
+      timeout: 15000,
+    }),
+  );
+}
 
 // Groups
 const groups = ref<AdminGroups>();

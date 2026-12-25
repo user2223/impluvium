@@ -526,27 +526,29 @@ fn admin_catalog_router_gates_every_route_before_the_placeholder() {
 #[test]
 fn scoped_system_tokens_respect_account_and_invitation_rights() {
     let router = router();
-    for (method, path) in [
-        ("GET", "/api/v1/admin/users/{id}"),
-        ("DELETE", "/api/v1/admin/users/{id}"),
-        ("POST", "/api/v1/admin/auth/invitation"),
+    for (method, path, allowed) in [
+        // Without accounts and without a body the handlers go no further.
+        (
+            "GET",
+            "/api/v1/admin/users",
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            "POST",
+            "/api/v1/admin/auth/invitation",
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
     ] {
-        // The invitation has a handler, which misses the body.
-        let expected = if path.ends_with("/invitation") {
-            StatusCode::UNSUPPORTED_MEDIA_TYPE
-        } else {
-            StatusCode::NOT_IMPLEMENTED
-        };
         assert_eq!(
             call(&router, method, path, Some(cookie("admin"))).status,
-            expected,
+            allowed,
             "{method} {path} admin browser"
         );
         for credential in ["tok-game-read", "tok-catalog-admin"] {
             assert_eq!(
                 call(&router, method, path, Some(bearer(credential))).status,
-                if credential == "tok-catalog-admin" && path.starts_with("/api/v1/admin/users") {
-                    StatusCode::NOT_IMPLEMENTED
+                if credential == "tok-catalog-admin" && method == "GET" {
+                    allowed
                 } else {
                     StatusCode::FORBIDDEN
                 },

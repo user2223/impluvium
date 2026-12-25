@@ -140,14 +140,6 @@
     "listItemPlaceholder": "élément de liste"
   },
   "errors": {
-    "admin": {
-      "user": {
-        "delete": {
-          "desc": "impluvium n'a pas pu supprimer cet utilisateur : {0}",
-          "title": "Échec de la suppression de l'utilisateur"
-        }
-      }
-    },
     "auth": {
       "disabled": "Compte invalide or désactivé. Merci de contacter l'administrateur du serveur.",
       "invalidInvite": "Invitation invalide ou expirée",

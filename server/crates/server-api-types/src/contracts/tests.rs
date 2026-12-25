@@ -16,6 +16,7 @@ use super::auth::{
     MfaMethods, OidcCallbackQuery, OidcLogoutForm, OidcLogoutResponse, RegistrationRequest,
     SigninRequest, SigninResponse, TotpRequest, WebAuthnAssertion, WebAuthnRequestOptions,
 };
+use super::purge::{PurgeConfirmation, PurgePreview};
 use super::server::{GeneralSettings, ServerInfo, ServerSettings, StoreSettings};
 use super::token::{
     AclDescriptions, ApiTokenList, GrantedAcls, NewApiToken, TokenCreate, TokenMode,
@@ -420,6 +421,26 @@ fn accounts_and_profiles_round_trip_with_camel_case_names() {
     );
     let deleted: UserDeleted = round_trip(json!({ "success": true }));
     assert!(deleted.success);
+}
+
+#[test]
+fn a_preview_of_a_deletion_says_what_goes_and_hides_its_token() {
+    let ready: PurgePreview = round_trip(json!({
+        "status": "ready",
+        "impact": {
+            "games": 0, "versions": 0, "users": 1, "saveSlots": 2, "saveRevisions": 5,
+            "playtimeSeconds": "7200", "screenshots": 3, "collections": 4, "devices": 1,
+        },
+        "impactToken": "t0ken",
+        "expiresAt": STAMP,
+    }));
+    assert_redacted(&ready, &["t0ken"]);
+    let used: PurgePreview = round_trip(json!({
+        "status": "in_use", "games": [{ "id": "g1", "name": "Example" }],
+    }));
+    assert!(matches!(used, PurgePreview::InUse { games } if games.len() == 1));
+    let confirmation: PurgeConfirmation = round_trip(json!({ "impactToken": "t0ken" }));
+    assert_redacted(&confirmation, &["t0ken"]);
 }
 
 #[test]

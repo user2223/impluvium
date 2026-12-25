@@ -131,14 +131,6 @@
     "listItemPlaceholder": "element listy"
   },
   "errors": {
-    "admin": {
-      "user": {
-        "delete": {
-          "desc": "impluvium nie mógł usunąć tego użytkownika: {0}",
-          "title": "Nie udało się usunąć użytkownika"
-        }
-      }
-    },
     "auth": {
       "disabled": "Nieprawidłowe lub wyłączone konto. Prosze skontaktuj się z administratorem serwera.",
       "invalidInvite": "Nieprawidłowe lub wygasłe zaproszenie",

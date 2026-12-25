@@ -14,6 +14,7 @@
 use core::fmt;
 use core::time::Duration;
 
+use super::accounts::SessionKey;
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
 use crate::record_id::{GameId, LibrarySourceId, UserId, VersionId};
@@ -99,6 +100,8 @@ pub enum PurgeOutcome {
     InvalidToken,
     /// The preview no longer describes what would be deleted.
     Changed,
+    /// The session that asked is not the one of an administrator any more.
+    SessionEnded,
 }
 
 /// Deletes records for good. The caller has already checked that the person
@@ -118,9 +121,13 @@ pub trait PurgeStore: Send + Sync {
     /// [`PurgeOutcome::Purged`] means that nothing was deleted; so does an
     /// error other than [`StoreError::OutcomeUnknown`]. A failed attempt does
     /// not use up the token.
+    ///
+    /// Whoever asks in the browser gives the session. It must still belong to
+    /// an administrator when nothing else runs any more.
     fn purge<'a>(
         &'a self,
         actor: UserId,
+        session: Option<SessionKey>,
         target: PurgeTarget,
         token: &'a PurgeToken,
     ) -> BoxFuture<'a, Result<PurgeOutcome, StoreError>>;

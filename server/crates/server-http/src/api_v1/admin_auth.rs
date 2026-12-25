@@ -22,8 +22,9 @@ use server_api_types::time::Timestamp;
 use server_api_types::{ErrorCode, FieldError};
 use server_domain::policy::{MfaLevel, Policy, Requirement, Right, SessionKind};
 use server_domain::ports::UnixMicros;
+use server_domain::ports::accounts::Actor;
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, LinkPurpose, OpenLink,
+    InvitationTerms, Invitations, InviteError, LinkPurpose, OpenLink,
 };
 use server_domain::principal::{Principal, Role};
 use server_domain::record_id::InvitationId;
@@ -53,16 +54,26 @@ pub(super) fn admin() -> Policy {
     )
 }
 
+fn in_browser() -> Requirement {
+    let right = Right::new(ADMIN_RIGHT).expect("the right name is valid");
+    Requirement::authenticated()
+        .require_session(SessionKind::Interactive)
+        .require_mfa(MfaLevel::Completed)
+        .require_rights(&[right])
+        .expect("the list of rights is not empty")
+}
+
+/// An administrator in the browser.
+pub(super) fn browser_admin() -> Policy {
+    Policy::protected(in_browser())
+}
+
 /// An administrator in the browser who signed in a moment ago.
 pub(super) fn recent_admin() -> Policy {
-    let right = Right::new(ADMIN_RIGHT).expect("the right name is valid");
     Policy::protected(
-        Requirement::authenticated()
-            .require_session(SessionKind::Interactive)
-            .require_mfa(MfaLevel::Completed)
-            .require_rights(&[right])
-            .and_then(|requirement| requirement.require_fresh_login_within(SUPERLEVEL_SECS))
-            .expect("there is a right, and the freshness is not zero"),
+        in_browser()
+            .require_fresh_login_within(SUPERLEVEL_SECS)
+            .expect("the freshness is not zero"),
     )
 }
 
@@ -185,8 +196,8 @@ fn listed(link: OpenLink) -> Invitation {
 
 pub(super) fn actor(principal: &Principal, client: ClientIp) -> Actor {
     Actor {
-        account: match principal {
-            Principal::Session(session) => session.account(),
+        session: match principal {
+            Principal::Session(session) => session.account().zip(session.key()),
             _ => None,
         },
         address: client.address,
@@ -246,6 +257,7 @@ async fn create(
         Err(error) => Err(match error {
             InviteError::Invalid(fields) => invalid_fields(fields),
             InviteError::UsernameTaken => HttpError::new(ErrorCode::UsernameTaken),
+            InviteError::SessionEnded => HttpError::new(ErrorCode::Unauthenticated),
             InviteError::Unavailable => HttpError::new(ErrorCode::NotReady),
         }),
     }

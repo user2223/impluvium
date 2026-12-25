@@ -115,14 +115,6 @@
     "listItemPlaceholder": "list item, eh?"
   },
   "errors": {
-    "admin": {
-      "user": {
-        "delete": {
-          "desc": "Couldn't make {0} walk the plank!",
-          "title": "Couldn't make 'em walk the plank"
-        }
-      }
-    },
     "auth": {
       "disabled": "Ya' angered the Cap'n, give him a holler!",
       "invalidInvite": "Boarding pass no longer valid, ya scallywag!",

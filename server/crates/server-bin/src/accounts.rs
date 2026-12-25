@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Signing in with a password, changing it, the first administrator, invitations,
-//! and the sessions that the other requests present.
+//! what administrators do with other accounts, and the sessions that the other
+//! requests present.
 //!
 //! A password is checked before its account is locked, because that takes long.
 //! The transaction that starts the session therefore looks again: whoever
@@ -13,6 +14,7 @@
 
 mod invitations;
 mod limits;
+mod manage;
 mod passwords;
 pub(crate) mod reset;
 
@@ -26,11 +28,13 @@ use std::time::{Duration, Instant};
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountEntry, AccountField, AccountProfile, AccountStore, Accounts, InstanceSettings,
-    NewAccount, NewSession, PasswordChange, PasswordChangeError, SessionKey, SessionStart,
-    SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession, TypedPassword,
+    AccountEntry, AccountField, AccountProfile, AccountStore, Accounts, Actor, InstanceSettings,
+    ManageError, NewAccount, NewSession, PasswordChange, PasswordChangeError, SessionKey,
+    SessionStart, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
+    TypedPassword,
 };
 use server_domain::ports::invitations::InvitationStore;
+use server_domain::ports::purge::{PurgePreview, PurgeStore, PurgeToken};
 use server_domain::principal::{Principal, Session};
 use server_domain::record_id::{InvitationId, UserId};
 
@@ -119,6 +123,7 @@ pub(crate) struct AccountService(Arc<Inner>);
 struct Inner {
     store: Arc<dyn AccountStore>,
     invitations: Arc<dyn InvitationStore>,
+    purges: Arc<dyn PurgeStore>,
     passwords: Passwords,
     addresses: Mutex<Limit<Network>>,
     names: Mutex<Limit<u64>>,
@@ -180,7 +185,7 @@ impl AccountService {
         console: Console,
     ) -> Result<Self, OpenError>
     where
-        S: AccountStore + InvitationStore + 'static,
+        S: AccountStore + InvitationStore + PurgeStore + 'static,
     {
         let setup_code = if store.has_administrator().await.map_err(OpenError::Store)? {
             None
@@ -189,6 +194,7 @@ impl AccountService {
         };
         Ok(Self(Arc::new(Inner {
             invitations: Arc::clone(&store) as Arc<dyn InvitationStore>,
+            purges: Arc::clone(&store) as Arc<dyn PurgeStore>,
             store,
             passwords: Passwords::start().map_err(OpenError::Threads)?,
             addresses: Mutex::new(Limit::new(PER_ADDRESS.0, PER_ADDRESS.1)),
@@ -548,6 +554,37 @@ impl Accounts for AccountService {
 
     fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
         self.0.store.accounts()
+    }
+
+    fn disable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        let inner = Arc::clone(&self.0);
+        let work = async move { inner.disable(user, by).await };
+        Box::pin(to_the_end(work, ManageError::Unavailable))
+    }
+
+    fn enable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        let inner = Arc::clone(&self.0);
+        let work = async move { inner.enable(user, by).await };
+        Box::pin(to_the_end(work, ManageError::Unavailable))
+    }
+
+    fn preview_deletion(
+        &self,
+        user: UserId,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<PurgePreview, ManageError>> {
+        Box::pin(self.0.preview_deletion(user, by))
+    }
+
+    fn delete(
+        &self,
+        user: UserId,
+        confirmation: PurgeToken,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<(), ManageError>> {
+        let inner = Arc::clone(&self.0);
+        let work = async move { inner.delete(user, confirmation, by).await };
+        Box::pin(to_the_end(work, ManageError::Unavailable))
     }
 
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {

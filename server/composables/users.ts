@@ -5,7 +5,9 @@ export const useUsers = () =>
 
 export const fetchUsers = async () => {
   const users = useUsers();
-  const newValue = (await $registryFetch("GET /api/v1/admin/users")).body;
+  const { body: newValue } = await $registryFetch("GET /api/v1/admin/users", {
+    timeout: 15000,
+  });
   users.value = newValue;
   return newValue;
 };

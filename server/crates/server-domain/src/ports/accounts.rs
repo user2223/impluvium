@@ -11,6 +11,7 @@ use core::fmt;
 use std::net::IpAddr;
 
 use super::StoreError;
+use super::purge::{PurgePreview, PurgeToken};
 use crate::credential::BoxFuture;
 use crate::principal::Role;
 use crate::record_id::{ObjectId, UserId};
@@ -129,6 +130,35 @@ pub struct AccountEntry {
     pub has_password: bool,
 }
 
+/// Who does something in the administration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Actor {
+    /// The account and its session. A token has neither.
+    pub session: Option<(UserId, SessionKey)>,
+    pub address: IpAddr,
+}
+
+impl Actor {
+    pub fn account(&self) -> Option<UserId> {
+        self.session.map(|(account, _)| account)
+    }
+
+    /// The account and its session, if this is somebody else than `account`.
+    /// Of a token nobody can say whose it is.
+    pub fn other_than(&self, account: UserId) -> Option<(UserId, SessionKey)> {
+        self.session.filter(|(own, _)| *own != account)
+    }
+}
+
+/// What became of the account of somebody else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountChange {
+    Done,
+    NoAccount,
+    /// The session that asked is not the one of an administrator any more.
+    SessionEnded,
+}
+
 /// The settings that are not only for administrators.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstanceSettings {
@@ -201,6 +231,25 @@ pub trait AccountStore: Send + Sync {
 
     /// All accounts, ordered by user name.
     fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>>;
+
+    /// Locks somebody out: ends the sessions, the API tokens and the link for a
+    /// new password. If it is an administrator, all open links go, because
+    /// nobody knows who made them.
+    ///
+    /// Whether `by` still belongs to an administrator is decided while no other
+    /// change runs. So of two administrators who disable each other, one stays.
+    fn disable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>>;
+
+    /// Lets somebody sign in again. What has ended does not come back.
+    fn enable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>>;
 
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
@@ -327,6 +376,22 @@ pub enum SetupError {
     Unavailable,
 }
 
+/// Why nothing happened to the account of somebody else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManageError {
+    NoAccount,
+    /// Somebody else has to do this.
+    OwnAccount,
+    /// The administrator who asked was signed out or disabled meanwhile.
+    SessionEnded,
+    /// The preview is too old, was used, or belongs to somebody else.
+    InvalidToken,
+    /// Something was added or removed since the preview.
+    Changed,
+    /// Perhaps only the answer got lost.
+    Unavailable,
+}
+
 pub trait Accounts: Send + Sync {
     /// The address under which browsers must open the server.
     fn external_address(&self) -> &str;
@@ -353,6 +418,27 @@ pub trait Accounts: Send + Sync {
 
     /// All accounts, ordered by user name.
     fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>>;
+
+    /// Locks somebody out at once. Disabling twice is fine.
+    fn disable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>>;
+
+    /// Lets somebody sign in again.
+    fn enable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>>;
+
+    /// Shows what goes with a disabled account.
+    fn preview_deletion(
+        &self,
+        user: UserId,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<PurgePreview, ManageError>>;
+
+    /// Deletes a disabled account for good, exactly as the preview showed it.
+    fn delete(
+        &self,
+        user: UserId,
+        confirmation: PurgeToken,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<(), ManageError>>;
 
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
@@ -395,6 +481,26 @@ impl Accounts for NoAccounts {
 
     fn accounts(&self) -> BoxFuture<'_, Result<Vec<AccountEntry>, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn disable(&self, _: UserId, _: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        Box::pin(async { Err(ManageError::Unavailable) })
+    }
+
+    fn enable(&self, _: UserId, _: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        Box::pin(async { Err(ManageError::Unavailable) })
+    }
+
+    fn preview_deletion(
+        &self,
+        _: UserId,
+        _: Actor,
+    ) -> BoxFuture<'_, Result<PurgePreview, ManageError>> {
+        Box::pin(async { Err(ManageError::Unavailable) })
+    }
+
+    fn delete(&self, _: UserId, _: PurgeToken, _: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        Box::pin(async { Err(ManageError::Unavailable) })
     }
 
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {

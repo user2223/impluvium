@@ -210,6 +210,18 @@
     "tags": "Tags",
     "today": "Today"
   },
+  "deletionImpact": {
+    "collections": "Collections",
+    "devices": "Devices",
+    "games": "Games",
+    "none": "Nothing else is stored for it.",
+    "playtimeHours": "Hours played",
+    "saveRevisions": "Saves, older ones included",
+    "saveSlots": "Save slots",
+    "screenshots": "Screenshots",
+    "users": "Accounts that lose data",
+    "versions": "Versions"
+  },
   "drop": {
     "desc": "An open-source game distribution platform built for speed, flexibility and beauty.",
     "drop": "impluvium"
@@ -229,14 +241,6 @@
     "listItemPlaceholder": "list item"
   },
   "errors": {
-    "admin": {
-      "user": {
-        "delete": {
-          "desc": "impluvium couldn't delete this user: {0}",
-          "title": "Failed to delete user"
-        }
-      }
-    },
     "auth": {
       "disabled": "Invalid or disabled account. Please contact the server administrator.",
       "invalidInvite": "Invalid or expired invitation",
@@ -825,10 +829,17 @@
       },
       "authoptionsHeader": "Auth Options",
       "delete": "Delete",
+      "deleteDescription": "The account is deleted for good. This goes with it:",
       "deleteUser": "Delete user {0}",
       "description": "Manage the users on your impluvium instance, and configure your authentication methods.",
+      "disable": "Disable",
+      "disableAdminDescription": "This is an administrator. All open invitations and password links end as well, no matter who made them.",
+      "disableDescription": "All browsers and API tokens of the account are signed out at once, and nobody can sign in until you enable it again. Nothing is deleted.",
+      "disableUser": "Disable user {username}",
+      "disabled": "Disabled",
       "displayNameHeader": "Display Name",
       "emailHeader": "Email",
+      "enable": "Enable",
       "groups": {
         "addBannedRating": "Add banned rating",
         "addMember": "Select a user...",

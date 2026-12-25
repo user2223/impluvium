@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
-use server_domain::ports::accounts::{AccountField, TypedPassword};
+use server_domain::ports::accounts::{AccountField, Actor, TypedPassword};
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewLink, NewPassword,
-    OpenLink, PasswordLink, PasswordLinkError, Registration,
+    InvitationTerms, Invitations, InviteError, Invited, LinkError, LinkPurpose, NewLink,
+    NewPassword, OpenLink, PasswordLink, PasswordLinkError, Registration,
 };
 use server_domain::principal::Role;
 use server_domain::record_id::{InvitationId, UserId};
@@ -55,6 +55,7 @@ impl Inner {
         lifetime_secs: u32,
         by: Actor,
     ) -> Result<NewLink, InviteError> {
+        let (_, session) = by.session.ok_or(InviteError::SessionEnded)?;
         let invalid = invalid_terms(&terms);
         if !invalid.is_empty() {
             return Err(InviteError::Invalid(invalid));
@@ -67,15 +68,19 @@ impl Inner {
         let lifetime_secs = lifetime_secs.min(LONGEST_SECS);
         let invitation = self
             .invitations
-            .invite(&terms, &code, lifetime_secs)
+            .invite(&terms, &code, lifetime_secs, session)
             .await
-            .map_err(failed)?
-            .ok_or(InviteError::UsernameTaken)?;
+            .map_err(failed)?;
+        let invitation = match invitation {
+            Invited::Added(invitation) => invitation,
+            Invited::UsernameTaken => return Err(InviteError::UsernameTaken),
+            Invited::SessionEnded => return Err(InviteError::SessionEnded),
+        };
         let message = match terms.role {
             Role::Admin => "invitation for an administrator made",
             Role::User => "invitation made",
         };
-        self.console.link_event(message, by, None);
+        self.console.admin_event(message, by, None);
         Ok(NewLink {
             link: invitation,
             address: self.link_address("register", &code),
@@ -92,10 +97,7 @@ impl Inner {
         user: UserId,
         by: Actor,
     ) -> Result<NewLink, PasswordLinkError> {
-        // Without an account nobody can say whose it is.
-        if by.account.is_none_or(|own| own == user) {
-            return Err(PasswordLinkError::OwnAccount);
-        }
+        let (_, session) = by.other_than(user).ok_or(PasswordLinkError::OwnAccount)?;
         let failed = |error| {
             self.link_failure("a link for a new password could not be made", error);
             PasswordLinkError::Unavailable
@@ -103,16 +105,17 @@ impl Inner {
         let code = keys::random_token().map_err(|_| failed(StoreError::Failed))?;
         let link = self
             .invitations
-            .add_password_link(user, &code, PASSWORD_LINK_SECS)
+            .add_password_link(user, &code, PASSWORD_LINK_SECS, session)
             .await
             .map_err(failed)?;
         let link = match link {
             PasswordLink::Added(link) => link,
             PasswordLink::NoAccount => return Err(PasswordLinkError::NoAccount),
             PasswordLink::Disabled => return Err(PasswordLinkError::Disabled),
+            PasswordLink::SessionEnded => return Err(PasswordLinkError::SessionEnded),
         };
         self.console
-            .link_event("link for a new password made", by, Some(user));
+            .admin_event("link for a new password made", by, Some(user));
         Ok(NewLink {
             link,
             address: self.link_address("reset", &code),
@@ -258,7 +261,7 @@ impl Invitations for AccountService {
         let work = async move {
             let removed = inner.invitations.remove_link(id).await?;
             if let Some(link) = removed {
-                inner.console.link_event("link removed", by, link.account);
+                inner.console.admin_event("link removed", by, link.account);
             }
             Ok(removed.is_some())
         };

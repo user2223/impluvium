@@ -317,7 +317,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 145] = [
+const ROUTES: [(&str, &str, bool); 147] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -408,8 +408,10 @@ const ROUTES: [(&str, &str, bool); 145] = [
     ("DELETE", "/api/v1/admin/token/{id}", false),
     ("GET", "/api/v1/admin/token/acls", false),
     ("GET", "/api/v1/admin/users", false),
-    ("GET", "/api/v1/admin/users/{id}", false),
-    ("DELETE", "/api/v1/admin/users/{id}", false),
+    ("POST", "/api/v1/admin/users/{id}/disable", false),
+    ("POST", "/api/v1/admin/users/{id}/enable", false),
+    ("GET", "/api/v1/admin/users/{id}/purge-impact", false),
+    ("POST", "/api/v1/admin/users/{id}/purge", false),
     ("GET", "/api/v1/store", false),
     ("GET", "/api/v1/store/featured", false),
     ("GET", "/api/v1/store/tags", false),
@@ -467,7 +469,7 @@ const ROUTES: [(&str, &str, bool); 145] = [
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `invitations_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 22] = [
+const HANDLED: [(&str, &str); 26] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -490,6 +492,10 @@ const HANDLED: [(&str, &str); 22] = [
     ("POST", "/api/v1/auth/link/account"),
     ("POST", "/api/v1/auth/link/password"),
     ("POST", "/api/v1/admin/users/{id}/password-link"),
+    ("POST", "/api/v1/admin/users/{id}/disable"),
+    ("POST", "/api/v1/admin/users/{id}/enable"),
+    ("GET", "/api/v1/admin/users/{id}/purge-impact"),
+    ("POST", "/api/v1/admin/users/{id}/purge"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -1030,7 +1036,7 @@ type AccountExpected = (
 fn the_account_token_and_user_administration_routes_are_registered_with_their_contracts() {
     let id_string: &[(&str, &str)] = &[("id", "string")];
     let id_uuid: &[(&str, &str)] = &[("id", "uuid")];
-    let expected: [AccountExpected; 26] = [
+    let expected: [AccountExpected; 28] = [
         (
             "GET",
             "/api/v1/user",
@@ -1262,23 +1268,43 @@ fn the_account_token_and_user_administration_routes_are_registered_with_their_co
             &[],
         ),
         (
-            "GET",
-            "/api/v1/admin/users/{id}",
-            "json",
-            200,
+            "POST",
+            "/api/v1/admin/users/{id}/disable",
+            "empty",
+            204,
             "none",
             None,
-            Some("UserAccount"),
+            None,
             id_string,
         ),
         (
-            "DELETE",
-            "/api/v1/admin/users/{id}",
+            "POST",
+            "/api/v1/admin/users/{id}/enable",
+            "empty",
+            204,
+            "none",
+            None,
+            None,
+            id_string,
+        ),
+        (
+            "GET",
+            "/api/v1/admin/users/{id}/purge-impact",
             "json",
             200,
             "none",
             None,
-            Some("UserDeleted"),
+            Some("PurgePreview"),
+            id_string,
+        ),
+        (
+            "POST",
+            "/api/v1/admin/users/{id}/purge",
+            "empty",
+            204,
+            "json",
+            Some("PurgeConfirmation"),
+            None,
             id_string,
         ),
         (
@@ -1840,56 +1866,29 @@ fn the_granted_rights_are_public_for_every_credential() {
 }
 
 #[test]
-fn administration_of_accounts_needs_the_scoped_system_right() {
-    let router = router();
+fn the_list_of_accounts_needs_the_scoped_system_right() {
+    let (method, path) = ("GET", "/api/v1/admin/users");
     let inventory = built().inventory();
-    for (method, path, right, credential, wrong, answer) in [
-        (
-            "GET",
-            "/api/v1/admin/users",
-            "user:read",
-            "tok-user-read",
-            "tok-user-delete",
-            503,
-        ),
-        (
-            "GET",
-            "/api/v1/admin/users/{id}",
-            "user:read",
-            "tok-user-read",
-            "tok-user-delete",
-            501,
-        ),
-        (
-            "DELETE",
-            "/api/v1/admin/users/{id}",
-            "user:delete",
-            "tok-user-delete",
-            "tok-user-read",
-            501,
-        ),
-    ] {
-        let info = inventory
-            .iter()
-            .find(|info| info.method == method && info.path == path)
-            .unwrap();
-        let requirement = info.policy.requirement().unwrap();
-        assert_eq!(requirement.rights(), [Right::new(right).unwrap()]);
-        assert_eq!(requirement.session().as_str(), "administration");
-        let callers = [
-            ("admin", Some("admin"), true, answer),
-            ("scoped system", Some(credential), false, answer),
-            ("other scope", Some(wrong), false, 403),
-            ("broad system", Some("tok-admin"), false, 403),
-            ("personal admin", Some("tok-catalog-personal"), false, 403),
-            ("device admin", Some("device-catalog-admin"), false, 403),
-            ("user", Some("user"), true, 403),
-            ("store window", Some("store"), true, 403),
-            ("pending admin", Some("admin-pending"), true, 403),
-            ("anonymous", None, true, 401),
-        ];
-        assert_matrix(&router, &[(method, path)], &callers);
-    }
+    let info = inventory
+        .iter()
+        .find(|info| info.method == method && info.path == path)
+        .unwrap();
+    let requirement = info.policy.requirement().unwrap();
+    assert_eq!(requirement.rights(), [Right::new("user:read").unwrap()]);
+    assert_eq!(requirement.session().as_str(), "administration");
+    let callers = [
+        ("admin", Some("admin"), true, 503),
+        ("scoped system", Some("tok-user-read"), false, 503),
+        ("other scope", Some("tok-user-delete"), false, 403),
+        ("broad system", Some("tok-admin"), false, 403),
+        ("personal admin", Some("tok-catalog-personal"), false, 403),
+        ("device admin", Some("device-catalog-admin"), false, 403),
+        ("user", Some("user"), true, 403),
+        ("store window", Some("store"), true, 403),
+        ("pending admin", Some("admin-pending"), true, 403),
+        ("anonymous", None, true, 401),
+    ];
+    assert_matrix(&router(), &[(method, path)], &callers);
 }
 
 #[test]
@@ -2001,6 +2000,10 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/auth/link/account"),
         ("POST", "/api/v1/auth/link/password"),
         ("POST", "/api/v1/admin/users/{id}/password-link"),
+        ("POST", "/api/v1/admin/users/{id}/disable"),
+        ("POST", "/api/v1/admin/users/{id}/enable"),
+        ("GET", "/api/v1/admin/users/{id}/purge-impact"),
+        ("POST", "/api/v1/admin/users/{id}/purge"),
         // The routes that set the session cookie are forced by it.
         ("GET", "/api/v1/auth/oidc/callback"),
         ("POST", "/api/v1/auth/passkey/start"),

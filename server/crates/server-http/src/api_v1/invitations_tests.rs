@@ -10,9 +10,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use server_api_types::time::Timestamp;
 use server_domain::ports::StoreError;
-use server_domain::ports::accounts::{AccountField, TypedPassword};
+use server_domain::ports::accounts::{AccountField, Actor, TypedPassword};
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewLink, NewPassword,
+    InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewLink, NewPassword,
     OpenLink, PasswordLinkError, Registration,
 };
 use server_domain::record_id::{InvitationId, UserId};
@@ -377,6 +377,7 @@ fn a_link_for_a_new_password_is_made_for_somebody_else_and_shown_once() {
         (PasswordLinkError::NoAccount, 404, "not_found"),
         (PasswordLinkError::Disabled, 403, "account_disabled"),
         (PasswordLinkError::OwnAccount, 409, "own_account"),
+        (PasswordLinkError::SessionEnded, 401, "unauthenticated"),
         (PasswordLinkError::Unavailable, 503, "not_ready"),
     ] {
         let app = app(&Arc::new(FakeInvitations {

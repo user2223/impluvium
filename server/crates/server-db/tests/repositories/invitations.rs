@@ -5,10 +5,11 @@
 //! terms that it was made with, and a link for a new password sets one.
 
 use server_db::domain::ports::accounts::{
-    AccountStore, NewAccount, NewSession, PasswordRecord, SessionCleanup, SessionStart,
+    AccountEntry, AccountStore, NewAccount, NewSession, PasswordRecord, SessionCleanup, SessionKey,
+    SessionStart,
 };
 use server_db::domain::ports::invitations::{
-    InvitationStore, InvitationTerms, LinkPurpose, OpenLink, PasswordLink, RemovedLink,
+    InvitationStore, InvitationTerms, Invited, LinkPurpose, OpenLink, PasswordLink, RemovedLink,
 };
 use server_db::domain::principal::Role;
 use server_db::domain::record_id::UserId;
@@ -34,21 +35,51 @@ fn account(username: &str) -> NewAccount {
     }
 }
 
+/// An instance with the administrator `Host`, who makes the links.
+async fn with_host() -> TestDb {
+    let test = TestDb::migrated().await;
+    let session = NewSession {
+        token: "host",
+        lifetime_secs: 3600,
+        replaces: None,
+    };
+    let host = test
+        .db
+        .create_first_administrator(&account("Host"), HASH, session)
+        .await;
+    assert!(host.expect("a setup").is_some());
+    test
+}
+
+async fn host(test: &TestDb) -> SessionKey {
+    let session = test.db.session("host").await.expect("a lookup");
+    session.expect("the session of the host").key
+}
+
 async fn invite(test: &TestDb, terms: &InvitationTerms, code: &str) -> OpenLink {
-    let made = test.db.invite(terms, code, 3600).await;
-    made.expect("an answer").expect("the name is free")
+    let made = test.db.invite(terms, code, 3600, host(test).await).await;
+    match made.expect("an answer") {
+        Invited::Added(link) => link,
+        refused => panic!("no invitation: {refused:?}"),
+    }
+}
+
+/// The accounts apart from the host.
+async fn guests(test: &TestDb) -> Vec<AccountEntry> {
+    let mut accounts = test.db.accounts().await.expect("the accounts");
+    accounts.retain(|entry| entry.profile.username != "Host");
+    accounts
 }
 
 async fn usernames(test: &TestDb) -> Vec<String> {
-    let accounts = test.db.accounts().await.expect("the accounts");
-    let names = accounts.into_iter().map(|entry| entry.profile.username);
-    names.collect()
+    let names = guests(test).await.into_iter();
+    names.map(|entry| entry.profile.username).collect()
 }
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn an_invitation_decides_what_it_fixes_and_is_used_up() {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     let fixed = InvitationTerms {
         role: Role::Admin,
         username: Some("max.mustermann".into()),
@@ -66,7 +97,7 @@ async fn an_invitation_decides_what_it_fixes_and_is_used_up() {
         .await
         .expect("an answer")
         .expect("an open invitation");
-    let accounts = test.db.accounts().await.expect("the accounts");
+    let accounts = guests(&test).await;
     let [entry] = accounts.as_slice() else {
         panic!("one account: {accounts:?}");
     };
@@ -79,7 +110,7 @@ async fn an_invitation_decides_what_it_fixes_and_is_used_up() {
     let stored = test.db.password("MAX.mustermann").await.expect("a lookup");
     assert_eq!(stored.record.expect("a password").hash, HASH);
     // Creating an account is no sign-in.
-    assert_eq!(test.number("SELECT count(*) FROM sessions").await, 0);
+    assert_eq!(test.number("SELECT count(*) FROM sessions").await, 1);
 
     assert_eq!(test.db.link("code").await, Ok(None));
     let again = test
@@ -93,7 +124,7 @@ async fn an_invitation_decides_what_it_fixes_and_is_used_up() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn of_two_people_with_the_same_code_one_gets_an_account() {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     invite(&test, &terms(None), "code").await;
     let (first, second) = (account("first"), account("second"));
     let created = tokio::join!(
@@ -102,7 +133,7 @@ async fn of_two_people_with_the_same_code_one_gets_an_account() {
     );
     let created = [created.0.expect("an answer"), created.1.expect("an answer")];
     assert_eq!(created.iter().flatten().count(), 1);
-    let accounts = test.db.accounts().await.expect("the accounts");
+    let accounts = guests(&test).await;
     let roles: Vec<_> = accounts.iter().map(|entry| entry.profile.role).collect();
     assert_eq!(roles, [Role::User]);
 }
@@ -110,7 +141,7 @@ async fn of_two_people_with_the_same_code_one_gets_an_account() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn a_name_that_is_taken_leaves_the_invitation_open() {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     invite(&test, &terms(None), "first").await;
     let second = invite(&test, &terms(None), "second").await;
     // Decided while it was still free.
@@ -132,15 +163,16 @@ async fn a_name_that_is_taken_leaves_the_invitation_open() {
     assert!(test.db.link("late").await.expect("a lookup").is_some());
     assert_eq!(usernames(&test).await, ["Anna"]);
 
-    let refused = test.db.invite(&terms(Some("aNNa")), "never", 60).await;
-    assert_eq!(refused, Ok(None));
+    let by = host(&test).await;
+    let refused = test.db.invite(&terms(Some("aNNa")), "never", 60, by).await;
+    assert_eq!(refused, Ok(Invited::UsernameTaken));
     assert_eq!(test.db.link("never").await, Ok(None));
 }
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn a_removed_or_expired_invitation_opens_nothing() {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     let removed = invite(&test, &terms(None), "removed").await;
     let expired = invite(&test, &terms(None), "expired").await;
     let open = invite(&test, &terms(None), "open").await;
@@ -174,7 +206,7 @@ async fn a_removed_or_expired_invitation_opens_nothing() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn the_database_holds_only_the_hash_of_a_code() {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     let code = "0123456789abcdef";
     invite(&test, &terms(None), code).await;
     let stored = test.text_column("SELECT invitations::text FROM invitations");
@@ -187,7 +219,7 @@ async fn the_database_holds_only_the_hash_of_a_code() {
 
 /// An account `Anna` that is signed in with `first`.
 async fn with_anna() -> (TestDb, UserId) {
-    let test = TestDb::migrated().await;
+    let test = with_host().await;
     invite(&test, &terms(None), "invitation").await;
     let created = test
         .db
@@ -215,7 +247,8 @@ async fn sign_in(test: &TestDb, record: &PasswordRecord, token: &str) -> Session
 }
 
 async fn password_link(test: &TestDb, user: UserId, code: &str) -> PasswordLink {
-    let added = test.db.add_password_link(user, code, 3600).await;
+    let by = host(test).await;
+    let added = test.db.add_password_link(user, code, 3600, by).await;
     added.expect("an answer")
 }
 
@@ -301,7 +334,8 @@ async fn a_new_password_or_a_disabled_account_ends_the_link() {
     assert_eq!(test.db.remove_link(link.id).await, Ok(Some(gone)));
     password_link(&test, user, "late").await;
     assert!(is_open(&test, "late").await);
-    test.run("UPDATE users SET disabled_at = now()").await;
+    test.run("UPDATE users SET disabled_at = now() WHERE NOT admin")
+        .await;
     assert!(!is_open(&test, "late").await);
     assert_eq!(test.db.open_links().await, Ok(vec![]));
     let refused = test.db.set_password_with_link("late", "$argon2id$x").await;

@@ -302,6 +302,26 @@ mod tests {
                 "The inherited server cannot set a new password.",
             ),
             (
+                "POST",
+                "/api/v1/admin/users/{id}/disable",
+                "The inherited server has no way to disable an account.",
+            ),
+            (
+                "POST",
+                "/api/v1/admin/users/{id}/enable",
+                "The inherited server has no way to enable an account.",
+            ),
+            (
+                "GET",
+                "/api/v1/admin/users/{id}/purge-impact",
+                "The inherited server deletes an account without a preview.",
+            ),
+            (
+                "POST",
+                "/api/v1/admin/users/{id}/purge",
+                "The inherited server deletes an account at once with DELETE /api/v1/admin/users/{id}.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -331,21 +351,21 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 151);
+        assert_eq!(registered.len(), 153);
         assert_eq!(upgrades.len(), 2);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            146
+            148
         );
-        assert_eq!(inventory.intersection(&registered).count(), 140);
-        assert_eq!(classified.len(), 40);
+        assert_eq!(inventory.intersection(&registered).count(), 138);
+        assert_eq!(classified.len(), 42);
         for (category, count) in [
             (Category::WebSocket, 2),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 3),
+            (Category::Removed, 5),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -357,7 +377,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 9);
+        assert_eq!(new.len(), 13);
     }
 
     #[test]
@@ -451,9 +471,11 @@ mod tests {
                 ("GET", "/api/v1/admin/token/acls"),
                 ("DELETE", "/api/v1/admin/token/{id}"),
                 ("GET", "/api/v1/admin/users"),
-                ("GET", "/api/v1/admin/users/{id}"),
-                ("DELETE", "/api/v1/admin/users/{id}"),
+                ("POST", "/api/v1/admin/users/{id}/disable"),
+                ("POST", "/api/v1/admin/users/{id}/enable"),
                 ("POST", "/api/v1/admin/users/{id}/password-link"),
+                ("POST", "/api/v1/admin/users/{id}/purge"),
+                ("GET", "/api/v1/admin/users/{id}/purge-impact"),
                 ("GET", "/api/v1/auth"),
                 ("POST", "/api/v1/auth/link"),
                 ("POST", "/api/v1/auth/link/account"),
@@ -793,15 +815,9 @@ mod tests {
                 1024 * 1024
             );
         }
-        for (method, path, right) in [
-            ("GET", "/api/v1/admin/users", "user:read"),
-            ("GET", "/api/v1/admin/users/{id}", "user:read"),
-            ("DELETE", "/api/v1/admin/users/{id}", "user:delete"),
-        ] {
-            let policy = &entry(method, path)["policy"];
-            assert_eq!(policy["rights"], json!([right]));
-            assert_eq!(policy["session"], "administration");
-        }
+        let users = &entry("GET", "/api/v1/admin/users")["policy"];
+        assert_eq!(users["rights"], json!(["user:read"]));
+        assert_eq!(users["session"], "administration");
         for (method, path) in [
             ("GET", "/api/v1/store"),
             ("GET", "/api/v1/collection"),

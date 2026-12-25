@@ -25,6 +25,7 @@ mod versions;
 use std::collections::HashSet;
 
 use server_domain::credential::BoxFuture;
+use server_domain::ports::accounts::SessionKey;
 use server_domain::ports::library::{
     AddedGame, ArchivableRecord, Archived, Change, GameDetails, GameFields, GameFilter, GameImages,
     GameList, GameScope, GameSort, LibraryReader, LibrarySource, LibrarySourceFields,
@@ -416,11 +417,17 @@ impl PurgeStore for Database {
     fn purge<'a>(
         &'a self,
         actor: UserId,
+        session: Option<SessionKey>,
         target: PurgeTarget,
         token: &'a PurgeToken,
     ) -> BoxFuture<'a, Result<PurgeOutcome, StoreError>> {
         Box::pin(async move {
             let mut transaction = self.begin_exclusive_write().await?;
+            if let Some(session) = session
+                && !accounts::is_administrator(&mut transaction.transaction, session).await?
+            {
+                return Ok(PurgeOutcome::SessionEnded);
+            }
             let outcome =
                 purge::execute(&mut transaction.transaction, actor, target, token).await?;
             if outcome == PurgeOutcome::Purged {

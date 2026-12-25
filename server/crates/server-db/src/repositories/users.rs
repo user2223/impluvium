@@ -75,14 +75,14 @@ pub(super) async fn disable(
     if !lock(connection, &id).await? {
         return Ok(Change::NotFound);
     }
-    let updated = sqlx::query!(
+    let was_administrator = sqlx::query_scalar!(
         "UPDATE users SET
             disabled_at = clock_timestamp(), revocation_version = revocation_version + 1,
             updated_at = clock_timestamp()
-        WHERE id = $1::text::uuid AND disabled_at IS NULL",
+        WHERE id = $1::text::uuid AND disabled_at IS NULL RETURNING admin",
         id,
     )
-    .execute(&mut *connection)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(failure)?;
     // API tokens are not bound to a revocation version. Without this they would
@@ -95,9 +95,17 @@ pub(super) async fn disable(
     .execute(&mut *connection)
     .await
     .map_err(failure)?;
-    remove_password_link(connection, &id).await?;
+    if was_administrator == Some(true) {
+        // Nobody knows who made a link. One of this account could open another.
+        sqlx::query!("DELETE FROM invitations")
+            .execute(&mut *connection)
+            .await
+            .map_err(failure)?;
+    } else {
+        remove_password_link(connection, &id).await?;
+    }
     end_sessions(connection, &id).await?;
-    Ok(change(updated.rows_affected()))
+    Ok(change(u64::from(was_administrator.is_some())))
 }
 
 pub(super) async fn enable(

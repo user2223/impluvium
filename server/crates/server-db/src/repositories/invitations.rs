@@ -8,16 +8,16 @@
 //! its sessions. Otherwise two of them could wait for each other.
 
 use server_domain::credential::BoxFuture;
-use server_domain::ports::accounts::NewAccount;
+use server_domain::ports::accounts::{NewAccount, SessionKey};
 use server_domain::ports::invitations::{
-    InvitationStore, InvitationTerms, LinkPurpose, OpenLink, PasswordLink, RemovedLink,
+    InvitationStore, InvitationTerms, Invited, LinkPurpose, OpenLink, PasswordLink, RemovedLink,
 };
 use server_domain::ports::{StoreError, UnixMicros};
 use server_domain::principal::Role;
 use server_domain::record_id::{InvitationId, UserId};
 use sha2::{Digest, Sha256};
 
-use super::accounts::{replace_password, role};
+use super::accounts::{is_administrator, replace_password, role};
 use super::{failure, stored, users};
 use crate::pool::Database;
 
@@ -62,10 +62,14 @@ impl InvitationStore for Database {
         terms: &'a InvitationTerms,
         code: &'a str,
         lifetime_secs: u32,
-    ) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>> {
+        by: SessionKey,
+    ) -> BoxFuture<'a, Result<Invited, StoreError>> {
         Box::pin(async move {
             let code_hash = hash(code);
             let mut transaction = self.begin_write().await?;
+            if !is_administrator(&mut transaction.transaction, by).await? {
+                return Ok(Invited::SessionEnded);
+            }
             let row = sqlx::query_as!(
                 Row,
                 r#"INSERT INTO invitations (id, code_hash, admin, username, email, expires_at)
@@ -85,7 +89,9 @@ impl InvitationStore for Database {
             .await
             .map_err(failure)?;
             transaction.commit().await?;
-            row.map(open).transpose()
+            row.map_or(Ok(Invited::UsernameTaken), |row| {
+                open(row).map(Invited::Added)
+            })
         })
     }
 
@@ -94,11 +100,15 @@ impl InvitationStore for Database {
         user: UserId,
         code: &'a str,
         lifetime_secs: u32,
+        by: SessionKey,
     ) -> BoxFuture<'a, Result<PasswordLink, StoreError>> {
         Box::pin(async move {
             let code_hash = hash(code);
             let mut transaction = self.begin_write().await?;
             let connection = &mut *transaction.transaction;
+            if !is_administrator(connection, by).await? {
+                return Ok(PasswordLink::SessionEnded);
+            }
             let user = user.to_string();
             if !users::lock(connection, &user).await? {
                 return Ok(PasswordLink::NoAccount);

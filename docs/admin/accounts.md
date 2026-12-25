@@ -19,8 +19,35 @@ whether the new account is an administrator. Nobody can create an account withou
 The page lists the invitations that nobody has used yet, with the time they were made. Removing one makes its
 link useless at once.
 
-If somebody else may have had access to an administrator account, look through the open invitations and the list
-of users as well. A new password for that account does not end the invitations that were made with it.
+A new password for an administrator does not end the invitations that were made with that account, see
+[Closing an account](#closing-an-account).
+
+## Closing an account
+
+**Disable** in the list of users locks somebody out at once. All browsers and API tokens of the account are signed
+out, its link for a new password ends, and nobody can sign in with it. Nothing is deleted, and **Enable** opens the
+account again. What was signed out stays signed out.
+
+If the account is an administrator, all open invitations and password links end as well, no matter who made them:
+the server does not keep who made a link. Make the ones you still need again.
+
+A disabled account can be deleted for good with **Delete**. The page first shows what goes with it: saves,
+playtime, screenshots, collections and devices. If any of this changes before you confirm, nothing is deleted and
+the page shows the new numbers. News that the account wrote stay.
+
+Enabling and deleting need a sign-in from the last ten minutes, disabling does not. Nobody disables or deletes
+their own account, so one administrator always stays.
+
+If somebody else may have had access to an administrator account, disable it from another one. If there is no
+other, set a new password with the [command below](#a-forgotten-password), which signs out all its browsers. Then
+look through the list of users and the open invitations for what you did not make yourself.
+
+If another administrator disabled your account, ask them to enable it again; the command below does not do that.
+If you cannot, whoever has access to the database can enable it there while the server runs:
+
+```sql
+UPDATE users SET disabled_at = NULL WHERE username = '<username>';
+```
 
 ## Changing a password
 

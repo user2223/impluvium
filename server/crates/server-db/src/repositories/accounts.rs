@@ -7,10 +7,11 @@
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountEntry, AccountProfile, AccountStore, InstanceSettings, NewAccount, NewSession,
-    PasswordLookup, PasswordRecord, PasswordReset, SessionCleanup, SessionKey, SessionStart,
-    StoredSession,
+    AccountChange, AccountEntry, AccountProfile, AccountStore, InstanceSettings, NewAccount,
+    NewSession, PasswordLookup, PasswordRecord, PasswordReset, SessionCleanup, SessionKey,
+    SessionStart, StoredSession,
 };
+use server_domain::ports::library::Change;
 use server_domain::principal::Role;
 use server_domain::record_id::{ObjectId, UserId};
 use sha2::{Digest, Sha256};
@@ -101,6 +102,24 @@ async fn open_session(
         })
     })
     .transpose()
+}
+
+/// Whether this is the session of an administrator. In a transaction with write
+/// access the account stays enabled until its end, because disabling waits until
+/// nobody else has that access.
+pub(super) async fn is_administrator(
+    connection: &mut PgConnection,
+    key: SessionKey,
+) -> Result<bool, StoreError> {
+    let session = open_session(connection, key).await?;
+    Ok(session.is_some_and(|session| session.role == Role::Admin))
+}
+
+const fn account_change(change: Change) -> AccountChange {
+    match change {
+        Change::NotFound => AccountChange::NoAccount,
+        Change::Changed | Change::Unchanged => AccountChange::Done,
+    }
 }
 
 /// Whether this is still the password of the account.
@@ -417,6 +436,40 @@ impl AccountStore for Database {
                     })
                 })
                 .collect()
+        })
+    }
+
+    fn disable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_exclusive_write().await?;
+            let connection = &mut *transaction.transaction;
+            if !is_administrator(connection, by).await? {
+                return Ok(AccountChange::SessionEnded);
+            }
+            let change = users::disable(connection, user).await?;
+            transaction.commit().await?;
+            Ok(account_change(change))
+        })
+    }
+
+    fn enable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_write().await?;
+            let connection = &mut *transaction.transaction;
+            if !is_administrator(connection, by).await? {
+                return Ok(AccountChange::SessionEnded);
+            }
+            let change = users::enable(connection, user).await?;
+            transaction.commit().await?;
+            Ok(account_change(change))
         })
     }
 

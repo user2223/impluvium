@@ -151,6 +151,18 @@
     "tags": "Tags",
     "today": "Heute"
   },
+  "deletionImpact": {
+    "collections": "Sammlungen",
+    "devices": "Geräte",
+    "games": "Spiele",
+    "none": "Sonst ist nichts dazu gespeichert.",
+    "playtimeHours": "Gespielte Stunden",
+    "saveRevisions": "Spielstände, auch ältere",
+    "saveSlots": "Speicherplätze",
+    "screenshots": "Bildschirmfotos",
+    "users": "Konten, die Daten verlieren",
+    "versions": "Versionen"
+  },
   "drop": {
     "desc": "Eine Open-Source-Plattform für die Verteilung von Spielen, die auf Geschwindigkeit, Flexibilität und Ästhetik ausgelegt ist.",
     "drop": "impluvium"
@@ -170,14 +182,6 @@
     "listItemPlaceholder": "listenelement"
   },
   "errors": {
-    "admin": {
-      "user": {
-        "delete": {
-          "desc": "impluvium konnte diesen Benutzer nicht löschen: {0}",
-          "title": "Benutzer konnte nicht gelöscht werden"
-        }
-      }
-    },
     "auth": {
       "disabled": "Ungültiges oder deaktiviertes Konto. Bitte kontaktiere einen Server Admin.",
       "invalidInvite": "Ungültige oder abgelaufene Einladung",
@@ -706,10 +710,17 @@
       },
       "authoptionsHeader": "Authentifizierungseinstellungen",
       "delete": "Löschen",
+      "deleteDescription": "Das Konto wird endgültig gelöscht. Damit verschwindet auch:",
       "deleteUser": "Benutzer löschen {0}",
       "description": "Verwalte Benutzer auf deiner impluvium-Instanz und konfiguriere deine Authentifizierungsmethode.",
+      "disable": "Sperren",
+      "disableAdminDescription": "Das ist ein Administrator. Auch alle offenen Einladungen und Passwort-Links enden, egal wer sie erstellt hat.",
+      "disableDescription": "Alle Browser und API-Tokens des Kontos werden sofort abgemeldet, und niemand kann sich damit anmelden, bis du es wieder entsperrst. Gelöscht wird nichts.",
+      "disableUser": "Benutzer {username} sperren",
+      "disabled": "Gesperrt",
       "displayNameHeader": "Anzeigename",
       "emailHeader": "E-Mail",
+      "enable": "Entsperren",
       "groups": {
         "addBannedRating": "Gesperrte Einstufung hinzufügen",
         "addMember": "Benutzer auswählen...",

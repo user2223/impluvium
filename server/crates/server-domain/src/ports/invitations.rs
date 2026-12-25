@@ -11,7 +11,7 @@
 use core::fmt;
 use std::net::IpAddr;
 
-use super::accounts::{AccountField, NewAccount, TypedPassword};
+use super::accounts::{AccountField, Actor, NewAccount, SessionKey, TypedPassword};
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
 use crate::principal::Role;
@@ -47,21 +47,23 @@ pub struct OpenLink {
 }
 
 pub trait InvitationStore: Send + Sync {
-    /// Adds an invitation. `None` when its user name is taken.
+    /// Adds an invitation, if `by` is still the session of an administrator.
     fn invite<'a>(
         &'a self,
         terms: &'a InvitationTerms,
         code: &'a str,
         lifetime_secs: u32,
-    ) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>>;
+        by: SessionKey,
+    ) -> BoxFuture<'a, Result<Invited, StoreError>>;
 
-    /// Adds a link for a new password. It replaces the one that the account
-    /// has.
+    /// Adds a link for a new password, if `by` is still the session of an
+    /// administrator. It replaces the one that the account has.
     fn add_password_link<'a>(
         &'a self,
         user: UserId,
         code: &'a str,
         lifetime_secs: u32,
+        by: SessionKey,
     ) -> BoxFuture<'a, Result<PasswordLink, StoreError>>;
 
     /// All open links, latest first.
@@ -101,6 +103,15 @@ pub struct RemovedLink {
     pub account: Option<UserId>,
 }
 
+/// What became of an invitation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Invited {
+    Added(OpenLink),
+    UsernameTaken,
+    /// The session that asked is not the one of an administrator any more.
+    SessionEnded,
+}
+
 /// What became of a link for a new password.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PasswordLink {
@@ -108,13 +119,8 @@ pub enum PasswordLink {
     NoAccount,
     /// Nobody could sign in with the new password.
     Disabled,
-}
-
-/// Who does something in the administration. A token has no account.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Actor {
-    pub account: Option<UserId>,
-    pub address: IpAddr,
+    /// The session that asked is not the one of an administrator any more.
+    SessionEnded,
 }
 
 /// A link together with its address, which has the code.
@@ -138,6 +144,8 @@ pub enum InviteError {
     /// Nobody could create an account with these fields.
     Invalid(Vec<AccountField>),
     UsernameTaken,
+    /// The administrator who asked was signed out or disabled meanwhile.
+    SessionEnded,
     Unavailable,
 }
 
@@ -147,6 +155,8 @@ pub enum PasswordLinkError {
     Disabled,
     /// Everybody changes their own password with the current one.
     OwnAccount,
+    /// The administrator who asked was signed out or disabled meanwhile.
+    SessionEnded,
     Unavailable,
 }
 

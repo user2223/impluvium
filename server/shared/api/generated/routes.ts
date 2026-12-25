@@ -148,9 +148,11 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/token/acls": Route<"GET", "/api/v1/admin/token/acls", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AclDescriptions, undefined>>>;
   "DELETE /api/v1/admin/token/{id}": Route<"DELETE", "/api/v1/admin/token/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/admin/users": Route<"GET", "/api/v1/admin/users", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminUserList, undefined>>>;
-  "GET /api/v1/admin/users/{id}": Route<"GET", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserAccount, undefined>>>;
-  "DELETE /api/v1/admin/users/{id}": Route<"DELETE", "/api/v1/admin/users/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserDeleted, undefined>>>;
+  "POST /api/v1/admin/users/{id}/disable": Route<"POST", "/api/v1/admin/users/{id}/disable", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
+  "POST /api/v1/admin/users/{id}/enable": Route<"POST", "/api/v1/admin/users/{id}/enable", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "POST /api/v1/admin/users/{id}/password-link": Route<"POST", "/api/v1/admin/users/{id}/password-link", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AccountLink, undefined>>>;
+  "POST /api/v1/admin/users/{id}/purge": Route<"POST", "/api/v1/admin/users/{id}/purge", { "id": string }, never, RequestBody<"json", S.PurgeConfirmation>, Answer<204, "empty", never>>;
+  "GET /api/v1/admin/users/{id}/purge-impact": Route<"GET", "/api/v1/admin/users/{id}/purge-impact", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.PurgePreview, undefined>>>;
   "GET /api/v1/auth": Route<"GET", "/api/v1/auth", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AuthInfo, undefined>>>;
   "POST /api/v1/auth/link": Route<"POST", "/api/v1/auth/link", never, never, RequestBody<"json", S.LinkRequest>, Answer<200, "json", Exclude<S.LinkInfo, undefined>>>;
   "POST /api/v1/auth/link/account": Route<"POST", "/api/v1/auth/link/account", never, never, RequestBody<"json", S.RegistrationRequest>, Answer<204, "empty", never>>;
@@ -806,60 +808,6 @@ export const registryRoutes = {
         "admin:manage"
       ],
       "session": "interactive"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "DELETE /api/v1/admin/users/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "UserDeleted",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "DELETE",
-    "no_store": false,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/admin/users/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "user:delete"
-      ],
-      "session": "administration"
     },
     "query": {
       "codec": "url-encoded",
@@ -3073,17 +3021,21 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
-  "GET /api/v1/admin/users/{id}": {
+  "GET /api/v1/admin/users/{id}/purge-impact": {
     "answers": [
       {
         "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
           {
             "descriptor": "wire media type",
             "name": "Content-Type"
           }
         ],
         "kind": "json",
-        "shape": "UserAccount",
+        "shape": "PurgePreview",
         "status": 200
       }
     ],
@@ -3096,7 +3048,7 @@ export const registryRoutes = {
       "timeout_ms": 10000
     },
     "method": "GET",
-    "no_store": false,
+    "no_store": true,
     "params": [
       {
         "name": "id",
@@ -3105,15 +3057,15 @@ export const registryRoutes = {
         "validation": "text"
       }
     ],
-    "path": "/api/v1/admin/users/{id}",
+    "path": "/api/v1/admin/users/{id}/purge-impact",
     "policy": {
       "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
+      "fresh_login_within_secs": 600,
+      "mfa": "completed",
       "rights": [
-        "user:read"
+        "admin:manage"
       ],
-      "session": "administration"
+      "session": "interactive"
     },
     "query": {
       "codec": "url-encoded",
@@ -6623,6 +6575,114 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
+  "POST /api/v1/admin/users/{id}/disable": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/users/{id}/disable",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "completed",
+      "rights": [
+        "admin:manage"
+      ],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/admin/users/{id}/enable": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/users/{id}/enable",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": 600,
+      "mfa": "completed",
+      "rights": [
+        "admin:manage"
+      ],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
   "POST /api/v1/admin/users/{id}/password-link": {
     "answers": [
       {
@@ -6678,6 +6738,60 @@ export const registryRoutes = {
       "codec": "none",
       "headers": [],
       "shape": null
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/admin/users/{id}/purge": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 65536,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/users/{id}/purge",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": 600,
+      "mfa": "completed",
+      "rights": [
+        "admin:manage"
+      ],
+      "session": "interactive"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "PurgeConfirmation"
     },
     "session_cookie": null
   },

@@ -102,7 +102,9 @@ export async function readNitroInventory(root) {
 
 /** Routes of the Rust server that the inherited server never had. */
 const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}', 'GET /api/v1/events',
-  'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account', 'POST /api/v1/auth/link/password', 'POST /api/v1/admin/users/{id}/password-link']);
+  'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account', 'POST /api/v1/auth/link/password', 'POST /api/v1/admin/users/{id}/password-link',
+  'POST /api/v1/admin/users/{id}/disable', 'POST /api/v1/admin/users/{id}/enable', 'GET /api/v1/admin/users/{id}/purge-impact',
+  'POST /api/v1/admin/users/{id}/purge']);
 
 /** Routes that the Rust server answers in another form than the inherited handler. */
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation']);
@@ -146,6 +148,7 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
     const reason = route.path.startsWith('/auth/') ? 'Browser navigation outside the fetch registry.'
       : key === 'HEAD /api/v1/object/{id}' ? 'HEAD is covered by the object GET contract.'
         : route.path === '/api/v1/task' ? 'The registry follows tasks over HTTP.'
+        : route.path === '/api/v1/admin/users/{id}' ? 'The registry disables an account first and deletes it after a preview.'
         : changedRoutes.has(key) || route.path === '/api/v1/auth/signup/simple' ? 'The registry keeps the secret of an invitation out of lists and addresses.'
         : route.kind === 'websocket' ? 'Desktop pairing socket has no registry socket contract.'
           : 'Classified desktop route with no fetch registry DTO.';

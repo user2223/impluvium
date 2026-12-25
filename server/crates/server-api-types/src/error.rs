@@ -102,6 +102,12 @@ error_codes! {
     UsernameTaken => ("username_taken", 409, "This username is already taken."),
     /// The action is for the accounts of others.
     OwnAccount => ("own_account", 409, "This is not possible for your own account."),
+    /// The record is neither archived nor disabled.
+    NotArchived => ("not_archived", 409, "This has to be archived or disabled before it can be deleted."),
+    /// The preview of a deletion ran out, was used or belongs to somebody else.
+    PurgeTokenInvalid => ("purge_token_invalid", 409, "The confirmation is not valid any more. Look at the preview again."),
+    /// A deletion would remove something else than its preview showed.
+    PurgeImpactChanged => ("purge_impact_changed", 409, "Something has changed since the preview. Look at it again."),
     /// The content type of the body is missing or not supported.
     UnsupportedMediaType => ("unsupported_media_type", 415, "The content type of the request is not supported."),
     /// The body exceeds the limit of the endpoint.

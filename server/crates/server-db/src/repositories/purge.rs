@@ -17,7 +17,7 @@ use server_domain::record_id::{GameId, UserId};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
-use super::{failure, stored, stored_digest, stored_u64};
+use super::{failure, stored, stored_digest, stored_u64, users};
 
 /// The ids a step compares with.
 #[derive(Clone, Copy)]
@@ -528,6 +528,10 @@ pub(super) async fn execute(
     token: &PurgeToken,
 ) -> Result<PurgeOutcome, StoreError> {
     let (kind, id) = name(target);
+    // Whoever sets a password next to the server takes the account first as well.
+    if matches!(target, PurgeTarget::User(_)) {
+        users::lock(connection, &id).await?;
+    }
     let confirmed = sqlx::query_scalar!(
         "DELETE FROM purge_confirmations
         WHERE token_hash = $1 AND actor_id = $2::text::uuid AND target_kind = $3

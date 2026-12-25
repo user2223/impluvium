@@ -57,7 +57,7 @@ async fn purge(
     target: PurgeTarget,
     token: &PurgeToken,
 ) -> Result<PurgeOutcome, StoreError> {
-    test.db.purge(user(actor), target, token).await
+    test.db.purge(user(actor), None, target, token).await
 }
 
 /// Everything except the confirmations.

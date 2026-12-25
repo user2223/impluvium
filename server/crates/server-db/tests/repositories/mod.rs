@@ -24,6 +24,7 @@ mod cleanup;
 mod invitations;
 mod jobs;
 mod lists;
+mod manage;
 mod objects;
 mod purge;
 

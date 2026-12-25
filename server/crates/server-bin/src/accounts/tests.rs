@@ -4,12 +4,13 @@
 use std::collections::VecDeque;
 
 use server_domain::ports::accounts::{
-    PasswordLookup, PasswordRecord, PasswordReset, StoredSession,
+    AccountChange, PasswordLookup, PasswordRecord, PasswordReset, StoredSession,
 };
 use server_domain::ports::invitations::{
-    Actor, InvitationTerms, Invitations, InviteError, LinkError, LinkPurpose, NewPassword,
+    InvitationTerms, Invitations, InviteError, Invited, LinkError, LinkPurpose, NewPassword,
     OpenLink, PasswordLink, PasswordLinkError, Registration, RemovedLink,
 };
+use server_domain::ports::purge::{PurgeImpact, PurgeOutcome, PurgeTarget};
 use server_domain::principal::Role;
 
 use super::*;
@@ -25,6 +26,18 @@ fn user() -> UserId {
     UserId::parse("10000000-0000-0000-0000-000000000001").unwrap()
 }
 
+fn other() -> UserId {
+    UserId::parse("10000000-0000-0000-0000-000000000002").unwrap()
+}
+
+/// This account in the browser, or a token.
+fn by(account: Option<UserId>) -> Actor {
+    Actor {
+        session: account.map(|account| (account, SessionKey::new([3; 32]))),
+        address: HOME.into(),
+    }
+}
+
 /// One account called `ada`, and answers that a test puts in front.
 #[derive(Default)]
 struct FakeStore {
@@ -33,6 +46,9 @@ struct FakeStore {
     starts: Mutex<VecDeque<Result<SessionStart, StoreError>>>,
     created: Mutex<VecDeque<Result<Option<UserId>, StoreError>>>,
     changes: Mutex<VecDeque<Result<bool, StoreError>>>,
+    managed: Mutex<VecDeque<(&'static str, Result<AccountChange, StoreError>)>>,
+    previews: Mutex<VecDeque<Result<PurgePreview, StoreError>>>,
+    purges: Mutex<VecDeque<Result<PurgeOutcome, StoreError>>>,
     session: Option<Result<Option<StoredSession>, StoreError>>,
     /// Every token and lifetime that was to be stored.
     tokens: Mutex<Vec<(String, u32)>>,
@@ -43,6 +59,45 @@ struct FakeStore {
 impl FakeStore {
     fn keep(&self, session: NewSession<'_>) {
         locked(&self.tokens).push((session.token.to_owned(), session.lifetime_secs));
+    }
+
+    fn manage(
+        &self,
+        action: &str,
+        user: UserId,
+        by: SessionKey,
+    ) -> Result<AccountChange, StoreError> {
+        assert_eq!((user, by), (other(), SessionKey::new([3; 32])));
+        let expected = locked(&self.managed).pop_front();
+        let (expected, answer) = expected.expect("nobody should have asked the store");
+        assert_eq!(action, expected);
+        answer
+    }
+}
+
+impl PurgeStore for FakeStore {
+    fn preview_purge(
+        &self,
+        actor: UserId,
+        target: PurgeTarget,
+    ) -> BoxFuture<'_, Result<PurgePreview, StoreError>> {
+        assert_eq!((actor, target), (user(), PurgeTarget::User(other())));
+        let answer = locked(&self.previews).pop_front();
+        Box::pin(async move { answer.expect("nobody should have asked the store") })
+    }
+
+    fn purge<'a>(
+        &'a self,
+        actor: UserId,
+        session: Option<SessionKey>,
+        target: PurgeTarget,
+        token: &'a PurgeToken,
+    ) -> BoxFuture<'a, Result<PurgeOutcome, StoreError>> {
+        assert_eq!((actor, target), (user(), PurgeTarget::User(other())));
+        assert_eq!(session, Some(SessionKey::new([3; 32])));
+        assert_eq!(token.secret(), "t0ken");
+        let answer = locked(&self.purges).pop_front();
+        Box::pin(async move { answer.expect("nobody should have asked the store") })
     }
 }
 
@@ -156,6 +211,22 @@ impl AccountStore for FakeStore {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 
+    fn disable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>> {
+        Box::pin(async move { self.manage("disable", user, by) })
+    }
+
+    fn enable_account(
+        &self,
+        user: UserId,
+        by: SessionKey,
+    ) -> BoxFuture<'_, Result<AccountChange, StoreError>> {
+        Box::pin(async move { self.manage("enable", user, by) })
+    }
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
@@ -176,10 +247,15 @@ impl InvitationStore for FakeStore {
         terms: &'a InvitationTerms,
         code: &'a str,
         lifetime_secs: u32,
-    ) -> BoxFuture<'a, Result<Option<OpenLink>, StoreError>> {
+        by: SessionKey,
+    ) -> BoxFuture<'a, Result<Invited, StoreError>> {
+        assert_eq!(by, SessionKey::new([3; 32]));
         locked(&self.tokens).push((code.to_owned(), lifetime_secs));
-        let taken = terms.username.as_deref() == Some("taken");
-        let made = (!taken).then(|| open(LinkPurpose::NewAccount(terms.clone())));
+        let made = match terms.username.as_deref() {
+            Some("taken") => Invited::UsernameTaken,
+            Some("ended") => Invited::SessionEnded,
+            _ => Invited::Added(open(LinkPurpose::NewAccount(terms.clone()))),
+        };
         Box::pin(async move { Ok(made) })
     }
 
@@ -188,7 +264,9 @@ impl InvitationStore for FakeStore {
         user: UserId,
         code: &'a str,
         lifetime_secs: u32,
+        by: SessionKey,
     ) -> BoxFuture<'a, Result<PasswordLink, StoreError>> {
+        assert_eq!(by, SessionKey::new([3; 32]));
         locked(&self.tokens).push((code.to_owned(), lifetime_secs));
         let purpose = LinkPurpose::NewPassword {
             user,
@@ -691,10 +769,7 @@ fn guest(code: &str, username: &str, password: &str) -> Registration {
 #[test]
 fn an_invitation_follows_the_rules_for_accounts_and_lasts_a_year_at_most() {
     let store = Arc::new(FakeStore::default());
-    let by = Actor {
-        account: Some(user()),
-        address: HOME.into(),
-    };
+    let by = by(Some(user()));
     run(async {
         let service = service(&store).await;
         for (username, email, expected) in [
@@ -733,13 +808,18 @@ fn an_invitation_follows_the_rules_for_accounts_and_lasts_a_year_at_most() {
             assert_eq!(made.address, link);
             assert!(!format!("{made:?}").contains(&code));
         }
-        let taken = InvitationTerms {
-            role: Role::User,
-            username: Some("taken".into()),
-            email: None,
-        };
-        let refused = service.invite(taken, 60, by).await;
-        assert_eq!(refused, Err(InviteError::UsernameTaken));
+        for (username, expected) in [
+            ("taken", InviteError::UsernameTaken),
+            ("ended", InviteError::SessionEnded),
+        ] {
+            let terms = InvitationTerms {
+                role: Role::User,
+                username: Some(username.into()),
+                email: None,
+            };
+            let refused = service.invite(terms, 60, by).await;
+            assert_eq!(refused, Err(expected));
+        }
     });
 }
 
@@ -807,11 +887,6 @@ fn one_invitation_cannot_keep_the_password_threads_busy() {
 #[test]
 fn an_administrator_makes_a_link_for_the_password_of_somebody_else() {
     let store = Arc::new(FakeStore::default());
-    let other = UserId::parse("10000000-0000-0000-0000-000000000002").unwrap();
-    let by = |account| Actor {
-        account,
-        address: HOME.into(),
-    };
     run(async {
         let service = service(&store).await;
         for account in [Some(user()), None] {
@@ -819,7 +894,7 @@ fn an_administrator_makes_a_link_for_the_password_of_somebody_else() {
             assert_eq!(refused, Err(PasswordLinkError::OwnAccount));
         }
         assert!(locked(&store.tokens).is_empty());
-        let made = service.make_password_link(user(), by(Some(other))).await;
+        let made = service.make_password_link(user(), by(Some(other()))).await;
         let made = made.unwrap();
         let (code, lifetime) = locked(&store.tokens).pop().unwrap();
         assert_eq!((code.len(), lifetime), (64, 86_400));
@@ -852,5 +927,84 @@ fn a_link_sets_a_password_that_follows_the_rules() {
         locked(&store.created).push_back(Ok(None));
         let refused = service.set_password(new("forgotten", RIGHT)).await;
         assert_eq!(refused, Err(LinkError::InvalidCode));
+    });
+}
+
+#[test]
+fn an_administrator_disables_and_enables_only_somebody_else() {
+    let store = Arc::new(FakeStore::default());
+    run(async {
+        let service = service(&store).await;
+        for own in [by(Some(other())), by(None)] {
+            let refused = Err(ManageError::OwnAccount);
+            assert_eq!(service.disable(other(), own).await, refused);
+            assert_eq!(service.enable(other(), own).await, refused);
+        }
+        let by = by(Some(user()));
+        for (answer, expected) in [
+            (Ok(AccountChange::Done), Ok(())),
+            (Ok(AccountChange::NoAccount), Err(ManageError::NoAccount)),
+            (
+                Ok(AccountChange::SessionEnded),
+                Err(ManageError::SessionEnded),
+            ),
+            (
+                Err(StoreError::OutcomeUnknown),
+                Err(ManageError::Unavailable),
+            ),
+        ] {
+            locked(&store.managed).extend([("disable", answer), ("enable", answer)]);
+            assert_eq!(service.disable(other(), by).await, expected);
+            assert_eq!(service.enable(other(), by).await, expected);
+        }
+    });
+}
+
+#[test]
+fn an_account_goes_for_good_only_as_its_preview_showed_it() {
+    let store = Arc::new(FakeStore::default());
+    let token = || PurgeToken::new("t0ken".into());
+    run(async {
+        let service = service(&store).await;
+        for own in [by(Some(other())), by(None)] {
+            let preview = service.preview_deletion(other(), own).await;
+            assert_eq!(preview, Err(ManageError::OwnAccount));
+            let deleted = service.delete(other(), token(), own).await;
+            assert_eq!(deleted, Err(ManageError::OwnAccount));
+        }
+        let by = by(Some(user()));
+        let ready = PurgePreview::Ready {
+            impact: PurgeImpact::default(),
+            token: token(),
+            expires_at: 1,
+        };
+        for (answer, expected) in [
+            (Ok(ready.clone()), Ok(ready)),
+            (Ok(PurgePreview::NotArchived), Ok(PurgePreview::NotArchived)),
+            (Err(StoreError::Unavailable), Err(ManageError::Unavailable)),
+        ] {
+            locked(&store.previews).push_back(answer);
+            assert_eq!(service.preview_deletion(other(), by).await, expected);
+        }
+        for (answer, expected) in [
+            (Ok(PurgeOutcome::Purged), Ok(())),
+            (
+                Ok(PurgeOutcome::InvalidToken),
+                Err(ManageError::InvalidToken),
+            ),
+            (Ok(PurgeOutcome::Changed), Err(ManageError::Changed)),
+            (
+                Ok(PurgeOutcome::SessionEnded),
+                Err(ManageError::SessionEnded),
+            ),
+            (
+                Err(StoreError::OutcomeUnknown),
+                Err(ManageError::Unavailable),
+            ),
+            (Err(StoreError::Conflict), Err(ManageError::Unavailable)),
+        ] {
+            locked(&store.purges).push_back(answer);
+            assert_eq!(service.delete(other(), token(), by).await, expected);
+        }
     });
 }

@@ -45,6 +45,7 @@ pub mod news;
 pub mod notifications;
 pub mod object;
 pub mod pairing;
+pub mod purge;
 pub mod screenshot;
 pub mod server;
 pub mod sockets;

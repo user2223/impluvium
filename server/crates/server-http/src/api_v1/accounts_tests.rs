@@ -1,22 +1,25 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Signing in and out, the setup, the current account and its password over HTTP.
+//! Signing in and out, the setup, the current account and its password, and what administrators do
+//! with other accounts, over HTTP.
 
 use std::net::IpAddr;
 use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountEntry, AccountField, AccountProfile, Accounts, InstanceSettings, PasswordChange,
-    PasswordChangeError, SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError,
-    StartedSession, StoredSession,
+    AccountEntry, AccountField, AccountProfile, Accounts, Actor, InstanceSettings, ManageError,
+    PasswordChange, PasswordChangeError, SessionKey, SetupAttempt, SetupError, SignInAttempt,
+    SignInError, StartedSession, StoredSession,
 };
-use server_domain::record_id::UserId;
+use server_domain::ports::purge::{DependentGame, PurgeImpact, PurgePreview, PurgeToken};
+use server_domain::record_id::{GameId, UserId};
 
 use super::*;
 
 const USER: &str = "10000000-0000-0000-0000-000000000001";
+const OTHER: &str = "10000000-0000-0000-0000-000000000002";
 const TOKEN: &str = "0123456789abcdef";
 
 fn user() -> UserId {
@@ -30,6 +33,8 @@ struct FakeAccounts {
     set_up: Result<StartedSession, SetupError>,
     change: Result<StartedSession, PasswordChangeError>,
     sign_out: Result<(), StoreError>,
+    manage: Result<(), ManageError>,
+    preview: Result<PurgePreview, ManageError>,
     seen: Mutex<Vec<String>>,
 }
 
@@ -45,6 +50,8 @@ impl Default for FakeAccounts {
             set_up: Ok(session.clone()),
             change: Ok(session),
             sign_out: Ok(()),
+            manage: Ok(()),
+            preview: Err(ManageError::Unavailable),
             seen: Mutex::default(),
         }
     }
@@ -53,6 +60,13 @@ impl Default for FakeAccounts {
 impl FakeAccounts {
     fn see(&self, text: String) {
         self.seen.lock().unwrap().push(text);
+    }
+
+    fn see_managed(&self, action: &str, account: UserId, by: Actor) {
+        let session = (user(), SessionKey::new([7; 32]));
+        assert_eq!(by.session, Some(session));
+        assert_eq!(by.address, IpAddr::from([192, 0, 2, 1]));
+        self.see(format!("{action} {account}"));
     }
 }
 
@@ -144,6 +158,35 @@ impl Accounts for FakeAccounts {
         })
     }
 
+    fn disable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        self.see_managed("disable", user, by);
+        Box::pin(async { self.manage })
+    }
+
+    fn enable(&self, user: UserId, by: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
+        self.see_managed("enable", user, by);
+        Box::pin(async { self.manage })
+    }
+
+    fn preview_deletion(
+        &self,
+        user: UserId,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<PurgePreview, ManageError>> {
+        self.see_managed("preview", user, by);
+        Box::pin(async { self.preview.clone() })
+    }
+
+    fn delete(
+        &self,
+        user: UserId,
+        confirmation: PurgeToken,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<(), ManageError>> {
+        self.see_managed(&format!("delete {}", confirmation.secret()), user, by);
+        Box::pin(async { self.manage })
+    }
+
     fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
         Box::pin(async {
             Ok(InstanceSettings {
@@ -155,7 +198,8 @@ impl Accounts for FakeAccounts {
     }
 }
 
-/// One real session under `mine`, and `down` for a database that is away.
+/// One real session under `mine`, the same after a while under `older`, and `down` for a database
+/// that is away.
 struct Sessions;
 
 impl CredentialPort for Sessions {
@@ -163,13 +207,17 @@ impl CredentialPort for Sessions {
         &'a self,
         credential: &'a Credential,
     ) -> BoxFuture<'a, Result<Principal, CredentialError>> {
-        let answer = match credential.secret() {
-            "mine" => Ok(Principal::Session(Session::browser(StoredSession {
+        let mine = |login_age_secs| {
+            Principal::Session(Session::browser(StoredSession {
                 key: SessionKey::new([7; 32]),
                 user: user(),
                 role: Role::Admin,
-                login_age_secs: 5,
-            }))),
+                login_age_secs,
+            }))
+        };
+        let answer = match credential.secret() {
+            "mine" => Ok(mine(5)),
+            "older" => Ok(mine(601)),
             "pending" => Ok(session(Role::Admin, SessionStage::MfaPending)),
             "down" => Err(CredentialError::Unavailable),
             _ => Err(CredentialError::Unknown),
@@ -498,4 +546,162 @@ fn the_administration_lists_all_accounts() {
         json(&reply),
         serde_json::json!([account(true), account(false)])
     );
+}
+
+/// The routes for the account of somebody else, and whether they need a recent sign-in.
+const MANAGING: [(&str, &str, bool); 4] = [
+    ("POST", "disable", false),
+    ("POST", "enable", true),
+    ("GET", "purge-impact", true),
+    ("POST", "purge", true),
+];
+
+fn manage(app: &Router, method: &str, action: &str, id: &str, credential: Credentials) -> Reply {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(format!("/api/v1/admin/users/{id}/{action}"))
+        .extension(PeerAddress(SocketAddr::from(([192, 0, 2, 1], 4000))))
+        .header("origin", ORIGIN);
+    if let Some((name, value)) = credential {
+        builder = builder.header(name, value);
+    }
+    let body = if action == "purge" {
+        builder = builder.header("content-type", "application/json");
+        Body::from(r#"{"impactToken":"t0ken"}"#)
+    } else {
+        Body::empty()
+    };
+    receive(app, builder.body(body).unwrap())
+}
+
+type Credentials = Option<(&'static str, String)>;
+
+fn ready() -> PurgePreview {
+    PurgePreview::Ready {
+        impact: PurgeImpact {
+            users: 1,
+            save_slots: 2,
+            save_revisions: u64::from(u32::MAX) + 1,
+            playtime_seconds: u64::MAX,
+            ..PurgeImpact::default()
+        },
+        token: PurgeToken::new("t0ken".into()),
+        expires_at: 1_767_323_046_000_000,
+    }
+}
+
+#[test]
+fn an_administrator_manages_the_account_of_somebody_else() {
+    let accounts = Arc::new(FakeAccounts {
+        preview: Ok(ready()),
+        ..FakeAccounts::default()
+    });
+    let app = app(&accounts);
+    for (method, action, _) in MANAGING {
+        let reply = manage(&app, method, action, OTHER, Some(cookie("mine")));
+        if action == "purge-impact" {
+            assert_eq!(reply.status, StatusCode::OK);
+            assert_eq!(
+                json(&reply),
+                serde_json::json!({
+                    "status": "ready",
+                    "impact": {
+                        "games": 0, "versions": 0, "users": 1, "saveSlots": 2,
+                        "saveRevisions": u32::MAX, "playtimeSeconds": "18446744073709551615",
+                        "screenshots": 0, "collections": 0, "devices": 0,
+                    },
+                    "impactToken": "t0ken",
+                    "expiresAt": "2026-01-02T03:04:06.000Z",
+                })
+            );
+        } else {
+            assert_eq!(reply.status, StatusCode::NO_CONTENT, "{action}");
+        }
+        let unknown = manage(&app, method, action, "somebody", Some(cookie("mine")));
+        assert_eq!(unknown.status, StatusCode::NOT_FOUND, "{action}");
+    }
+    assert_eq!(
+        *accounts.seen.lock().unwrap(),
+        ["disable", "enable", "preview", "delete t0ken"].map(|what| format!("{what} {OTHER}"))
+    );
+}
+
+#[test]
+fn an_older_sign_in_only_locks_somebody_out() {
+    let accounts = Arc::new(FakeAccounts::default());
+    let app = app(&accounts);
+    for (method, action, needs_recent) in MANAGING {
+        let older = manage(&app, method, action, OTHER, Some(cookie("older")));
+        let expected = if needs_recent { 403 } else { 204 };
+        assert_eq!(older.status.as_u16(), expected, "{action}");
+        let nobody = manage(&app, method, action, OTHER, None);
+        assert_eq!(nobody.status, StatusCode::UNAUTHORIZED, "{action}");
+        let pending = manage(&app, method, action, OTHER, Some(cookie("pending")));
+        assert_eq!(pending.status, StatusCode::FORBIDDEN, "{action}");
+    }
+    assert_eq!(accounts.seen.lock().unwrap().len(), 1);
+
+    // Tokens and users, with the credentials of the other tests.
+    let router = router();
+    for credential in [
+        bearer("tok-admin"),
+        bearer("tok-user-delete"),
+        cookie("user"),
+    ] {
+        for (method, action, _) in MANAGING {
+            let reply = manage(&router, method, action, OTHER, Some(credential.clone()));
+            assert_eq!(
+                reply.status,
+                StatusCode::FORBIDDEN,
+                "{action} {credential:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_refusal_says_what_stands_in_the_way() {
+    for (refusal, status, code) in [
+        (ManageError::NoAccount, 404, "not_found"),
+        (ManageError::OwnAccount, 409, "own_account"),
+        (ManageError::SessionEnded, 401, "unauthenticated"),
+        (ManageError::InvalidToken, 409, "purge_token_invalid"),
+        (ManageError::Changed, 409, "purge_impact_changed"),
+        (ManageError::Unavailable, 503, "not_ready"),
+    ] {
+        let app = app(&Arc::new(FakeAccounts {
+            manage: Err(refusal),
+            preview: Err(refusal),
+            ..FakeAccounts::default()
+        }));
+        for (method, action, _) in MANAGING {
+            let reply = manage(&app, method, action, OTHER, Some(cookie("mine")));
+            let got = (reply.status.as_u16(), reply.code());
+            assert_eq!(got, (status, code.to_owned()), "{action}");
+        }
+    }
+    for (preview, status, code) in [
+        (PurgePreview::NotFound, 404, "not_found"),
+        (PurgePreview::NotArchived, 409, "not_archived"),
+    ] {
+        let app = app(&Arc::new(FakeAccounts {
+            preview: Ok(preview),
+            ..FakeAccounts::default()
+        }));
+        let reply = manage(&app, "GET", "purge-impact", OTHER, Some(cookie("mine")));
+        let got = (reply.status.as_u16(), reply.code());
+        assert_eq!(got, (status, code.to_owned()));
+    }
+    let used = PurgePreview::InUse(vec![DependentGame {
+        id: GameId::parse(OTHER).unwrap(),
+        name: "Example".into(),
+    }]);
+    let app = app(&Arc::new(FakeAccounts {
+        preview: Ok(used),
+        ..FakeAccounts::default()
+    }));
+    let reply = manage(&app, "GET", "purge-impact", OTHER, Some(cookie("mine")));
+    let games = serde_json::json!([{ "id": OTHER, "name": "Example" }]);
+    let expected = serde_json::json!({ "status": "in_use", "games": games });
+    assert_eq!(json(&reply), expected);
 }

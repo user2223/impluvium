@@ -90,6 +90,21 @@
     "message": "This is not possible for your own account."
   },
   {
+    "code": "not_archived",
+    "status": 409,
+    "message": "This has to be archived or disabled before it can be deleted."
+  },
+  {
+    "code": "purge_token_invalid",
+    "status": 409,
+    "message": "The confirmation is not valid any more. Look at the preview again."
+  },
+  {
+    "code": "purge_impact_changed",
+    "status": 409,
+    "message": "Something has changed since the preview. Look at it again."
+  },
+  {
     "code": "unsupported_media_type",
     "status": 415,
     "message": "The content type of the request is not supported."
