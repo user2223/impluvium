@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO news_tags (id, name)\n                SELECT gen_random_uuid(), name FROM unnest($1::text[]) AS tag (name)\n                GROUP BY name ORDER BY name\n                ON CONFLICT (name) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28aef7e7a547bd486aa0ebb563d7593dab2f149e411180c4f95520bb997111dd"
+}

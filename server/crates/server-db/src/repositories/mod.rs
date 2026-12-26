@@ -17,6 +17,7 @@ mod games;
 mod instance;
 mod invitations;
 mod jobs;
+mod news;
 pub(crate) mod objects;
 mod purge;
 mod sources;

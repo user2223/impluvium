@@ -73,16 +73,3 @@ pub struct AdminGameSearchHit {
 /// The bare local search result array.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct AdminGameSearchResults(pub Vec<AdminGameSearchHit>);
-
-/// Only a service's name and health; no process, configuration or credentials are returned.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct AdminServiceHealth {
-    /// Registered service name.
-    pub name: String,
-    /// Last health result.
-    pub healthy: bool,
-}
-
-/// Bare service health array.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct AdminServices(pub Vec<AdminServiceHealth>);

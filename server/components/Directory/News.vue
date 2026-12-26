@@ -110,6 +110,7 @@
           </div>
         </div>
       </NuxtLink>
+      <NewsLoadOlder />
     </nav>
   </div>
 </template>
@@ -149,7 +150,7 @@ const toggleTag = (tag: string) => {
 };
 
 const formatExcerpt = (excerpt: string) => {
-  // Convert markdown to HTML, micromark is safe
+  // By default micromark leaves out HTML and links that run a script.
   return micromark(excerpt);
 };
 

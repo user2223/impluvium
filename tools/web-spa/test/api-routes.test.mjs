@@ -38,7 +38,7 @@ test('HEAD honors registry flags and Nitro HEAD handlers without falling through
     assert.equal(matchesApiRoute(path, 'HEAD'), false, path);
     assert.equal(matchesApiRoute(path + '/', 'HEAD'), false, path);
   }
-  assert.equal(matchesApiRoute('/api/v1/notifications/sample', 'HEAD'), true);
+  assert.equal(matchesApiRoute('/api/v1/news/sample', 'HEAD'), true);
   assert.equal(matchesApiRoute('/api/v1/object/sample', 'HEAD'), true);
   assert.equal(matchesApiRoute('/api/v1/client/game/sample', 'HEAD'), true);
 });

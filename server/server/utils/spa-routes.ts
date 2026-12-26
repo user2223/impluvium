@@ -1,11 +1,7 @@
 import { registryRoutes } from "../../shared/api/generated/routes.ts";
-import { registrySockets } from "../../shared/api/generated/sockets.ts";
 import inventory from "../route-inventory.json" with { type: "json" };
 
-const registryApiRoutes = [
-  ...Object.values(registryRoutes),
-  ...Object.values(registrySockets).map((route) => ({ ...route, head: false })),
-];
+const registryApiRoutes = Object.values(registryRoutes);
 const registryKeys = new Set(
   registryApiRoutes.map(({ method, path }) => `${method} ${path}`),
 );

@@ -1,9 +1,11 @@
 <!-- eslint-disable vue/no-v-html -->
 <template>
   <div>
-    <div v-if="article" class="px-4 sm:px-6 lg:px-8">
+    <div class="px-4 sm:px-6 lg:px-8">
       <!-- Banner header with blurred background -->
-      <div class="relative w-full h-[300px] mb-8 rounded-lg overflow-hidden">
+      <div
+        class="relative w-full min-h-[300px] flex flex-col mb-8 rounded-lg overflow-hidden"
+      >
         <div class="absolute inset-0">
           <img
             :src="
@@ -19,8 +21,8 @@
           />
         </div>
 
-        <div class="relative h-full flex flex-col justify-end p-8">
-          <div class="flex items-center gap-x-3 mb-6">
+        <div class="relative grow flex flex-col justify-end p-8">
+          <div class="flex flex-wrap items-center gap-3 mb-6">
             <NuxtLink
               to="/news"
               class="px-2 py-1 rounded bg-zinc-900/80 backdrop-blur-sm transition text-sm/6 font-semibold text-zinc-400 hover:text-zinc-100 inline-flex gap-x-2 items-center duration-200 hover:scale-105"
@@ -48,7 +50,7 @@
             >
               <div class="flex items-center gap-x-4">
                 <time :datetime="article.publishedAt">{{
-                  formatDate(article.publishedAt)
+                  $d(new Date(article.publishedAt), "short")
                 }}</time>
                 <span class="text-blue-400">{{
                   article.author?.displayName ?? "System"
@@ -84,40 +86,43 @@
 import { ArrowLeftIcon } from "@heroicons/vue/20/solid";
 import { TrashIcon } from "@heroicons/vue/24/outline";
 import { micromark } from "micromark";
+import { sessionContext } from "~/composables/session-context";
+import { failureStatus } from "~/shared/api/error";
 
 const route = useRoute();
 const currentlyDeleting = ref();
 const user = useUser();
 const news = useNews();
 const { t } = useI18n();
-if (!news.value) {
-  await fetchNews();
+
+const id = String(route.params.id);
+/** The list has only the newest articles, so an older one is read here. */
+async function readArticle() {
+  const loaded = news.value?.find((article) => article.id === id);
+  if (loaded) return loaded;
+  try {
+    const answer = await $registryFetch("GET /api/v1/news/{id}", {
+      params: { id },
+      signal: sessionContext().signal,
+    });
+    return answer.body;
+  } catch (cause) {
+    const statusCode = failureStatus(cause) ?? 500;
+    throw createError({
+      statusCode,
+      statusMessage: statusCode === 404 ? t("news.notFound") : undefined,
+      fatal: true,
+      cause: statusCode === 404 ? undefined : cause,
+    });
+  }
 }
-const article = computed(() =>
-  news.value?.find((e) => e.id == route.params.id),
-);
-if (!article.value)
-  throw createError({
-    statusCode: 404,
-    statusMessage: t("news.notFound"),
-    fatal: true,
-  });
+const article = await readArticle();
 
-// Render markdown content
-const renderedContent = computed(() => {
-  return micromark(article.value?.content ?? "");
-});
-
-const formatDate = (date: string) => {
-  return new Date(date).toLocaleDateString("en-US", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-};
+// By default micromark leaves out HTML and links that run a script.
+const renderedContent = micromark(article.content);
 
 useHead({
-  title: article.value.title,
+  title: article.title,
 });
 </script>
 

@@ -100,11 +100,12 @@ import {
   TransitionRoot,
 } from "@headlessui/vue";
 import { Bars3Icon, XMarkIcon } from "@heroicons/vue/24/outline";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const news = useNews();
 
 if (!news.value) {
-  await fetchNews();
+  await fetchNews().catch(throwAccountLoadError);
 }
 
 const { t } = useI18n();

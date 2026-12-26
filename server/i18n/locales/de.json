@@ -12,17 +12,6 @@
     "home": {
       "title": "Startseite"
     },
-    "notifications": {
-      "all": "Alles anzeigen {arrow}",
-      "clear": "Benachrichtigungen entfernen",
-      "desc": "Anzeigen und Verwalten deiner Benachrichtigung.",
-      "markAllAsRead": "Markiere alle als gelesen",
-      "markAsRead": "Als gelesen Markieren",
-      "none": "Keine Benachrichtigungen",
-      "notifications": "Benachrichtigungen",
-      "title": "Benachrichtigungen",
-      "unread": "Ungelesene Benachrichtigungen"
-    },
     "overview": {
       "administrator": "Administrator",
       "role": "Rolle",
@@ -43,7 +32,6 @@
     "security": {
       "title": "Sicherheit"
     },
-    "settings": "Einstellungen",
     "title": "Kontoeinstellungen",
     "token": {
       "acls": "Berechtigungen (ACLs/Scopes)",
@@ -135,8 +123,6 @@
     "deleteConfirm": "Möchtest du \"{0}\" wirklich löschen?",
     "divider": "{'|'}",
     "edit": "Bearbeiten",
-    "friends": "Freunde",
-    "groups": "Gruppen",
     "insert": "Einfügen",
     "labelValueColon": "{label}: {value}",
     "name": "Name",
@@ -146,7 +132,6 @@
     "remove": "Entfernen",
     "save": "Speichern",
     "saved": "Gespeichert",
-    "servers": "Server",
     "srLoading": "Lade…",
     "tags": "Tags",
     "today": "Heute"
@@ -243,8 +228,6 @@
         }
       }
     },
-    "liveDataUnavailable": "Live-Daten sind hier in der Desktop-App nicht verfügbar. Bitte öffne diese Seite im Browser.",
-    "liveUpdatesInterrupted": "Die Live-Aktualisierung ist unterbrochen. Angezeigte Werte sind möglicherweise nicht mehr aktuell.",
     "news": {
       "article": {
         "delete": {
@@ -286,26 +269,18 @@
       "server": "Server Dokumentation"
     },
     "documentation": "Dokumentation",
-    "findGame": "Finde ein Spiel",
     "footer": "Fußzeile",
-    "games": "Spiele",
     "social": {
       "discord": "Discord",
       "github": "GitHub"
     },
-    "topSellers": "Bestseller",
     "version": "impluvium {version} {gitRef}"
   },
   "header": {
     "admin": {
       "admin": "Admin",
-      "library": "Bibliothek",
-      "metadata": "Metadaten",
-      "overview": "Startseite",
       "settings": {
-        "general": "Allgemein",
-        "title": "Einstellungen",
-        "tokens": "API-Schlüssel"
+        "title": "Einstellungen"
       },
       "tasks": "Aufgaben",
       "users": "Benutzer"
@@ -320,20 +295,15 @@
       "activeInactiveUsers": "Aktive/inaktive Benutzer",
       "activeUsers": "Aktive Benutzer",
       "allVersionsCombined": "Alle Versionen zusammen",
-      "availableRam": "({usedRam} / {totalRam})",
       "biggestGamesOnServer": "Größte Spiele auf dem Server",
       "biggestGamesToDownload": "Die größten Spiele zum Herunterladen",
-      "cpuUsage": "CPU Nutzung",
       "games": "Spiele",
       "goToUsers": "Zu den Benutzern",
       "inactiveUsers": "Inaktive Benutzer",
       "latestVersionOnly": "Nur die neueste Version",
       "librarySources": "Bibliotheksquellen",
-      "numberCores": "({count} Kerne) | ({count} Kerne) | ({count} Kerne)",
-      "ramUsage": "RAM Nutzung",
       "subheader": "Übersicht",
       "title": "Startseite",
-      "unavailable": "Die Übersicht gibt es noch nicht. Über das Menü verwaltest du den Server.",
       "users": "Benutzer",
       "version": "Version"
     }
@@ -536,6 +506,7 @@
       "editor": "Editor",
       "editorGuide": "Verwende die obigen Shortcuts oder schreibe direkt in Markdown. Unterstützt **fett**, *kursiv*, [Links](URL) und mehr.",
       "new": "Neuer Artikel",
+      "ownPicture": "Ein Bild dieses Servers geht nur als Titelbild. Entferne es aus dem Text.",
       "preview": "Vorschau",
       "shortDesc": "Kurzbeschreibung",
       "submit": "Absenden",
@@ -552,6 +523,7 @@
       "week": "Diese Woche",
       "year": "Dieses Jahr"
     },
+    "loadOlder": "Ältere Artikel laden",
     "none": "Keine Artikel",
     "notFound": "Artikel nicht gefunden",
     "search": "Suche Artikel",
@@ -634,8 +606,6 @@
     "rating": "Bewertung",
     "readLess": "Weniger anzeigen",
     "readMore": "Mehr anzeigen",
-    "recentlyAdded": "Kürzlich hinzugefügt",
-    "recentlyReleased": "Kürzlich veröffentlicht",
     "recentlyUpdated": "Kürzlich aktualisiert",
     "released": "Veröffentlicht",
     "reviews": "({0} Bewertungen)",
@@ -677,7 +647,6 @@
   },
   "title": "impluvium",
   "titleTemplate": "{0} - impluvium",
-  "todo": "Todo",
   "type": "Typ",
   "upload": "Hochladen",
   "uploadFile": "Datei hochladen",
@@ -693,7 +662,6 @@
   "userHeader": {
     "closeSidebar": "Seitenleiste schließen",
     "links": {
-      "community": "Community",
       "library": "Bibliothek",
       "news": "Neuigkeiten"
     },

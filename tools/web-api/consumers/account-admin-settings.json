@@ -20,7 +20,6 @@
     "server/pages/account/security.vue",
     "server/pages/account/tokens.vue",
     "server/pages/admin/settings/index.vue",
-    "server/pages/admin/settings/services.vue",
     "server/pages/admin/settings/tokens.vue",
     "server/pages/admin/users/auth/index.vue",
     "server/pages/admin/users/auth/simple/index.vue",
@@ -35,7 +34,6 @@
     "server/pages/mfa/setup/totp.vue",
     "server/pages/mfa/setup/webauthn.vue",
     "server/pages/setup.vue",
-    "server/pages/user/[id]/index.vue",
     "server/utils/account-load-error.ts"
   ]
 }

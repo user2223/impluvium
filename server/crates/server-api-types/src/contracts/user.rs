@@ -56,20 +56,6 @@ pub struct PasswordChangeRequest {
 
 redacted_debug!(PasswordChangeRequest, shown: [], hidden: [current_password, new_password]);
 
-/// `GET /api/v1/user/:id`: what any signed-in caller may know about an account.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct UserProfile {
-    /// The name to show.
-    pub display_name: String,
-    /// The id of the account.
-    pub id: String,
-    /// The object id of the profile picture.
-    pub profile_picture_object_id: String,
-    /// The user name.
-    pub username: String,
-}
-
 /// A sign-in method linked to the account. The stored credentials are never part of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

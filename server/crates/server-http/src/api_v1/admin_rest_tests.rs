@@ -19,7 +19,7 @@ type ExpectedRest = (
     bool,
 );
 
-const REST_ROUTES: [ExpectedRest; 27] = [
+const REST_ROUTES: [ExpectedRest; 26] = [
     (
         "GET",
         "/api/v1/admin",
@@ -249,17 +249,6 @@ const REST_ROUTES: [ExpectedRest; 27] = [
         "AdminGameSearchResults",
         Some("AdminGameSearchQuery"),
         &["q", "type"],
-        true,
-    ),
-    (
-        "GET",
-        "/api/v1/admin/services",
-        "maintenance:read",
-        None,
-        "none",
-        "AdminServices",
-        None,
-        &[],
         true,
     ),
     (
@@ -622,7 +611,6 @@ fn scoped_system_tokens_cannot_escape_their_administration_area() {
         "user:read",
         "import:game:read",
         "import:version:read",
-        "maintenance:read",
         "settings:update",
         "task:read",
     ] {

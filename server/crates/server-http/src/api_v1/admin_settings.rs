@@ -101,7 +101,8 @@ crate::endpoint! {
     }
 }
 
-fn refused(error: ObjectError) -> HttpError {
+/// Why a picture was not kept.
+pub(super) fn refused_picture(error: ObjectError) -> HttpError {
     HttpError::new(match error {
         ObjectError::Empty => ErrorCode::BadRequest,
         ObjectError::TooLarge => ErrorCode::PayloadTooLarge,
@@ -118,7 +119,7 @@ async fn upload_logo(
 ) -> Result<JsonReply<AdminSettingsLogo>, HttpError> {
     let logo = context.state.upload_logo(body.bytes).await;
     logo.map(|id| JsonReply(AdminSettingsLogo { id: id.to_string() }))
-        .map_err(refused)
+        .map_err(refused_picture)
 }
 
 pub(super) fn routes(instance: &Arc<dyn Instance>) -> Vec<Route> {

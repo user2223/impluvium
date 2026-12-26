@@ -22,31 +22,22 @@ const article = {
 } satisfies NewsArticle;
 const list: RegistryAnswer<"GET /api/v1/news">["body"] = [article];
 
-export async function checkNewsAndNotificationTypes() {
+export async function checkNewsTypes() {
   const { body }: { body: NewsArticle[] } = await $registryFetch("GET /api/v1/news", {
-    query: { skip: "0", limit: "10", tags: ["one"] },
+    query: { skip: "0", limit: "10" },
   });
-  const readAll: RegistryAnswer<"POST /api/v1/notifications/readall"> =
-    await $registryFetch("POST /api/v1/notifications/readall");
-  const clear: RegistryAnswer<"POST /api/v1/notifications/clear"> =
-    await $registryFetch("POST /api/v1/notifications/clear");
-  const statuses: [204, 204] = [readAll.status, clear.status];
-  const empty: [undefined, undefined] = [readAll.body, clear.body];
-  const read = await $registryFetch("POST /api/v1/notifications/{id}/read", {
-    params: { id: "sample" },
-  });
-  const marked: boolean = read.body.read;
-
   // @ts-expect-error Pagination is a decimal string.
   await $registryFetch("GET /api/v1/news", { query: { limit: 10 } });
-  // @ts-expect-error Tags are repeated values.
-  await $registryFetch("GET /api/v1/news", { query: { tags: "one,two" } });
+  const picture = await $registryFetch("POST /api/v1/admin/news/image", { body: new Blob() });
+  const published: RegistryAnswer<"POST /api/v1/admin/news"> = await $registryFetch("POST /api/v1/admin/news", {
+    body: { title: "", description: "", content: "", tags: ["one"], imageObjectId: picture.body.id },
+  });
+  await $registryFetch("POST /api/v1/admin/news", {
+    // @ts-expect-error An article without a cover says so.
+    body: { title: "", description: "", content: "", tags: [] },
+  });
   // @ts-expect-error By-id calls require brace params.
-  await $registryFetch("DELETE /api/v1/notifications/{id}", { path: { id: "sample" } });
-  // @ts-expect-error Clear takes no request body.
-  await $registryFetch("POST /api/v1/notifications/clear", { body: {} });
-  // @ts-expect-error A 204 response cannot include JSON.
-  const invalid: RegistryAnswer<"POST /api/v1/notifications/readall"> = { ...readAll, body: {} };
+  await $registryFetch("DELETE /api/v1/admin/news/{id}", { path: { id: "sample" } });
   const { imageObjectId: _image, ...withoutImage } = article;
   // @ts-expect-error An article must include its nullable cover.
   const missingImage: NewsArticle = withoutImage;
@@ -56,5 +47,5 @@ export async function checkNewsAndNotificationTypes() {
   const { authorId: _authorId, ...withoutAuthorId } = article;
   // @ts-expect-error An article must include its nullable author ID.
   const missingAuthorId: NewsArticle = withoutAuthorId;
-  return { list, body, statuses, empty, marked, invalid, missingImage, missingAuthor, missingAuthorId };
+  return { list, body, published, missingImage, missingAuthor, missingAuthorId };
 }

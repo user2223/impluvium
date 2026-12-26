@@ -15,9 +15,9 @@ export async function checkRegistryTypes(extraRoots = [], virtualFiles = new Map
   await checkBoundaries();
   const directory = join(root, 'server/shared/api/generated');
   const generated = (await filesBelow(directory)).filter((file) => file.endsWith('.ts'));
-  const expected = ['index.ts', 'routes.ts', 'sockets.ts'].map((file) => join(directory, file));
+  const expected = ['index.ts', 'routes.ts'].map((file) => join(directory, file));
   if (generated.length !== expected.length || generated.some((file, index) => file !== expected[index])) {
-    throw new Error('The registry client must export index.ts, routes.ts, and sockets.ts. Run cargo xtask api-routes.');
+    throw new Error('The registry client must export index.ts and routes.ts. Run cargo xtask api-routes.');
   }
   const shapes = (await filesBelow(join(root, 'server/shared/api/shapes'))).filter((file) => file.endsWith('.ts'));
   const roots = [...generated, ...shapes, ...[...wrapperFiles, ...foundationFiles].map((file) => join(root, file)),

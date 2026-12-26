@@ -18,7 +18,12 @@
       <h3 class="text-lg font-semibold text-zinc-100 mb-4">
         {{ $t("news.article.create") }}
       </h3>
-      <form class="space-y-4" @submit.prevent="() => createArticle()">
+      <!-- What is on its way can no longer be changed. -->
+      <form
+        class="space-y-4"
+        :inert="loading"
+        @submit.prevent="() => createArticle()"
+      >
         <div>
           <label for="title" class="block text-sm font-medium text-zinc-400">{{
             $t("news.article.titles")
@@ -28,6 +33,7 @@
             v-model="newArticle.title"
             type="text"
             autocomplete="off"
+            maxlength="200"
             class="mt-1 block w-full rounded-md bg-zinc-900 border-zinc-700 text-zinc-100 shadow-sm focus:border-primary-500 focus:ring-primary-500"
             required
           />
@@ -43,6 +49,7 @@
             id="excerpt"
             v-model="newArticle.description"
             type="text"
+            maxlength="1000"
             class="mt-1 block w-full rounded-md bg-zinc-900 border-zinc-700 text-zinc-100 shadow-sm focus:border-primary-500 focus:ring-primary-500"
             required
           />
@@ -105,6 +112,9 @@
           <p class="mt-2 text-sm text-zinc-500">
             {{ $t("news.article.editorGuide") }}
           </p>
+          <p v-if="showsOwnPicture" role="alert" class="text-sm text-red-500">
+            {{ $t("news.article.ownPicture") }}
+          </p>
         </div>
 
         <div>
@@ -129,7 +139,7 @@
           </label>
           <input
             id="file-upload"
-            accept="image/*"
+            accept="image/jpeg,image/png,image/webp"
             class="hidden"
             type="file"
             @change="(e: Event) => (file = (e.target as any)?.files)"
@@ -160,6 +170,7 @@
             <input
               v-model="newTagInput"
               type="text"
+              maxlength="40"
               :placeholder="$t('news.article.tagPlaceholder')"
               class="mt-1 block w-full rounded-md bg-zinc-900 border-zinc-700 text-zinc-100 shadow-sm focus:border-primary-500 focus:ring-primary-500"
               @keydown.enter.prevent="addTag"
@@ -219,7 +230,7 @@ import {
 import { micromark } from "micromark";
 import { sessionContext } from "~/composables/session-context";
 import { failureText } from "~/shared/api/error";
-import { registryMultipart } from "~/shared/api/multipart";
+import { isTooLarge } from "~/shared/api/upload";
 
 const news = useNews();
 if (!news.value) {
@@ -239,16 +250,23 @@ const newArticle = ref({
   tags: [] as string[],
 });
 
+// Its pictures are only for covers: the server does not see that a text uses
+// one and would remove it.
+const showsOwnPicture = computed(() =>
+  [newArticle.value.description, newArticle.value.content].some((text) =>
+    text.includes(useObject("")),
+  ),
+);
 const isValidArticle = computed(
   () =>
     newArticle.value.title &&
     newArticle.value.description &&
-    newArticle.value.content,
+    newArticle.value.content &&
+    !showsOwnPicture.value,
 );
 
 const markdownPreview = computed(() => {
-  // TODO: maybe?? add https://github.com/cure53/DOMPurify
-  // micromark says its safe, but this is straight html we are injecting
+  // By default micromark leaves out HTML and links that run a script.
   return micromark(newArticle.value.content);
 });
 
@@ -385,28 +403,37 @@ function applyMarkdown(shortcut: (typeof markdownShortcuts)[0]) {
 }
 
 async function createArticle() {
-  if (!user.value) return;
+  if (!user.value || loading.value || !isValidArticle.value) return;
   const { signal } = sessionContext();
 
+  const cover = currentFile.value;
+  if (cover && isTooLarge("POST /api/v1/admin/news/image", cover)) {
+    error.value = t("uploadTooLarge");
+    return;
+  }
+
   loading.value = true;
+  error.value = undefined;
   try {
-    const cover = currentFile.value;
-    const body = registryMultipart("POST /api/v1/admin/news", {
-      files: cover
-        ? [{ name: "image", filename: cover.name, content: cover }]
-        : [],
-      title: newArticle.value.title,
-      description: newArticle.value.description,
-      content: newArticle.value.content,
-      tags: JSON.stringify(newArticle.value.tags),
-    });
+    const picture =
+      cover &&
+      (await $registryFetch("POST /api/v1/admin/news/image", {
+        body: cover,
+        signal,
+      }));
     const answer = await $registryFetch("POST /api/v1/admin/news", {
-      body,
+      body: {
+        title: newArticle.value.title,
+        description: newArticle.value.description,
+        content: newArticle.value.content,
+        tags: newArticle.value.tags,
+        imageObjectId: picture?.body.id ?? null,
+      },
       signal,
     });
     if (signal.aborted) return;
 
-    news.value?.push(answer.body);
+    news.value?.unshift(answer.body);
 
     // Reset form
     newArticle.value = {
@@ -415,6 +442,7 @@ async function createArticle() {
       content: "",
       tags: [],
     };
+    file.value = undefined;
 
     modalOpen.value = false;
   } catch (e) {

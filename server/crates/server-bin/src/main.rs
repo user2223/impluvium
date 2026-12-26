@@ -13,6 +13,8 @@ mod instance;
 mod instance_keys;
 mod jobs;
 mod logging;
+mod news;
+mod pictures;
 mod readiness;
 mod routes;
 #[cfg(test)]

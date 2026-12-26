@@ -14,15 +14,14 @@
 
 mod gate;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::Request;
-use axum::handler::Handler;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::middleware;
 use axum::response::Response;
-use axum::routing::{self, MethodFilter, MethodRouter};
+use axum::routing::MethodRouter;
 use axum::{Extension, Router};
 use server_api_types::ErrorCode;
 use server_domain::policy::Policy;
@@ -32,7 +31,7 @@ use crate::error::{error_response, render_errors};
 use crate::guard::catch_panics;
 use crate::headers::{HeaderPolicy, ScriptHash, apply};
 use crate::observe::{DiscardLogs, RequestLogSink, observe};
-use crate::registry::{Method, Registry, SocketInfo};
+use crate::registry::Registry;
 use crate::spa::{self, SpaFiles};
 
 pub(crate) use gate::mark;
@@ -124,16 +123,9 @@ pub fn build_with(
     options: &AppOptions,
 ) -> ApplicationRouter {
     let mut grouped: BTreeMap<String, (Vec<&str>, MethodRouter)> = BTreeMap::new();
-    let (routes, sockets, connect) = registry.into_routes();
-    let mut socket_overlaps = vec![(BTreeSet::new(), false); sockets.len()];
+    let (routes, connect) = registry.into_routes();
     for route in routes {
         let (method, path, endpoint, head) = route.into_parts();
-        for (socket, (methods, http_head)) in sockets.iter().zip(&mut socket_overlaps) {
-            if path.matches_literal(socket.path()) {
-                methods.insert(method);
-                *http_head |= head;
-            }
-        }
         let path = path.as_str().to_owned();
         let mut names = vec![method.as_str()];
         if head {
@@ -157,28 +149,6 @@ pub fn build_with(
             reject_unsupported_methods(endpoint, methods, reject_head),
         );
     }
-    let http = router.clone();
-    for (socket, (mut methods, http_head)) in sockets.into_iter().zip(socket_overlaps) {
-        let (path, mut endpoint) = socket.into_parts();
-        let mut allowed = vec![SocketInfo::METHOD];
-        if methods.remove(&Method::Get) {
-            endpoint = socket_or_http_read(endpoint, http.clone());
-        }
-        if http_head {
-            endpoint = endpoint.on_service(MethodFilter::HEAD, http.clone());
-            allowed.push("HEAD");
-        }
-        for method in methods {
-            // Reuse the HTTP router so the template still supplies path
-            // parameters and the handler still runs under its original policy.
-            endpoint = endpoint.on_service(method.filter(), http.clone());
-            allowed.push(method.as_str());
-        }
-        router = router.route(
-            path.as_str(),
-            reject_unsupported_methods(endpoint, allowed, !http_head),
-        );
-    }
     if let Some(connect) = connect {
         router = router.nest(crate::connect::PREFIX, connect.into_router());
     }
@@ -195,32 +165,6 @@ pub fn build_with(
     ApplicationRouter {
         router: finish(enforce(router.layer(Extension(Arc::new(context)))), options),
     }
-}
-
-// At a shared URL, select a transport before either policy runs. The HTTP
-// router still performs its own template match and extracts the original ID.
-fn socket_or_http_read(upgrade: MethodRouter, http: Router) -> MethodRouter {
-    let read = routing::get_service(http);
-    routing::get(move |request: Request| {
-        let endpoint = if is_websocket_upgrade(request.headers()) {
-            upgrade.clone()
-        } else {
-            read.clone()
-        };
-        async move { Handler::call(endpoint, request, ()).await }
-    })
-}
-
-fn is_websocket_upgrade(headers: &HeaderMap) -> bool {
-    let has_token = |name, token: &str| {
-        headers
-            .get_all(name)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(','))
-            .any(|value| value.trim().eq_ignore_ascii_case(token))
-    };
-    has_token(header::CONNECTION, "upgrade") && has_token(header::UPGRADE, "websocket")
 }
 
 /// Adds the layers around the routes: the panic guard, the error renderer,

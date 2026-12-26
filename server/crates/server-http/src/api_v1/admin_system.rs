@@ -12,12 +12,11 @@
 //! Refresh missing user statistics before answering.
 //! Local search accepts EITHER game:read OR depot:read, not both; use parameterized similarity
 //! search, threshold >0.2, descending similarity, optional GameType, and map scalar columns
-//! to id/name/icon/description/year. Services require maintenance:read and return only the
-//! registered name/healthy pairs, never service configuration, credentials or process data.
+//! to id/name/icon/description/year.
 //! No scoped route here accepts setup. No administration route applies age restrictions.
 
 use server_api_types::contracts::admin_system::{
-    AdminAccess, AdminGameSearchQuery, AdminGameSearchResults, AdminHome, AdminServices,
+    AdminAccess, AdminGameSearchQuery, AdminGameSearchResults, AdminHome,
 };
 use server_domain::policy::{Policy, Requirement, Right, SessionKind};
 
@@ -90,30 +89,10 @@ crate::endpoint! {
     }
 }
 
-crate::endpoint! {
-    GetAdminServices {
-        state: (),
-        params: Nothing,
-        query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<AdminServices>,
-        method: Method::Get,
-        path: "/api/v1/admin/services",
-        policy: admin_system("maintenance:read"),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: true,
-        query_fields: [],
-    }
-}
-
 pub(super) fn routes() -> Vec<Route> {
     vec![
         placeholder::<GetAdmin>().expect("the route is valid"),
         placeholder::<GetAdminHome>().expect("the route is valid"),
         placeholder::<GetAdminSearchGame>().expect("the route is valid"),
-        placeholder::<GetAdminServices>().expect("the route is valid"),
     ]
 }

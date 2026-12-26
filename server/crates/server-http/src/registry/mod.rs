@@ -9,7 +9,6 @@
 
 mod path;
 mod route;
-mod socket;
 pub mod typed;
 
 use std::error::Error;
@@ -21,6 +20,7 @@ use server_domain::ports::accounts::{Accounts, NoAccounts};
 use server_domain::ports::instance::{Instance, NoInstance};
 use server_domain::ports::invitations::{Invitations, NoInvitations};
 use server_domain::ports::jobs::{JobControl, NoJobs};
+use server_domain::ports::news::{News, NoNews};
 use server_domain::ports::objects::{NoObjects, ObjectStore};
 
 pub use path::{PathError, PathTemplate};
@@ -28,7 +28,6 @@ pub use route::{
     Answer, AnswerKind, BodyKind, Contract, Csrf, HeaderSpec, Limits, Method, ParamSpec, ParamType,
     QueryCodec, ResponseKind, Route, SessionCookieSpec,
 };
-pub use socket::{SocketFrames, SocketInfo, SocketRoute};
 
 use crate::api_v1;
 use crate::api_v1::events::Events;
@@ -50,8 +49,6 @@ pub enum RegistryError {
         /// The path of the second registration.
         path: String,
     },
-    /// The path of an upgrade is already registered.
-    SocketPathConflict(String),
     /// This path is reserved for the protected Connect transport.
     ConnectPathConflict(String),
     /// A second protected transport was registered.
@@ -88,7 +85,6 @@ impl fmt::Display for RegistryError {
             Self::DuplicateRoute { method, path } => {
                 write!(formatter, "duplicate route: {} {path}", method.as_str())
             }
-            Self::SocketPathConflict(path) => write!(formatter, "duplicate upgrade path: {path}"),
             Self::ConnectPathConflict(path) => write!(formatter, "reserved Connect path: {path}"),
             Self::DuplicateConnect => formatter.write_str("duplicate protected Connect transport"),
             Self::ConflictingPath { existing, new } => {
@@ -136,7 +132,6 @@ pub struct RouteInfo {
 #[derive(Default)]
 pub struct Registry {
     routes: Vec<Route>,
-    sockets: Vec<SocketRoute>,
     connect: Option<ConnectRoutes>,
 }
 
@@ -151,15 +146,6 @@ impl Registry {
     /// differently.
     pub fn register(&mut self, route: Route) -> Result<(), RegistryError> {
         reserve_connect_path(&route.path)?;
-        if self
-            .sockets
-            .iter()
-            .any(|socket| socket.info.path == route.path)
-        {
-            return Err(RegistryError::SocketPathConflict(
-                route.path.as_str().to_owned(),
-            ));
-        }
         for existing in &self.routes {
             if existing.path.conflicts_with(&route.path) {
                 return Err(RegistryError::ConflictingPath {
@@ -181,25 +167,9 @@ impl Registry {
         Ok(())
     }
 
-    /// Adds a WebSocket upgrade at a path reserved for that transport.
-    pub fn register_socket(&mut self, socket: SocketRoute) -> Result<(), RegistryError> {
-        let path = &socket.info.path;
-        reserve_connect_path(path)?;
-        if self.routes.iter().any(|route| &route.path == path)
-            || self
-                .sockets
-                .iter()
-                .any(|existing| &existing.info.path == path)
-        {
-            return Err(RegistryError::SocketPathConflict(path.as_str().to_owned()));
-        }
-        self.sockets.push(socket);
-        Ok(())
-    }
-
     /// Number of registered routes.
     pub fn len(&self) -> usize {
-        self.routes.len() + self.sockets.len() + self.connect_inventory().len()
+        self.routes.len() + self.connect_inventory().len()
     }
 
     /// Whether no route is registered.
@@ -228,13 +198,6 @@ impl Registry {
         entries.into_iter().map(|(_, info)| info).collect()
     }
 
-    /// The inventory of WebSocket upgrades, ordered by path.
-    pub fn socket_inventory(&self) -> Vec<&SocketInfo> {
-        let mut entries: Vec<_> = self.sockets.iter().map(|socket| &socket.info).collect();
-        entries.sort_unstable_by_key(|&entry| entry.path.as_str());
-        entries
-    }
-
     /// Installs the single protected Connect entry.
     pub fn register_connect(&mut self, routes: ConnectRoutes) -> Result<(), RegistryError> {
         if self.connect.is_some() {
@@ -254,8 +217,8 @@ impl Registry {
         fallbacks()
     }
 
-    pub(crate) fn into_routes(self) -> (Vec<Route>, Vec<SocketRoute>, Option<ConnectRoutes>) {
-        (self.routes, self.sockets, self.connect)
+    pub(crate) fn into_routes(self) -> (Vec<Route>, Option<ConnectRoutes>) {
+        (self.routes, self.connect)
     }
 }
 
@@ -291,6 +254,8 @@ pub struct Services {
     pub events: Arc<Events>,
     /// Name, logo and address of the server.
     pub instance: Arc<dyn Instance>,
+    /// The articles for everybody with an account.
+    pub news: Arc<dyn News>,
     /// The files of pictures, saves and manifests.
     pub objects: Arc<dyn ObjectStore>,
 }
@@ -304,6 +269,7 @@ impl Default for Services {
             jobs: Arc::new(NoJobs),
             events: Arc::default(),
             instance: Arc::new(NoInstance),
+            news: Arc::new(NoNews),
             objects: Arc::new(NoObjects),
         }
     }
@@ -337,11 +303,6 @@ pub fn application_with_connect(
         registry
             .register(route)
             .expect("the built-in routes do not conflict");
-    }
-    for socket in api_v1::sockets::routes() {
-        registry
-            .register_socket(socket)
-            .expect("the built-in upgrades do not conflict");
     }
     registry
         .register_connect(connect)

@@ -13,12 +13,11 @@ fn generations_have_identical_complete_file_sets_and_bytes() {
     assert_eq!(first, generated());
     assert_eq!(
         first.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["index.ts", "inventory.json", "routes.ts", "sockets.ts"]
+        ["index.ts", "inventory.json", "routes.ts"]
     );
     assert!(first["routes.ts"].contains("satisfies RegistryMetadata<RegistryRouteMap>"));
     assert!(first["routes.ts"].contains("FormData"));
     assert!(first["routes.ts"].contains("ReadableStream<Uint8Array>"));
-    assert!(first["index.ts"].contains("export * from \"./sockets\";"));
     for content in first.values() {
         assert!(!content.contains('\r'));
         assert!(content.ends_with('\n'));
@@ -114,17 +113,6 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
         crate::auth::SECURE_COOKIE_NAME
     );
     assert_eq!(redirect["no_store"], true);
-    for path in ["/api/v1/news", "/api/v1/admin/news"] {
-        let news = metadata("GET", path);
-        let tags = news["query"]["fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|field| field["name"] == "tags")
-            .unwrap();
-        assert_eq!(tags["type"], "string-array");
-        assert_eq!(tags["codec"], "repeated-key");
-    }
     let store = metadata("GET", "/api/v1/store");
     assert!(
         store["query"]["fields"]
@@ -133,57 +121,6 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
             .iter()
             .any(|field| field["name"] == "tags" && field["codec"] == "csv")
     );
-}
-
-#[test]
-fn sockets_export_directional_payloads_without_http_fetch_keys() {
-    let registry = crate::registry::application();
-    let files = files(&registry).unwrap();
-    let document: Value = serde_json::from_str(&files["inventory.json"]).unwrap();
-    let sockets = document["websockets"].as_object().unwrap();
-    assert_eq!(sockets.len(), 2);
-    for (path, right, server_json) in [
-        (
-            "/api/v1/admin/system-data/ws",
-            "system-data:listen",
-            "SystemData",
-        ),
-        (
-            "/api/v1/notifications/ws",
-            "notifications:listen",
-            "Notification",
-        ),
-    ] {
-        let entry = &sockets[path];
-        assert_eq!(entry["method"], "GET");
-        assert_eq!(entry["path"], path);
-        assert_eq!(entry["transport"], "websocket");
-        assert_eq!(entry["upgrade_status"], 101);
-        assert_eq!(entry["csrf"]["mode"], "required");
-        assert_eq!(entry["policy"]["rights"], json!([right]));
-        assert_eq!(entry["policy"]["session"], "account");
-        assert_eq!(
-            entry["server_to_client"],
-            json!({ "text": "SocketUnauthenticated", "json": server_json })
-        );
-        assert_eq!(
-            entry["client_to_server"],
-            json!({ "text": null, "json": null })
-        );
-        let key = format!("GET {path}");
-        assert!(document["routes"].get(key.as_str()).is_none());
-        assert!(!files["routes.ts"].contains(path));
-        assert!(files["sockets.ts"].contains(&format!(
-            "SocketContract<{path:?}, SocketMessages<S.SocketUnauthenticated, S.{server_json}>, SocketMessages<never, never>>"
-        )));
-    }
-    let directory =
-        std::env::temp_dir().join(format!("registry-socket-shapes-{}", std::process::id()));
-    export_shapes(&registry, &directory).unwrap();
-    for name in ["Notification", "SystemData", "SocketUnauthenticated"] {
-        assert!(directory.join(format!("{name}.ts")).is_file(), "{name}");
-    }
-    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

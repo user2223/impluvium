@@ -52,6 +52,7 @@ use server_domain::ports::accounts::{Accounts, Actor};
 use server_domain::ports::instance::Instance;
 use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
+use server_domain::ports::news::News;
 use server_domain::ports::objects::ObjectStore;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
@@ -73,6 +74,8 @@ use crate::instance::InstanceService;
 use crate::instance_keys::FileKeys;
 use crate::jobs::Jobs;
 use crate::logging::{self, JsonLogger, Level};
+use crate::news::NewsService;
+use crate::pictures::Pictures;
 use crate::readiness::Readiness;
 use crate::shutdown::{self, Cause, Outcome, ShutdownSignal};
 use crate::spa::{self, SpaArtifact};
@@ -611,12 +614,22 @@ async fn serve_owned(
     let store = Arc::new(database.clone());
     let external = origin.as_str().to_owned();
     let objects = Arc::clone(objects) as Arc<dyn ObjectStore>;
-    let instance = InstanceService::new(
-        Arc::clone(&store),
-        Arc::clone(&objects),
-        external.clone(),
-        console.clone(),
-    );
+    let pictures = Pictures {
+        library: Arc::clone(&store) as _,
+        objects: Arc::clone(&objects),
+        console: console.clone(),
+    };
+    let instance = InstanceService {
+        store: Arc::clone(&store) as _,
+        pictures: pictures.clone(),
+        external: external.clone(),
+        console: console.clone(),
+    };
+    let news = NewsService {
+        store: Arc::clone(&store) as _,
+        pictures,
+        console: console.clone(),
+    };
     let accounts = match AccountService::open(store, external, console.clone()).await {
         Ok(accounts) => Arc::new(accounts),
         Err(error) => {
@@ -639,6 +652,7 @@ async fn serve_owned(
                 jobs: Arc::clone(jobs) as Arc<dyn JobControl>,
                 events: Arc::clone(events),
                 instance: Arc::new(instance) as Arc<dyn Instance>,
+                news: Arc::new(news) as Arc<dyn News>,
                 objects,
             },
         ),

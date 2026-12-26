@@ -12,17 +12,6 @@
     "home": {
       "title": "Home"
     },
-    "notifications": {
-      "all": "View all {arrow}",
-      "clear": "Clear notifications",
-      "desc": "View and manage your notifications.",
-      "markAllAsRead": "Mark all as read",
-      "markAsRead": "Mark as read",
-      "none": "No notifications",
-      "notifications": "Notifications",
-      "title": "Notifications",
-      "unread": "Unread Notifications"
-    },
     "overview": {
       "administrator": "Administrator",
       "role": "Role",
@@ -69,7 +58,6 @@
       },
       "title": "Security"
     },
-    "settings": "Settings",
     "title": "Account Settings",
     "token": {
       "acls": "ACLs/scopes",
@@ -193,8 +181,6 @@
     "deleteConfirm": "Are you sure you want to delete \"{0}\"?",
     "divider": "{'|'}",
     "edit": "Edit",
-    "friends": "Friends",
-    "groups": "Groups",
     "insert": "Insert",
     "labelValueColon": "{label}: {value}",
     "name": "Name",
@@ -205,7 +191,6 @@
     "save": "Save",
     "saved": "Saved",
     "select": "Select",
-    "servers": "Servers",
     "srLoading": "Loading…",
     "tags": "Tags",
     "today": "Today"
@@ -302,8 +287,6 @@
         }
       }
     },
-    "liveDataUnavailable": "Live data is not available here in the desktop app. Please open this page in a browser.",
-    "liveUpdatesInterrupted": "Live updates are interrupted. Displayed values may be out of date.",
     "news": {
       "article": {
         "delete": {
@@ -345,26 +328,18 @@
       "server": "Server Docs"
     },
     "documentation": "Documentation",
-    "findGame": "Find a Game",
     "footer": "Footer",
-    "games": "Games",
     "social": {
       "discord": "Discord",
       "github": "GitHub"
     },
-    "topSellers": "Top Sellers",
     "version": "impluvium {version} {gitRef}"
   },
   "header": {
     "admin": {
       "admin": "Admin",
-      "library": "Library",
-      "metadata": "Meta",
-      "overview": "Home",
       "settings": {
-        "general": "General Settings",
-        "title": "Settings",
-        "tokens": "API tokens"
+        "title": "Settings"
       },
       "tasks": "Tasks",
       "users": "Users"
@@ -378,20 +353,15 @@
       "activeInactiveUsers": "Active/inactive users",
       "activeUsers": "Active users",
       "allVersionsCombined": "All versions combined",
-      "availableRam": "({usedRam} / {totalRam})",
       "biggestGamesOnServer": "Biggest games on server",
       "biggestGamesToDownload": "Biggest games to download",
-      "cpuUsage": "CPU usage",
       "games": "Games",
       "goToUsers": "Go to users",
       "inactiveUsers": "Inactive users",
       "latestVersionOnly": "Latest version only",
       "librarySources": "Library sources",
-      "numberCores": "({count} cores) | ({count} core) | ({count} cores)",
-      "ramUsage": "RAM usage",
       "subheader": "Instance summary",
       "title": "Home",
-      "unavailable": "The overview is not available yet. Use the menu to manage the server.",
       "users": "Users",
       "version": "Version"
     }
@@ -648,6 +618,7 @@
       "editor": "Editor",
       "editorGuide": "Use the shortcuts above or write Markdown directly. Supports **bold**, *italic*, [links](url), and more.",
       "new": "New article",
+      "ownPicture": "A picture of this server can only be the cover. Remove it from the text.",
       "preview": "Preview",
       "shortDesc": "Short description",
       "submit": "Submit",
@@ -664,6 +635,7 @@
       "week": "This week",
       "year": "This year"
     },
+    "loadOlder": "Load older articles",
     "none": "No articles",
     "notFound": "Article not found",
     "search": "Search articles",
@@ -741,8 +713,6 @@
     "platform": "Platform | Platform | Platforms",
     "publishers": "Publishers | Publisher | Publishers",
     "rating": "Rating",
-    "recentlyAdded": "Recently Added",
-    "recentlyReleased": "Recently released",
     "released": "Released",
     "reviews": "({0} Reviews)",
     "size": "Size",
@@ -784,7 +754,6 @@
   },
   "title": "impluvium",
   "titleTemplate": "{0} - impluvium",
-  "todo": "Todo",
   "type": "Type",
   "upload": "Upload",
   "uploadFile": "Upload file",
@@ -800,7 +769,6 @@
   "userHeader": {
     "closeSidebar": "Close sidebar",
     "links": {
-      "community": "Community",
       "library": "Library",
       "news": "News"
     },

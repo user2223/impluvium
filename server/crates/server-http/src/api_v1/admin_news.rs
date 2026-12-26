@@ -1,67 +1,42 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! News administration uses scoped system news:read/create/delete rights, without setup.
-//! Later reads share the public news query, ordering, search and projections (see news.rs).
-//! The tags query is an array encoded as repeated keys, recorded explicitly in the registry.
-//! A single tags=x is a one-element list; repeated keys preserve wire order.
-//! An empty list (including a single empty tags=) equals an absent tag filter.
-//! Validate NewsParams and return 404 for a missing article on GET. Deletion preserves the
-//! inherited { success: true } even for an unknown id; delete the associated cover as system
-//! only when an article exists, and never delete a fallback article or object.
-//!
-//! Creation is bounded multipart, never JSON: required title/description/content text, optional
-//! tags text defaulting to "[]", parsed as a JSON string array; reject invalid JSON, nonarrays
-//! and nonstring members with 400. This makes the manager's string[] expectation explicit.
-//! Empty title/description/content are accepted. Last text part per name wins; arbitrary file
-//! part names are accepted, the first nonempty filename is used and later files are ignored.
-//! A file is optional. Create the cover with internal:read, connect or create tags by unique
-//! name and connect authorId to the system account, include author id/displayName and tags,
-//! and commit uploads only after article creation succeeds. Roll back pending uploads on error.
-//! Do not expand the optional author relation into a full account or invent an update endpoint.
+//! `/api/v1/admin/news`: writing and deleting articles. Like the logo, the picture of an article is
+//! uploaded first, and the article then names it.
 
-use server_api_types::contracts::news::{
-    NewsArticle, NewsCreateForm, NewsDeleted, NewsList, NewsQuery,
-};
+use std::sync::Arc;
 
-use super::{UPLOAD_BODY_LIMIT, admin_system, limits};
+use server_api_types::contracts::news::{NewsArticle, NewsCreate, NewsDeleted, NewsImage};
+use server_api_types::contracts::object::BinaryUpload;
+use server_api_types::{ErrorCode, FieldError};
+use server_domain::object::ObjectPurpose;
+use server_domain::ports::news::{ArticleField, ArticleText, News, PublishError};
+use server_domain::record_id::{ArticleId, ObjectId};
+
+use super::admin_auth::actor;
+use super::admin_settings::refused_picture;
+use super::news::shown;
+use super::{LARGE_JSON_BODY_LIMIT, admin_system, limits};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    Id, JsonReply, MultipartBody, NoCookies, NoHeaders, Nothing, PathInput, QueryInput, placeholder,
+    BinaryBody, ClientAddress, Context, Id, JsonBody, JsonReply, NoCookies, NoHeaders, Nothing,
+    PathInput, bind,
 };
-use crate::registry::{Csrf, Method, ParamType, Route};
-
-crate::endpoint! {
-    GetAdminNews {
-        state: (),
-        params: Nothing,
-        query: QueryInput<NewsQuery>,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<NewsList>,
-        method: Method::Get,
-        path: "/api/v1/admin/news",
-        policy: admin_system("news:read"),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: false,
-        query_fields: [scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), repeated("tags"), scalar("search", ParamType::String)],
-    }
-}
+use crate::registry::{Csrf, Method, Route};
 
 crate::endpoint! {
     PostAdminNews {
-        state: (),
+        state: Arc<dyn News>,
         params: Nothing,
         query: Nothing,
-        body: MultipartBody<NewsCreateForm>,
-        headers: NoHeaders,
+        body: JsonBody<NewsCreate>,
+        headers: ClientAddress,
         cookies: NoCookies,
         reply: JsonReply<NewsArticle>,
         method: Method::Post,
         path: "/api/v1/admin/news",
         policy: admin_system("news:create"),
-        limits: limits(UPLOAD_BODY_LIMIT),
+        limits: limits(LARGE_JSON_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: false,
         query_fields: [],
@@ -69,19 +44,19 @@ crate::endpoint! {
 }
 
 crate::endpoint! {
-    GetAdminNewsId {
-        state: (),
-        params: PathInput<String, Id>,
+    PostAdminNewsImage {
+        state: Arc<dyn News>,
+        params: Nothing,
         query: Nothing,
-        body: Nothing,
+        body: BinaryBody,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<NewsArticle>,
-        method: Method::Get,
-        path: "/api/v1/admin/news/{id}",
-        policy: admin_system("news:read"),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
+        reply: JsonReply<NewsImage>,
+        method: Method::Post,
+        path: "/api/v1/admin/news/image",
+        policy: admin_system("news:create"),
+        limits: limits(ObjectPurpose::ArticleImage.max_bytes()),
+        csrf: Csrf::Required,
         no_store: false,
         query_fields: [],
     }
@@ -89,11 +64,11 @@ crate::endpoint! {
 
 crate::endpoint! {
     DeleteAdminNewsId {
-        state: (),
+        state: Arc<dyn News>,
         params: PathInput<String, Id>,
         query: Nothing,
         body: Nothing,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
         reply: JsonReply<NewsDeleted>,
         method: Method::Delete,
@@ -106,11 +81,77 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+fn refused(field: ArticleField, code: &str) -> HttpError {
+    let field = match field {
+        ArticleField::Title => "title",
+        ArticleField::Description => "description",
+        ArticleField::Content => "content",
+        ArticleField::Tags => "tags",
+        ArticleField::Image => "imageObjectId",
+    };
+    let field = FieldError::new(field, code);
+    HttpError::with_fields(ErrorCode::InvalidRequestBody, vec![field])
+}
+
+async fn publish(
+    context: Context<PostAdminNews>,
+    (): (),
+    (): (),
+    body: NewsCreate,
+) -> Result<JsonReply<NewsArticle>, HttpError> {
+    let image = body
+        .image_object_id
+        .map(|id| ObjectId::parse(&id).ok_or_else(|| refused(ArticleField::Image, "invalid")))
+        .transpose()?;
+    let text = ArticleText {
+        title: body.title,
+        description: body.description,
+        content: body.content,
+        tags: body.tags,
+        image,
+    };
+    let by = actor(context.principal.principal(), context.headers);
+    match context.state.publish(text, by).await {
+        Ok(article) => Ok(JsonReply(shown(article))),
+        Err(error) => Err(match error {
+            PublishError::Invalid(field) => refused(field, "invalid"),
+            PublishError::OwnPicture(field) => refused(field, "own_picture"),
+            PublishError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        }),
+    }
+}
+
+async fn upload_picture(
+    context: Context<PostAdminNewsImage>,
+    (): (),
+    (): (),
+    body: BinaryUpload,
+) -> Result<JsonReply<NewsImage>, HttpError> {
+    let picture = context.state.upload_picture(body.bytes).await;
+    picture
+        .map(|id| JsonReply(NewsImage { id: id.to_string() }))
+        .map_err(refused_picture)
+}
+
+async fn delete(
+    context: Context<DeleteAdminNewsId>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<JsonReply<NewsDeleted>, HttpError> {
+    // What no article can be called is as good as deleted.
+    if let Some(id) = ArticleId::parse(&id) {
+        let by = actor(context.principal.principal(), context.headers);
+        let deleted = context.state.delete(id, by).await;
+        deleted.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    }
+    Ok(JsonReply(NewsDeleted { success: true }))
+}
+
+pub(super) fn routes(news: &Arc<dyn News>) -> Vec<Route> {
     vec![
-        placeholder::<GetAdminNews>().expect("the route is valid"),
-        placeholder::<PostAdminNews>().expect("the route is valid"),
-        placeholder::<GetAdminNewsId>().expect("the route is valid"),
-        placeholder::<DeleteAdminNewsId>().expect("the route is valid"),
+        bind::<PostAdminNews>(Arc::clone(news), publish).expect("the route is valid"),
+        bind::<PostAdminNewsImage>(Arc::clone(news), upload_picture).expect("the route is valid"),
+        bind::<DeleteAdminNewsId>(Arc::clone(news), delete).expect("the route is valid"),
     ]
 }

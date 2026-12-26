@@ -6,8 +6,6 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::admin_game::AdminUploadFile;
-use crate::enums::SortOrder;
 use crate::time::Timestamp;
 
 /// An opaque article id.
@@ -24,10 +22,10 @@ impl NewsParams {
     }
 }
 
-/// Shared public and administration list query. Tags are repeated query values, not CSV.
+/// The part of the list to return. The newest articles come first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct NewsQuery {
-    /// Decimal item limit; defaults to 10, including when zero is supplied.
+    /// Decimal number of articles; defaults to 10, also when zero is supplied, and is at most 50.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -35,7 +33,7 @@ pub struct NewsQuery {
     )]
     #[ts(optional)]
     pub limit: Option<String>,
-    /// Decimal offset; defaults to 0.
+    /// Decimal number of articles to leave out; defaults to 0.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -43,46 +41,10 @@ pub struct NewsQuery {
     )]
     #[ts(optional)]
     pub skip: Option<String>,
-    /// Publication order; defaults to descending.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::non_null_option"
-    )]
-    #[ts(optional)]
-    pub order: Option<SortOrder>,
-    /// Match any named tag; an empty array equals absence.
-    #[serde(
-        default,
-        skip_serializing_if = "no_tags",
-        deserialize_with = "nonempty_tags"
-    )]
-    #[ts(optional)]
-    pub tags: Option<Vec<String>>,
-    /// Full-text search of title, description and content.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::non_null_option"
-    )]
-    #[ts(optional)]
-    pub search: Option<String>,
-}
-
-fn no_tags(tags: &Option<Vec<String>>) -> bool {
-    tags.as_ref().is_none_or(Vec::is_empty)
-}
-
-fn nonempty_tags<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Vec<String>>, D::Error> {
-    let tags = Vec::<String>::deserialize(deserializer)?;
-    Ok((!tags.is_empty()).then_some(tags))
 }
 
 impl NewsQuery {
-    /// Parses ASCII decimal paging without the inherited parseInt truncation or negative take.
-    /// Keeps the inherited zero-limit fallback and adds no page cap.
+    /// How many articles to leave out and to return. The server may return fewer.
     ///
     /// # Errors
     ///
@@ -144,22 +106,28 @@ pub struct NewsArticle {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct NewsList(pub Vec<NewsArticle>);
 
-/// Multipart descriptor, never JSON. Text parts use the last value of each named field.
-/// File names are arbitrary; use the first file with a nonempty filename, ignore later files.
-/// No cover is required. Total multipart bytes, including framing, are limited to 32 MiB.
-#[derive(Debug, Clone, PartialEq, Eq, TS)]
-pub struct NewsCreateForm {
-    /// Required title, including an empty string.
+/// A new article. Its author is the server.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct NewsCreate {
+    /// Title.
     pub title: String,
-    /// Required short description, including an empty string.
+    /// Short description.
     pub description: String,
-    /// Required Markdown content, including an empty string.
+    /// Markdown content.
     pub content: String,
-    /// JSON-encoded array of tag names; omitted means the text "[]".
-    #[ts(optional)]
-    pub tags: Option<String>,
-    /// File parts in wire order.
-    pub files: Vec<AdminUploadFile>,
+    /// Tag names; new ones are added.
+    pub tags: Vec<String>,
+    /// The id of an uploaded picture, or null.
+    #[serde(deserialize_with = "super::required_nullable")]
+    pub image_object_id: Option<String>,
+}
+
+/// An uploaded picture. It is shown once an article names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct NewsImage {
+    /// The id for the article.
+    pub id: String,
 }
 
 /// The inherited deletion answer, even when the article did not exist.

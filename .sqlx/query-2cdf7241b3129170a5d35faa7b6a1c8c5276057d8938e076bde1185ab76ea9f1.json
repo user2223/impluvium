@@ -1,0 +1,108 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id::text AS \"id!\", a.title, a.description, a.content,\n            a.image_object_id::text AS \"image?\",\n            (extract(epoch FROM a.published_at) * 1000000)::bigint AS \"published_at!\",\n            a.author_id::text AS \"author?\", u.display_name AS \"author_name?\",\n            ARRAY(SELECT t.id::text FROM article_tag_links l JOIN news_tags t ON t.id = l.tag_id\n                WHERE l.article_id = a.id ORDER BY t.name) AS \"tag_ids!\",\n            ARRAY(SELECT t.name FROM article_tag_links l JOIN news_tags t ON t.id = l.tag_id\n                WHERE l.article_id = a.id ORDER BY t.name) AS \"tag_names!\"\n        FROM articles a LEFT JOIN users u ON u.id = a.author_id\n        WHERE $1::text IS NULL OR a.id = $1::text::uuid\n        ORDER BY a.published_at DESC, a.id\n        OFFSET $2 LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "articles",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "articles",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "content",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "articles",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "image?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "published_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "author?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "author_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "tag_ids!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "tag_names!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "2cdf7241b3129170a5d35faa7b6a1c8c5276057d8938e076bde1185ab76ea9f1"
+}

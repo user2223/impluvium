@@ -90,6 +90,10 @@ record_ids! {
     JobId,
     /// An invitation, or a link for a new password.
     InvitationId,
+    /// A news article.
+    ArticleId,
+    /// A tag of news articles.
+    NewsTagId,
 }
 
 #[cfg(test)]

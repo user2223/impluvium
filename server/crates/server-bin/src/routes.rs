@@ -71,7 +71,7 @@ mod tests {
         use std::collections::BTreeSet;
 
         use server_http::api_v1::classified::{Category, InheritedMethod, ROUTES};
-        use server_http::registry::{PathTemplate, SocketInfo};
+        use server_http::registry::PathTemplate;
 
         let inherited = parse(include_str!("../../../server/route-inventory.json"));
         let mut inventory = BTreeSet::new();
@@ -93,18 +93,7 @@ mod tests {
             .iter()
             .map(|entry| (entry.method.to_owned(), entry.path.clone()))
             .collect();
-        let upgrades: BTreeSet<_> = registry
-            .socket_inventory()
-            .iter()
-            .map(|entry| {
-                (
-                    SocketInfo::METHOD.to_owned(),
-                    entry.path.as_str().to_owned(),
-                )
-            })
-            .collect();
         assert!(registered.is_disjoint(&websocket_inventory));
-        assert!(upgrades.is_subset(&websocket_inventory));
         let mut redirects = BTreeSet::new();
         for rule in inherited["redirectRules"].as_array().unwrap() {
             let path = rule["path"].as_str().unwrap().to_owned();
@@ -157,7 +146,7 @@ mod tests {
                 key.1
             );
             assert!(
-                !registered.contains(&key) && !upgrades.contains(&key),
+                !registered.contains(&key),
                 "registered and classified: {} {}",
                 key.0,
                 key.1
@@ -197,64 +186,17 @@ mod tests {
                 );
             }
         }
+        assert_eq!(websocket_inventory, classified_websockets);
+        // Axum already serves HEAD through the GET registration of the object and leaves out the body.
+        let object = "/api/v1/object/{id}".to_owned();
+        let head = ("HEAD".to_owned(), object.clone(), "GET".to_owned(), object);
         assert_eq!(
-            websocket_inventory
-                .difference(&upgrades)
-                .cloned()
-                .collect::<BTreeSet<_>>(),
-            classified_websockets
+            actual_overlaps,
+            BTreeSet::from([head]),
+            "unexplained overlap of a classified and a registered route"
         );
-        let mut explained_overlaps = BTreeSet::new();
-        for (method, path, registered_method, template, reason) in [
-            (
-                "*",
-                "/api/v1/user/superlevel",
-                "GET",
-                "/api/v1/user/{id}",
-                "The inherited wildcard is removed; the registered literal GET superlevel probe takes precedence over the profile id template, and other methods remain removed.",
-            ),
-            (
-                "HEAD",
-                "/api/v1/object/{id}",
-                "GET",
-                "/api/v1/object/{id}",
-                "Axum already serves HEAD through the object's GET registration, suppressing the body.",
-            ),
-        ] {
-            let key = (
-                method.to_owned(),
-                path.to_owned(),
-                registered_method.to_owned(),
-                template.to_owned(),
-            );
-            assert!(!reason.trim().is_empty(), "{method} {path}");
-            assert!(
-                actual_overlaps.contains(&key),
-                "stale overlap explanation: {method} {path} with {registered_method} {template}"
-            );
-            assert!(
-                explained_overlaps.insert(key),
-                "duplicate overlap explanation: {method} {path}"
-            );
-        }
-        for (method, path, registered_method, template) in actual_overlaps {
-            assert!(
-                explained_overlaps.contains(&(
-                    method.clone(),
-                    path.clone(),
-                    registered_method.clone(),
-                    template.clone(),
-                )),
-                "unexplained classified overlap: {method} {path} with {registered_method} {template}"
-            );
-        }
         for (method, path) in &inventory {
             let key = (method.clone(), path.clone());
-            let registered = if websocket_inventory.contains(&key) {
-                &upgrades
-            } else {
-                &registered
-            };
             assert!(
                 registered.contains(&key) || classified.contains(&key),
                 "unexplained inherited route: {method} {path}"
@@ -322,6 +264,11 @@ mod tests {
                 "The inherited server deletes an account at once with DELETE /api/v1/admin/users/{id}.",
             ),
             (
+                "POST",
+                "/api/v1/admin/news/image",
+                "The inherited server takes the picture in the same form as the article.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -351,21 +298,20 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 150);
-        assert_eq!(upgrades.len(), 2);
+        assert_eq!(registered.len(), 141);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            145
+            136
         );
-        assert_eq!(inventory.intersection(&registered).count(), 135);
-        assert_eq!(classified.len(), 45);
+        assert_eq!(inventory.intersection(&registered).count(), 125);
+        assert_eq!(classified.len(), 57);
         for (category, count) in [
-            (Category::WebSocket, 2),
+            (Category::WebSocket, 4),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 8),
+            (Category::Removed, 18),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -377,7 +323,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 13);
+        assert_eq!(new.len(), 14);
     }
 
     #[test]
@@ -451,12 +397,10 @@ mod tests {
                 ("POST", "/api/v1/admin/library/sources"),
                 ("PATCH", "/api/v1/admin/library/sources"),
                 ("DELETE", "/api/v1/admin/library/sources"),
-                ("GET", "/api/v1/admin/news"),
                 ("POST", "/api/v1/admin/news"),
-                ("GET", "/api/v1/admin/news/{id}"),
+                ("POST", "/api/v1/admin/news/image"),
                 ("DELETE", "/api/v1/admin/news/{id}"),
                 ("GET", "/api/v1/admin/search/game"),
-                ("GET", "/api/v1/admin/services"),
                 ("PATCH", "/api/v1/admin/settings"),
                 ("POST", "/api/v1/admin/settings/logo"),
                 ("GET", "/api/v1/admin/tags"),
@@ -508,12 +452,6 @@ mod tests {
                 ("GET", "/api/v1/games/{id}"),
                 ("GET", "/api/v1/news"),
                 ("GET", "/api/v1/news/{id}"),
-                ("GET", "/api/v1/notifications"),
-                ("POST", "/api/v1/notifications/clear"),
-                ("POST", "/api/v1/notifications/readall"),
-                ("GET", "/api/v1/notifications/{id}"),
-                ("DELETE", "/api/v1/notifications/{id}"),
-                ("POST", "/api/v1/notifications/{id}/read"),
                 ("GET", "/api/v1/object/{id}"),
                 ("GET", "/api/v1/screenshots"),
                 ("GET", "/api/v1/screenshots/game/{id}"),
@@ -543,7 +481,6 @@ mod tests {
                 ("POST", "/api/v1/user/token"),
                 ("GET", "/api/v1/user/token/acls"),
                 ("DELETE", "/api/v1/user/token/{id}"),
-                ("GET", "/api/v1/user/{id}"),
                 ("GET", "/auth/callback/oidc"),
                 ("GET", "/auth/oidc"),
                 ("GET", "/auth/signout"),

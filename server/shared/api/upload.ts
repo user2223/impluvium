@@ -31,9 +31,13 @@ export type FormTarget = {
 }[UploadKey];
 
 /** The picture is the whole body here, not a part of a form. */
-type PictureKey = "POST /api/v1/admin/settings/logo";
+type PictureKey =
+  | "POST /api/v1/admin/settings/logo"
+  | "POST /api/v1/admin/news/image";
 
-export type UploadTarget = FormTarget | { key: PictureKey };
+export type UploadTarget =
+  | FormTarget
+  | { key: "POST /api/v1/admin/settings/logo" };
 
 /**
  * The server refuses such a picture before it has arrived. A browser without a

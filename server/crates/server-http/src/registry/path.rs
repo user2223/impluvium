@@ -76,18 +76,6 @@ impl PathTemplate {
             .collect()
     }
 
-    /// Whether this template matches a path known to contain only literals.
-    pub(crate) fn matches_literal(&self, path: &Self) -> bool {
-        self.segments.len() == path.segments.len()
-            && self
-                .segments
-                .iter()
-                .zip(&path.segments)
-                .all(|(pattern, segment)| {
-                    matches!(pattern, Segment::Param(_)) || pattern == segment
-                })
-    }
-
     /// Whether any path matched by this template lies under a literal prefix.
     pub(crate) fn can_match_prefix(&self, prefix: &str) -> bool {
         let mut segments = self.segments.iter();

@@ -3,22 +3,19 @@
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { stripTypeScriptTypes } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { fetchNews } from '../../../server/composables/news.ts';
+import { fetchNews, fetchOlderNews } from '../../../server/composables/news.ts';
 import { advanceSessionContext, sessionContext } from '../../../server/composables/session-context.ts';
-import { failureMessage, failureStatus, failureText, readFailure } from '../../../server/shared/api/error.ts';
-import { registryMultipart } from '../../../server/shared/api/multipart.ts';
+import { failureStatus, failureText } from '../../../server/shared/api/error.ts';
+import { isTooLarge } from '../../../server/shared/api/upload.ts';
 import { checkRegistryTypes } from '../check-registry-types.mjs';
 import { loadRegistryWrapper } from './wrapper.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const articleButton = 'server/components/NewsArticleCreateButton.vue';
 const deleteNews = 'server/components/Modal/DeleteNews.vue';
-const notificationItem = 'server/components/NotificationItem.vue';
-const notificationPage = 'server/pages/account/notifications.vue';
 const newsComposable = 'server/composables/news.ts';
 const load = (file) => readFile(join(root, file), 'utf8');
 
@@ -40,42 +37,40 @@ function installGlobals(t, globals) {
   }
 }
 
-test('news creation sends optional cover bytes and JSON tags through the registry', async (t) => {
-  const article = {
-    id: 'sample', title: 'Sample', description: 'Summary', content: 'Content',
-    imageObjectId: null, publishedAt: '2026-01-01T00:00:00.000Z',
-    author: null, authorId: null, tags: [],
-  };
+test('a new article names its uploaded cover and stands above the others', async (t) => {
+  const older = { id: 'older' };
   const sent = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, '/api/v1/admin/news');
-    assert.equal(options.method, 'POST');
     const request = new Request(new URL(url, 'https://example.invalid'), options);
-    const form = await request.formData();
-    sent.push(form);
-    return Response.json({ ...article, imageObjectId: form.has('image') ? 'cover' : null });
+    sent.push([options.method, url, request.headers.get('content-type')]);
+    if (url.endsWith('/image')) {
+      assert.deepEqual(new Uint8Array(await request.arrayBuffer()), new Uint8Array([0, 255, 128]));
+      return Response.json({ id: 'cover' });
+    }
+    return Response.json({ id: 'new', ...await request.json() });
   });
   const { $registryFetch } = await loadRegistryWrapper();
   const create = await consumerFunction(articleButton, 'createArticle');
   const initial = { title: 'Sample', description: 'Summary', content: 'Content', tags: ['one', 'two,three'] };
-  const bytes = new Uint8Array([0, 255, 128]);
-  const coverFile = new File([bytes], 'cover.png', { type: 'image/png' });
+  const coverFile = new File([new Uint8Array([0, 255, 128])], 'cover.png', { type: 'image/png' });
   for (const [cover, rotateSession] of [[undefined, false], [coverFile, false], [coverFile, true]]) {
     const state = {
       user: { value: { id: 'sample-user' } },
       loading: { value: false },
+      isValidArticle: { value: true },
+      file: { value: cover && [cover] },
       currentFile: { value: cover },
       newArticle: { value: { ...initial } },
-      news: { value: [] },
+      news: { value: [older] },
       modalOpen: { value: true },
-      error: { value: undefined },
+      error: { value: 'an earlier failure' },
     };
-    const nextArticle = { ...article, id: 'next-session' };
+    const nextArticle = { id: 'next-session' };
     const scope = {
-      ...state, registryMultipart, sessionContext, failureText, t: (key) => key,
-      $registryFetch: async (...args) => {
-        const answer = await $registryFetch(...args);
-        if (rotateSession) {
+      ...state, sessionContext, failureText, isTooLarge, t: (key) => key,
+      $registryFetch: async (key, options) => {
+        const answer = await $registryFetch(key, options);
+        if (rotateSession && key === 'POST /api/v1/admin/news') {
           advanceSessionContext();
           state.news.value = [nextArticle];
         }
@@ -88,24 +83,56 @@ test('news creation sends optional cover bytes and JSON tags through the registr
     assert.equal(state.loading.value, false);
     assert.equal(state.modalOpen.value, rotateSession);
     assert.deepEqual(state.newArticle.value, rotateSession ? initial : { title: '', description: '', content: '', tags: [] });
-    assert.deepEqual(state.news.value, rotateSession ? [nextArticle] : [{ ...article, imageObjectId: cover ? 'cover' : null }]);
-    const form = sent.at(-1);
-    assert.deepEqual([...form.keys()], [...(cover ? ['image'] : []), 'title', 'description', 'content', 'tags']);
-    for (const key of ['title', 'description', 'content']) assert.equal(form.get(key), initial[key]);
-    assert.equal(form.get('tags'), '["one","two,three"]');
-    if (cover) {
-      const image = form.get('image');
-      assert.equal(image.name, 'cover.png');
-      assert.equal(image.type, 'image/png');
-      assert.deepEqual(new Uint8Array(await image.arrayBuffer()), bytes);
-    }
+    if (!rotateSession) assert.equal(state.file.value, undefined, 'The next article starts without this cover');
+    const published = { id: 'new', ...initial, imageObjectId: cover ? 'cover' : null };
+    assert.deepEqual(state.news.value, rotateSession ? [nextArticle] : [published, older]);
+    assert.deepEqual(sent.splice(0), [
+      ...(cover ? [['POST', '/api/v1/admin/news/image', 'image/png']] : []),
+      ['POST', '/api/v1/admin/news', 'application/json'],
+    ]);
   }
 });
 
-test('news retries a transient GET once with the original query and session', async (t) => {
+/** The states of Nuxt by their key. */
+function installStates(t, $registryFetch) {
+  const states = {};
+  installGlobals(t, { $registryFetch, useState: (key, initial) => (states[key] ??= { value: initial() }) });
+  return states;
+}
+
+const articles = (from, count) => Array.from({ length: count }, (_, index) => ({ id: String(from - index) }));
+
+test('older articles are added below, and none twice', async (t) => {
   const { $registryFetch } = await loadRegistryWrapper();
-  const state = { value: undefined };
-  installGlobals(t, { $registryFetch, useState: () => state });
+  const states = installStates(t, $registryFetch);
+  let stored = articles(24, 24);
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(url);
+    const query = new URL(url, 'https://example.invalid').searchParams;
+    const skip = Number(query.get('skip') ?? 0);
+    return Response.json(stored.slice(skip, skip + Number(query.get('limit'))));
+  });
+  await fetchNews();
+  assert.deepEqual(states.news.value, articles(24, 10));
+  assert.equal(states['older-news'].value, true);
+  // Somebody else publishes one, which moves the parts by one.
+  stored = articles(25, 25);
+  await fetchOlderNews();
+  assert.deepEqual(states.news.value, articles(24, 19));
+  assert.equal(states['older-news'].value, true);
+  await fetchOlderNews();
+  assert.deepEqual(states.news.value, articles(24, 24));
+  assert.equal(states['older-news'].value, false);
+  assert.deepEqual(urls, ['', '&skip=10', '&skip=19'].map((skip) => `/api/v1/news?limit=10${skip}`));
+  await fetchNews();
+  assert.deepEqual(states.news.value, articles(25, 10));
+});
+
+test('news retries a transient GET once in the same session', async (t) => {
+  const { $registryFetch } = await loadRegistryWrapper();
+  const states = installStates(t, $registryFetch);
+  const first = '/api/v1/news?limit=10';
   const urls = [];
   let replies = [503, 200];
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -118,21 +145,20 @@ test('news retries a transient GET once with the original query and session', as
     assert.ok(status, 'Unexpected extra request');
     return status === 200 ? Response.json([{ id: 'sample' }]) : new Response(null, { status });
   });
-  const query = '/api/v1/news?limit=5&skip=2&tags=one';
-  assert.deepEqual(await fetchNews({ limit: 5, skip: 2, tags: ['one'] }), [{ id: 'sample' }]);
-  assert.deepEqual(state.value, [{ id: 'sample' }]);
-  assert.deepEqual(urls.splice(0), [query, query]);
+  await fetchNews();
+  assert.deepEqual(states.news.value, [{ id: 'sample' }]);
+  assert.deepEqual(urls.splice(0), [first, first]);
 
   for (const status of [403, 503]) {
     replies = status === 503 ? [503, 503] : [403];
     const count = replies.length;
     await assert.rejects(fetchNews(), (error) => failureStatus(error) === status);
-    assert.deepEqual(urls.splice(0), Array(count).fill('/api/v1/news'));
+    assert.deepEqual(urls.splice(0), Array(count).fill(first));
   }
   replies = ['session changed'];
   await assert.rejects(fetchNews(), { name: 'AbortError' });
-  assert.deepEqual(urls, ['/api/v1/news']);
-  assert.deepEqual(state.value, [{ id: 'sample' }]);
+  assert.deepEqual(urls, [first]);
+  assert.deepEqual(states.news.value, [{ id: 'sample' }]);
 });
 
 test('news discards a settled response when the session changes before it can be used', async (t) => {
@@ -178,18 +204,18 @@ test('news discards a settled response when the session changes before it can be
     assert.equal(signal.aborted, true);
     assert.equal(attempts.length, 1);
     assert.strictEqual(attempts.pop(), signal);
-    assert.deepEqual(urls.splice(0), ['/api/v1/news']);
+    assert.deepEqual(urls.splice(0), ['/api/v1/news?limit=10']);
     assert.equal(state.value, undefined);
   }
   for (const file of [
     'server/components/Directory/News.vue',
     articleButton,
     deleteNews,
-    'server/pages/news/[id]/index.vue',
+    'server/pages/news.vue',
   ]) {
     const initialize = (await load(file)).match(/^if \(!news\.value\) \{[\s\S]*?^}/m)?.[0];
     assert.ok(initialize, `Missing news initialization in ${file}`);
-    const run = new Function('news', 'fetchNews', `return (async () => { ${initialize} })();`);
+    const run = new Function('news', 'fetchNews', 'throwAccountLoadError', `return (async () => { ${initialize} })();`);
     const news = { value: undefined };
     let called = false;
     await run(news, async () => {
@@ -205,53 +231,7 @@ test('news discards a settled response when the session changes before it can be
   }
 });
 
-test('notification updates apply only to the session that sent the request', async (t) => {
-  const { $registryFetch } = await loadRegistryWrapper();
-  const notifications = { value: [] };
-  let rotateSession = false;
-  const paths = [];
-  const nextSession = { id: 'target', read: false, title: 'New session' };
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    paths.push([options.method, url]);
-    if (options.method === 'DELETE') return Response.json({});
-    if (url.endsWith('/read')) return Response.json({ id: 'target', read: true });
-    return new Response(null, { status: 204 });
-  });
-  const names = ['markAsRead', 'bulkMutation', 'markAllAsRead', 'clearNotifications', 'deleteNotification'];
-  const source = await Promise.all(
-    names.map((name) => consumerFunction(notificationPage, name)),
-  );
-  const scope = {
-    notifications, sessionContext, failureMessage, readFailure,
-    $registryFetch: async (...args) => {
-      const answer = await $registryFetch(...args);
-      if (rotateSession) {
-        advanceSessionContext();
-        notifications.value = [{ ...nextSession }];
-      }
-      return answer;
-    },
-  };
-  const setup = new Function(...Object.keys(scope), stripTypeScriptTypes(source.join('\n'))
-    + '\nreturn { markAsRead, markAllAsRead, clearNotifications, deleteNotification };');
-  const actions = setup(...Object.values(scope));
-  const marked = [{ id: 'target', read: true }];
-  for (const [name, method, path, expected] of [
-    ['markAsRead', 'POST', '/api/v1/notifications/target/read', marked],
-    ['markAllAsRead', 'POST', '/api/v1/notifications/readall', marked],
-    ['clearNotifications', 'POST', '/api/v1/notifications/clear', []],
-    ['deleteNotification', 'DELETE', '/api/v1/notifications/target', []],
-  ]) {
-    for (rotateSession of [false, true]) {
-      notifications.value = [{ id: 'target', read: false }];
-      await actions[name]('target');
-      assert.deepEqual(notifications.value, rotateSession ? [nextSession] : expected);
-      assert.deepEqual(paths.splice(0), [[method, path]]);
-    }
-  }
-});
-
-test('delete controls keep unrelated entries when the target is absent from the current list', async (t) => {
+test('deleting an article keeps the others when it is not in the list', async (t) => {
   const { $registryFetch } = await loadRegistryWrapper();
   const target = { id: 'target' };
   const other = { id: 'other' };
@@ -259,7 +239,7 @@ test('delete controls keep unrelated entries when the target is absent from the 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(options.method, 'DELETE');
     calls.push(url);
-    return Response.json(url.includes('/news/') ? { success: true } : {});
+    return Response.json({ success: true });
   });
   const news = { value: [other] };
   const article = { value: target };
@@ -275,13 +255,7 @@ test('delete controls keep unrelated entries when the target is absent from the 
   assert.equal(article.value, undefined);
   assert.equal(deleteLoading.value, false);
   assert.deepEqual(paths, ['/news']);
-
-  const notifications = { value: [other] };
-  const itemDelete = await consumerFunction(notificationItem, 'deleteMe');
-  const itemScope = { props: { notification: target }, notifications, sessionContext, $registryFetch };
-  await new Function(...Object.keys(itemScope), itemDelete + '\nreturn deleteMe();')(...Object.values(itemScope));
-  assert.deepEqual(notifications.value, [other]);
-  assert.deepEqual(calls, ['/api/v1/admin/news/target', '/api/v1/notifications/target']);
+  assert.deepEqual(calls, ['/api/v1/admin/news/target']);
 });
 
 async function consumerTypes() {
@@ -290,39 +264,29 @@ async function consumerTypes() {
     [`${articleButton}.api-contract.ts`, `
 import { sessionContext } from "../composables/session-context";
 import { failureText } from "../shared/api/error";
-import { registryMultipart } from "../shared/api/multipart";
+import { isTooLarge } from "../shared/api/upload";
 import type { NewsArticle } from "../shared/api/shapes/NewsArticle";
 type Ref<T> = { value: T };
-declare const user: Ref<object | undefined>, loading: Ref<boolean>, currentFile: Ref<File | null | undefined>;
+declare const user: Ref<object | undefined>, loading: Ref<boolean>, isValidArticle: Ref<boolean>;
+declare const file: Ref<FileList | undefined>, currentFile: Ref<File | null | undefined>;
 declare const newArticle: Ref<{ title: string; description: string; content: string; tags: string[] }>;
 declare const news: Ref<NewsArticle[] | undefined>, modalOpen: Ref<boolean>, error: Ref<string | undefined>;
 declare function t(key: string): string;
 ${await consumerFunction(articleButton, 'createArticle')}
-`],
-    [`${notificationItem}.api-contract.ts`, `
-import { sessionContext } from "../composables/session-context";
-import type { Notification } from "../shared/api/shapes/Notification";
-declare const props: { notification: Notification };
-declare const notifications: { value: Notification[] };
-${await consumerFunction(notificationItem, 'deleteMe')}
 `],
   ].map(([file, source]) => [join(root, file), source]));
   const roots = [join(root, 'tools/web-api/test/fixtures/news-types.ts'), ...files.keys()];
   return { roots, files };
 }
 
-test('news and notification types accept the migrated consumers and reject invalid calls', async () => {
+test('news types accept the consumers and reject invalid calls', async () => {
   const { roots, files } = await consumerTypes();
   assert.match(await checkRegistryTypes(roots, files), /Strict registry check passed/);
 });
 
 for (const [name, file, before, after, consumer] of [
   ['list DTO', 'shapes/NewsList.ts', 'Array<NewsArticle>', '{ results: Array<NewsArticle> }', /composables\/news\.ts/],
-  ['multipart body', 'shapes/NewsCreateForm.ts', 'title: string,', 'headline: string,', /NewsArticleCreateButton\.vue\.api-contract\.ts/],
-  ['notification path params', 'generated/routes.ts',
-    '"/api/v1/notifications/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;',
-    '"/api/v1/notifications/{id}", { "notificationId": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;',
-    /NotificationItem\.vue\.api-contract\.ts/],
+  ['article body', 'shapes/NewsCreate.ts', 'title: string,', 'headline: string,', /NewsArticleCreateButton\.vue\.api-contract\.ts/],
 ]) {
   test(`the ${name} mutation fails its consumer and the clean contract passes again`, async () => {
     const { roots, files } = await consumerTypes();

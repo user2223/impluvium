@@ -26,5 +26,8 @@ pub use json::{JsonBound, JsonValue};
 pub use page::{CursorPage, Page, PageQuery, PageQueryError, PageWindow};
 pub use time::{Timestamp, TimestampError};
 pub use tri::Tri;
+/// For the code that `derive(TS)` writes in other crates.
+#[doc(hidden)]
+pub use ts_rs;
 /// The trait that route contracts bound their request and response shapes by.
 pub use ts_rs::TS;

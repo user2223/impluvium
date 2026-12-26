@@ -1,7 +1,7 @@
 const whitelistedPrefixes = ["/auth", "/api", "/setup"];
 const requireAdmin = ["/admin"];
 // The server does not serve the store yet. Whoever wants to go there, also
-// after signing in, gets to the account.
+// with an old bookmark, gets to the news.
 const unfinished = ["/", "/store"];
 
 export default defineNuxtRouteMiddleware(async (to, _from) => {
@@ -21,7 +21,7 @@ export default defineNuxtRouteMiddleware(async (to, _from) => {
     });
   }
   if (unfinished.includes(to.path)) {
-    return navigateTo({ path: "/account" });
+    return navigateTo({ path: "/news" });
   }
   if (
     requireAdmin.findIndex((e) => to.fullPath.startsWith(e)) != -1 &&

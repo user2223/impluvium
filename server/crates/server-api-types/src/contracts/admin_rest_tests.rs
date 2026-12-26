@@ -309,7 +309,6 @@ fn task_history_redacts_nullable_json_and_uses_distinct_start_answers() {
     assert!(serde_json::from_value::<AdminTaskStart>(json!({ "taskGroup": "unknown" })).is_err());
     let _: AdminAccess = round_trip(json!(false));
     let _: AdminAccess = round_trip(json!(true));
-    let _: AdminServices = round_trip(json!([{ "name": "service", "healthy": true }]));
 }
 
 #[test]
@@ -335,7 +334,6 @@ fn an_uploaded_picture_is_redacted_and_new_dtos_are_export_roots() {
         "AdminVersionPreload",
         "AdminSettingsLogo",
         "AdminHome",
-        "AdminServices",
         "AdminTasks",
         "TaskGroup",
         "DepotManifestVersion",

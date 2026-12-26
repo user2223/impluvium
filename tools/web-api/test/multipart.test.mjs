@@ -24,14 +24,9 @@ test('multipart descriptors preserve named file order, duplicate names, filename
   assert.equal(files[0].name, 'repeated');
 });
 
-test('typed metadata and news fields keep empty text, omission and JSON tag encoding', () => {
+test('typed metadata fields keep empty text and omission', () => {
   const metadata = registryMultipart('POST /api/v1/admin/game/{id}/metadata', { files: [], name: '', description: undefined });
   assert.deepEqual([...metadata], [['name', '']]);
-  const news = registryMultipart('POST /api/v1/admin/news', {
-    files: [], title: '', description: 'Sample', content: 'Content', tags: JSON.stringify(['one', 'two']),
-  });
-  assert.deepEqual([...news], [['title', ''], ['description', 'Sample'], ['content', 'Content'], ['tags', '["one","two"]']]);
-  assert.equal(registryMultipart('POST /api/v1/admin/news', { files: [], title: '', description: '', content: '' }).has('tags'), false);
 });
 
 test('file selections use filenames as field names and reject invalid multipart encodings', () => {

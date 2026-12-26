@@ -56,10 +56,6 @@ async function sources() {
       declare function useNuxtApp(): { runWithContext<T>(callback: () => T): T };
       declare function clearNuxtState(keys: string[]): void;
       declare function startSessionWatch(): () => void;
-      declare function startNotificationConnection(): () => void;
-      declare function startSystemConnection(): () => void;
-      declare function useNotificationConnection(): { value: string };
-      declare function useSystemConnection(): { value: string };
       declare function createError(error: { statusCode: number; fatal: boolean; statusMessage: string; cause: unknown }): Error;
       declare function micromark(markdown: string): string;
       declare function useHead(head: { title: string }): void;

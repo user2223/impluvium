@@ -128,12 +128,10 @@ export interface RegistryRouteMap {
   "POST /api/v1/admin/library/sources": Route<"POST", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceCreate>, Answer<200, "json", Exclude<S.WorkingLibrarySource, undefined>>>;
   "PATCH /api/v1/admin/library/sources": Route<"PATCH", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourcePatch>, Answer<200, "json", Exclude<S.WorkingLibrarySource, undefined>>>;
   "DELETE /api/v1/admin/library/sources": Route<"DELETE", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceDelete>, Answer<204, "empty", never>>;
-  "GET /api/v1/admin/news": Route<"GET", "/api/v1/admin/news", never, S.NewsQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsList, undefined>>>;
-  "POST /api/v1/admin/news": Route<"POST", "/api/v1/admin/news", never, never, RequestBody<"multipart", S.NewsCreateForm>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
-  "GET /api/v1/admin/news/{id}": Route<"GET", "/api/v1/admin/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
+  "POST /api/v1/admin/news": Route<"POST", "/api/v1/admin/news", never, never, RequestBody<"json", S.NewsCreate>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
+  "POST /api/v1/admin/news/image": Route<"POST", "/api/v1/admin/news/image", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.NewsImage, undefined>>>;
   "DELETE /api/v1/admin/news/{id}": Route<"DELETE", "/api/v1/admin/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsDeleted, undefined>>>;
   "GET /api/v1/admin/search/game": Route<"GET", "/api/v1/admin/search/game", never, S.AdminGameSearchQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminGameSearchResults, undefined>>>;
-  "GET /api/v1/admin/services": Route<"GET", "/api/v1/admin/services", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminServices, undefined>>>;
   "PATCH /api/v1/admin/settings": Route<"PATCH", "/api/v1/admin/settings", never, never, RequestBody<"json", S.AdminSettingsPatch>, Answer<200, "json", Exclude<S.ServerSettings, undefined>>>;
   "POST /api/v1/admin/settings/logo": Route<"POST", "/api/v1/admin/settings/logo", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.AdminSettingsLogo, undefined>>>;
   "GET /api/v1/admin/tags": Route<"GET", "/api/v1/admin/tags", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CatalogTags, undefined>>>;
@@ -185,12 +183,6 @@ export interface RegistryRouteMap {
   "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameResponse, undefined>>>;
   "GET /api/v1/news": Route<"GET", "/api/v1/news", never, S.NewsQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsList, undefined>>>;
   "GET /api/v1/news/{id}": Route<"GET", "/api/v1/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
-  "GET /api/v1/notifications": Route<"GET", "/api/v1/notifications", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NotificationList, undefined>>>;
-  "POST /api/v1/notifications/clear": Route<"POST", "/api/v1/notifications/clear", never, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
-  "POST /api/v1/notifications/readall": Route<"POST", "/api/v1/notifications/readall", never, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
-  "GET /api/v1/notifications/{id}": Route<"GET", "/api/v1/notifications/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.Notification, undefined>>>;
-  "DELETE /api/v1/notifications/{id}": Route<"DELETE", "/api/v1/notifications/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
-  "POST /api/v1/notifications/{id}/read": Route<"POST", "/api/v1/notifications/{id}/read", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.Notification, undefined>>>;
   "GET /api/v1/object/{id}": Route<"GET", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "binary", Exclude<S.ObjectDownload, undefined>> | Answer<304, "empty", never>>;
   "GET /api/v1/screenshots": Route<"GET", "/api/v1/screenshots", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ScreenshotList, undefined>>>;
   "GET /api/v1/screenshots/game/{id}": Route<"GET", "/api/v1/screenshots/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ScreenshotList, undefined>>>;
@@ -220,7 +212,6 @@ export interface RegistryRouteMap {
   "POST /api/v1/user/token": Route<"POST", "/api/v1/user/token", never, never, RequestBody<"json", S.TokenCreate>, Answer<200, "json", Exclude<S.NewApiToken, undefined>>>;
   "GET /api/v1/user/token/acls": Route<"GET", "/api/v1/user/token/acls", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AclDescriptions, undefined>>>;
   "DELETE /api/v1/user/token/{id}": Route<"DELETE", "/api/v1/user/token/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
-  "GET /api/v1/user/{id}": Route<"GET", "/api/v1/user/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.UserProfile, undefined>>>;
 }
 
 export const registryRoutes = {
@@ -982,64 +973,6 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "CollectionGameId"
-    },
-    "session_cookie": null
-  },
-  "DELETE /api/v1/notifications/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "EmptyObject",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "DELETE",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/notifications/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:delete"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
     },
     "session_cookie": null
   },
@@ -2344,143 +2277,6 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
-  "GET /api/v1/admin/news": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "NewsList",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": false,
-    "params": [],
-    "path": "/api/v1/admin/news",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "news:read"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [
-        {
-          "codec": "scalar",
-          "name": "limit",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "scalar",
-          "name": "skip",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "scalar",
-          "name": "order",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "repeated-key",
-          "name": "tags",
-          "representation": "array",
-          "type": "string-array",
-          "validation": "array"
-        },
-        {
-          "codec": "scalar",
-          "name": "search",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        }
-      ],
-      "shape": "NewsQuery"
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/admin/news/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "NewsArticle",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": false,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/admin/news/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "news:read"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
   "GET /api/v1/admin/search/game": {
     "answers": [
       {
@@ -2541,57 +2337,6 @@ export const registryRoutes = {
         }
       ],
       "shape": "AdminGameSearchQuery"
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/admin/services": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminServices",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/services",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "maintenance:read"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
     },
     "request": {
       "codec": "none",
@@ -3676,27 +3421,6 @@ export const registryRoutes = {
           "representation": "string",
           "type": "string",
           "validation": "text"
-        },
-        {
-          "codec": "scalar",
-          "name": "order",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "repeated-key",
-          "name": "tags",
-          "representation": "array",
-          "type": "string-array",
-          "validation": "array"
-        },
-        {
-          "codec": "scalar",
-          "name": "search",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
         }
       ],
       "shape": "NewsQuery"
@@ -3747,115 +3471,6 @@ export const registryRoutes = {
       "mfa": "not_required",
       "rights": [
         "news:read"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/notifications": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "NotificationList",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/notifications",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:read"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/notifications/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "Notification",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/notifications/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:read"
       ],
       "session": "account"
     },
@@ -4777,60 +4392,6 @@ export const registryRoutes = {
       "mfa": "not_required",
       "rights": [],
       "session": "interactive"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/user/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "UserProfile",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": false,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/user/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "profile:read"
-      ],
-      "session": "account"
     },
     "query": {
       "codec": "url-encoded",
@@ -6239,7 +5800,7 @@ export const registryRoutes = {
     },
     "head": false,
     "limits": {
-      "max_body_bytes": 33554432,
+      "max_body_bytes": 1048576,
       "timeout_ms": 10000
     },
     "method": "POST",
@@ -6261,9 +5822,56 @@ export const registryRoutes = {
       "shape": null
     },
     "request": {
-      "codec": "multipart",
+      "codec": "json",
       "headers": [],
-      "shape": "NewsCreateForm"
+      "shape": "NewsCreate"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/admin/news/image": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "NewsImage",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 10485760,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": false,
+    "params": [],
+    "path": "/api/v1/admin/news/image",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "news:create"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "binary",
+      "headers": [],
+      "shape": "BinaryUpload"
     },
     "session_cookie": null
   },
@@ -7470,158 +7078,6 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "CollectionGameId"
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/notifications/clear": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          }
-        ],
-        "kind": "empty",
-        "shape": null,
-        "status": 204
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/notifications/clear",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:mark"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/notifications/readall": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          }
-        ],
-        "kind": "empty",
-        "shape": null,
-        "status": 204
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/notifications/readall",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:mark"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/notifications/{id}/read": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "Notification",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/notifications/{id}/read",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "notifications:mark"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
     },
     "session_cookie": null
   },

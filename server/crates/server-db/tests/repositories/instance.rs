@@ -10,7 +10,11 @@ use server_db::domain::ports::objects::{CleanupLimit, NewObject, ObjectCleanup, 
 use super::objects::DataDir;
 use super::*;
 
-async fn add(test: &TestDb, store: &FileObjectStore, purpose: ObjectPurpose) -> ObjectId {
+pub(super) async fn add(
+    test: &TestDb,
+    store: &FileObjectStore,
+    purpose: ObjectPurpose,
+) -> ObjectId {
     let object = NewObject {
         purpose,
         visibility: ObjectVisibility::Public,

@@ -24,7 +24,7 @@ use super::token::{
 use super::user::{
     ClientCapability, ClientList, CurrentUser, MfaCredentials, MfaStatus, PasskeyDelete,
     PasskeyName, PasswordChangeRequest, SuperlevelStatus, TotpSetup, UserAccount, UserAuth,
-    UserProfile, WebAuthnCreationOptions, WebAuthnRegistration,
+    WebAuthnCreationOptions, WebAuthnRegistration,
 };
 
 /// Reads the body, checks the typed value writes back to exactly the same JSON, and returns it.
@@ -388,20 +388,9 @@ fn the_current_user_is_an_account_or_null() {
 }
 
 #[test]
-fn accounts_and_profiles_round_trip_with_camel_case_names() {
+fn accounts_round_trip_with_camel_case_names() {
     let user: UserAccount = round_trip(account());
     assert!(user.enabled && !user.admin);
-    let profile: UserProfile = round_trip(json!({
-        "displayName": "Alice", "id": "u1", "profilePictureObjectId": "o1", "username": "alice",
-    }));
-    assert_eq!(profile.display_name, "Alice");
-    // A profile does not carry the email address.
-    assert!(
-        serde_json::from_value::<UserAccount>(json!({
-            "displayName": "Alice", "id": "u1", "profilePictureObjectId": "o1", "username": "alice",
-        }))
-        .is_err()
-    );
     let listed: AdminUserList = round_trip(json!([
         {
             "admin": true, "authMecs": [{ "mec": "Simple" }, { "mec": "OpenID" }],

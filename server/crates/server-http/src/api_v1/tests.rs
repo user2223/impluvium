@@ -16,7 +16,7 @@ use server_domain::principal::{
 };
 use tower::ServiceExt;
 
-use super::{routes, sockets};
+use super::routes;
 use crate::auth::{ExternalOrigin, PeerAddress, Scheme, SecurityContext};
 use crate::proxy::TrustedProxies;
 use crate::registry::{self, Registry, Services};
@@ -98,22 +98,6 @@ fn table() -> Table {
         token(&["settings:read"], role_rights(Role::User)),
     );
     entries.insert("tok-emoji", token(&["emoji:read"], role_rights(Role::User)));
-    entries.insert(
-        "tok-notifications-read",
-        personal_token(&["notifications:read"], role_rights(Role::User)),
-    );
-    entries.insert(
-        "tok-notifications-listen",
-        personal_token(&["notifications:listen"], role_rights(Role::User)),
-    );
-    entries.insert(
-        "tok-system-data-listen",
-        personal_token(&["system-data:listen"], role_rights(Role::User)),
-    );
-    entries.insert(
-        "service-notifications-listen",
-        token(&["notifications:listen"], role_rights(Role::User)),
-    );
     entries.insert(
         "store",
         Principal::Session(Session::synthetic(
@@ -211,9 +195,6 @@ fn built_with(services: &Services) -> Registry {
     for route in routes(services) {
         registry.register(route).unwrap();
     }
-    for socket in sockets::routes() {
-        registry.register_socket(socket).unwrap();
-    }
     registry
 }
 
@@ -306,8 +287,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
         && (path.ends_with("/metadata")
             || path.ends_with("/banner")
             || path.ends_with("/icon")
-            || path == "/api/v1/admin/game/image"
-            || path == "/api/v1/admin/news")
+            || path == "/api/v1/admin/game/image")
     {
         headers.push((
             "content-type",
@@ -318,22 +298,15 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 144] = [
+const ROUTES: [(&str, &str, bool); 135] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
     ("POST", "/api/v1/client/auth/code", false),
     ("GET", "/api/v1/news", false),
     ("GET", "/api/v1/news/{id}", false),
-    ("GET", "/api/v1/notifications", false),
-    ("GET", "/api/v1/notifications/{id}", false),
-    ("DELETE", "/api/v1/notifications/{id}", false),
-    ("POST", "/api/v1/notifications/{id}/read", false),
-    ("POST", "/api/v1/notifications/clear", false),
-    ("POST", "/api/v1/notifications/readall", false),
-    ("GET", "/api/v1/admin/news", false),
     ("POST", "/api/v1/admin/news", false),
-    ("GET", "/api/v1/admin/news/{id}", false),
+    ("POST", "/api/v1/admin/news/image", false),
     ("DELETE", "/api/v1/admin/news/{id}", false),
     ("GET", "/api/v1/admin", true),
     ("GET", "/api/v1/admin/depot", false),
@@ -356,7 +329,6 @@ const ROUTES: [(&str, &str, bool); 144] = [
     ("POST", "/api/v1/admin/import/version", false),
     ("GET", "/api/v1/admin/import/version/preload", false),
     ("GET", "/api/v1/admin/search/game", false),
-    ("GET", "/api/v1/admin/services", false),
     ("PATCH", "/api/v1/admin/settings", false),
     ("POST", "/api/v1/admin/settings/logo", false),
     ("GET", "/api/v1/admin/task", false),
@@ -387,7 +359,6 @@ const ROUTES: [(&str, &str, bool); 144] = [
     ("DELETE", "/api/v1/admin/auth/invitation", false),
     ("GET", "/api/v1/user", true),
     ("POST", "/api/v1/user/password", false),
-    ("GET", "/api/v1/user/{id}", false),
     ("GET", "/api/v1/user/auth", false),
     ("GET", "/api/v1/user/client", false),
     ("DELETE", "/api/v1/user/client/{id}", false),
@@ -466,8 +437,8 @@ const ROUTES: [(&str, &str, bool); 144] = [
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
-/// `instance_tests`, `invitations_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 29] = [
+/// `instance_tests`, `invitations_tests`, `news_tests` and `tasks_tests`.
+const HANDLED: [(&str, &str); 34] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -497,6 +468,11 @@ const HANDLED: [(&str, &str); 29] = [
     ("GET", "/api/v1/object/{id}"),
     ("PATCH", "/api/v1/admin/settings"),
     ("POST", "/api/v1/admin/settings/logo"),
+    ("GET", "/api/v1/news"),
+    ("GET", "/api/v1/news/{id}"),
+    ("POST", "/api/v1/admin/news"),
+    ("POST", "/api/v1/admin/news/image"),
+    ("DELETE", "/api/v1/admin/news/{id}"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -781,16 +757,6 @@ fn every_named_shape_is_an_exported_type() {
             );
         }
     }
-    for socket in registry.socket_inventory() {
-        for root in socket.shape_roots() {
-            let name = root.name();
-            assert!(
-                directory.join(format!("{name}.ts")).is_file(),
-                "{}: {name}",
-                socket.path.as_str()
-            );
-        }
-    }
     std::fs::remove_dir_all(directory).unwrap();
 }
 
@@ -1037,7 +1003,7 @@ type AccountExpected = (
 fn the_account_token_and_user_administration_routes_are_registered_with_their_contracts() {
     let id_string: &[(&str, &str)] = &[("id", "string")];
     let id_uuid: &[(&str, &str)] = &[("id", "uuid")];
-    let expected: [AccountExpected; 28] = [
+    let expected: [AccountExpected; 27] = [
         (
             "GET",
             "/api/v1/user",
@@ -1057,16 +1023,6 @@ fn the_account_token_and_user_administration_routes_are_registered_with_their_co
             Some("PasswordChangeRequest"),
             None,
             &[],
-        ),
-        (
-            "GET",
-            "/api/v1/user/{id}",
-            "json",
-            200,
-            "none",
-            None,
-            Some("UserProfile"),
-            id_string,
         ),
         (
             "GET",
@@ -1633,112 +1589,6 @@ fn browser_pairing_rejects_pending_mfa_before_the_placeholder() {
 }
 
 #[test]
-fn websocket_upgrades_use_their_own_paths_and_policies() {
-    let router = router();
-    for (path, token, other_token, allow) in [
-        (
-            "/api/v1/admin/system-data/ws",
-            "tok-system-data-listen",
-            "tok-notifications-listen",
-            "GET",
-        ),
-        (
-            "/api/v1/notifications/ws",
-            "tok-notifications-listen",
-            "tok-system-data-listen",
-            "DELETE, GET, HEAD",
-        ),
-    ] {
-        for (mut headers, status) in [
-            (vec![origin(), cookie("user")], 501),
-            (vec![origin(), cookie("pending")], 403),
-            (vec![origin()], 401),
-            (vec![bearer(token)], 501),
-            (vec![bearer(other_token)], 403),
-            (vec![bearer("service-notifications-listen")], 403),
-        ] {
-            headers.extend(websocket_headers());
-            let reply = send(&router, "GET", path, &headers);
-            assert_eq!(reply.status.as_u16(), status, "{path}");
-        }
-        let mut cross_site = vec![cookie("user")];
-        cross_site.extend(websocket_headers());
-        let reply = send(&router, "GET", path, &cross_site);
-        assert_eq!(reply.code(), "csrf_rejected", "{path}");
-        for method in ["HEAD", "POST"] {
-            if method == "HEAD" && path == "/api/v1/notifications/ws" {
-                continue;
-            }
-            let reply = send(&router, method, path, &[]);
-            assert_eq!(
-                reply.status,
-                StatusCode::METHOD_NOT_ALLOWED,
-                "{method} {path}"
-            );
-            assert_eq!(reply.headers["allow"], allow);
-        }
-    }
-    let path = "/api/v1/notifications/ws";
-    let delete = call(&router, "DELETE", path, Some(cookie("user")));
-    assert_eq!(delete.code(), "not_implemented");
-    let listen_only = call(
-        &router,
-        "DELETE",
-        path,
-        Some(bearer("tok-notifications-listen")),
-    );
-    assert_eq!(listen_only.code(), "forbidden");
-    let cross_site = send(&router, "DELETE", path, &[cookie("user")]);
-    assert_eq!(cross_site.code(), "csrf_rejected");
-}
-
-fn websocket_headers() -> [(&'static str, String); 2] {
-    [
-        ("upgrade", "WebSocket".to_owned()),
-        ("connection", "keep-alive, UpGrAdE".to_owned()),
-    ]
-}
-
-#[test]
-fn notification_socket_and_by_id_reads_enforce_distinct_policies() {
-    let router = router();
-    let path = "/api/v1/notifications/ws";
-    for (method, token, status) in [
-        ("GET", "tok-notifications-read", StatusCode::NOT_IMPLEMENTED),
-        (
-            "HEAD",
-            "tok-notifications-read",
-            StatusCode::NOT_IMPLEMENTED,
-        ),
-        ("GET", "tok-notifications-listen", StatusCode::FORBIDDEN),
-        ("HEAD", "tok-notifications-listen", StatusCode::FORBIDDEN),
-    ] {
-        let reply = send(&router, method, path, &[bearer(token)]);
-        assert_eq!(reply.status, status, "{method} {token}");
-        if method == "HEAD" {
-            assert!(reply.body.is_empty());
-        }
-    }
-    for header in websocket_headers() {
-        let reply = send(
-            &router,
-            "GET",
-            path,
-            &[bearer("tok-notifications-read"), header],
-        );
-        assert_eq!(reply.code(), "not_implemented", "partial upgrade uses HTTP");
-    }
-    for (token, code) in [
-        ("tok-notifications-read", "forbidden"),
-        ("tok-notifications-listen", "not_implemented"),
-    ] {
-        let mut headers = vec![bearer(token)];
-        headers.extend(websocket_headers());
-        assert_eq!(send(&router, "GET", path, &headers).code(), code);
-    }
-}
-
-#[test]
 fn changing_a_second_factor_needs_a_recent_sign_in() {
     let router = router();
     let routes = [
@@ -1761,36 +1611,8 @@ fn changing_a_second_factor_needs_a_recent_sign_in() {
 }
 
 #[test]
-fn profiles_devices_and_the_store_window_follow_their_rights() {
+fn devices_follow_their_rights() {
     let router = router();
-    // A profile is part of the store window; devices are not.
-    let profile = [("GET", "/api/v1/user/{id}")];
-    let callers = [
-        ("user", Some("user"), true, 501),
-        ("store window", Some("store"), true, 501),
-        (
-            "service token with the right",
-            Some("tok-profile"),
-            false,
-            403,
-        ),
-        (
-            "personal token with the right",
-            Some("tok-catalog-personal"),
-            false,
-            501,
-        ),
-        (
-            "device with the right",
-            Some("device-catalog-admin"),
-            false,
-            501,
-        ),
-        ("token without the right", Some("tok-emoji"), false, 403),
-        ("pending", Some("pending"), true, 403),
-        ("anonymous", None, true, 401),
-    ];
-    assert_matrix(&router, &profile, &callers);
     let list = [("GET", "/api/v1/user/client")];
     let callers = [
         ("user", Some("user"), true, 501),
@@ -1933,13 +1755,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/auth/signout"),
         ("POST", "/api/v1/setup"),
         ("POST", "/api/v1/user/password"),
-        // Account notification answers, including empty mutations.
-        ("GET", "/api/v1/notifications"),
-        ("GET", "/api/v1/notifications/{id}"),
-        ("DELETE", "/api/v1/notifications/{id}"),
-        ("POST", "/api/v1/notifications/{id}/read"),
-        ("POST", "/api/v1/notifications/clear"),
-        ("POST", "/api/v1/notifications/readall"),
         // Remaining administration answers.
         ("GET", "/api/v1/admin"),
         ("GET", "/api/v1/admin/depot"),
@@ -1962,7 +1777,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("POST", "/api/v1/admin/import/version"),
         ("GET", "/api/v1/admin/import/version/preload"),
         ("GET", "/api/v1/admin/search/game"),
-        ("GET", "/api/v1/admin/services"),
         ("GET", "/api/v1/admin/task"),
         ("POST", "/api/v1/admin/task"),
         ("GET", "/api/v1/admin/task/{id}"),
@@ -2080,16 +1894,15 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
 }
 
 #[test]
-fn literal_account_paths_win_over_the_id_of_a_profile() {
+fn the_store_window_sees_nothing_of_the_account_pages() {
     let router = router();
-    // The store window may read a profile but not the overview that shares the position.
     for (path, status) in [
         ("/api/v1/user/mfa", 403),
         ("/api/v1/user/auth", 403),
         ("/api/v1/user/client", 403),
         ("/api/v1/user/superlevel", 403),
         ("/api/v1/user/token", 403),
-        ("/api/v1/user/someone", 501),
+        ("/api/v1/user/someone", 404),
     ] {
         let reply = call(&router, "GET", path, Some(cookie("store")));
         assert_eq!(reply.status.as_u16(), status, "{path}");

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO article_tag_links (article_id, tag_id)\n                SELECT $1::text::uuid, id FROM news_tags WHERE name = ANY ($2::text[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdb472604012fb0936fc5f141b2802d2723255de3c0028f826a6aae52654fcc8"
+}

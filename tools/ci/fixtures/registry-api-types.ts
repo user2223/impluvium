@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { RegistryFetch } from "../../../server/shared/api/client";
-import { registryRoutes, type RegistrySocketMap } from "../../../server/shared/api/generated";
+import { registryRoutes } from "../../../server/shared/api/generated";
 import type { ServerInfo } from "../../../server/shared/api/shapes/ServerInfo";
 
 declare const fetchRegistry: RegistryFetch;
@@ -26,7 +26,6 @@ async function registryCalls() {
   }
   const stream = await fetchRegistry("GET /api/v1/emoji/{codepoint}", { params: { codepoint: "1f600" } });
   const reader: ReadableStreamDefaultReader<Uint8Array> = stream.body.getReader();
-  await fetchRegistry("GET /api/v1/news", { query: { tags: ["one", "two"] } });
   await fetchRegistry("GET /api/v1/store", { query: { tags: "one,two" } });
   await fetchRegistry("POST /api/v1/admin/game/image", { body: new FormData() });
   await fetchRegistry("POST /api/v1/admin/settings/logo", { body: new Uint8Array([1, 2]) });
@@ -38,12 +37,6 @@ async function registryCalls() {
   await fetchRegistry("GET /api/v1/client/auth", {
     query: { id: clientId }, headers: { "X-Impluvium-Pairing": "claim" },
   });
-  type NotificationText = RegistrySocketMap["/api/v1/notifications/ws"]["serverToClient"]["text"];
-  const refusal: NotificationText = "unauthenticated";
-  // @ts-expect-error The socket sends no other text.
-  const greeting: NotificationText = "connect";
-  // @ts-expect-error Socket upgrades are absent from the HTTP fetch map.
-  await fetchRegistry("GET /api/v1/notifications/ws");
   // @ts-expect-error Registry templates use braces.
   await fetchRegistry("GET /api/v1/object/:id", { params: { id: "sample" } });
   // @ts-expect-error Required path parameters cannot be omitted.
@@ -52,8 +45,6 @@ async function registryCalls() {
   await fetchRegistry("PATCH /api/v1/admin/game/{id}", { params: { id: "sample" } });
   // @ts-expect-error A route without a request body forbids one.
   await fetchRegistry("GET /api/v1", { body: {} });
-  // @ts-expect-error Repeated-key query fields require arrays.
-  await fetchRegistry("GET /api/v1/news", { query: { tags: "one,two" } });
   // @ts-expect-error CSV query fields retain their wire string.
   await fetchRegistry("GET /api/v1/store", { query: { tags: ["one", "two"] } });
   // @ts-expect-error Multipart transport requires FormData.

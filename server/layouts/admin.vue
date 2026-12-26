@@ -141,32 +141,6 @@
         <div class="flex-1" />
 
         <ol class="inline-flex items-center gap-3">
-          <li>
-            <Menu as="div" class="relative inline-block">
-              <MenuButton>
-                <UserHeaderWidget :notifications="unreadNotifications.length">
-                  <BellIcon class="h-5" />
-                </UserHeaderWidget>
-              </MenuButton>
-
-              <transition
-                enter-active-class="transition ease-out duration-100"
-                enter-from-class="transform opacity-0 scale-95"
-                enter-to-class="transform opacity-100 scale-100"
-                leave-active-class="transition ease-in duration-75"
-                leave-from-class="transform opacity-100 scale-100"
-                leave-to-class="transform opacity-0 scale-95"
-              >
-                <MenuItems
-                  class="absolute right-0 top-10 z-50 w-96 focus:outline-none shadow-md"
-                >
-                  <UserHeaderNotificationWidgetPanel
-                    :notifications="unreadNotifications"
-                  />
-                </MenuItems>
-              </transition>
-            </Menu>
-          </li>
           <UserHeaderUserWidget />
         </ol>
       </div>
@@ -190,44 +164,20 @@ import {
   DialogPanel,
   TransitionChild,
   TransitionRoot,
-  Menu,
-  MenuButton,
-  MenuItems,
 } from "@headlessui/vue";
 import {
   Bars3Icon,
-  ServerStackIcon,
-  HomeIcon,
   Cog6ToothIcon,
   UserGroupIcon,
   RectangleStackIcon,
-  DocumentIcon,
 } from "@heroicons/vue/24/outline";
 import type { NavigationItem } from "~/composables/types";
 import { useCurrentNavigationIndex } from "~/composables/current-page-engine";
-import { ArrowLeftIcon, BellIcon } from "@heroicons/vue/16/solid";
+import { ArrowLeftIcon } from "@heroicons/vue/16/solid";
 import { XMarkIcon } from "@heroicons/vue/24/solid";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const navigation: Array<NavigationItem & { icon: Component }> = [
-  {
-    label: $t("header.admin.overview"),
-    route: "/admin",
-    prefix: "/admin",
-    icon: HomeIcon,
-  },
-  {
-    label: $t("header.admin.library"),
-    route: "/admin/library",
-    prefix: "/admin/library",
-    icon: ServerStackIcon,
-  },
-  {
-    label: $t("header.admin.metadata"),
-    route: "/admin/metadata",
-    prefix: "/admin/metadata",
-    icon: DocumentIcon,
-  },
   {
     label: $t("header.admin.users"),
     route: "/admin/users",
@@ -248,16 +198,11 @@ const navigation: Array<NavigationItem & { icon: Component }> = [
   },
   {
     label: $t("header.back"),
-    route: "/store",
+    route: "/news",
     prefix: ".",
     icon: ArrowLeftIcon,
   },
 ];
-
-const notifications = useNotifications();
-const unreadNotifications = computed(() =>
-  notifications.value.filter((e) => !e.read),
-);
 
 const currentNavigationIndex = useCurrentNavigationIndex(navigation);
 

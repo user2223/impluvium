@@ -1,7 +1,7 @@
 The final browser contract is generated from the Rust application registry with
-`cargo xtask api-routes`. It owns `generated/routes.ts`, `generated/inventory.json`,
-`generated/sockets.ts` and `generated/index.ts`. DTO declarations come from
-`shapes/`, written by `cargo xtask api-types`. Both commands support `--check`, which fails on missing,
+`cargo xtask api-routes`. It owns `generated/routes.ts`, `generated/inventory.json`
+and `generated/index.ts`. DTO declarations come from `shapes/`, written by
+`cargo xtask api-types`. Both commands support `--check`, which fails on missing,
 changed or stray output without writing repairs. Generate shapes before routes.
 
 The final map includes every registered `/api/v1` route. HEAD capability derives
@@ -14,8 +14,7 @@ inputs use FormData, while their DTO roots describe the multipart fields.
 before encoding them. The `files` array supplies arbitrary field names and keeps
 duplicate names and wire order; it never becomes a literal `files` part.
 
-Nitro's SPA middleware matches the registry's HTTP and WebSocket templates in
-brace syntax. Its backend route inventory supplies the remaining Nitro handlers.
+Nitro's SPA middleware matches the registry's templates in brace syntax. Its backend route inventory supplies the remaining Nitro handlers.
 CI checks each inventory entry against the Nitro filesystem and Nuxt redirect
 rules. The Rust route reconciliation test checks every inherited path against a
 registration or an explicit classification.
@@ -83,12 +82,10 @@ covers the complete Vue consumers and templates. The separate UI check runs
 with an empty server tree.
 
 The backend-only `node tools/web-api/check-nitro.mjs` check compares inferred
-Nitro callback return values with the final registry DTOs, including socket JSON
-payloads. It compares each JSON field, its presence and its wire value domain.
+Nitro callback return values with the final registry DTOs. It compares each JSON field, its presence and its wire value domain.
 Compiler-only copies infer annotated handlers from their bodies. Real handler
 tests check H3 status, headers and body for the OIDC redirect, emoji SVG,
-conditional object download and anonymous token lookup. Socket tests capture the
-frames sent by the handlers. Every registered socket requires a payload check.
+conditional object download and anonymous token lookup.
 
 `GET /api/v1/client/auth` retains a narrow compatibility limit for its
 capabilities. The Nitro declaration has three optional object configurations.

@@ -78,6 +78,8 @@
       </NuxtLink>
     </TransitionGroup>
 
+    <NewsLoadOlder class="mt-8" />
+
     <div v-if="articles?.length === 0" class="text-center py-12">
       <DocumentIcon class="mx-auto h-12 w-12 text-zinc-400" />
       <h3 class="mt-2 text-sm font-semibold text-zinc-100">

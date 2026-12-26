@@ -104,32 +104,21 @@ export async function readNitroInventory(root) {
 const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/password', 'GET /api/v1/admin/task/{id}', 'GET /api/v1/events',
   'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account', 'POST /api/v1/auth/link/password', 'POST /api/v1/admin/users/{id}/password-link',
   'POST /api/v1/admin/users/{id}/disable', 'POST /api/v1/admin/users/{id}/enable', 'GET /api/v1/admin/users/{id}/purge-impact',
-  'POST /api/v1/admin/users/{id}/purge']);
+  'POST /api/v1/admin/users/{id}/purge', 'POST /api/v1/admin/news/image']);
 
 /** Routes that the Rust server answers in another form than the inherited handler. */
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation',
-  'POST /api/v1/admin/settings/logo']);
+  'POST /api/v1/admin/settings/logo', 'POST /api/v1/admin/news']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
-  const http = new Map();
-  const sockets = new Map();
-  for (const route of inventory.handlers) {
-    (route.kind === 'websocket' ? sockets : http).set(`${route.method} ${route.path}`, route);
-  }
-  return [
-    ...Object.entries(registry.routes).filter(([key]) => !newRoutes.has(key) && !changedRoutes.has(key)).map(([key, { path }]) => {
-      const route = http.get(key) ?? http.get(`* ${path}`);
-      if (!route) throw new Error(`Registry route has no Nitro handler: ${key}`);
-      return [key, route];
-    }),
-    ...Object.entries(registry.websockets).map(([path, { method }]) => {
-      const key = `${method} ${path}`;
-      const route = sockets.get(key);
-      if (!route) throw new Error(`Registry socket has no Nitro handler: ${key}`);
-      return [key, route];
-    }),
-  ];
+  const http = new Map(inventory.handlers.filter(({ kind }) => kind !== 'websocket')
+    .map((route) => [`${route.method} ${route.path}`, route]));
+  return Object.entries(registry.routes).filter(([key]) => !newRoutes.has(key) && !changedRoutes.has(key)).map(([key, { path }]) => {
+    const route = http.get(key) ?? http.get(`* ${path}`);
+    if (!route) throw new Error(`Registry route has no Nitro handler: ${key}`);
+    return [key, route];
+  });
 }
 
 export function nitroOnlyRoutes(inventory, registryMatches) {
@@ -151,6 +140,12 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
         : route.path === '/api/v1/object/{id}' ? 'The registry has a route for each kind of picture, and unused objects are cleaned up.'
         : key === 'POST /api/v1/admin/settings/logo' ? 'The registry takes the picture as the whole body.'
         : route.path === '/api/v1/admin/settings/dummy-data' ? 'Only the page for the store settings used it, which comes back with the store.'
+        : key === 'POST /api/v1/admin/news' ? 'The registry takes an article as JSON, after its picture.'
+        : /^\/api\/v1\/notifications(\/|$)/.test(route.path) ? 'There are no notifications.'
+        : route.path.startsWith('/api/v1/admin/news') ? 'The administration reads articles like everybody else.'
+        : route.path === '/api/v1/admin/services' ? 'The server replaces both programs that this shows.'
+        : route.path === '/api/v1/admin/system-data/ws' ? 'Watching the machine is up to the tools of its operator.'
+        : route.path === '/api/v1/user/{id}' ? 'There is no page for the account of somebody else.'
         : route.path === '/api/v1/task' ? 'The registry follows tasks over HTTP.'
         : route.path === '/api/v1/admin/users/{id}' ? 'The registry disables an account first and deletes it after a preview.'
         : changedRoutes.has(key) || route.path === '/api/v1/auth/signup/simple' ? 'The registry keeps the secret of an invitation out of lists and addresses.'

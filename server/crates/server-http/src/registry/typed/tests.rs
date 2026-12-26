@@ -9,9 +9,11 @@ use axum::Router;
 use axum::body::to_bytes;
 use axum::http::{HeaderMap, StatusCode};
 use server_api_types::contracts::EmptyObject;
+use server_api_types::contracts::admin_game::AdminGameImageForm;
 use server_api_types::contracts::auth::OidcLogoutForm;
-use server_api_types::contracts::news::{NewsCreateForm, NewsQuery};
+use server_api_types::contracts::news::NewsQuery;
 use server_api_types::contracts::object::BinaryUpload;
+use server_api_types::enums::SortOrder;
 use server_domain::credential::NoCredentials;
 use server_domain::policy::{Policy, Requirement};
 use server_domain::principal::Principal;
@@ -21,6 +23,22 @@ use super::*;
 use crate::auth::{PeerAddress, Scheme};
 use crate::proxy::TrustedProxies;
 use crate::registry::{Csrf, Registry};
+
+/// A query with a field that may come several times. No route has one at the moment.
+#[derive(serde::Serialize, serde::Deserialize, server_api_types::TS)]
+#[ts(crate = "server_api_types::ts_rs")]
+struct SampleQuery {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    order: Option<SortOrder>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    search: Option<String>,
+}
 
 macro_rules! fixture {
     ($name:ident, $method:ident, $params:ty, $query:ty, $body:ty, $headers:ty, $reply:ty, $policy:expr, $csrf:expr, [$($fields:tt)*] $(,)?) => {
@@ -102,7 +120,7 @@ fixture!(
     Post,
     PathInput<String, Id>,
     Nothing,
-    MultipartBody<NewsCreateForm>,
+    MultipartBody<AdminGameImageForm>,
     NoHeaders,
     NoContent,
     public(),
@@ -125,10 +143,10 @@ fixture!(
     Query,
     Get,
     PathInput<String, Id>,
-    QueryInput<NewsQuery>,
+    QueryInput<SampleQuery>,
     Nothing,
     NoHeaders,
-    JsonReply<NewsQuery>,
+    JsonReply<SampleQuery>,
     public(),
     Csrf::NotApplicable,
     [repeated("tags"), scalar("limit", ParamType::String), scalar("skip", ParamType::String), scalar("order", ParamType::String), scalar("search", ParamType::String)],
@@ -401,7 +419,7 @@ fn multipart_handler_receives_bounded_bytes_and_boundary() {
     let router = router(
         bind::<Upload>(
             state.clone(),
-            |context: Context<Upload>, _: String, (), form: Multipart<NewsCreateForm>| async move {
+            |context: Context<Upload>, _: String, (), form: Multipart<AdminGameImageForm>| async move {
                 assert_eq!(form.content_type, "multipart/form-data; boundary=sample");
                 assert_eq!(form.bytes.as_ref(), b"--sample--\r\n");
                 context.state.fetch_add(1, Ordering::SeqCst);
@@ -547,7 +565,7 @@ fn repeated_query_arrays_accept_singletons_and_normalize_empty_lists() {
     let router = router(
         bind::<Query>(
             state(),
-            |_context: Context<Query>, _: String, query: NewsQuery, ()| async move {
+            |_context: Context<Query>, _: String, query: SampleQuery, ()| async move {
                 Ok(JsonReply(query))
             },
         )
@@ -914,7 +932,7 @@ fn query_codecs_are_preserved_and_inconsistent_pairs_are_rejected() {
         ScalarArray,
         Get,
         PathInput<String, Id>,
-        QueryInput<NewsQuery>,
+        QueryInput<SampleQuery>,
         Nothing,
         NoHeaders,
         NoContent,

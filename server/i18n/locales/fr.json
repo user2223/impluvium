@@ -12,21 +12,9 @@
     "home": {
       "title": "Accueil"
     },
-    "notifications": {
-      "all": "Voir tout {arrow}",
-      "clear": "Effacer les notifications",
-      "desc": "Voir et gérer vos notifications.",
-      "markAllAsRead": "Marquer tout comme lu",
-      "markAsRead": "Marquer comme lu",
-      "none": "Pas de notification",
-      "notifications": "Notifications",
-      "title": "Notifications",
-      "unread": "Notifications Non Lues"
-    },
     "security": {
       "title": "Sécurité"
     },
-    "settings": "Paramètres",
     "title": "Paramètres du Compte",
     "token": {
       "acls": "ACLs/scopes",
@@ -105,8 +93,6 @@
     "deleteConfirm": "Êtes vous sûr de vouloir supprimer \"{0}\" ?",
     "divider": "{'|'}",
     "edit": "Éditer",
-    "friends": "Amis",
-    "groups": "Groupes",
     "insert": "Insérer",
     "labelValueColon": "{label} : {value}",
     "name": "Nom",
@@ -116,7 +102,6 @@
     "remove": "Retirer",
     "save": "Sauvegarder",
     "saved": "Sauvegardé",
-    "servers": "Serveurs",
     "srLoading": "Chargement…",
     "tags": "Étiquettes",
     "today": "Aujourd'hui"
@@ -242,25 +227,18 @@
       "server": "Documentation du serveur"
     },
     "documentation": "Documentation",
-    "findGame": "Trouver un jeu",
     "footer": "Pied de page",
-    "games": "Jeux",
     "social": {
       "discord": "Discord",
       "github": "GitHub"
     },
-    "topSellers": "Meilleures Ventes",
     "version": "impluvium {version} {gitRef}"
   },
   "header": {
     "admin": {
       "admin": "Administration",
-      "library": "Bibliothèque",
-      "metadata": "Méta",
-      "overview": "Accueil",
       "settings": {
-        "title": "Paramètres",
-        "tokens": "API tokens"
+        "title": "Paramètres"
       },
       "tasks": "Tâches",
       "users": "Utilisateurs"
@@ -275,17 +253,13 @@
       "activeInactiveUsers": "Utilisateurs actifs/inactifs",
       "activeUsers": "Utilisateurs actifs",
       "allVersionsCombined": "Toutes les versions combinées",
-      "availableRam": "({usedRam} / {totalRam})",
       "biggestGamesOnServer": "Les plus gros jeux sur le serveur",
       "biggestGamesToDownload": "Les plus gros jeux à télécharger",
-      "cpuUsage": "Utilisation du processeur",
       "games": "Jeux",
       "goToUsers": "Aller aux utilisateurs",
       "inactiveUsers": "Utilisateurs inactifs",
       "latestVersionOnly": "Dernière version seulement",
       "librarySources": "Sources de bibliothèques",
-      "numberCores": "({count} cœur) | ({count} cœur) | ({count} cœurs)",
-      "ramUsage": "Utilisation de la mémoire vive",
       "subheader": "Résumé de l'instance",
       "title": "Accueil",
       "users": "Utilisateurs",
@@ -558,8 +532,6 @@
     "rating": "Note",
     "readLess": "Cliquez pour lire moins",
     "readMore": "Clique pour lire plus",
-    "recentlyAdded": "Ajouté Récemment",
-    "recentlyReleased": "Récemment publié",
     "recentlyUpdated": "Récemment Mis à Jour",
     "released": "Publié",
     "reviews": "({0} Avis)",
@@ -600,7 +572,6 @@
   },
   "title": "impluvium",
   "titleTemplate": "{0} - impluvium",
-  "todo": "À faire",
   "type": "Type",
   "upload": "Uploader",
   "uploadFile": "Uploader fichier",
@@ -615,7 +586,6 @@
   "userHeader": {
     "closeSidebar": "Fermer la barre latérale",
     "links": {
-      "community": "Communauté",
       "library": "Bibliothèque",
       "news": "Nouvelles"
     },

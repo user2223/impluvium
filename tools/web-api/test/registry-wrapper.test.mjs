@@ -70,7 +70,11 @@ test('the registry wrapper decodes a pairing code lookup as plain text', async (
 });
 
 test('registry codecs produce bytes without mutating DTOs or normalising query representations', async () => {
-  const news = registryRoutes['GET /api/v1/news'];
+  // No route repeats a key at the moment.
+  const news = { ...registryRoutes['GET /api/v1/news'], query: { fields: [
+    { name: 'tags', type: 'string-array', codec: 'repeated-key', representation: 'array', validation: 'array' },
+    { name: 'search', type: 'string', codec: 'scalar', representation: 'string', validation: 'text' },
+  ] } };
   assert.equal(registryURL(news, undefined, { tags: ['one & ü', 'two,three'], search: '?#' }), '/api/v1/news?tags=one+%26+%C3%BC&tags=two%2Cthree&search=%3F%23');
   assert.equal(registryURL(news, undefined, { tags: [] }), '/api/v1/news');
   assert.equal(registryURL(registryRoutes['GET /api/v1/store'], undefined, { tags: 'one,two' }), '/api/v1/store?tags=one%2Ctwo');

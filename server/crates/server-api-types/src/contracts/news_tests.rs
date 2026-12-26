@@ -4,7 +4,6 @@
 use serde_json::{Value, json};
 
 use super::news::*;
-use super::notifications::*;
 use super::tests::round_trip;
 use crate::TS;
 
@@ -15,14 +14,6 @@ fn article() -> Value {
         "id": "article", "title": "Title", "description": "Summary", "content": "Markdown",
         "imageObjectId": null, "publishedAt": DATE, "authorId": null, "author": null,
         "tags": [{ "id": "tag", "name": "Release" }]
-    })
-}
-
-fn notification() -> Value {
-    json!({
-        "id": "notification", "nonce": null, "userId": "account", "created": DATE,
-        "acls": ["user:news:read"], "title": "Title", "description": "Description",
-        "actions": ["stored-action"], "read": false
     })
 }
 
@@ -52,45 +43,6 @@ fn news_articles_preserve_loaded_relations_and_required_nulls() {
 }
 
 #[test]
-fn news_queries_keep_arrays_and_distinguish_absence_from_null() {
-    let empty: NewsQuery = round_trip(json!({}));
-    assert!(empty.tags.is_none());
-    let full: NewsQuery = round_trip(json!({
-        "limit": "25", "skip": "10", "order": "asc", "tags": ["Release", "Update"],
-        "search": "new"
-    }));
-    assert_eq!(full.tags.unwrap().len(), 2);
-    let normalized: NewsQuery =
-        serde_json::from_value(json!({ "tags": [], "search": "" })).unwrap();
-    assert!(normalized.tags.is_none());
-    assert_eq!(
-        serde_json::to_value(&normalized).unwrap(),
-        json!({ "search": "" })
-    );
-    let mut manually_empty = normalized;
-    manually_empty.tags = Some(Vec::new());
-    assert_eq!(
-        serde_json::to_value(manually_empty).unwrap(),
-        json!({ "search": "" })
-    );
-    for field in ["limit", "skip", "order", "tags", "search"] {
-        let mut invalid = json!({});
-        invalid[field] = Value::Null;
-        assert!(
-            serde_json::from_value::<NewsQuery>(invalid).is_err(),
-            "{field}"
-        );
-    }
-    for invalid in [
-        json!({ "tags": "Release" }),
-        json!({ "tags": [1] }),
-        json!({ "order": "other" }),
-    ] {
-        assert!(serde_json::from_value::<NewsQuery>(invalid).is_err());
-    }
-}
-
-#[test]
 fn news_paging_keeps_defaults_without_parse_int_coercion() {
     let query = |value| serde_json::from_value::<NewsQuery>(value).unwrap();
     assert_eq!(query(json!({})).window().unwrap(), (0, 10));
@@ -116,46 +68,45 @@ fn news_paging_keeps_defaults_without_parse_int_coercion() {
 }
 
 #[test]
-fn news_multipart_and_path_shapes_are_exported_without_json_files() {
-    use super::admin_game::AdminUploadFile;
-    use super::object::BinaryUpload;
-
-    let config = ts_rs::Config::new();
-    let form = NewsCreateForm::decl(&config);
-    assert!(form.contains("tags?: string"), "{form}");
-    assert!(form.contains("AdminUploadFile"), "{form}");
-    let upload = NewsCreateForm {
-        title: String::new(),
-        description: String::new(),
-        content: String::new(),
-        tags: None,
-        files: vec![AdminUploadFile {
-            name: Some("image".into()),
-            filename: "cover.png".into(),
-            content: BinaryUpload {
-                bytes: b"secret-file-marker".to_vec(),
-            },
-        }],
-    };
-    let debug = format!("{upload:?}");
-    assert!(debug.contains("[redacted]"));
-    assert!(!debug.contains("secret-file-marker"));
-    for name in [
-        "NewsParams",
-        "NewsQuery",
-        "NewsArticle",
-        "NewsList",
-        "NewsCreateForm",
-        "NewsDeleted",
-        "NotificationParams",
-        "Notification",
-        "NotificationList",
-    ] {
+fn news_queries_leave_out_what_is_absent_and_refuse_null() {
+    let empty: NewsQuery = round_trip(json!({}));
+    assert_eq!((empty.limit, empty.skip), (None, None));
+    let _: NewsQuery = round_trip(json!({ "limit": "25", "skip": "10" }));
+    for field in ["limit", "skip"] {
+        let mut invalid = json!({});
+        invalid[field] = Value::Null;
         assert!(
-            crate::export::root_names().iter().any(|root| root == name),
-            "{name}"
+            serde_json::from_value::<NewsQuery>(invalid).is_err(),
+            "{field}"
         );
     }
+}
+
+#[test]
+fn a_new_article_names_every_field() {
+    let article = json!({
+        "title": "Title", "description": "Summary", "content": "Markdown", "tags": ["Release"],
+        "imageObjectId": null
+    });
+    let _: NewsCreate = round_trip(article.clone());
+    let mut with_picture = article.clone();
+    with_picture["imageObjectId"] = json!("picture");
+    let _: NewsCreate = round_trip(with_picture);
+    for field in ["title", "description", "content", "tags", "imageObjectId"] {
+        let mut incomplete = article.clone();
+        incomplete.as_object_mut().unwrap().remove(field);
+        assert!(
+            serde_json::from_value::<NewsCreate>(incomplete).is_err(),
+            "{field}"
+        );
+    }
+    let mut encoded = article;
+    encoded["tags"] = json!("[\"Release\"]");
+    assert!(serde_json::from_value::<NewsCreate>(encoded).is_err());
+}
+
+#[test]
+fn an_article_is_read_and_deleted_by_its_id() {
     let path: NewsParams = round_trip(json!({ "id": "article" }));
     assert!(path.is_valid());
     assert!(!NewsParams { id: String::new() }.is_valid());
@@ -164,43 +115,27 @@ fn news_multipart_and_path_shapes_are_exported_without_json_files() {
 }
 
 #[test]
-fn notifications_keep_scalar_columns_nullable_nonce_and_string_actions() {
-    let _: Notification = round_trip(notification());
-    let _: NotificationList = round_trip(json!([notification()]));
-    let _: NotificationList = round_trip(json!([]));
-    let mut read = notification();
-    read["nonce"] = json!("nonce");
-    read["read"] = json!(true);
-    let _: Notification = round_trip(read);
-    let mut missing = notification();
-    missing.as_object_mut().unwrap().remove("nonce");
-    assert!(serde_json::from_value::<Notification>(missing).is_err());
-    for (field, value) in [
-        ("actions", json!([{}])),
-        ("created", json!(42)),
-        ("read", Value::Null),
-    ] {
-        let mut invalid = notification();
-        invalid[field] = value;
-        assert!(
-            serde_json::from_value::<Notification>(invalid).is_err(),
-            "{field}"
-        );
-    }
-    let params: NotificationParams = round_trip(json!({ "id": "notification" }));
-    assert!(params.is_valid());
-    assert!(!NotificationParams { id: String::new() }.is_valid());
+fn an_uploaded_picture_answers_with_its_id_alone() {
+    let picture: NewsImage = round_trip(json!({ "id": "picture" }));
+    assert_eq!(picture.id, "picture");
+    assert!(serde_json::from_value::<NewsImage>(json!({})).is_err());
+    assert!(serde_json::from_value::<NewsImage>(json!({ "id": null })).is_err());
 }
 
 #[test]
-fn notification_debug_redacts_content_including_nested_lists() {
-    let mut value = notification();
-    for field in ["nonce", "title", "description"] {
-        value[field] = json!("secret-marker");
+fn news_shapes_are_exported() {
+    let config = ts_rs::Config::new();
+    assert!(NewsCreate::decl(&config).contains("tags: Array<string>"));
+    let roots = crate::export::root_names();
+    for name in [
+        "NewsParams",
+        "NewsQuery",
+        "NewsArticle",
+        "NewsList",
+        "NewsCreate",
+        "NewsImage",
+        "NewsDeleted",
+    ] {
+        assert!(roots.iter().any(|root| root == name), "{name}");
     }
-    value["actions"] = json!(["secret-marker"]);
-    let list: NotificationList = round_trip(json!([value]));
-    let debug = format!("{list:?}");
-    assert!(debug.contains("[redacted]"));
-    assert!(!debug.contains("secret-marker"));
 }

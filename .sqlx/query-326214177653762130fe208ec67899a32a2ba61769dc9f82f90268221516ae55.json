@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO articles (id, title, description, content, image_object_id)\n                SELECT gen_random_uuid(), $1, $2, $3, $4::text::uuid\n                WHERE $4::text IS NULL OR EXISTS (\n                    SELECT 1 FROM stored_objects\n                    WHERE id = $4::text::uuid AND purpose = 'article_image'\n                )\n                RETURNING id::text AS \"id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "326214177653762130fe208ec67899a32a2ba61769dc9f82f90268221516ae55"
+}

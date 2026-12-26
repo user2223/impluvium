@@ -12,18 +12,12 @@ use server_domain::policy::Policy;
 
 use crate::registry::{
     AnswerKind, BodyKind, Contract, Csrf, HeaderSpec, ParamSpec, ParamType, Registry, RouteInfo,
-    SocketFrames, SocketInfo,
 };
 use crate::router::FallbackInfo;
 
 /// Renders the inventory as pretty-printed JSON.
 pub fn render(registry: &Registry) -> String {
     let routes: Vec<Value> = registry.inventory().iter().map(route_json).collect();
-    let websockets: Vec<_> = registry
-        .socket_inventory()
-        .into_iter()
-        .map(socket_json)
-        .collect();
     let fallbacks: Vec<Value> = registry.fallbacks().iter().map(fallback_json).collect();
     let connect: Vec<_> = registry
         .connect_inventory()
@@ -42,29 +36,9 @@ pub fn render(registry: &Registry) -> String {
         })
         .collect();
     let document = json!({
-        "routes": routes, "websockets": websockets, "connect": connect, "fallbacks": fallbacks
+        "routes": routes, "connect": connect, "fallbacks": fallbacks
     });
     serde_json::to_string_pretty(&document).unwrap_or_default()
-}
-
-fn socket_json(info: &SocketInfo) -> Value {
-    json!({
-        "method": SocketInfo::METHOD,
-        "path": info.path.as_str(),
-        "transport": "websocket",
-        "upgrade_status": SocketInfo::STATUS,
-        "policy": policy_json(&info.policy),
-        "csrf": { "mode": SocketInfo::CSRF.as_str() },
-        "server_to_client": frame_shapes(&info.server_to_client),
-        "client_to_server": frame_shapes(&info.client_to_server),
-    })
-}
-
-fn frame_shapes(frames: &SocketFrames) -> Value {
-    json!({
-        "text": frames.text_shape().map(ShapeRoot::name),
-        "json": frames.json_shape().map(ShapeRoot::name),
-    })
 }
 
 /// Serializes one inventory entry.
@@ -298,30 +272,6 @@ export type RegistryMetadata<M extends { [K in keyof M]: {
 } };
 "#;
 
-const SOCKET_TYPES: &str = r#"
-import type * as S from "../shapes";
-import type { PolicyMetadata } from "./routes";
-
-/** JSON messages are text frames whose payload has been decoded. */
-export type SocketMessages<Text, Json> = { text: Text; json: Json };
-export type SocketContract<Path extends string, Server, Client> = {
-  path: Path;
-  serverToClient: Server;
-  clientToServer: Client;
-};
-type FrameShapes = { text: string | null; json: string | null };
-type SocketMetadata = { [Path in keyof RegistrySocketMap]: {
-  method: "GET";
-  path: Path;
-  transport: "websocket";
-  upgrade_status: 101;
-  policy: PolicyMetadata;
-  csrf: { mode: "required" };
-  server_to_client: FrameShapes;
-  client_to_server: FrameShapes;
-} };
-"#;
-
 fn param_metadata(param: &ParamSpec) -> Value {
     let (validation, representation) = match param.kind {
         ParamType::String => ("text", "string"),
@@ -445,33 +395,6 @@ fn shape_type(name: Option<&str>) -> String {
     name.map_or_else(|| "never".to_owned(), |name| format!("S.{name}"))
 }
 
-fn frame_type(frames: &SocketFrames) -> String {
-    let text = shape_type(frames.text_shape().map(ShapeRoot::name));
-    let json = shape_type(frames.json_shape().map(ShapeRoot::name));
-    format!("SocketMessages<{text}, {json}>")
-}
-
-fn socket_files(sockets: &[&SocketInfo]) -> Result<(String, BTreeMap<String, Value>), String> {
-    let mut types = format!("{HEADER}{SOCKET_TYPES}\nexport interface RegistrySocketMap {{\n");
-    let mut metadata = BTreeMap::new();
-    for info in sockets {
-        let path = info.path.as_str();
-        if !versioned(path) {
-            return Err(format!("unclassified WebSocket: {path}"));
-        }
-        let server = frame_type(&info.server_to_client);
-        let client = frame_type(&info.client_to_server);
-        types.push_str(&format!(
-            "  {path:?}: SocketContract<{path:?}, {server}, {client}>;\n"
-        ));
-        metadata.insert(path.to_owned(), socket_json(info));
-    }
-    types.push_str("}\n\nexport const registrySockets = ");
-    types.push_str(&serde_json::to_string_pretty(&metadata).map_err(|error| error.to_string())?);
-    types.push_str(" as const satisfies SocketMetadata;\n");
-    Ok((types, metadata))
-}
-
 fn route_type(info: &RouteInfo) -> String {
     let contract = &info.contract;
     let params: Vec<_> = contract
@@ -529,9 +452,8 @@ fn route_type(info: &RouteInfo) -> String {
 /// Generates the owned, sorted file set directly from the router's registry.
 pub fn files(registry: &Registry) -> Result<BTreeMap<String, String>, String> {
     let inventory = registry.inventory();
-    let sockets = registry.socket_inventory();
     validate_scope(&inventory)?;
-    let roots = registry_roots(&inventory, &sockets);
+    let roots = registry_roots(&inventory);
     let declared: BTreeSet<_> = server_api_types::export::validate_registry_roots(&roots)?
         .into_iter()
         .collect();
@@ -574,34 +496,31 @@ pub fn files(registry: &Registry) -> Result<BTreeMap<String, String>, String> {
             })
         })
         .collect();
-    let (socket_types, websockets) = socket_files(&sockets)?;
     let inventory = json!({
-        "routes": metadata, "websockets": websockets, "excluded": excluded, "head": "declared-per-route",
+        "routes": metadata, "excluded": excluded, "head": "declared-per-route",
     });
     let inventory = serde_json::to_string_pretty(&inventory).map_err(|error| error.to_string())?;
     Ok(BTreeMap::from([
         ("routes.ts".to_owned(), routes),
-        ("sockets.ts".to_owned(), socket_types),
         ("inventory.json".to_owned(), format!("{inventory}\n")),
         (
             "index.ts".to_owned(),
-            format!("{HEADER}\nexport * from \"./routes\";\nexport * from \"./sockets\";\n"),
+            format!("{HEADER}\nexport * from \"./routes\";\n"),
         ),
     ]))
 }
 
-fn registry_roots(routes: &[RouteInfo], sockets: &[&SocketInfo]) -> Vec<ShapeRoot> {
+fn registry_roots(routes: &[RouteInfo]) -> Vec<ShapeRoot> {
     routes
         .iter()
         .flat_map(|info| info.contract.shape_roots())
-        .chain(sockets.iter().flat_map(|&info| info.shape_roots()))
         .cloned()
         .collect()
 }
 
 /// Exports retained registry roots and the supplemental core/runtime roots.
 pub fn export_shapes(registry: &Registry, directory: &Path) -> Result<(), String> {
-    let roots = registry_roots(&registry.inventory(), &registry.socket_inventory());
+    let roots = registry_roots(&registry.inventory());
     server_api_types::export::validate_registry_roots(&roots)?;
     std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     for root in roots {

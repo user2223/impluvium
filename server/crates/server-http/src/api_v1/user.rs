@@ -5,9 +5,7 @@
 //!
 //! Who may call follows the rules of the handlers they replace:
 //!
-//! - The account pages that change nothing about security (the profile of an account, the list
-//!   of devices) name a right, so a token can be given it and the store window of the desktop
-//!   client keeps what it shows. Only the profile of an account is part of the store window.
+//! - The list of devices names a right, so a token can be given it.
 //! - The overview of sign-in methods, second factors and tokens is for a browser session only.
 //! - Adding or removing a second factor needs a browser session with a recent sign-in: any
 //!   sign-in at most 600 seconds ago counts, the first one of the session included. Today's
@@ -38,7 +36,7 @@ use std::sync::Arc;
 use server_api_types::contracts::auth::TotpRequest;
 use server_api_types::contracts::user::{
     ClientList, CurrentUser, MfaStatus, PasskeyDelete, PasskeyName, PasswordChangeRequest,
-    SuperlevelStatus, TotpSetup, UserAccount, UserAuth, UserProfile, WebAuthnCreationOptions,
+    SuperlevelStatus, TotpSetup, UserAccount, UserAuth, WebAuthnCreationOptions,
     WebAuthnRegistration,
 };
 use server_api_types::{ErrorCode, FieldError};
@@ -191,25 +189,6 @@ async fn change_password(
             PasswordChangeError::OutcomeUnknown => HttpError::new(ErrorCode::InternalError),
             PasswordChangeError::Unavailable => HttpError::new(ErrorCode::NotReady),
         }),
-    }
-}
-
-crate::endpoint! {
-    GetUserId {
-        state: (),
-        params: PathInput<String, Id>,
-        query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<UserProfile>,
-        method: Method::Get,
-        path: "/api/v1/user/{id}",
-        policy: with_right(PROFILE_RIGHT),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: false,
-        query_fields: [],
     }
 }
 
@@ -424,7 +403,6 @@ pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
         Arc::clone(accounts),
         change_password,
     ));
-    add(placeholder::<GetUserId>());
     add(placeholder::<GetUserAuth>());
     add(placeholder::<GetUserClient>());
     add(placeholder::<DeleteUserClientId>());
@@ -434,7 +412,7 @@ pub(super) fn routes(accounts: &Arc<dyn Accounts>) -> Vec<Route> {
     add(placeholder::<PostUserMfaWebauthnStart>());
     add(placeholder::<PostUserMfaWebauthnFinish>());
     add(placeholder::<DeleteUserMfaWebauthn>());
-    // The handler today answers every method; only the web interface's `GET` is kept.
+    // The inherited handler answers every method. Only the `GET` of the web interface is kept.
     add(bind::<GetUserSuperlevel>((), superlevel));
     routes
 }

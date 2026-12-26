@@ -198,6 +198,15 @@ The logo is a JPEG, PNG or WebP with at most 10 MiB; the server looks at the pic
 picture that was uploaded but not saved, and the logo it replaces, are removed by the nightly cleanup, see
 [Background jobs](#background-jobs).
 
+## News
+
+After signing in, everybody sees the news. An administrator writes them there with **New article**, in Markdown, and
+deletes them on the page of the article. HTML in a text is shown as text, and links that run a script do not work.
+
+The cover follows the same rules as the logo and is only visible to people with an account. The text itself has no
+pictures: apart from a few game databases the pages load none from other addresses, and one of this server would go
+with the nightly cleanup.
+
 ## Stopping
 
 On `SIGTERM` or `SIGINT` the server turns the readiness probe to `503`, stops accepting connections and gives

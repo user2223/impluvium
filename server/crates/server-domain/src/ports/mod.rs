@@ -12,6 +12,7 @@ pub mod instance;
 pub mod invitations;
 pub mod jobs;
 pub mod library;
+pub mod news;
 pub mod objects;
 pub mod purge;
 

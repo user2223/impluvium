@@ -23,12 +23,6 @@
                   aria-hidden="true"
                 />
                 {{ item.label }}
-                <span
-                  v-if="item.count !== undefined"
-                  class="ml-auto w-9 min-w-max whitespace-nowrap rounded-full bg-zinc-900 px-2.5 py-0.5 text-center text-xs/5 font-medium text-white ring-1 ring-inset ring-zinc-700"
-                  aria-hidden="true"
-                  >{{ item.count }}</span
-                >
               </NuxtLink>
             </li>
           </ul>
@@ -39,61 +33,22 @@
 </template>
 
 <script setup lang="ts">
-import {
-  BellIcon,
-  HomeIcon,
-  LockClosedIcon,
-  DevicePhoneMobileIcon,
-  WrenchScrewdriverIcon,
-  CodeBracketIcon,
-} from "@heroicons/vue/24/outline";
+import { HomeIcon } from "@heroicons/vue/24/outline";
 import { UserIcon } from "@heroicons/vue/24/solid";
 import type { Component } from "vue";
 
-const notifications = useNotifications();
 const { t } = useI18n();
 
-const navigation: Ref<
-  (NavigationItem & { icon: Component; count?: number })[]
-> = computed(() => [
-  {
-    label: t("account.home.title"),
-    route: "/account",
-    icon: HomeIcon,
-    prefix: "/account",
-  },
-  {
-    label: t("account.security.title"),
-    route: "/account/security",
-    prefix: "/account/security",
-    icon: LockClosedIcon,
-  },
-  {
-    label: t("account.devices.title"),
-    route: "/account/devices",
-    prefix: "/account/devices",
-    icon: DevicePhoneMobileIcon,
-  },
-  {
-    label: t("account.token.title"),
-    route: "/account/tokens",
-    prefix: "/account/tokens",
-    icon: CodeBracketIcon,
-  },
-  {
-    label: t("account.notifications.notifications"),
-    route: "/account/notifications",
-    prefix: "/account/notifications",
-    icon: BellIcon,
-    count: notifications.value.length,
-  },
-  {
-    label: t("account.settings"),
-    route: "/account/settings",
-    prefix: "/account/settings",
-    icon: WrenchScrewdriverIcon,
-  },
-]);
+const navigation: Ref<(NavigationItem & { icon: Component })[]> = computed(
+  () => [
+    {
+      label: t("account.home.title"),
+      route: "/account",
+      icon: HomeIcon,
+      prefix: "/account",
+    },
+  ],
+);
 
 const currentPageIndex = useCurrentNavigationIndex(navigation.value);
 </script>

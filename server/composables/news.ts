@@ -3,30 +3,46 @@ import type { NewsQuery } from "~/shared/api/shapes/NewsQuery";
 import { retryRegistryRead } from "../utils/retry-registry-read.ts";
 import { sessionContext } from "./session-context.ts";
 
+/** The server gives the articles in parts of this size, the newest first. */
+const part = 10;
+
+/** The articles that are loaded, without a gap. */
 export const useNews = () =>
   useState<NewsArticle[] | undefined>("news", () => undefined);
 
-export const fetchNews = async (options?: {
-  limit?: number;
-  skip?: number;
-  orderBy?: NewsQuery["order"];
-  tags?: string[];
-  search?: string;
-}) => {
-  const query: NewsQuery = {};
-  if (options?.limit) query.limit = options.limit.toString();
-  if (options?.skip) query.skip = options.skip.toString();
-  if (options?.orderBy) query.order = options.orderBy;
-  if (options?.tags?.length) query.tags = options.tags;
-  if (options?.search) query.search = options.search;
+/** Whether there may be older articles than the loaded ones. */
+export const useOlderNews = () => useState<boolean>("older-news", () => false);
 
-  const news = useNews();
+async function read(skip: number) {
+  const query: NewsQuery = { limit: part.toString() };
+  if (skip) query.skip = skip.toString();
   const { signal } = sessionContext();
   const { body } = await retryRegistryRead(
     () => $registryFetch("GET /api/v1/news", { query, signal }),
     signal,
   );
   signal.throwIfAborted();
-  news.value = body;
   return body;
-};
+}
+
+export async function fetchNews() {
+  const news = useNews();
+  const older = useOlderNews();
+  const articles = await read(0);
+  news.value = articles;
+  older.value = articles.length === part;
+}
+
+/**
+ * Adds the next older articles. An article that was published in the meantime
+ * moves the parts, so the first ones may be known already.
+ */
+export async function fetchOlderNews() {
+  const news = useNews();
+  const older = useOlderNews();
+  const articles = await read(news.value?.length ?? 0);
+  const loaded = news.value ?? [];
+  const known = new Set(loaded.map(({ id }) => id));
+  news.value = [...loaded, ...articles.filter(({ id }) => !known.has(id))];
+  older.value = articles.length === part;
+}

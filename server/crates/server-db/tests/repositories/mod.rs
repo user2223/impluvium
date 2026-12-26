@@ -26,6 +26,7 @@ mod invitations;
 mod jobs;
 mod lists;
 mod manage;
+mod news;
 mod objects;
 mod purge;
 

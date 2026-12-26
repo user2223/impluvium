@@ -9,18 +9,6 @@
       "subheader": "Manage the contraptions allowed access to yer impluvium booty.",
       "title": "Contraptions"
     },
-    "notifications": {
-      "all": "Gaze upon all {arrow}",
-      "clear": "Notifications walk the plank, eh?",
-      "desc": "View and manage yer messages from the crows' nest.",
-      "markAllAsRead": "Mark all as read, aye!",
-      "markAsRead": "Mark as read, matey!",
-      "none": "No messages, savvy?",
-      "notifications": "Crows' Nest",
-      "title": "Messages from the Crows' Nest",
-      "unread": "Unread Messages"
-    },
-    "settings": "Settings",
     "title": "Yer Own Coffer",
     "token": {
       "name": "Key engraving",
@@ -82,8 +70,6 @@
     "deleteConfirm": "Are ye sure ye want to scuttle \"{0}\", ye rogue?",
     "divider": "{'|'}",
     "edit": "Amend",
-    "friends": "Shipmates",
-    "groups": "Crews",
     "insert": "Insert",
     "name": "Name, argh!",
     "noResults": "No plunder found!",
@@ -91,7 +77,6 @@
     "remove": "Walk the plank",
     "save": "Stow it!",
     "saved": "Preserved",
-    "servers": "Ships",
     "srLoading": "Loading, loading, argh…",
     "tags": "Marks",
     "today": "Today"
@@ -212,20 +197,16 @@
       "server": "Cap'n's Docs"
     },
     "documentation": "Charts and Scrolls",
-    "findGame": "Find a Game, ye dog!",
     "footer": "Keel",
-    "games": "Games",
     "social": {
       "discord": "Discord, argh!",
       "github": "GitHub, savvy?"
     },
-    "topSellers": "Top Plunderers",
     "version": "impluvium {version} {gitRef}"
   },
   "header": {
     "admin": {
       "admin": "Cap'n",
-      "metadata": "Meta argh",
       "settings": "Shape",
       "tasks": "Duties",
       "users": "Crew"
@@ -411,8 +392,6 @@
     "rating": "Rating, argh!",
     "readLess": "Click to read less, matey!",
     "readMore": "Click to read more, ye dog!",
-    "recentlyAdded": "Recently Added Plunder",
-    "recentlyReleased": "Recently set sail",
     "recentlyUpdated": "Recently Updated",
     "released": "Released, argh!",
     "reviews": "({0} Sea Tales)",
@@ -442,14 +421,12 @@
   },
   "title": "impluvium",
   "titleTemplate": "{0} - impluvium",
-  "todo": "Todo, argh!",
   "type": "Type",
   "upload": "Hoist!",
   "uploadFile": "Hoist file",
   "userHeader": {
     "closeSidebar": "Close side-hatch!",
     "links": {
-      "community": "Shipmates",
       "library": "Treasure Hoard",
       "news": "News from the High Seas"
     },

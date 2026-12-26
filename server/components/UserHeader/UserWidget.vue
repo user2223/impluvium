@@ -23,7 +23,7 @@
       >
         <PanelWidget class="flex-col gap-y-2">
           <NuxtLink
-            :to="`/user/${user.id}`"
+            to="/account"
             class="transition inline-flex items-center w-full py-3 px-4 hover:bg-zinc-800"
           >
             <div class="inline-flex items-center text-zinc-300">
@@ -106,11 +106,6 @@ const navigation = computed<NavigationItem[]>(() =>
     {
       label: $t("userHeader.profile.settings"),
       route: "/account",
-      prefix: "",
-    },
-    {
-      label: "Authorize client",
-      route: "/client/code",
       prefix: "",
     },
   ].filter((e) => e !== undefined),

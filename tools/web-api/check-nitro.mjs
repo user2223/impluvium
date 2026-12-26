@@ -19,22 +19,6 @@ const transportChecks = new Map([
 const pairing = 'GET /api/v1/client/auth';
 const pairingDifference = 'Nitro pending-client metadata types three capability configurations as objects; the registry admits JSON values and an optional trackPlaytime key.';
 
-// The SPA server tests exercise these send paths with captured frames.
-const socketPayloads = new Map([
-  ['/api/v1/notifications/ws', 'NotificationModel'],
-  ['/api/v1/admin/system-data/ws', 'SystemData'],
-]);
-
-export function checkedSockets(registry) {
-  for (const path of Object.keys(registry.websockets)) {
-    if (!socketPayloads.has(path)) throw new Error(`Registry socket has no Nitro payload check: ${path}`);
-  }
-  for (const path of socketPayloads.keys()) {
-    if (!Object.hasOwn(registry.websockets, path)) throw new Error(`Stale Nitro socket payload check: ${path}`);
-  }
-  return [...socketPayloads];
-}
-
 export function registryReplyProbe(key, index) {
   const reply = `Reply${index}`;
   return [
@@ -65,28 +49,20 @@ async function checkNitro() {
   const inventory = await readNitroInventory(root);
   const registry = JSON.parse(await readFile(join(root, registryInventoryFile), 'utf8'));
   const routes = registryHandlers(inventory, registry);
-  const sockets = checkedSockets(registry);
   const probe = join(root, 'server/server/registry-response-probe.ts');
   const source = [
     'import type { RegistryRouteMap } from "../shared/api/generated/routes";',
-    'import type { RegistrySocketMap } from "../shared/api/generated/sockets";',
-    'import type { SystemData } from "./internal/system-data";',
-    'import type { NotificationModel } from "../prisma/client/models";',
     comparisonTypes,
     bodyOfAnswer,
-    ...routes.flatMap(([key, handler], index) => handler.kind === 'websocket' || transportChecks.has(key)
+    ...routes.flatMap(([key, handler], index) => transportChecks.has(key)
       ? [] : registryReplyProbe(key, index)),
-    ...sockets.flatMap(([path, type], index) => [
-      `type SocketReply${index} = RegistrySocketMap[${JSON.stringify(path)}]["serverToClient"]["json"];`,
-      `type NitroSocket${index} = ${type};`,
-    ]),
   ].join('\n');
 
   const typescript = compiler(root);
   const virtual = new Map([[probe, source]]);
   const handlerFiles = new Map();
   for (const [key, route] of routes) {
-    if (route.kind === 'websocket' || transportChecks.has(key)) continue;
+    if (transportChecks.has(key)) continue;
     const file = join(root, route.file);
     const text = await readFile(file, 'utf8');
     const inferred = inferHandlerResponseSource(typescript, file, text);
@@ -110,7 +86,6 @@ async function checkNitro() {
   const problems = [];
 
   for (const [index, [key, route]] of routes.entries()) {
-    if (route.kind === 'websocket') continue;
     const transport = transportChecks.get(key);
     if (transport) {
       const signature = registry.routes[key].answers.map(({ status, kind }) => `${status}:${kind}`).join(',');
@@ -124,11 +99,6 @@ async function checkNitro() {
     if (differences.length) problems.push(responseMismatch(key, differences));
   }
 
-  for (const [index, [path]] of sockets.entries()) {
-    const differences = compare(aliases.get(`SocketReply${index}`), aliases.get(`NitroSocket${index}`));
-    if (differences.length) problems.push(responseMismatch(`GET ${path}`, differences));
-  }
-
   for (const key of [...transportChecks.keys(), pairing]) {
     if (!Object.hasOwn(registry.routes, key)) problems.push(`Stale Nitro comparison entry: ${key}`);
   }
@@ -138,7 +108,7 @@ async function checkNitro() {
   for (const [key, reason] of nitroOnlyRoutes(inventory, routes)) {
     console.log(`Nitro answer limits for ${key} — ${reason}`);
   }
-  console.log(`Checked Nitro return shapes against the final registry and socket DTOs for ${routes.length - transportChecks.size} routes. Three transport contracts use real-handler wire tests.`);
+  console.log(`Checked Nitro return shapes against the final registry DTOs for ${routes.length - transportChecks.size} routes. Three transport contracts use real-handler wire tests.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

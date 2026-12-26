@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checkedSockets } from '../../web-api/check-nitro.mjs';
 import {
   nitroInventoryFile, nitroOnlyRoutes, normalizeHandler, readNitroInventory, registryHandlers,
   validateHandlers, validateRedirectRules,
@@ -77,34 +76,19 @@ test('redirect inventory inspects active tokens and ignores comments and example
   assert.throws(() => validateRedirectRules(config.replace('"/api/v1/auth/oidc/callback"', '"/api/v1/auth/oidc" + "/callback"'), [rule]), /redirect rule/);
 });
 
-test('registry HTTP routes and sockets require Nitro handlers of the right transport', () => {
+test('registry routes require Nitro handlers that are no sockets', () => {
   const wildcard = { ...route, method: '*' };
-  const socket = { method: 'GET', path: '/api/v1/stream', kind: 'websocket' };
-  const registry = { routes: { ['GET ' + route.path]: route }, websockets: { [socket.path]: socket } };
-  assert.deepEqual(registryHandlers({ handlers: [wildcard, socket] }, registry), [
-    ['GET ' + route.path, wildcard], ['GET ' + socket.path, socket],
-  ]);
-  assert.throws(() => registryHandlers({ handlers: [wildcard, { ...socket, kind: undefined }] }, registry), /socket has no Nitro handler/);
-  assert.throws(() => registryHandlers({ handlers: [{ ...route, kind: 'websocket' }, socket] }, registry), /route has no Nitro handler/);
+  const registry = { routes: { ['GET ' + route.path]: route } };
+  assert.deepEqual(registryHandlers({ handlers: [wildcard] }, registry), [['GET ' + route.path, wildcard]]);
+  assert.throws(() => registryHandlers({ handlers: [{ ...route, kind: 'websocket' }] }, registry), /route has no Nitro handler/);
 });
 
 test('matching the registered GET leaves the inherited wildcard methods classified', () => {
   const wildcard = normalizeHandler('server/server/api/v1/user/superlevel.ts');
   const inventory = { handlers: [wildcard], redirectRules: [] };
   const key = 'GET /api/v1/user/superlevel';
-  const matched = registryHandlers(inventory, { routes: { [key]: { path: wildcard.path } }, websockets: {} });
+  const matched = registryHandlers(inventory, { routes: { [key]: { path: wildcard.path } } });
   assert.deepEqual(matched, [[key, wildcard]]);
   assert.deepEqual(nitroOnlyRoutes(inventory, matched).map(([route]) => route), ['* /api/v1/user/superlevel']);
   assert.match(nitroOnlyRoutes(inventory, matched)[0][1], /Inherited methods other than GET are classified/);
-});
-
-test('promoting a classified socket requires a Nitro payload check for that socket', () => {
-  const paths = ['/api/v1/notifications/ws', '/api/v1/admin/system-data/ws'];
-  const registry = { websockets: Object.fromEntries(paths.map(path => [path, { method: 'GET' }])) };
-  assert.deepEqual(checkedSockets(registry).map(([path]) => path), paths);
-  registry.websockets['/api/v1/client/auth/code/ws'] = { method: 'GET' };
-  assert.throws(() => checkedSockets(registry), /no Nitro payload check: \/api\/v1\/client\/auth\/code\/ws/);
-  delete registry.websockets['/api/v1/client/auth/code/ws'];
-  delete registry.websockets['/api/v1/notifications/ws'];
-  assert.throws(() => checkedSockets(registry), /Stale Nitro socket payload check: \/api\/v1\/notifications\/ws/);
 });

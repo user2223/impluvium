@@ -35,27 +35,23 @@ async function fixture(run, wrapperOptions) {
   }
 }
 
-test('registry requests preserve encoded params, repeated-key queries and CSV wire strings over HTTP', async () => {
+test('registry requests preserve encoded params, queries and CSV wire strings over HTTP', async () => {
   await fixture(async ({ fetch, observed }) => {
     const params = { id: 'sample/with %2F?#ü' };
     await fetch('GET /api/v1/admin/company/{id}', { params });
-    const query = { tags: ['one & ü', 'two,three'], search: 'Sample ?#' };
-    await fetch('GET /api/v1/news', { query });
-    await fetch('GET /api/v1/news', { query: { tags: [] } });
-    await fetch('GET /api/v1/news', { query: { tags: ['one'] } });
+    await fetch('GET /api/v1/news');
+    await fetch('GET /api/v1/news', { query: { limit: '10', skip: '20' } });
     await fetch('GET /api/v1/store', { query: { tags: 'one,two & ü', platform: 'Windows,Linux' } });
     assert.equal(observed[0].url, '/api/v1/admin/company/sample%2Fwith%20%252F%3F%23%C3%BC');
-    assert.equal(observed[1].url, '/api/v1/news?tags=one+%26+%C3%BC&tags=two%2Cthree&search=Sample+%3F%23');
-    assert.equal(observed[2].url, '/api/v1/news');
-    assert.equal(observed[3].url, '/api/v1/news?tags=one');
-    assert.equal(observed[4].url, '/api/v1/store?tags=one%2Ctwo+%26+%C3%BC&platform=Windows%2CLinux');
+    assert.equal(observed[1].url, '/api/v1/news');
+    assert.equal(observed[2].url, '/api/v1/news?limit=10&skip=20');
+    assert.equal(observed[3].url, '/api/v1/store?tags=one%2Ctwo+%26+%C3%BC&platform=Windows%2CLinux');
     assert.deepEqual(params, { id: 'sample/with %2F?#ü' });
-    assert.deepEqual(query.tags, ['one & ü', 'two,three']);
-    await assert.rejects(fetch('GET /api/v1/news', { query: { tags: 'one,two' } }), /repeated/);
+    await assert.rejects(fetch('GET /api/v1/news', { query: { limit: 10 } }), /representation/);
     await assert.rejects(fetch('GET /api/v1/store', { query: { tags: ['one', 'two'] } }), /representation/);
     await assert.rejects(fetch('GET /api/v1/admin/company/{id}', { params: { id: '..' } }), /Invalid path/);
     await assert.rejects(fetch('DELETE /api/v1/admin/token/{id}', { params: { id: 'bad-uuid' } }), /Invalid parameter/);
-    assert.equal(observed.length, 5);
+    assert.equal(observed.length, 4);
   });
 });
 

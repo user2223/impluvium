@@ -4,15 +4,14 @@
 //! The routes of the server information, the settings, the first-run setup, sign-in and the
 //! administration of sign-in methods, the signed-in account, tokens and the administration of
 //! accounts, catalog and library administration, the public catalog, collections, objects,
-//! screenshots, news and notifications.
+//! screenshots and news.
 //!
 //! When the credential resolver lands, client-mode web tokens issued by
 //! `server/server/api/v1/client/user/webtoken.post.ts` for the desktop store window must resolve
 //! as a store session or device, never as a service token. Otherwise account_right routes
 //! would lock the store window out of its settings, profile, catalog and collection controls.
 //!
-//! Signing in with a password, signing out, the setup of the first administrator, the server
-//! information and the signed-in account have handlers. The other routes carry their contracts
+//! The other routes than those in the list `HANDLED` of the tests carry only their contracts
 //! (who may call, which body, which answer) but no behaviour yet: they answer with the API error
 //! for a missing implementation and change nothing. The policies and the request and response
 //! shapes are the intended rules. The routes of the signed-in account, of tokens and of the account administration
@@ -38,12 +37,10 @@ pub mod classified;
 mod collection;
 pub mod events;
 mod news;
-mod notifications;
 mod object;
 mod pairing;
 mod screenshot;
 mod server;
-pub(crate) mod sockets;
 mod store;
 mod token;
 mod user;
@@ -138,6 +135,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         jobs,
         events,
         instance,
+        news,
         objects,
     } = services;
     server::routes(accounts, instance)
@@ -159,14 +157,13 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_system::routes())
         .chain(admin_tasks::routes(jobs))
         .chain(events::routes(events))
-        .chain(admin_news::routes())
+        .chain(admin_news::routes(news))
         .chain(store::routes())
         .chain(catalog::routes())
         .chain(collection::routes())
         .chain(object::routes(objects, instance))
         .chain(screenshot::routes())
-        .chain(news::routes())
-        .chain(notifications::routes())
+        .chain(news::routes(news))
         .collect()
 }
 

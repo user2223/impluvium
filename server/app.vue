@@ -1,12 +1,5 @@
 <template>
   <NuxtLoadingIndicator color="#2563eb" />
-  <div
-    v-if="connectionInterrupted"
-    role="status"
-    class="bg-amber-950 px-4 py-2 text-amber-100"
-  >
-    {{ $t("errors.liveUpdatesInterrupted") }}
-  </div>
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
@@ -48,21 +41,11 @@ const stopContext = onSessionContext((session) => {
   contextGeneration = generation;
   user.value = undefined;
   nuxtApp.runWithContext(() =>
-    clearNuxtState(["collections", "library", "news", "users"]),
+    clearNuxtState(["collections", "library", "news", "older-news", "users"]),
   );
 });
 
 const stopSessionWatch = startSessionWatch();
-const stopNotifications = startNotificationConnection();
-const stopSystem = startSystemConnection();
-const notificationStatus = useNotificationConnection();
-const systemStatus = useSystemConnection();
-const connectionInterrupted = computed(() =>
-  [notificationStatus.value, systemStatus.value].some((value) =>
-    ["interrupted", "unauthenticated"].includes(value),
-  ),
-);
-
 // Full-document auth routes bypass the client router. End the context before
 // their navigation, including clicks inside the embedded desktop store.
 const beforeNavigation = (event: MouseEvent) => {
@@ -91,8 +74,6 @@ onScopeDispose(() => {
   window.removeEventListener("pageshow", restoreDocument);
   stopContext();
   stopSessionWatch();
-  stopNotifications();
-  stopSystem();
 });
 
 let apiDetails: ServerInfo;
