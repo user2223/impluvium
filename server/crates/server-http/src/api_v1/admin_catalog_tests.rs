@@ -18,7 +18,7 @@ type ExpectedAdmin = (
     bool,
 );
 
-const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
+const ADMIN_ROUTES: [ExpectedAdmin; 31] = [
     (
         "GET",
         "/api/v1/admin/game/{id}",
@@ -295,7 +295,7 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "library:sources:new",
         Some("LibrarySourceCreate"),
         "json",
-        Some("WorkingLibrarySource"),
+        Some("LibrarySourceSaved"),
         "json",
         true,
     ),
@@ -305,24 +305,34 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "library:sources:update",
         Some("LibrarySourcePatch"),
         "json",
-        Some("WorkingLibrarySource"),
+        Some("LibrarySourceSaved"),
         "json",
         true,
     ),
     (
-        "DELETE",
-        "/api/v1/admin/library/sources",
+        "POST",
+        "/api/v1/admin/library/sources/{id}/archive",
         "library:sources:delete",
-        Some("LibrarySourceDelete"),
-        "json",
+        None,
+        "none",
         None,
         "empty",
+        true,
+    ),
+    (
+        "GET",
+        "/api/v1/admin/library/sources/{id}/folders",
+        "library:sources:read",
+        None,
+        "none",
+        Some("LibrarySourceFolders"),
+        "json",
         true,
     ),
 ];
 
 #[test]
-fn admin_catalog_contracts_register_exactly_thirty_keys() {
+fn admin_catalog_contracts_register_every_key() {
     let inventory = built().inventory();
     let actual = inventory
         .iter()
@@ -518,6 +528,14 @@ fn admin_catalog_router_gates_every_route_before_the_placeholder() {
             ("anonymous", None, 401),
         ] {
             let reply = call(&router, method, path, credential);
+            if status == 501 && HANDLED.contains(&(method, path)) {
+                // The gate opened; what the handler answers is tested elsewhere.
+                assert!(
+                    !matches!(reply.status.as_u16(), 401 | 403),
+                    "{method} {path} {who}"
+                );
+                continue;
+            }
             assert_eq!(reply.status.as_u16(), status, "{method} {path} {who}");
         }
     }

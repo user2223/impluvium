@@ -225,9 +225,9 @@ async fn a_fresh_database_migrates() {
     .expect("the history is readable");
     assert_eq!(
         applied,
-        (1..=6).map(|version| (version, true)).collect::<Vec<_>>()
+        (1..=7).map(|version| (version, true)).collect::<Vec<_>>()
     );
-    assert_eq!(MIGRATOR.migrations.len(), 6);
+    assert_eq!(MIGRATOR.migrations.len(), 7);
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -274,7 +274,7 @@ async fn a_failed_migration_closes_its_session_and_releases_the_lock() {
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations WHERE success")
             .await,
-        6
+        7
     );
 }
 
@@ -330,7 +330,7 @@ async fn migrating_twice_changes_nothing() {
     test.db.migrate().await.expect("the second run is accepted");
     assert_eq!(
         test.number("SELECT count(*) FROM _sqlx_migrations").await,
-        6
+        7
     );
     assert_eq!(
         test.number("SELECT count(*) FROM instance_identity").await,
@@ -491,7 +491,14 @@ async fn library_keys_include_archived_rows_and_sort_keys_can_repeat() {
          SELECT gen_random_uuid(), id, 'Second', '1', now() FROM games",
     )
     .await;
-    test.run(INSERT_SOURCE).await;
+    test.run("UPDATE library_sources SET archived_at = now()")
+        .await;
+    assert_eq!(test.rejected(INSERT_SOURCE).await, UNIQUE_VIOLATION);
+    test.run(
+        "INSERT INTO library_sources (id, name, root_path, updated_at) \
+         VALUES (gen_random_uuid(), 'Library', '/other', now())",
+    )
+    .await;
     test.run(
         "INSERT INTO games \
          (id, library_source_id, relative_path, name, short_description, description, updated_at) \
@@ -510,7 +517,8 @@ async fn library_keys_include_archived_rows_and_sort_keys_can_repeat() {
     ] {
         assert_eq!(test.rejected(sql).await, CHECK_VIOLATION, "{sql}");
     }
-    test.run("UPDATE library_sources SET root_path = '/'").await;
+    test.run("UPDATE library_sources SET root_path = '/' WHERE root_path = '/other'")
+        .await;
 }
 
 #[tokio::test(flavor = "current_thread")]

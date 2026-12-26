@@ -1,8 +1,0 @@
-{
-  "area": "admin-sources-home",
-  "consumers": [
-    "server/components/SourceTable.vue",
-    "server/pages/admin/library/sources/index.vue",
-    "server/utils/source-utilization.ts"
-  ]
-}

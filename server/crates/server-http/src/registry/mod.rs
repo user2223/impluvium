@@ -22,6 +22,7 @@ use server_domain::ports::invitations::{Invitations, NoInvitations};
 use server_domain::ports::jobs::{JobControl, NoJobs};
 use server_domain::ports::news::{News, NoNews};
 use server_domain::ports::objects::{NoObjects, ObjectStore};
+use server_domain::ports::sources::{NoSources, Sources};
 
 pub use path::{PathError, PathTemplate};
 pub use route::{
@@ -256,6 +257,8 @@ pub struct Services {
     pub instance: Arc<dyn Instance>,
     /// The articles for everybody with an account.
     pub news: Arc<dyn News>,
+    /// The folders in which the server finds games.
+    pub sources: Arc<dyn Sources>,
     /// The files of pictures, saves and manifests.
     pub objects: Arc<dyn ObjectStore>,
 }
@@ -270,6 +273,7 @@ impl Default for Services {
             events: Arc::default(),
             instance: Arc::new(NoInstance),
             news: Arc::new(NoNews),
+            sources: Arc::new(NoSources),
             objects: Arc::new(NoObjects),
         }
     }

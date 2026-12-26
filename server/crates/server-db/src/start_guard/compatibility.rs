@@ -143,6 +143,23 @@ const INVITATIONS: Format = Format {
     ..OBJECT_TRASH
 };
 
+/// Gives every folder at most one source.
+const SOURCE_FOLDERS: Format = Format {
+    migrations: &[
+        BASELINE,
+        PURGE_CONFIRMATIONS.migrations[1],
+        OBJECT_FILES.migrations[2],
+        OBJECT_TRASH.migrations[3],
+        JOBS.migrations[4],
+        INVITATIONS.migrations[5],
+        MigrationStamp {
+            version: 7,
+            checksum: "db6c91f295c4cf2f2adda0b6534493db68a6d4bcb0592c516f66b243bd04fd119da302d46f0261244e81093a87bdf337",
+        },
+    ],
+    ..OBJECT_TRASH
+};
+
 const FORMATS: &[Format] = &[
     DOMAIN_BASELINE,
     PURGE_CONFIRMATIONS,
@@ -150,6 +167,7 @@ const FORMATS: &[Format] = &[
     OBJECT_TRASH,
     JOBS,
     INVITATIONS,
+    SOURCE_FOLDERS,
 ];
 
 pub(super) fn is_replaced_baseline(version: i64, checksum: &[u8]) -> bool {

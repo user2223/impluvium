@@ -56,20 +56,15 @@ test('registry requests preserve encoded params, queries and CSV wire strings ov
 });
 
 test('unsigned decimal boundaries survive the real wrapper and HTTP JSON encoding', async () => {
-  await fixture(async ({ fetch, observed, respond }) => {
-    const stats = { freeSpace: '9007199254740993', totalSpace: '18446744073709551615' };
-    const source = { id: 'sample', name: 'Sample', backend: 'Filesystem', options: { sentinels: Object.values(stats) }, working: true, fsStats: stats };
-    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify([source]) });
-    const answer = await fetch('GET /api/v1/admin/library/sources');
-    assert.deepEqual(answer.body[0].fsStats, stats);
-    assert.equal(typeof answer.body[0].fsStats.totalSpace, 'string');
-    assert.equal(BigInt(answer.body[0].fsStats.freeSpace), 9007199254740993n);
-    assert.equal(BigInt(answer.body[0].fsStats.totalSpace), 18446744073709551615n);
-    respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(source) });
-    await fetch('POST /api/v1/admin/library/sources', { body: { name: source.name, backend: source.backend, options: source.options } });
-    assert.deepEqual(JSON.parse(observed[1].body.toString()).options.sentinels, ['9007199254740993', '18446744073709551615']);
-    assert.match(observed[1].body.toString(), /"9007199254740993"/);
-    assert.match(observed[1].body.toString(), /"18446744073709551615"/);
+  await fixture(async ({ fetch, respond }) => {
+    for (const playtimeSeconds of ['9007199254740993', '18446744073709551615']) {
+      const impact = { games: 0, versions: 0, users: 1, saveSlots: 0, saveRevisions: 0, playtimeSeconds, screenshots: 0, collections: 0, devices: 0 };
+      const body = JSON.stringify({ status: 'ready', impact, impactToken: 'sample', expiresAt: '2026-01-01T00:00:00.000Z' });
+      respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body });
+      const answer = await fetch('GET /api/v1/admin/users/{id}/purge-impact', { params: { id: 'sample' } });
+      assert.equal(typeof answer.body.impact.playtimeSeconds, 'string');
+      assert.equal(BigInt(answer.body.impact.playtimeSeconds), BigInt(playtimeSeconds));
+    }
   });
 });
 
@@ -99,17 +94,6 @@ test('settings sections and nullable fields preserve missing, null and value ove
     assert.equal(set.generalSettings.mLogoObjectId, 'logo');
     const current = await fetch('GET /api/v1/settings');
     assert.equal(current.body.generalSettings.mLogoObjectId, null);
-    for (const options of [{}, { selected: null }, { selected: 'value' }]) {
-      const source = { id: 'sample', name: 'Sample', backend: 'Filesystem', options, working: true };
-      respond({ status: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(source) });
-      const answer = await fetch('PATCH /api/v1/admin/library/sources', { body: { id: source.id, name: source.name, options } });
-      const sent = JSON.parse(observed.at(-1).body.toString()).options;
-      assert.equal(Object.hasOwn(sent, 'selected'), Object.hasOwn(options, 'selected'));
-      assert.deepEqual(sent, options);
-      assert.equal(Object.hasOwn(answer.body.options, 'selected'), Object.hasOwn(options, 'selected'));
-      assert.deepEqual(answer.body.options, options);
-      assert.equal(Object.hasOwn(answer.body, 'fsStats'), false);
-    }
   });
 });
 

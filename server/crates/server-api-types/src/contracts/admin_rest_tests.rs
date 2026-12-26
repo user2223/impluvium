@@ -144,24 +144,21 @@ fn group_writes_validate_required_names_optional_description_and_path_ids() {
 }
 
 #[test]
-fn import_game_projects_library_identity_and_home_retains_redacted_sources() {
-    let mut library = source();
-    library["fsStats"] =
-        json!({ "freeSpace": "9007199254740993", "totalSpace": "18446744073709551615" });
+fn import_game_projects_library_identity_and_home_lists_the_sources() {
+    let library = source();
     let games: AdminImportGames = serde_json::from_value(json!({
-        "unimportedGames": [{ "game": "path", "library": library.clone() }]
+        "unimportedGames": [{ "game": "path", "library": library }]
     }))
     .unwrap();
     let projected = json!({ "unimportedGames": [{ "game": "path", "library": {
         "id": "source", "name": "Library", "backend": "Filesystem" } }] });
     assert_eq!(serde_json::to_value(&games).unwrap(), projected);
     let _: AdminImportGames = round_trip(projected);
-    assert!(!AdminImportGameEntry::decl(&ts_rs::Config::new()).contains("WorkingLibrarySource"));
-    let home: AdminHome = round_trip(json!({ "gameCount": 3, "version": "version", "userStats": {
-        "activeSessions": 1, "userCount": 2 }, "sources": [library] }));
-    for debug in [format!("{games:?}"), format!("{home:?}")] {
-        assert!(debug.contains("[redacted]") && !debug.contains("secret-marker"));
-    }
+    let _: AdminHome = round_trip(json!({ "gameCount": 3, "version": "version", "userStats": {
+        "activeSessions": 1, "userCount": 2 }, "sources": [{
+        "id": "source", "name": "Library", "folder": "/library", "games": 3 }] }));
+    let debug = format!("{games:?}");
+    assert!(debug.contains("[redacted]") && !debug.contains("secret-marker"));
     let base = json!({ "library": "source", "path": "path", "type": "Game" });
     let _: AdminImportGame = round_trip(base.clone());
     let mut metadata = base;

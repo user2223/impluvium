@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id::text AS \"id!\", s.name, s.root_path,\n            (SELECT count(*) FROM games g\n                WHERE g.library_source_id = s.id AND g.archived_at IS NULL) AS \"games!\"\n        FROM library_sources s\n        WHERE s.archived_at IS NULL AND ($1::text IS NULL OR s.id = $1::text::uuid)\n        ORDER BY s.name, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_sources",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "root_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "library_sources",
+            "name": "root_path"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "games!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "b61a7fbc3c58c8916b7d7b34cc3126f41fcc2295bbc21053f514a466587772d0"
+}

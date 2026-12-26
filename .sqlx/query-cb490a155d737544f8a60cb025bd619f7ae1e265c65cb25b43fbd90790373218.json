@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.name FROM games g\n        JOIN library_sources s ON s.id = g.library_source_id\n        CROSS JOIN LATERAL (\n            SELECT rtrim(s.root_path, '/') || '/' || g.relative_path AS path\n        ) AS folder\n        WHERE g.archived_at IS NULL AND s.archived_at IS NULL\n            AND s.id IS DISTINCT FROM $2::text::uuid\n            AND ($1 = folder.path OR starts_with($1, folder.path || '/'))\n        ORDER BY g.name LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cb490a155d737544f8a60cb025bd619f7ae1e265c65cb25b43fbd90790373218"
+}

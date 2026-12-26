@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM library_sources s WHERE id = $1::text::uuid\n            AND NOT EXISTS (SELECT 1 FROM games g WHERE g.library_source_id = s.id)\n            AND NOT EXISTS (SELECT 1 FROM version_sources v WHERE v.library_source_id = s.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f50b9fb724cb15fcaf07d1d51f2ad49318df564f7edbdc82670ef6ac71a5ca7e"
+}

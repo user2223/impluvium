@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Library source options are returned verbatim by Nitro, including credentials and paths.
-//! Source-route Debug output redacts them; the library list omits them. Answers are no-store.
+//! Library administration. Answers are no-store.
 
 use std::collections::BTreeMap;
 
@@ -11,9 +10,7 @@ use ts_rs::TS;
 
 use super::admin_game::UnimportedVersion;
 use super::catalog::CatalogGame;
-use crate::dec64::DecU64;
 use crate::enums::{LibraryBackend, LibraryOffline, SortOrder, StoreSort};
-use crate::json::JsonValue;
 
 /// Query strings; defaults skip=0, limit=24 (cap 50), sort=default, order=desc.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -70,85 +67,146 @@ pub struct LibrarySummary {
     pub backend: LibraryBackend,
 }
 
-/// A scalar Library record. Stored options can be any bounded JSON value.
-#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+/// A folder in which the server finds games. The answer does not look at the disk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySource {
     /// The source id.
     pub id: String,
     /// The name.
     pub name: String,
-    /// The backend.
-    pub backend: LibraryBackend,
-    /// The stored options; secret and path-bearing.
-    pub options: JsonValue,
+    /// The folder, as an absolute path.
+    pub folder: String,
+    /// The number of its games.
+    pub games: u32,
 }
 
-redacted_debug!(LibrarySource, shown: [id, name, backend], hidden: [options]);
-
-/// Filesystem byte counts, converted to decimal strings.
+/// All sources, and what is needed to add one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct LibraryFsStats {
-    /// Free bytes.
-    pub free_space: DecU64,
-    /// Total bytes.
-    pub total_space: DecU64,
+pub struct LibrarySourceList {
+    /// Sources are in this directory.
+    pub library_dir: String,
+    /// The user as which the server reads.
+    pub uid: u32,
+    /// The group as which the server reads.
+    pub gid: u32,
+    /// Ordered by name.
+    pub sources: Vec<LibrarySource>,
 }
 
-/// A source plus availability; fsStats is absent when unavailable, never null.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct WorkingLibrarySource {
-    /// The scalar source, flattened.
-    #[serde(flatten)]
-    pub source: LibrarySource,
-    /// Whether an active provider is registered.
-    pub working: bool,
-    /// Filesystem statistics, when provided.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub fs_stats: Option<LibraryFsStats>,
-}
-
-/// The bare array of configured sources.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-pub struct LibrarySourceList(pub Vec<WorkingLibrarySource>);
-
-/// A source write with redacted options.
-#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+/// A new source. The folder of a removed source brings that one back with its games.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySourceCreate {
     /// The name.
     pub name: String,
-    /// The validated backend.
-    pub backend: LibraryBackend,
-    /// Options must be an object; may contain credentials and paths.
-    pub options: BTreeMap<String, JsonValue>,
+    /// An absolute path in the library directory.
+    pub folder: String,
 }
 
-redacted_debug!(LibrarySourceCreate, shown: [name, backend], hidden: [options]);
-
-/// A source write with redacted options.
-#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+/// A source with a new name, or whose games have moved to another folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibrarySourcePatch {
     /// The existing source id.
     pub id: String,
-    /// The new name.
+    /// The name.
     pub name: String,
-    /// Replacement options object; may contain secrets.
-    pub options: BTreeMap<String, JsonValue>,
+    /// An absolute path in the library directory.
+    pub folder: String,
 }
 
-redacted_debug!(LibrarySourcePatch, shown: [id, name], hidden: [options]);
+/// What has the folder already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryFolderUse {
+    /// Another source.
+    Source,
+    /// A source that was removed.
+    RemovedSource,
+    /// The folder, or one above it, is a game.
+    Game,
+    /// A game of this source would be where the named source is.
+    InnerSource,
+}
 
-/// Deletes one configured source.
+/// The saved source, or the reason why the folder cannot be one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "status",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum LibrarySourceSaved {
+    /// The change is in effect.
+    Saved {
+        /// The source as it is now.
+        source: LibrarySource,
+    },
+    /// Nothing was changed.
+    InUse {
+        /// What has the folder.
+        by: LibraryFolderUse,
+        /// Its name.
+        name: String,
+    },
+}
+
+/// Whether the folder of a source can be read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LibrarySourceState {
+    /// It was read.
+    Ready,
+    /// It holds no folder, although the source has games. Its drive may not be mounted.
+    Empty,
+    /// It does not exist.
+    NotFound,
+    /// The server may not read it, or reading failed.
+    NotReadable,
+    /// The drive does not answer.
+    NoAnswer,
+    /// It is not in the library directory, or a link leads to it.
+    Outside,
+}
+
+/// A folder that is no game at the moment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct LibrarySourceDelete {
-    /// The source id.
+pub struct LibraryFolder {
+    /// The name of the folder.
+    pub folder: String,
+    /// The name of the removed game, or one made from the folder.
+    pub name: String,
+    /// Whether it belongs to a game that was removed.
+    pub removed: bool,
+}
+
+/// A game whose folder is missing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryMissingGame {
+    /// The game id.
     pub id: String,
+    /// The name of the game.
+    pub name: String,
+    /// The name of the folder.
+    pub folder: String,
+}
+
+/// What a source holds right now. Except for the state it is empty unless the state is ready.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrarySourceFolders {
+    /// Whether the folder can be read.
+    pub state: LibrarySourceState,
+    /// Ordered by folder.
+    pub folders: Vec<LibraryFolder>,
+    /// Games without their folder.
+    pub missing: Vec<LibraryMissingGame>,
+    /// The number of files, links and other entries that cannot be games.
+    pub skipped: u32,
 }
 
 /// Only the version path selected by the library list.

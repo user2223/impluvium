@@ -40,7 +40,7 @@ pub(super) async fn with_user_data() -> TestDb {
 }
 
 /// The columns that archiving, restoring and disabling may change.
-const ARCHIVE_STATE: &[(&str, &str)] = &[
+pub(super) const ARCHIVE_STATE: &[(&str, &str)] = &[
     ("library_sources", "archived_at,updated_at"),
     ("games", "archived_at,updated_at,entry_version"),
     ("versions", "archived_at,updated_at"),

@@ -54,6 +54,7 @@ use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
 use server_domain::ports::news::News;
 use server_domain::ports::objects::ObjectStore;
+use server_domain::ports::sources::Sources;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
@@ -70,6 +71,7 @@ use crate::config::{
 };
 use crate::data_dir::{self, DataDirError, DataDirectory};
 use crate::emoji;
+use crate::folders::{Library, Reader};
 use crate::instance::InstanceService;
 use crate::instance_keys::FileKeys;
 use crate::jobs::Jobs;
@@ -78,6 +80,7 @@ use crate::news::NewsService;
 use crate::pictures::Pictures;
 use crate::readiness::Readiness;
 use crate::shutdown::{self, Cause, Outcome, ShutdownSignal};
+use crate::sources::SourceService;
 use crate::spa::{self, SpaArtifact};
 
 /// How the process ended.
@@ -630,6 +633,16 @@ async fn serve_owned(
         pictures,
         console: console.clone(),
     };
+    let library = Library {
+        directory: config.library_dir(),
+        data_directory: config.data_dir.clone(),
+    };
+    let sources = SourceService {
+        store: Arc::clone(&store) as _,
+        reader: Reader::new(Arc::new(library.clone())),
+        library,
+        console: console.clone(),
+    };
     let accounts = match AccountService::open(store, external, console.clone()).await {
         Ok(accounts) => Arc::new(accounts),
         Err(error) => {
@@ -653,6 +666,7 @@ async fn serve_owned(
                 events: Arc::clone(events),
                 instance: Arc::new(instance) as Arc<dyn Instance>,
                 news: Arc::new(news) as Arc<dyn News>,
+                sources: Arc::new(sources) as Arc<dyn Sources>,
                 objects,
             },
         ),

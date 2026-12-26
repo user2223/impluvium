@@ -7,8 +7,7 @@
 //! devices, store sessions, pending sessions and anonymous callers. Do not enforce a scoped
 //! right or change its negative answer to an error; the setup page uses this probe.
 //!
-//! Home requires game:read and exposes complete working sources, including credential-like
-//! options: as inherited, those options reach game:read holders. Redact them and use no-store.
+//! Home requires game:read, lists the sources and uses no-store.
 //! Refresh missing user statistics before answering.
 //! Local search accepts EITHER game:read OR depot:read, not both; use parameterized similarity
 //! search, threshold >0.2, descending similarity, optional GameType, and map scalar columns

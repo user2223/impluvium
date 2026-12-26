@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::admin_library::WorkingLibrarySource;
+use super::admin_library::LibrarySource;
 use crate::enums::GameType;
 
 /// Bare boolean: false is a successful answer to an unauthorized administration probe.
@@ -23,8 +23,8 @@ pub struct AdminUserStats {
     pub user_count: u32,
 }
 
-/// Overview; source options can contain credentials.
-#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
+/// Overview.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminHome {
     /// Total games.
@@ -33,11 +33,9 @@ pub struct AdminHome {
     pub version: String,
     /// Cached statistics.
     pub user_stats: AdminUserStats,
-    /// Full working source records, including options and optional filesystem statistics.
-    pub sources: Vec<WorkingLibrarySource>,
+    /// All sources.
+    pub sources: Vec<LibrarySource>,
 }
-
-redacted_debug!(AdminHome, shown: [game_count, version, user_stats], hidden: [sources]);
 
 /// Local catalog search; q is required but may be empty in the inherited handler.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

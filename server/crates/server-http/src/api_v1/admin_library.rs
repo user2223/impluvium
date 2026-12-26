@@ -1,37 +1,41 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Library administration requires the scoped Nitro system right. System tokens receive only
-//! their mapped scoped rights, never an implicit admin:manage. Personal tokens never
-//! receive admin:manage either. Personal tokens and devices are not system credentials;
-//! finished admin browser sessions pass, while store sessions do not.
+//! `/api/v1/admin/library`: the sources of the library, and what lies in their folders.
+//!
+//! Every route requires its scoped system right, so system tokens with that right are admitted as
+//! well. The list of sources never touches the disk. Each source is looked at with a request of
+//! its own, so one that does not answer holds up nobody else.
 //!
 //! Later list handlers search names case-insensitively and merge recognized comma-separated
 //! filters: version.none, metadata.featured, metadata.noCarousel, metadata.emptyDescription.
 //! Unknown filters are ignored. Default/newest sort by release, recent by import, name by name;
 //! defaults skip=0, limit=24 capped at 50, order=desc. Validate integer paging without fractional
 //! or negative coercion. Return results/count, exactly the loaded library and version/depot
-//! projections, and status either offline or { noVersions, unimportedVersions }. Project the
-//! game's library to id/name/backend only; library:read must never expose its source options.
+//! projections, and status either offline or { noVersions, unimportedVersions }.
 //! The libraries answer maps source ids to unimported paths, excluding active imports, and
 //! hasLibraries counts configured sources. No administration route applies age restrictions.
-//!
-//! Sources return stored options verbatim, including credentials/paths: redact Debug and keep
-//! every answer no-store. Stored options may be any bounded JSON; create/update require an
-//! object. Validate the backend enum, instantiate and test the provider before saving, then
-//! register it. Update preserves the backend and replaces options/name; missing update is 400
-//! before save or 404 after a race. Delete removes the provider and returns 204, or 404 when
-//! missing. Working records flatten the Library columns; fsStats is optional, never null,
-//! omitted on update and when unavailable on list/create. Byte counts use decimal strings.
+
+use std::sync::Arc;
 
 use server_api_types::contracts::admin_library::{
-    AdminLibrariesResponse, AdminLibraryQuery, AdminLibraryResponse, LibrarySourceCreate,
-    LibrarySourceDelete, LibrarySourceList, LibrarySourcePatch, WorkingLibrarySource,
+    AdminLibrariesResponse, AdminLibraryQuery, AdminLibraryResponse, LibraryFolder,
+    LibraryFolderUse, LibraryMissingGame, LibrarySource, LibrarySourceCreate, LibrarySourceFolders,
+    LibrarySourceList, LibrarySourcePatch, LibrarySourceSaved, LibrarySourceState,
 };
+use server_api_types::{ErrorCode, FieldError};
+use server_domain::ports::library::LibrarySourceFields;
+use server_domain::ports::sources::{
+    FolderProblem, ListedSource, Obstacle, SourceError, SourceState, Sources,
+};
+use server_domain::record_id::LibrarySourceId;
 
+use super::admin_auth::actor;
 use super::{JSON_BODY_LIMIT, admin_system, limits};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing, QueryInput, placeholder,
+    ClientAddress, Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
+    PathInput, QueryInput, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, ParamType, Route};
 
@@ -75,7 +79,7 @@ crate::endpoint! {
 
 crate::endpoint! {
     GetAdminLibrarySources {
-        state: (),
+        state: Arc<dyn Sources>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -94,13 +98,13 @@ crate::endpoint! {
 
 crate::endpoint! {
     PostAdminLibrarySources {
-        state: (),
+        state: Arc<dyn Sources>,
         params: Nothing,
         query: Nothing,
         body: JsonBody<LibrarySourceCreate>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
-        reply: JsonReply<WorkingLibrarySource>,
+        reply: JsonReply<LibrarySourceSaved>,
         method: Method::Post,
         path: "/api/v1/admin/library/sources",
         policy: admin_system("library:sources:new"),
@@ -113,13 +117,13 @@ crate::endpoint! {
 
 crate::endpoint! {
     PatchAdminLibrarySources {
-        state: (),
+        state: Arc<dyn Sources>,
         params: Nothing,
         query: Nothing,
         body: JsonBody<LibrarySourcePatch>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
-        reply: JsonReply<WorkingLibrarySource>,
+        reply: JsonReply<LibrarySourceSaved>,
         method: Method::Patch,
         path: "/api/v1/admin/library/sources",
         policy: admin_system("library:sources:update"),
@@ -131,31 +135,200 @@ crate::endpoint! {
 }
 
 crate::endpoint! {
-    DeleteAdminLibrarySources {
-        state: (),
-        params: Nothing,
+    PostAdminLibrarySourcesIdArchive {
+        state: Arc<dyn Sources>,
+        params: PathInput<String, Id>,
         query: Nothing,
-        body: JsonBody<LibrarySourceDelete>,
-        headers: NoHeaders,
+        body: Nothing,
+        headers: ClientAddress,
         cookies: NoCookies,
         reply: NoContent,
-        method: Method::Delete,
-        path: "/api/v1/admin/library/sources",
+        method: Method::Post,
+        path: "/api/v1/admin/library/sources/{id}/archive",
         policy: admin_system("library:sources:delete"),
-        limits: limits(JSON_BODY_LIMIT),
+        limits: limits(0),
         csrf: Csrf::Required,
         no_store: true,
         query_fields: [],
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+crate::endpoint! {
+    GetAdminLibrarySourcesIdFolders {
+        state: Arc<dyn Sources>,
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: NoHeaders,
+        cookies: NoCookies,
+        reply: JsonReply<LibrarySourceFolders>,
+        method: Method::Get,
+        path: "/api/v1/admin/library/sources/{id}/folders",
+        policy: admin_system("library:sources:read"),
+        limits: limits(0),
+        csrf: Csrf::NotApplicable,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+fn number(count: u64) -> u32 {
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+fn shown(source: ListedSource) -> LibrarySource {
+    LibrarySource {
+        id: source.id.to_string(),
+        name: source.name,
+        folder: source.root,
+        games: number(source.games),
+    }
+}
+
+fn source_id(id: &str) -> Result<LibrarySourceId, HttpError> {
+    LibrarySourceId::parse(id).ok_or_else(|| HttpError::new(ErrorCode::NotFound))
+}
+
+fn refused(field: &str, code: &str) -> HttpError {
+    let field = FieldError::new(field, code);
+    HttpError::with_fields(ErrorCode::InvalidRequestBody, vec![field])
+}
+
+fn saved(answer: Result<ListedSource, SourceError>) -> Result<LibrarySourceSaved, HttpError> {
+    let in_use = |by, name| Ok(LibrarySourceSaved::InUse { by, name });
+    match answer {
+        Ok(source) => Ok(LibrarySourceSaved::Saved {
+            source: shown(source),
+        }),
+        Err(SourceError::Blocked(Obstacle::Source(name))) => in_use(LibraryFolderUse::Source, name),
+        Err(SourceError::Blocked(Obstacle::RemovedSource(name))) => {
+            in_use(LibraryFolderUse::RemovedSource, name)
+        }
+        Err(SourceError::Blocked(Obstacle::Game(name))) => in_use(LibraryFolderUse::Game, name),
+        Err(SourceError::Blocked(Obstacle::InnerSource(name))) => {
+            in_use(LibraryFolderUse::InnerSource, name)
+        }
+        Err(SourceError::InvalidName) => Err(refused("name", "invalid")),
+        Err(SourceError::Folder(problem)) => Err(refused(
+            "folder",
+            match problem {
+                FolderProblem::Outside => "outside",
+                FolderProblem::NotFound => "not_found",
+                FolderProblem::NotReadable => "not_readable",
+                FolderProblem::NoAnswer => "no_answer",
+            },
+        )),
+        Err(SourceError::NotFound) => Err(HttpError::new(ErrorCode::NotFound)),
+        Err(SourceError::Unavailable) => Err(HttpError::new(ErrorCode::NotReady)),
+    }
+}
+
+async fn list(
+    context: Context<GetAdminLibrarySources>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<LibrarySourceList>, HttpError> {
+    let sources = context.state.sources().await;
+    let sources = sources.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    let place = context.state.place();
+    Ok(JsonReply(LibrarySourceList {
+        library_dir: place.directory,
+        uid: place.uid,
+        gid: place.gid,
+        sources: sources.into_iter().map(shown).collect(),
+    }))
+}
+
+async fn add(
+    context: Context<PostAdminLibrarySources>,
+    (): (),
+    (): (),
+    body: LibrarySourceCreate,
+) -> Result<JsonReply<LibrarySourceSaved>, HttpError> {
+    let fields = LibrarySourceFields {
+        name: body.name,
+        root_path: body.folder,
+    };
+    let by = actor(context.principal.principal(), context.headers);
+    saved(context.state.add(fields, by).await).map(JsonReply)
+}
+
+async fn change(
+    context: Context<PatchAdminLibrarySources>,
+    (): (),
+    (): (),
+    body: LibrarySourcePatch,
+) -> Result<JsonReply<LibrarySourceSaved>, HttpError> {
+    let fields = LibrarySourceFields {
+        name: body.name,
+        root_path: body.folder,
+    };
+    let by = actor(context.principal.principal(), context.headers);
+    let changed = context.state.change(source_id(&body.id)?, fields, by);
+    saved(changed.await).map(JsonReply)
+}
+
+async fn remove(
+    context: Context<PostAdminLibrarySourcesIdArchive>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<NoContent, HttpError> {
+    let by = actor(context.principal.principal(), context.headers);
+    let removed = context.state.remove(source_id(&id)?, by).await;
+    removed.map(|()| NoContent).map_err(|error| {
+        HttpError::new(match error {
+            SourceError::NotFound => ErrorCode::NotFound,
+            _ => ErrorCode::NotReady,
+        })
+    })
+}
+
+async fn look(
+    context: Context<GetAdminLibrarySourcesIdFolders>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<JsonReply<LibrarySourceFolders>, HttpError> {
+    let contents = context.state.contents(source_id(&id)?).await;
+    let contents = contents
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?
+        .ok_or_else(|| HttpError::new(ErrorCode::NotFound))?;
+    let folders = contents.free.into_iter().map(|free| LibraryFolder {
+        folder: free.folder,
+        name: free.name,
+        removed: free.archived,
+    });
+    let missing = contents.missing.into_iter().map(|game| LibraryMissingGame {
+        id: game.game.to_string(),
+        name: game.name,
+        folder: game.folder,
+    });
+    Ok(JsonReply(LibrarySourceFolders {
+        state: match contents.state {
+            SourceState::Ready => LibrarySourceState::Ready,
+            SourceState::Empty => LibrarySourceState::Empty,
+            SourceState::Problem(FolderProblem::Outside) => LibrarySourceState::Outside,
+            SourceState::Problem(FolderProblem::NotFound) => LibrarySourceState::NotFound,
+            SourceState::Problem(FolderProblem::NotReadable) => LibrarySourceState::NotReadable,
+            SourceState::Problem(FolderProblem::NoAnswer) => LibrarySourceState::NoAnswer,
+        },
+        folders: folders.collect(),
+        missing: missing.collect(),
+        skipped: number(contents.skipped),
+    }))
+}
+
+pub(super) fn routes(sources: &Arc<dyn Sources>) -> Vec<Route> {
+    let state = || Arc::clone(sources);
     vec![
         placeholder::<GetAdminLibrary>().expect("the route is valid"),
         placeholder::<GetAdminLibraryLibraries>().expect("the route is valid"),
-        placeholder::<GetAdminLibrarySources>().expect("the route is valid"),
-        placeholder::<PostAdminLibrarySources>().expect("the route is valid"),
-        placeholder::<PatchAdminLibrarySources>().expect("the route is valid"),
-        placeholder::<DeleteAdminLibrarySources>().expect("the route is valid"),
+        bind::<GetAdminLibrarySources>(state(), list).expect("the route is valid"),
+        bind::<PostAdminLibrarySources>(state(), add).expect("the route is valid"),
+        bind::<PatchAdminLibrarySources>(state(), change).expect("the route is valid"),
+        bind::<PostAdminLibrarySourcesIdArchive>(state(), remove).expect("the route is valid"),
+        bind::<GetAdminLibrarySourcesIdFolders>(state(), look).expect("the route is valid"),
     ]
 }

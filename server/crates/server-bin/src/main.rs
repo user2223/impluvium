@@ -8,6 +8,7 @@ mod backup;
 mod config;
 mod data_dir;
 mod emoji;
+mod folders;
 mod healthcheck;
 mod instance;
 mod instance_keys;
@@ -20,6 +21,7 @@ mod routes;
 #[cfg(test)]
 mod scratch;
 mod shutdown;
+mod sources;
 mod spa;
 mod start;
 

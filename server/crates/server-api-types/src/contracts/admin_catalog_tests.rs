@@ -30,11 +30,6 @@ fn version() -> Value {
         "diskSize": null, "clientSize": null })
 }
 
-fn source() -> Value {
-    json!({ "id": "library", "name": "Library", "backend": "Filesystem",
-        "options": { "password": "secret-marker", "basePath": "private-path-marker" } })
-}
-
 #[test]
 fn admin_scalar_patches_keep_optional_fields_and_wire_names() {
     let _: AdminGamePatch = round_trip(json!({}));
@@ -186,44 +181,40 @@ fn admin_library_query_defaults_bounds_and_filters_match_the_list() {
 }
 
 #[test]
-fn library_sources_redact_options_and_keep_optional_stats_and_decimal_bytes() {
-    let scalar: LibrarySource = round_trip(source());
-    let debug = format!("{scalar:?}");
-    assert!(debug.contains("[redacted]"));
-    assert!(!debug.contains("secret-marker") && !debug.contains("private-path-marker"));
-    let mut working = source();
-    working["working"] = json!(true);
-    let absent: WorkingLibrarySource = round_trip(working.clone());
-    assert!(absent.fs_stats.is_none());
-    working["fsStats"] =
-        json!({ "freeSpace": "9007199254740993", "totalSpace": "18446744073709551615" });
-    let value: LibrarySourceList = round_trip(json!([working.clone()]));
-    assert!(!format!("{value:?}").contains("secret-marker"));
-    working["fsStats"]["freeSpace"] = json!(1);
-    assert!(serde_json::from_value::<WorkingLibrarySource>(working).is_err());
-    let create: LibrarySourceCreate =
-        round_trip(json!({ "name": "Library", "backend": "Filesystem",
-        "options": { "password": "secret-marker" } }));
-    let patch: LibrarySourcePatch = round_trip(json!({ "id": "library", "name": "Library",
-        "options": { "basePath": "private-path-marker" } }));
-    assert!(!format!("{create:?}").contains("secret-marker"));
-    assert!(!format!("{patch:?}").contains("private-path-marker"));
-    assert!(
-        serde_json::from_value::<LibrarySourceCreate>(
-            json!({ "name": "x", "backend": "other", "options": {} })
-        )
-        .is_err()
-    );
-    assert!(
-        serde_json::from_value::<LibrarySourceCreate>(
-            json!({ "name": "x", "backend": "Filesystem", "options": [] })
-        )
-        .is_err()
-    );
-    let _: LibrarySourceDelete = round_trip(json!({ "id": "library" }));
-    let mut scalar = source();
-    scalar["options"] = Value::Null;
-    let _: LibrarySource = round_trip(scalar);
+fn a_library_source_names_its_folder_and_its_games() {
+    let source = json!({ "id": "library", "name": "Library", "folder": "/library", "games": 3 });
+    let _: LibrarySourceList = round_trip(json!({
+        "libraryDir": "/library", "uid": 10001, "gid": 10001, "sources": [source.clone()]
+    }));
+    let _: LibrarySourceCreate = round_trip(json!({ "name": "Library", "folder": "/library" }));
+    let _: LibrarySourcePatch =
+        round_trip(json!({ "id": "library", "name": "Library", "folder": "/library" }));
+    let _: LibrarySourceSaved = round_trip(json!({ "status": "saved", "source": source }));
+    for by in ["source", "removedSource", "game", "innerSource"] {
+        let _: LibrarySourceSaved =
+            round_trip(json!({ "status": "inUse", "by": by, "name": "Library" }));
+    }
+}
+
+#[test]
+fn the_folders_of_a_source_come_with_its_state() {
+    for state in [
+        "ready",
+        "empty",
+        "notFound",
+        "notReadable",
+        "noAnswer",
+        "outside",
+    ] {
+        let _: LibrarySourceFolders = round_trip(json!({
+            "state": state,
+            "folders": [{ "folder": "Half_Life", "name": "Half Life", "removed": false }],
+            "missing": [{ "id": "game", "name": "Portal", "folder": "Portal" }],
+            "skipped": 2
+        }));
+    }
+    let unknown = json!({ "state": "other", "folders": [], "missing": [], "skipped": 0 });
+    assert!(serde_json::from_value::<LibrarySourceFolders>(unknown).is_err());
 }
 
 #[test]
@@ -309,7 +300,8 @@ fn library_list_projection_excludes_source_options() {
     let expected = json!({ "id": "library", "name": "Library", "backend": "Filesystem" });
     let _: LibrarySummary = round_trip(expected.clone());
     let mut loaded = game();
-    loaded["library"] = source();
+    loaded["library"] = json!({ "id": "library", "name": "Library", "backend": "Filesystem",
+        "options": { "password": "secret-marker", "basePath": "private-path-marker" } });
     loaded["versions"] = json!([]);
     loaded["unimportedGameVersions"] = json!([]);
     let answer: AdminLibraryResponse = serde_json::from_value(json!({

@@ -15,6 +15,7 @@ pub mod library;
 pub mod news;
 pub mod objects;
 pub mod purge;
+pub mod sources;
 
 /// Microseconds since the Unix epoch.
 pub type UnixMicros = i64;

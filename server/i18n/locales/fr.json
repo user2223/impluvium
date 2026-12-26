@@ -178,12 +178,6 @@
           "desc": "impluvium n'a pas pu créer votre collection : {0}",
           "title": "Échec de la création de la collection"
         }
-      },
-      "source": {
-        "delete": {
-          "desc": "impluvium n'a pas pu supprimer cette source : {0}",
-          "title": "Échec de la suppression de la source de bibliothèque"
-        }
       }
     },
     "news": {
@@ -403,28 +397,8 @@
       "openStore": "Ouvrir dans le Store",
       "shortDesc": "Description Courte",
       "sources": {
-        "create": "Créer une source",
-        "createDesc": "impluvium va utiliser cette source pour accéder à votre bibliothèque de jeux, et les rendre disponible.",
-        "desc": "Configurer vos sources de bibliothèques où impluvium va regarder pour les nouveaux jeux et versions à importer.",
-        "documentationLink": "Documentation {arrow}",
-        "edit": "Éditer la source",
-        "freeSpace": "Espace disponible",
-        "fsDesc": "Importe les jeux à partir d'un chemin d'accès sur le disque. Cela requière une structure des dossiers basées sur la version, et qui supporte les jeux archivés.",
-        "fsFlatDesc": "Importe les jeux à partir d'un chemin d’accès sur le disque, mais sans le sous-dossier version séparé. Utile pour migrer une bibliothèque vers impluvium.",
-        "fsFlatTitle": "Compatibilité",
-        "fsPath": "Chemin d’accès",
-        "fsPathDesc": "Un chemin d’accès absolu à votre bibliothèque de jeux.",
-        "fsPathPlaceholder": "/mnt/jeux",
-        "fsTitle": "Drop-style",
         "link": "Sources {arrow}",
-        "nameDesc": "Le nom de votre source, pour référence.",
-        "namePlaceholder": "Mes Nouvelle Source",
-        "percentage": "{number}%",
-        "sources": "Sources de Bibliothèques",
-        "totalSpace": "Espace total",
-        "typeDesc": "Le type de source. Affecte les options requises.",
-        "utilizationPercentage": "Pourcentage d'utilisation",
-        "working": "Marche ?"
+        "sources": "Sources de Bibliothèques"
       },
       "subheader": "Lorsque que vous rajoutez des dossiers à vos sources de bibliothèques, impluvium le détectera et vous demandera de les importer. Chaque jeu a besoin d’être importé avant que vous puissiez importer une version.",
       "title": "Bibliothèques",

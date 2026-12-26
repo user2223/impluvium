@@ -269,6 +269,16 @@ mod tests {
                 "The inherited server takes the picture in the same form as the article.",
             ),
             (
+                "POST",
+                "/api/v1/admin/library/sources/{id}/archive",
+                "The inherited server deletes a source and all of its games with DELETE /api/v1/admin/library/sources.",
+            ),
+            (
+                "GET",
+                "/api/v1/admin/library/sources/{id}/folders",
+                "The inherited server lists the folders of all sources at once with GET /api/v1/admin/library/libraries.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -298,20 +308,20 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 141);
+        assert_eq!(registered.len(), 142);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            136
+            137
         );
-        assert_eq!(inventory.intersection(&registered).count(), 125);
-        assert_eq!(classified.len(), 57);
+        assert_eq!(inventory.intersection(&registered).count(), 124);
+        assert_eq!(classified.len(), 58);
         for (category, count) in [
             (Category::WebSocket, 4),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 18),
+            (Category::Removed, 19),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -323,7 +333,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 14);
+        assert_eq!(new.len(), 16);
     }
 
     #[test]
@@ -396,7 +406,8 @@ mod tests {
                 ("GET", "/api/v1/admin/library/sources"),
                 ("POST", "/api/v1/admin/library/sources"),
                 ("PATCH", "/api/v1/admin/library/sources"),
-                ("DELETE", "/api/v1/admin/library/sources"),
+                ("POST", "/api/v1/admin/library/sources/{id}/archive"),
+                ("GET", "/api/v1/admin/library/sources/{id}/folders"),
                 ("POST", "/api/v1/admin/news"),
                 ("POST", "/api/v1/admin/news/image"),
                 ("DELETE", "/api/v1/admin/news/{id}"),

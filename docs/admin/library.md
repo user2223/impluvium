@@ -1,0 +1,87 @@
+# The game library
+
+The server finds games in folders, called sources. An administrator enters them under **Administration →
+Library**. The server only reads there: it never writes, moves or deletes a file of the library.
+
+## How the folders are laid out
+
+Every folder directly in a source is one game, and its name is the name that the server suggests for the game:
+
+```text
+/library
+├── Half-Life
+├── Portal
+└── The_Longest_Journey
+```
+
+The server does not look any deeper to find games. It skips files (archives such as `.zip` too), links, folders
+whose name starts with a dot and names that are not valid UTF-8, and says how many entries it skipped. Folders
+that systems and storage devices create by themselves, such as `lost+found` and `@eaDir`, do not count.
+
+## Where a source can be
+
+A source is the library directory (`IMPLUVIUM_LIBRARY_DIR`, `/library` in the [server image](image.md)) or a
+folder in it. Nothing else can be entered. The library directory itself may be a link, but no link in it is
+followed.
+
+Games on several disks are mounted side by side, and each becomes a source of its own:
+
+```sh
+--mount type=bind,source=/mnt/disk1/games,target=/library/disk1,readonly \
+--mount type=bind,source=/mnt/nas/games,target=/library/nas,readonly
+```
+
+A source may also lie in another one, such as `/library` and `/library/nas`. The outer source leaves out the
+folder that is a source itself or has one in it.
+
+## Read access
+
+The server runs as UID and GID `10001` in the server image. This user needs the read (`r`) and the search (`x`)
+permission on the folder of the source, and the search permission on every folder above it. To check that on the
+host:
+
+```sh
+sudo setpriv --reuid=10001 --regid=10001 --clear-groups ls /srv/impluvium/library
+```
+
+If the games belong to somebody else and should stay so, an access control list gives the server the right to read
+them:
+
+```sh
+sudo setfacl -R -m u:10001:rX -m d:u:10001:rX /srv/impluvium/library
+```
+
+## What the page says about a source
+
+| State | Meaning and remedy |
+|---|---|
+| New folders | The folder was read. The number counts the folders that are no games yet. |
+| The folder of a game is missing | The source was read, but this folder is not in it. The game stays as it is. A renamed folder shows up as a new one. |
+| No folders, although games belong here | This is what a disk looks like that is not mounted. Mount it and check again. |
+| The folder does not exist | Its mount or the folder is missing. |
+| The server may not read the folder | See [Read access](#read-access). A disk with errors gives the same answer. |
+| The drive does not answer | The server waits 30 seconds, long enough for a sleeping disk. Nothing else is blocked meanwhile. |
+| Not in the library directory | The setting `IMPLUVIUM_LIBRARY_DIR` was changed, or a link leads to the folder. |
+
+None of these states changes a game. When the disk is back, everything is as before.
+
+### Disks that are mounted later
+
+A container sees only what was mounted when it started. If a disk is mounted on the host afterwards, for example
+a network drive or a USB disk, restart the container, or let it follow the mounts of the host:
+
+```sh
+--mount type=bind,source=/srv/impluvium/library,target=/library,readonly,bind-propagation=rslave
+```
+
+## Moving, removing and bringing back
+
+**Change** gives a source another name or another folder. Enter the new folder after the games have moved: they
+stay the same games and are looked for there under the names of their folders.
+
+**Remove** hides a source and its games everywhere. Nothing is deleted. Enter the same folder again, and the
+source is back with its games, even while the disk is away. Only a source that never had a game is deleted for
+good.
+
+A folder can belong to one source only. If a removed source has the folder that another source should move to, the
+page names it. A folder that is a game, or lies in one, cannot be a source.

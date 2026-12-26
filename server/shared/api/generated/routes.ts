@@ -125,9 +125,10 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/library": Route<"GET", "/api/v1/admin/library", never, S.AdminLibraryQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminLibraryResponse, undefined>>>;
   "GET /api/v1/admin/library/libraries": Route<"GET", "/api/v1/admin/library/libraries", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminLibrariesResponse, undefined>>>;
   "GET /api/v1/admin/library/sources": Route<"GET", "/api/v1/admin/library/sources", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.LibrarySourceList, undefined>>>;
-  "POST /api/v1/admin/library/sources": Route<"POST", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceCreate>, Answer<200, "json", Exclude<S.WorkingLibrarySource, undefined>>>;
-  "PATCH /api/v1/admin/library/sources": Route<"PATCH", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourcePatch>, Answer<200, "json", Exclude<S.WorkingLibrarySource, undefined>>>;
-  "DELETE /api/v1/admin/library/sources": Route<"DELETE", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceDelete>, Answer<204, "empty", never>>;
+  "POST /api/v1/admin/library/sources": Route<"POST", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceCreate>, Answer<200, "json", Exclude<S.LibrarySourceSaved, undefined>>>;
+  "PATCH /api/v1/admin/library/sources": Route<"PATCH", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourcePatch>, Answer<200, "json", Exclude<S.LibrarySourceSaved, undefined>>>;
+  "POST /api/v1/admin/library/sources/{id}/archive": Route<"POST", "/api/v1/admin/library/sources/{id}/archive", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
+  "GET /api/v1/admin/library/sources/{id}/folders": Route<"GET", "/api/v1/admin/library/sources/{id}/folders", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.LibrarySourceFolders, undefined>>>;
   "POST /api/v1/admin/news": Route<"POST", "/api/v1/admin/news", never, never, RequestBody<"json", S.NewsCreate>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
   "POST /api/v1/admin/news/image": Route<"POST", "/api/v1/admin/news/image", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.NewsImage, undefined>>>;
   "DELETE /api/v1/admin/news/{id}": Route<"DELETE", "/api/v1/admin/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsDeleted, undefined>>>;
@@ -607,53 +608,6 @@ export const registryRoutes = {
       "codec": "none",
       "headers": [],
       "shape": null
-    },
-    "session_cookie": null
-  },
-  "DELETE /api/v1/admin/library/sources": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          }
-        ],
-        "kind": "empty",
-        "shape": null,
-        "status": 204
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 65536,
-      "timeout_ms": 10000
-    },
-    "method": "DELETE",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/library/sources",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "library:sources:delete"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "json",
-      "headers": [],
-      "shape": "LibrarySourceDelete"
     },
     "session_cookie": null
   },
@@ -2256,6 +2210,64 @@ export const registryRoutes = {
     "no_store": true,
     "params": [],
     "path": "/api/v1/admin/library/sources",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "library:sources:read"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
+  "GET /api/v1/admin/library/sources/{id}/folders": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "LibrarySourceFolders",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "not_applicable"
+    },
+    "head": true,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "GET",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/library/sources/{id}/folders",
     "policy": {
       "access": "protected",
       "fresh_login_within_secs": null,
@@ -4944,7 +4956,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "WorkingLibrarySource",
+        "shape": "LibrarySourceSaved",
         "status": 200
       }
     ],
@@ -5744,7 +5756,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "WorkingLibrarySource",
+        "shape": "LibrarySourceSaved",
         "status": 200
       }
     ],
@@ -5778,6 +5790,60 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "LibrarySourceCreate"
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/admin/library/sources/{id}/archive": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/library/sources/{id}/archive",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "library:sources:delete"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
     },
     "session_cookie": null
   },

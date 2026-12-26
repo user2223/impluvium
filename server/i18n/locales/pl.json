@@ -169,12 +169,6 @@
           "desc": "impluvium nie mógł utworzyć twojej kolekcji: {0}",
           "title": "Nie udało się utworzyć kolekcji"
         }
-      },
-      "source": {
-        "delete": {
-          "desc": "impluvium nie mógł usunąć tego źródła: {0}",
-          "title": "Nie udało się usunąć źródła biblioteki"
-        }
       }
     },
     "news": {
@@ -391,28 +385,8 @@
       "openStore": "Otwórz w Sklepie",
       "shortDesc": "Krótki Opis",
       "sources": {
-        "create": "Utwórz źródło",
-        "createDesc": "impluvium użyje tego źródła, aby uzyskać dostęp do Twojej biblioteki gier i je udostępnić.",
-        "desc": "Skonfiguruj źródła biblioteki, w których impluvium będzie wyszukiwał nowe gry i wersje do zaimportowania.",
-        "documentationLink": "Dokumentacja {arrow}",
-        "edit": "Edytuj źródło",
-        "freeSpace": "Wolna przestrzeń",
-        "fsDesc": "Importuje gry ze ścieżki na dysku. Wymaga struktury folderów opartej na wersjach, i obsługuje gry zarchiwizowane.",
-        "fsFlatDesc": "Importuje gry ze ścieżki na dysku, ale bez osobnego podfolderu wersji. Przydatne podczas migracji istniejącej biblioteki do impluvium.",
-        "fsFlatTitle": "Kompatybilność",
-        "fsPath": "Ścieżka",
-        "fsPathDesc": "Ścieżka absolutna do twojej biblioteki gier.",
-        "fsPathPlaceholder": "/mnt/games",
-        "fsTitle": "Styl Drop",
         "link": "Źródła {arrow}",
-        "nameDesc": "Nazwa źródła, do celów referencyjnych.",
-        "namePlaceholder": "Moje Nowe Źródło",
-        "percentage": "{number}%",
-        "sources": "Źródła Biblioteki",
-        "totalSpace": "Całkowita przestrzeń",
-        "typeDesc": "Typ twojego źródła. Zmienia wymagane opcje.",
-        "utilizationPercentage": "Procent wykorzystania",
-        "working": "Działa?"
+        "sources": "Źródła Biblioteki"
       },
       "subheader": "Gdy dodasz foldery do źródeł biblioteki, impluvium je wykryje i poprosi o zaimportowanie. Każda gra musi zostać zaimportowana, zanim będzie można zaimportować jej wersję.",
       "title": "Biblioteki",

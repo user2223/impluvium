@@ -1,0 +1,10 @@
+{
+  "area": "library",
+  "consumers": [
+    "server/components/Modal/EditSource.vue",
+    "server/components/Modal/RemoveSource.vue",
+    "server/components/SourceState.vue",
+    "server/composables/library-sources.ts",
+    "server/pages/admin/library/sources/index.vue"
+  ]
+}

@@ -32,7 +32,8 @@ sudo chmod 0700 /srv/impluvium/data
 
 With rootless containers or user namespace remapping, use the host IDs that map to `10001:10001` inside the
 container. Ownership and permission repairs are an administrator responsibility. The process starts unprivileged.
-Mount the game library separately at `/library` and give the runtime user read and directory traversal access.
+Mount the game library separately at `/library` and give the runtime user read and directory traversal access, see
+[The game library](library.md).
 A read-only library mount is suitable for startup.
 
 ## Configure and start

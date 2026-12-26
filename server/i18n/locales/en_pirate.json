@@ -149,12 +149,6 @@
           "desc": "impluvium couldn't forge yer collection, argh: {0}",
           "title": "Failed to forge collection"
         }
-      },
-      "source": {
-        "delete": {
-          "desc": "impluvium couldn't scuttle this source: {0}",
-          "title": "Failed to scuttle treasure hoard source"
-        }
       }
     },
     "news": {
@@ -301,19 +295,8 @@
       "openStore": "Open in Store, argh!",
       "shortDesc": "Short Description",
       "sources": {
-        "create": "Forge source",
-        "createDesc": "impluvium will use this source to get to yer game treasure hoard, and make 'em available, argh.",
-        "desc": "Rig yer treasure hoard sources, where impluvium will look for new plunder and versions to import, savvy.",
-        "fsDesc": "Imports games from a path on disk. Needs version-based folder structure, and backs archived games, ye hear!",
-        "fsPath": "Path",
-        "fsPathDesc": "An absolute path to yer game treasure hoard.",
-        "fsPathPlaceholder": "/mnt/games, aye!",
         "link": "Sources {arrow}",
-        "nameDesc": "The name of yer source, for yer own reckonin', argh.",
-        "namePlaceholder": "My New Source, savvy?",
-        "sources": "Treasure Hoard Sources",
-        "typeDesc": "The type of yer source. Changes the demanded options, ye dog!",
-        "working": "Workin', eh?"
+        "sources": "Treasure Hoard Sources"
       },
       "subheader": "As ye add folders to yer treasure hoard sources, impluvium will find 'em and ask ye to import 'em. Each game needs to be imported before ye can import a version, savvy.",
       "title": "Treasure Hoards",

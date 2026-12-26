@@ -30,7 +30,8 @@ pub(crate) struct NewsService {
     pub(crate) console: Console,
 }
 
-fn is_line(text: &str, max_chars: usize) -> bool {
+/// Whether the text is one line that people can read.
+pub(crate) fn is_line(text: &str, max_chars: usize) -> bool {
     !text.is_empty() && text.chars().count() <= max_chars && !text.contains(char::is_control)
 }
 

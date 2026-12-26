@@ -503,6 +503,7 @@ constraint launch_options.launch_options_uq_position type=u validated=true UNIQU
 constraint launch_options.launch_options_uq_version_key type=u validated=true UNIQUE (version_id, game_id, platform, launch_key)
 constraint library_sources.library_sources_ck_root_path type=c validated=true CHECK ((("left"(root_path, 1) = '/'::text) AND (root_path !~ '(^|/)[.]{1,2}(/|$)|//|[^/]/$'::text)))
 constraint library_sources.library_sources_pk type=p validated=true PRIMARY KEY (id)
+constraint library_sources.library_sources_uq_root_path type=u validated=true UNIQUE (root_path)
 constraint library_tombstones.library_tombstones_ck_version type=c validated=true CHECK ((((entry_version >= (1)::numeric) AND (entry_version <= '18446744073709551615'::numeric)) AND (entry_version = trunc(entry_version))))
 constraint library_tombstones.library_tombstones_fk_user type=f validated=true FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 constraint library_tombstones.library_tombstones_pk type=p validated=true PRIMARY KEY (user_id, game_id)
@@ -806,6 +807,7 @@ index launch_options CREATE UNIQUE INDEX launch_options_pk ON public.launch_opti
 index launch_options CREATE UNIQUE INDEX launch_options_uq_position ON public.launch_options USING btree (version_id, "position")
 index launch_options CREATE UNIQUE INDEX launch_options_uq_version_key ON public.launch_options USING btree (version_id, game_id, platform, launch_key)
 index library_sources CREATE UNIQUE INDEX library_sources_pk ON public.library_sources USING btree (id)
+index library_sources CREATE UNIQUE INDEX library_sources_uq_root_path ON public.library_sources USING btree (root_path)
 index library_tombstones CREATE UNIQUE INDEX library_tombstones_pk ON public.library_tombstones USING btree (user_id, game_id)
 index news_tags CREATE UNIQUE INDEX news_tags_pk ON public.news_tags USING btree (id)
 index news_tags CREATE UNIQUE INDEX news_tags_uq_name ON public.news_tags USING btree (name)

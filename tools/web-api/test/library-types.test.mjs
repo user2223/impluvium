@@ -11,14 +11,14 @@ import test from 'node:test';
 import { checkRegistryTypes } from '../check-registry-types.mjs';
 import { withIndependentUi } from '../check-ui.mjs';
 
-const fixture = fileURLToPath(new URL('./fixtures/admin-sources-home-types.ts', import.meta.url));
+const fixture = fileURLToPath(new URL('./fixtures/library-types.ts', import.meta.url));
 const run = promisify(execFile);
 
 const mutations = [
-  ['shapes/LibraryFsStats.ts', 'totalSpace: DecU64', 'totalSpace: number', /source-utilization\.ts/, /components\/SourceTable\.vue\(\d+,\d+\): error TS2345:.*number.*string/],
-  ['shapes/LibraryBackend.ts', '"FlatFilesystem";', '"FlatFilesystem" | "Other";', /admin-sources-home-types\.ts/, /pages\/admin\/library\/sources\/index\.vue\(\d+,\d+\): error TS2741: Property 'Other' is missing/],
-  ['shapes/LibrarySourcePatch.ts', 'id: string,', 'sourceId: string,', /admin-sources-home-types\.ts/, /pages\/admin\/library\/sources\/index\.vue\(\d+,\d+\): error TS2353:.*'id' does not exist in type 'LibrarySourcePatch'/],
-  ['generated/routes.ts', '"PATCH /api/v1/admin/library/sources":', '"PATCH /api/v1/admin/library/sources/{id}":', /admin-sources-home-types\.ts/, /pages\/admin\/library\/sources\/index\.vue\(\d+,\d+\): error TS2345:.*PATCH \/api\/v1\/admin\/library\/sources/],
+  ['shapes/LibrarySourceState.ts', '| "outside"', '| "outside" | "other"', /library-types\.ts/, /composables\/library-sources\.ts\(\d+,\d+\): error TS2339: Property 'other' does not exist/],
+  ['shapes/LibraryFolderUse.ts', '| "game"', '| "game" | "other"', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2339: Property 'other' does not exist/],
+  ['shapes/LibrarySourcePatch.ts', 'id: string,', 'sourceId: string,', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2353:.*'id' does not exist in type 'LibrarySourcePatch'/],
+  ['generated/routes.ts', '"PATCH /api/v1/admin/library/sources":', '"PATCH /api/v1/admin/library/sources/{id}":', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2345:.*PATCH \/api\/v1\/admin\/library\/sources/],
 ];
 
 function mutate(source, path, before, after) {
@@ -26,7 +26,7 @@ function mutate(source, path, before, after) {
   return source.replaceAll(before, after);
 }
 
-test('admin sources and home types reject incompatible contract mutations', async () => {
+test('library types reject incompatible contract mutations', async () => {
   assert.match(await checkRegistryTypes([fixture]), /Strict registry check passed/);
   for (const [path, before, after, diagnostic] of mutations) {
     const file = fileURLToPath(new URL(`../../../server/shared/api/${path}`, import.meta.url));
@@ -36,7 +36,7 @@ test('admin sources and home types reject incompatible contract mutations', asyn
   assert.match(await checkRegistryTypes([fixture]), /Strict registry check passed/);
 });
 
-test('production admin sources Vue consumers reject incompatible contract mutations', async () => {
+test('production library Vue consumers reject incompatible contract mutations', async () => {
   await withIndependentUi(async (app) => {
     const typecheck = () => run('pnpm',
       ['exec', 'vue-tsc', '--noEmit', '--pretty', 'false', '-p', 'tsconfig.ui.json'], { cwd: app });

@@ -423,53 +423,6 @@
       },
       "session_cookie": null
     },
-    "DELETE /api/v1/admin/library/sources": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            }
-          ],
-          "kind": "empty",
-          "shape": null,
-          "status": 204
-        }
-      ],
-      "csrf": {
-        "mode": "required"
-      },
-      "head": false,
-      "limits": {
-        "max_body_bytes": 65536,
-        "timeout_ms": 10000
-      },
-      "method": "DELETE",
-      "no_store": true,
-      "params": [],
-      "path": "/api/v1/admin/library/sources",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "library:sources:delete"
-        ],
-        "session": "administration"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "json",
-        "headers": [],
-        "shape": "LibrarySourceDelete"
-      },
-      "session_cookie": null
-    },
     "DELETE /api/v1/admin/news/{id}": {
       "answers": [
         {
@@ -2069,6 +2022,64 @@
       "no_store": true,
       "params": [],
       "path": "/api/v1/admin/library/sources",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "library:sources:read"
+        ],
+        "session": "administration"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": null
+    },
+    "GET /api/v1/admin/library/sources/{id}/folders": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "LibrarySourceFolders",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "not_applicable"
+      },
+      "head": true,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "GET",
+      "no_store": true,
+      "params": [
+        {
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "path": "/api/v1/admin/library/sources/{id}/folders",
       "policy": {
         "access": "protected",
         "fresh_login_within_secs": null,
@@ -4757,7 +4768,7 @@
             }
           ],
           "kind": "json",
-          "shape": "WorkingLibrarySource",
+          "shape": "LibrarySourceSaved",
           "status": 200
         }
       ],
@@ -5557,7 +5568,7 @@
             }
           ],
           "kind": "json",
-          "shape": "WorkingLibrarySource",
+          "shape": "LibrarySourceSaved",
           "status": 200
         }
       ],
@@ -5591,6 +5602,60 @@
         "codec": "json",
         "headers": [],
         "shape": "LibrarySourceCreate"
+      },
+      "session_cookie": null
+    },
+    "POST /api/v1/admin/library/sources/{id}/archive": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [
+        {
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "path": "/api/v1/admin/library/sources/{id}/archive",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "library:sources:delete"
+        ],
+        "session": "administration"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
       },
       "session_cookie": null
     },

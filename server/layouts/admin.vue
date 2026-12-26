@@ -170,6 +170,7 @@ import {
   Cog6ToothIcon,
   UserGroupIcon,
   RectangleStackIcon,
+  ServerStackIcon,
 } from "@heroicons/vue/24/outline";
 import type { NavigationItem } from "~/composables/types";
 import { useCurrentNavigationIndex } from "~/composables/current-page-engine";
@@ -178,6 +179,12 @@ import { XMarkIcon } from "@heroicons/vue/24/solid";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const navigation: Array<NavigationItem & { icon: Component }> = [
+  {
+    label: $t("header.admin.library"),
+    route: "/admin/library/sources",
+    prefix: "/admin/library",
+    icon: ServerStackIcon,
+  },
   {
     label: $t("header.admin.users"),
     route: "/admin/users",

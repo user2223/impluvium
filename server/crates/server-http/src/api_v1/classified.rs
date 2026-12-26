@@ -385,6 +385,12 @@ pub const ROUTES: &[ClassifiedRoute] = &[
         reason: "The administration reads articles like everybody else.",
     },
     ClassifiedRoute {
+        method: InheritedMethod::Delete,
+        path: "/api/v1/admin/library/sources",
+        category: Category::Removed,
+        reason: "It deletes all games of the source. POST /api/v1/admin/library/sources/{id}/archive only hides them.",
+    },
+    ClassifiedRoute {
         method: InheritedMethod::Get,
         path: "/api/v1/admin/services",
         category: Category::Removed,

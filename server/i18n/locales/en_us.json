@@ -279,12 +279,6 @@
           "desc": "impluvium couldn't create your collection: {0}",
           "title": "Failed to create collection"
         }
-      },
-      "source": {
-        "delete": {
-          "desc": "impluvium couldn't delete this source: {0}",
-          "title": "Failed to delete library source"
-        }
       }
     },
     "news": {
@@ -338,6 +332,7 @@
   "header": {
     "admin": {
       "admin": "Admin",
+      "library": "Library",
       "settings": {
         "title": "Settings"
       },
@@ -546,30 +541,37 @@
       "openStore": "Open in Store",
       "shortDesc": "Short Description",
       "sources": {
-        "create": "Create source",
-        "createDesc": "impluvium will use this source to access your game library, and make them available.",
-        "deleteButton": "Delete source",
-        "deleteDesc": "Deleting \"{0}\" will cascade delete the library, all of its games, all of their versions, and all of their metadata. This action cannot be undone.",
-        "deleteTitle": "Delete library source?",
-        "desc": "Configure your library sources, where impluvium will look for new games and versions to import.",
-        "documentationLink": "Documentation {arrow}",
-        "edit": "Edit source",
-        "freeSpace": "Free space",
-        "fsDesc": "Imports games from a path on disk. Requires version-based folder structure, and supports archived games.",
-        "fsFlatDesc": "Imports games from a path on disk, but without a separate version subfolder. Useful when migrating an existing library to impluvium.",
-        "fsFlatTitle": "Compatibility",
-        "fsPath": "Path",
-        "fsPathDesc": "An absolute path to your game library.",
-        "fsPathPlaceholder": "/mnt/games",
-        "fsTitle": "Drop-style",
+        "add": "Add source",
+        "change": "Change",
+        "changeTitle": "Change source",
+        "checkAgain": "Check again",
+        "empty": "No folders, although games belong here. Is the drive mounted?",
+        "folder": "Folder",
+        "folderHelp": "An absolute path: {dir} or a folder in it. Every folder directly in it is one game.",
+        "games": "Games",
+        "intro": "The server finds games in these folders and only reads there. They have to be in {dir}.",
         "link": "Sources {arrow}",
-        "nameDesc": "The name of your source, for reference.",
-        "namePlaceholder": "My New Source",
+        "missing": "The folders of {0} games are missing | The folder of {0} game is missing | The folders of {0} games are missing",
+        "moveHelp": "If you enter another folder, the games stay the same and are looked for there under the names of their folders.",
+        "nameInvalid": "Enter a name of up to 100 characters.",
+        "newFolders": "No new folders | {0} new folder | {0} new folders",
+        "noAnswer": "The drive does not answer.",
+        "none": "There are no sources yet.",
+        "notFound": "The folder does not exist.",
+        "notReadable": "The server may not read the folder. It reads as UID {uid} and GID {gid}.",
+        "outside": "The folder is not in {dir}, or a link leads to it.",
+        "removeEmpty": "No game belongs to this source. The folder itself is not touched.",
+        "removeGames": "No games disappear from all lists. | Its {0} game disappears from all lists. | Its {0} games disappear from all lists.",
+        "removeHelp": "Nothing is deleted. Add the folder {folder} again, and the source is back with its games.",
+        "removeMoved": "Have the games moved to another folder? Then change the source instead.",
+        "removeTitle": "Remove \"{name}\"?",
+        "skipped": "{0} other entries skipped | {0} other entry skipped | {0} other entries skipped",
         "sources": "Library Sources",
-        "totalSpace": "Total space",
-        "typeDesc": "The type of your source. Changes the required options.",
-        "utilizationPercentage": "Utilization percentage",
-        "working": "Working?"
+        "state": "State",
+        "usedByGame": "This folder is the game \"{name}\" or lies in it.",
+        "usedByInnerSource": "A game of this source would be where the source \"{name}\" is. Remove that source first.",
+        "usedByRemovedSource": "This folder belongs to the removed source \"{name}\". To bring it back, add the folder as a new source.",
+        "usedBySource": "This folder already belongs to the source \"{name}\"."
       },
       "subheader": "As you add folders to your library sources, impluvium will detect it and prompt you to import it. Each game needs to be imported before you can import a version.",
       "title": "Libraries",

@@ -29,6 +29,7 @@ mod manage;
 mod news;
 mod objects;
 mod purge;
+mod sources;
 
 const SOURCE: &str = "20000000-0000-0000-0000-000000000001";
 const GAME: &str = "30000000-0000-0000-0000-000000000001";
@@ -763,6 +764,10 @@ async fn imported_records_keep_their_ids_and_times() {
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn refused_and_abandoned_changes_leave_nothing_behind() {
     let test = with_relationships().await;
+    let other = LibrarySourceFields {
+        name: "Other".into(),
+        root_path: "/other".into(),
+    };
     let mut path = new_game(source(SOURCE), "game");
     for (relative_path, library_source, expected) in [
         ("game", SOURCE, StoreError::Duplicate),
@@ -772,14 +777,14 @@ async fn refused_and_abandoned_changes_leave_nothing_behind() {
     ] {
         let mut transaction = begin(&test).await;
         transaction
-            .create_library_source(&library())
+            .create_library_source(&other)
             .await
             .expect("an earlier step succeeds");
         path.relative_path = relative_path.into();
         path.library_source_id = source(library_source);
         assert_eq!(transaction.create_game(&path).await, Err(expected));
         assert_eq!(
-            transaction.create_library_source(&library()).await,
+            transaction.create_library_source(&other).await,
             Err(StoreError::Failed),
             "no step follows a refused one"
         );
@@ -791,7 +796,7 @@ async fn refused_and_abandoned_changes_leave_nothing_behind() {
     }
     let mut abandoned = begin(&test).await;
     abandoned
-        .create_library_source(&library())
+        .create_library_source(&other)
         .await
         .expect("create a source");
     drop(abandoned);

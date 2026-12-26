@@ -220,12 +220,6 @@
           "desc": "Das Erstellen der Sammlung ist fehlgeschlagen: {0}",
           "title": "Das Erstellen der Sammlung ist fehlgeschlagen"
         }
-      },
-      "source": {
-        "delete": {
-          "desc": "Das Löschen der Quelle ist fehlgeschlagen: {0}",
-          "title": "Das Löschen der Quellbibliothek ist fehlgeschlagen"
-        }
       }
     },
     "news": {
@@ -279,6 +273,7 @@
   "header": {
     "admin": {
       "admin": "Admin",
+      "library": "Bibliothek",
       "settings": {
         "title": "Einstellungen"
       },
@@ -445,28 +440,37 @@
       "openStore": "Im Store öffnen",
       "shortDesc": "Kurzbeschreibung",
       "sources": {
-        "create": "Quelle erstellen",
-        "createDesc": "impluvium wird diese Quelle verwenden, um auf deine Spielbibliothek zuzugreifen und die Spiele verfügbar zu machen.",
-        "desc": "Konfiguriere deine Bibliotheksquellen, wo impluvium nach neuen Spielen und Versionen zum Import suchen wird.",
-        "documentationLink": "Dokumentation {arrow}",
-        "edit": "Quelle bearbeiten",
-        "freeSpace": "Freier Speicher",
-        "fsDesc": "Importiert Spiele von einem Pfad auf der Festplatte. Benötigt eine versionsbasierte Ordnerstruktur und unterstützt archivierte Spiele.",
-        "fsFlatDesc": "Importiert Spiele von einem Pfad auf der Festplatte, jedoch ohne separate Unterordner für Versionen. Nützlich beim Migrieren einer bestehenden Bibliothek zu impluvium.",
-        "fsFlatTitle": "Kompatibilität",
-        "fsPath": "Pfad",
-        "fsPathDesc": "Absoluter Pfad zur Spielebibliothek.",
-        "fsPathPlaceholder": "/mnt/spiele",
-        "fsTitle": "Drop-Stil",
+        "add": "Quelle hinzufügen",
+        "change": "Ändern",
+        "changeTitle": "Quelle ändern",
+        "checkAgain": "Erneut prüfen",
+        "empty": "Keine Ordner, obwohl Spiele dazugehören. Ist das Laufwerk eingehängt?",
+        "folder": "Ordner",
+        "folderHelp": "Ein absoluter Pfad: {dir} oder ein Ordner darin. Jeder Ordner direkt darin ist ein Spiel.",
+        "games": "Spiele",
+        "intro": "In diesen Ordnern findet der Server Spiele, und er liest dort nur. Sie müssen in {dir} liegen.",
         "link": "Quellen {arrow}",
-        "nameDesc": "Der Name deiner Quelle, als Referenz.",
-        "namePlaceholder": "Meine neue Quelle",
-        "percentage": "{number}%",
+        "missing": "Die Ordner von {0} Spielen fehlen | Der Ordner von {0} Spiel fehlt | Die Ordner von {0} Spielen fehlen",
+        "moveHelp": "Mit einem anderen Ordner bleiben die Spiele dieselben und werden dort unter ihren Ordnernamen gesucht.",
+        "nameInvalid": "Gib einen Namen mit höchstens 100 Zeichen ein.",
+        "newFolders": "Keine neuen Ordner | {0} neuer Ordner | {0} neue Ordner",
+        "noAnswer": "Das Laufwerk antwortet nicht.",
+        "none": "Es gibt noch keine Quellen.",
+        "notFound": "Der Ordner existiert nicht.",
+        "notReadable": "Der Server darf den Ordner nicht lesen. Er liest als UID {uid} und GID {gid}.",
+        "outside": "Der Ordner liegt nicht in {dir}, oder eine Verknüpfung führt zu ihm.",
+        "removeEmpty": "Zu dieser Quelle gehört kein Spiel. Der Ordner selbst bleibt unberührt.",
+        "removeGames": "Es verschwinden keine Spiele. | Ihr {0} Spiel verschwindet aus allen Listen. | Ihre {0} Spiele verschwinden aus allen Listen.",
+        "removeHelp": "Gelöscht wird nichts. Füge den Ordner {folder} wieder hinzu, und die Quelle ist mit ihren Spielen zurück.",
+        "removeMoved": "Sind die Spiele in einen anderen Ordner umgezogen? Dann ändere stattdessen die Quelle.",
+        "removeTitle": "\"{name}\" entfernen?",
+        "skipped": "{0} andere Einträge übersprungen | {0} anderer Eintrag übersprungen | {0} andere Einträge übersprungen",
         "sources": "Bibliotheksquellen",
-        "totalSpace": "Gesamtspeicherplatz",
-        "typeDesc": "Der Typ deiner Quelle. Ändert die erforderlichen Optionen.",
-        "utilizationPercentage": "Nutzungsgrad",
-        "working": "Funktioniert es?"
+        "state": "Zustand",
+        "usedByGame": "Dieser Ordner ist das Spiel \"{name}\" oder liegt darin.",
+        "usedByInnerSource": "Ein Spiel dieser Quelle läge dort, wo die Quelle \"{name}\" ist. Entferne zuerst diese Quelle.",
+        "usedByRemovedSource": "Dieser Ordner gehört zur entfernten Quelle \"{name}\". Füge ihn als neue Quelle hinzu, um sie zurückzuholen.",
+        "usedBySource": "Dieser Ordner gehört schon zur Quelle \"{name}\"."
       },
       "subheader": "Wenn du Ordner zu deinen Bibliotheksquellen hinzufügst, erkennt impluvium diese und fordert dich auf, sie zu importieren. Jedes Spiel muss importiert werden, bevor du eine Version importieren kannst.",
       "title": "Bibliotheken",

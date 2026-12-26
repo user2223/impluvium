@@ -16,10 +16,9 @@ const identityFiles = ['.impluvium-instance', 'instance.key'];
 const sentinel = 'impluvium backup smoke';
 // Turns a current database back into one of the schema before the newest migration.
 const newestMigration = {
-  version: 6,
-  undo: `ALTER TABLE invitations DROP COLUMN user_id, ADD COLUMN consumed_at timestamptz;
-    CREATE TABLE auth_throttles (key_hash bytea);
-    DELETE FROM _sqlx_migrations WHERE version = 6;`,
+  version: 7,
+  undo: `ALTER TABLE library_sources DROP CONSTRAINT library_sources_uq_root_path;
+    DELETE FROM _sqlx_migrations WHERE version = 7;`,
 };
 const tools = '/usr/lib/postgresql/18/bin';
 const libraryName = 'libpq.so.5';
