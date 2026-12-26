@@ -640,7 +640,9 @@ async fn serve_owned(
         data_directory: config.data_dir.clone(),
     };
     let games = GameService {
-        library: Arc::clone(&store) as _,
+        reader: Arc::clone(&store) as _,
+        sources: Arc::clone(&store) as _,
+        writer: Arc::clone(&store) as _,
         console: console.clone(),
     };
     let sources = SourceService {

@@ -19,6 +19,7 @@ const mutations = [
   ['shapes/LibraryFolderUse.ts', '| "game"', '| "game" | "other"', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2339: Property 'other' does not exist/],
   ['shapes/LibrarySourcePatch.ts', 'id: string,', 'sourceId: string,', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2353:.*'id' does not exist in type 'LibrarySourcePatch'/],
   ['shapes/LibraryGameAdd.ts', 'folder: string,', 'path: string,', /library-types\.ts/, /components\/SourceImport\.vue\(\d+,\d+\): error TS2322:/],
+  ['shapes/LibrarySort.ts', '"added"', '"day"', /library-types\.ts/, /pages\/admin\/library\/index\.vue\(\d+,\d+\): error TS2322:/],
   ['generated/routes.ts', '"PATCH /api/v1/admin/library/sources":', '"PATCH /api/v1/admin/library/sources/{id}":', /library-types\.ts/, /components\/Modal\/EditSource\.vue\(\d+,\d+\): error TS2345:.*PATCH \/api\/v1\/admin\/library\/sources/],
 ];
 

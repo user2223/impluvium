@@ -318,20 +318,20 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 142);
+        assert_eq!(registered.len(), 141);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            137
+            136
         );
-        assert_eq!(inventory.intersection(&registered).count(), 122);
-        assert_eq!(classified.len(), 60);
+        assert_eq!(inventory.intersection(&registered).count(), 121);
+        assert_eq!(classified.len(), 61);
         for (category, count) in [
             (Category::WebSocket, 4),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 21),
+            (Category::Removed, 22),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -411,7 +411,6 @@ mod tests {
                 ("POST", "/api/v1/admin/import/version"),
                 ("GET", "/api/v1/admin/import/version/preload"),
                 ("GET", "/api/v1/admin/library"),
-                ("GET", "/api/v1/admin/library/libraries"),
                 ("GET", "/api/v1/admin/library/sources"),
                 ("POST", "/api/v1/admin/library/sources"),
                 ("PATCH", "/api/v1/admin/library/sources"),

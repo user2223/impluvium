@@ -365,8 +365,6 @@
     "addGames": "All Games",
     "addToLib": "Add to Library",
     "admin": {
-      "detectedGame": "impluvium has detected you have new games to import.",
-      "detectedVersion": "impluvium has detected you have new versions of this game to import.",
       "fileExtSelector": {
         "add": "Add \"{0}\"",
         "noSelected": "No extensions selected."
@@ -419,7 +417,6 @@
       },
       "import": {
         "import": "Import",
-        "link": "Import {arrow}",
         "selectDir": "Please select a directory…",
         "selectPlatform": "Please select a platform…",
         "version": {
@@ -463,9 +460,6 @@
         "selectVersions": "Select a version",
         "title": "Select a launch option"
       },
-      "libraryHint": "No libraries configured.",
-      "libraryHintDocsLink": "What does this mean? {arrow}",
-      "massImportTool": "Mass Import Tool",
       "metadata": {
         "companies": {
           "action": "Manage {arrow}",
@@ -520,33 +514,27 @@
           "title": "Tags"
         }
       },
-      "metadataProvider": "Metadata provider",
       "nav": {
         "backPagination": "Previous",
-        "clearAllFilters": "Clear all",
-        "filterCount": "{0} filters",
-        "filterLabel": "Filters",
-        "filters": {
-          "metadata": {
-            "emptyDescription": "Empty description",
-            "featured": "Featured",
-            "noCarousel": "No images in carousel",
-            "title": "Metadata"
-          },
-          "version": {
-            "available": "Available to import",
-            "none": "No versions imported",
-            "title": "Versions"
-          }
-        },
-        "nextPagination": "Next",
-        "sortLabel": "Sort"
+        "nextPagination": "Next"
       },
-      "noGames": "No games imported",
       "offline": "impluvium couldn't access this game.",
       "offlineTitle": "Game offline",
       "openEditor": "Open in Editor {arrow}",
       "openStore": "Open in Store",
+      "overview": {
+        "added": "Added",
+        "allSources": "All sources",
+        "intro": "All games that were added, whether or not their folders are there right now.",
+        "newestFirst": "Newest first",
+        "none": "There are no games yet.",
+        "order": "Order",
+        "range": "{from}–{to} of {count}",
+        "removeHelp": "The game disappears from all lists. No file is touched, and nothing is deleted: add the folder {folder} again, and the game is back.",
+        "removeTitle": "Remove \"{name}\"?",
+        "search": "Search by name",
+        "source": "Source"
+      },
       "shortDesc": "Short Description",
       "sources": {
         "add": "Add source",
@@ -581,12 +569,9 @@
         "usedByRemovedSource": "This folder belongs to the removed source \"{name}\". To bring it back, add the folder as a new source.",
         "usedBySource": "This folder already belongs to the source \"{name}\"."
       },
-      "subheader": "As you add folders to your library sources, impluvium will detect it and prompt you to import it. Each game needs to be imported before you can import a version.",
-      "title": "Libraries",
       "version": {
         "description": "All versions imported for your game.",
         "noSetups": "No setups configured.",
-        "noVersions": "You have no versions of this game available.",
         "setupOnly": "Version configured as in setup-only mode.",
         "table": {
           "delta": "Update mode",

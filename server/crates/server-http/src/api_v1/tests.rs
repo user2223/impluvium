@@ -300,7 +300,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 136] = [
+const ROUTES: [(&str, &str, bool); 135] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -430,7 +430,6 @@ const ROUTES: [(&str, &str, bool); 136] = [
     ("POST", "/api/v1/admin/tags", false),
     ("DELETE", "/api/v1/admin/tags/{id}", false),
     ("GET", "/api/v1/admin/library", false),
-    ("GET", "/api/v1/admin/library/libraries", false),
     ("GET", "/api/v1/admin/library/sources", false),
     ("POST", "/api/v1/admin/library/sources", false),
     ("PATCH", "/api/v1/admin/library/sources", false),
@@ -441,7 +440,7 @@ const ROUTES: [(&str, &str, bool); 136] = [
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 41] = [
+const HANDLED: [(&str, &str); 42] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -483,6 +482,7 @@ const HANDLED: [(&str, &str); 41] = [
     ("GET", "/api/v1/admin/library/sources/{id}/folders"),
     ("POST", "/api/v1/admin/library/sources/{id}/games"),
     ("POST", "/api/v1/admin/game/{id}/archive"),
+    ("GET", "/api/v1/admin/library"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -1852,7 +1852,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("PATCH", "/api/v1/admin/company/{id}/game"),
         ("DELETE", "/api/v1/admin/company/{id}/game"),
         ("GET", "/api/v1/admin/library"),
-        ("GET", "/api/v1/admin/library/libraries"),
         ("GET", "/api/v1/admin/library/sources"),
         ("POST", "/api/v1/admin/library/sources"),
         ("PATCH", "/api/v1/admin/library/sources"),

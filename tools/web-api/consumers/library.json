@@ -2,11 +2,14 @@
   "area": "library",
   "consumers": [
     "server/components/Modal/EditSource.vue",
+    "server/components/Modal/RemoveGame.vue",
     "server/components/Modal/RemoveSource.vue",
     "server/components/SourceImport.vue",
+    "server/components/SourceNotice.vue",
     "server/components/SourceState.vue",
     "server/composables/library-sources.ts",
     "server/pages/admin/library/import.vue",
+    "server/pages/admin/library/index.vue",
     "server/pages/admin/library/sources/index.vue"
   ]
 }

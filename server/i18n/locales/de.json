@@ -307,8 +307,6 @@
     "addGames": "Alle Spiele",
     "addToLib": "Zur Bibliothek hinzufügen",
     "admin": {
-      "detectedGame": "impluvium hat erkannt, dass du ein neues Spiel importieren kannst.",
-      "detectedVersion": "impluvium hat erkannt, dass du eine neue Version dieses Spiels importieren kannst.",
       "folders": {
         "add": "Spiele hinzufügen | {0} Spiel hinzufügen | {0} Spiele hinzufügen",
         "added": "Keine Spiele hinzugefügt | {0} Spiel hinzugefügt | {0} Spiele hinzugefügt",
@@ -354,7 +352,6 @@
       "gameLibrary": "Spielebibliothek",
       "import": {
         "import": "Import",
-        "link": "Import {arrow}",
         "selectDir": "Bitte wähle ein Verzeichnis aus…",
         "selectPlatform": "Bitte wähle eine Plattform aus…",
         "version": {
@@ -383,8 +380,6 @@
           "version": "Wähle die Version für den Import aus"
         }
       },
-      "libraryHint": "Keine Bibliotheken konfiguriert.",
-      "libraryHintDocsLink": "Was bedeutet das? {arrow}",
       "metadata": {
         "companies": {
           "action": "Verwalte {arrow}",
@@ -441,12 +436,23 @@
           "title": "Tags"
         }
       },
-      "metadataProvider": "Metadatenanbieter",
-      "noGames": "Keine Spiele importiert",
       "offline": "impluvium konnte auf dieses Spiel nicht zugreifen.",
       "offlineTitle": "Spiel offline",
       "openEditor": "Im Editor öffnen {arrow}",
       "openStore": "Im Store öffnen",
+      "overview": {
+        "added": "Hinzugefügt",
+        "allSources": "Alle Quellen",
+        "intro": "Alle hinzugefügten Spiele, ob ihre Ordner gerade da sind oder nicht.",
+        "newestFirst": "Neueste zuerst",
+        "none": "Es gibt noch keine Spiele.",
+        "order": "Reihenfolge",
+        "range": "{from}–{to} von {count}",
+        "removeHelp": "Das Spiel verschwindet aus allen Listen. Keine Datei wird angerührt und nichts gelöscht: Füge den Ordner {folder} wieder hinzu, und das Spiel ist zurück.",
+        "removeTitle": "\"{name}\" entfernen?",
+        "search": "Nach Namen suchen",
+        "source": "Quelle"
+      },
       "shortDesc": "Kurzbeschreibung",
       "sources": {
         "add": "Quelle hinzufügen",
@@ -481,11 +487,8 @@
         "usedByRemovedSource": "Dieser Ordner gehört zur entfernten Quelle \"{name}\". Füge ihn als neue Quelle hinzu, um sie zurückzuholen.",
         "usedBySource": "Dieser Ordner gehört schon zur Quelle \"{name}\"."
       },
-      "subheader": "Wenn du Ordner zu deinen Bibliotheksquellen hinzufügst, erkennt impluvium diese und fordert dich auf, sie zu importieren. Jedes Spiel muss importiert werden, bevor du eine Version importieren kannst.",
-      "title": "Bibliotheken",
       "version": {
         "delta": "Upgrade Modus",
-        "noVersions": "Du hast keine verfügbare Version dieses Spiels.",
         "noVersionsAdded": "keine Versionen hinzugefügt"
       },
       "versionPriority": "Versions Priorität"

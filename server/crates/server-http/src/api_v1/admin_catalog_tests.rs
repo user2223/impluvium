@@ -18,7 +18,7 @@ type ExpectedAdmin = (
     bool,
 );
 
-const ADMIN_ROUTES: [ExpectedAdmin; 33] = [
+const ADMIN_ROUTES: [ExpectedAdmin; 32] = [
     (
         "GET",
         "/api/v1/admin/game/{id}",
@@ -271,16 +271,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 33] = [
     ),
     (
         "GET",
-        "/api/v1/admin/library/libraries",
-        "library:read",
-        None,
-        "none",
-        Some("AdminLibrariesResponse"),
-        "json",
-        true,
-    ),
-    (
-        "GET",
         "/api/v1/admin/library/sources",
         "library:sources:read",
         None,
@@ -432,10 +422,7 @@ fn admin_catalog_contracts_register_every_key() {
             })
             .collect();
         if path == "/api/v1/admin/library" {
-            assert_eq!(
-                query,
-                ["query", "skip", "limit", "sort", "order", "filters"]
-            );
+            assert_eq!(query, ["query", "source", "skip", "limit", "sort", "order"]);
             assert_eq!(contract.query_shape_name(), Some("AdminLibraryQuery"));
         } else {
             assert!(query.is_empty());

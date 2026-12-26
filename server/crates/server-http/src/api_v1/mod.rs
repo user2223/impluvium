@@ -151,7 +151,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_game::routes(games))
         .chain(admin_company::routes())
         .chain(admin_tags::routes())
-        .chain(admin_library::routes(sources))
+        .chain(admin_library::routes(sources, games))
         .chain(admin_depot::routes())
         .chain(admin_groups::routes())
         .chain(admin_import::routes())

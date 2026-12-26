@@ -215,8 +215,6 @@
     "addGames": "All Plunder",
     "addToLib": "Add to Yer Treasure Hoard",
     "admin": {
-      "detectedGame": "impluvium has found new plunder to import, argh!",
-      "detectedVersion": "impluvium has found new versions of this plunder to import, savvy!",
       "game": {
         "addAgeRating": "Add Rating",
         "addCarouselNoImages": "No images to add, ye dog.",
@@ -243,7 +241,6 @@
       "gameLibrary": "Game Treasure Hoard",
       "import": {
         "import": "Import, ye dog!",
-        "link": "Import {arrow}",
         "selectDir": "Pick a directory, ye landlubber…",
         "selectPlatform": "Pick a ship, ye scallywag…",
         "version": {
@@ -280,8 +277,6 @@
           }
         }
       },
-      "metadataProvider": "Charts Provider",
-      "noGames": "No plunder imported, savvy!",
       "openEditor": "Open in Editor {arrow}",
       "openStore": "Open in Store, argh!",
       "shortDesc": "Short Description",
@@ -289,11 +284,8 @@
         "link": "Sources {arrow}",
         "sources": "Treasure Hoard Sources"
       },
-      "subheader": "As ye add folders to yer treasure hoard sources, impluvium will find 'em and ask ye to import 'em. Each game needs to be imported before ye can import a version, savvy.",
-      "title": "Treasure Hoards",
       "version": {
         "delta": "Upgrade mode",
-        "noVersions": "Ye have no versions of this plunder available, ye dog!",
         "noVersionsAdded": "no versions added, argh!"
       },
       "versionPriority": "Version priority"

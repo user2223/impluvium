@@ -122,7 +122,6 @@ export interface RegistryRouteMap {
   "POST /api/v1/admin/import/version": Route<"POST", "/api/v1/admin/import/version", never, never, RequestBody<"json", S.AdminImportVersion>, Answer<200, "json", Exclude<S.AdminImportTask, undefined>>>;
   "GET /api/v1/admin/import/version/preload": Route<"GET", "/api/v1/admin/import/version/preload", never, S.AdminVersionPreloadQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminVersionPreload, undefined>>>;
   "GET /api/v1/admin/library": Route<"GET", "/api/v1/admin/library", never, S.AdminLibraryQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminLibraryResponse, undefined>>>;
-  "GET /api/v1/admin/library/libraries": Route<"GET", "/api/v1/admin/library/libraries", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminLibrariesResponse, undefined>>>;
   "GET /api/v1/admin/library/sources": Route<"GET", "/api/v1/admin/library/sources", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.LibrarySourceList, undefined>>>;
   "POST /api/v1/admin/library/sources": Route<"POST", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourceCreate>, Answer<200, "json", Exclude<S.LibrarySourceSaved, undefined>>>;
   "PATCH /api/v1/admin/library/sources": Route<"PATCH", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourcePatch>, Answer<200, "json", Exclude<S.LibrarySourceSaved, undefined>>>;
@@ -2035,6 +2034,13 @@ export const registryRoutes = {
         },
         {
           "codec": "scalar",
+          "name": "source",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
           "name": "skip",
           "representation": "string",
           "type": "string",
@@ -2060,67 +2066,9 @@ export const registryRoutes = {
           "representation": "string",
           "type": "string",
           "validation": "text"
-        },
-        {
-          "codec": "csv",
-          "name": "filters",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
         }
       ],
       "shape": "AdminLibraryQuery"
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/admin/library/libraries": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminLibrariesResponse",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/library/libraries",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "library:read"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
     },
     "request": {
       "codec": "none",

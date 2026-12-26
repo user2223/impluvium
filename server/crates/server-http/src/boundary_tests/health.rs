@@ -105,7 +105,6 @@ fn probes_are_public_and_listed_in_the_inventory() {
             ("POST", "/api/v1/admin/import/version"),
             ("GET", "/api/v1/admin/import/version/preload"),
             ("GET", "/api/v1/admin/library"),
-            ("GET", "/api/v1/admin/library/libraries"),
             ("GET", "/api/v1/admin/library/sources"),
             ("POST", "/api/v1/admin/library/sources"),
             ("PATCH", "/api/v1/admin/library/sources"),

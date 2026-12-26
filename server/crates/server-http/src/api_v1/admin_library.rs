@@ -1,49 +1,42 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! `/api/v1/admin/library`: the sources of the library, and what lies in their folders.
+//! `/api/v1/admin/library`: the games, the sources they come from, and what lies in their folders.
 //!
 //! Every route requires its scoped system right, so system tokens with that right are admitted as
-//! well. The list of sources never touches the disk. Each source is looked at with a request of
+//! well. The lists of games and sources never touch the disk. Each source is looked at with a request of
 //! its own, so one that does not answer holds up nobody else.
-//!
-//! Later list handlers search names case-insensitively and merge recognized comma-separated
-//! filters: version.none, metadata.featured, metadata.noCarousel, metadata.emptyDescription.
-//! Unknown filters are ignored. Default/newest sort by release, recent by import, name by name;
-//! defaults skip=0, limit=24 capped at 50, order=desc. Validate integer paging without fractional
-//! or negative coercion. Return results/count, exactly the loaded library and version/depot
-//! projections, and status either offline or { noVersions, unimportedVersions }.
-//! The libraries answer maps source ids to unimported paths, excluding active imports, and
-//! hasLibraries counts configured sources. No administration route applies age restrictions.
 
 use std::sync::Arc;
 
 use server_api_types::contracts::admin_library::{
-    AdminLibrariesResponse, AdminLibraryQuery, AdminLibraryResponse, LibraryFolder,
+    AdminLibraryEntry, AdminLibraryQuery, AdminLibraryResponse, LibraryFolder,
     LibraryFolderOutcome, LibraryFolderUse, LibraryGamesAdd, LibraryGamesAdded, LibraryMissingGame,
-    LibrarySource, LibrarySourceCreate, LibrarySourceFolders, LibrarySourceList,
+    LibrarySort, LibrarySource, LibrarySourceCreate, LibrarySourceFolders, LibrarySourceList,
     LibrarySourcePatch, LibrarySourceSaved, LibrarySourceState,
 };
+use server_api_types::enums::SortOrder;
 use server_api_types::{ErrorCode, FieldError};
-use server_domain::ports::library::LibrarySourceFields;
+use server_domain::ports::games::{GameQuery, Games};
+use server_domain::ports::library::{GameSort, LibrarySourceFields, ListWindow, SortDirection};
 use server_domain::ports::sources::{
     AddedGames, FolderOutcome, FolderProblem, ListedSource, Obstacle, SourceError, SourceState,
     Sources, WantedGame,
 };
 use server_domain::record_id::LibrarySourceId;
 
-use super::admin_auth::actor;
+use super::admin_auth::{actor, time};
 use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits};
 use crate::error::HttpError;
 use crate::registry::typed::{
     ClientAddress, Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
-    PathInput, QueryInput, bind, placeholder,
+    PathInput, QueryInput, bind,
 };
 use crate::registry::{Csrf, Method, ParamType, Route};
 
 crate::endpoint! {
     GetAdminLibrary {
-        state: (),
+        state: Arc<dyn Games>,
         params: Nothing,
         query: QueryInput<AdminLibraryQuery>,
         body: Nothing,
@@ -56,26 +49,7 @@ crate::endpoint! {
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: true,
-        query_fields: [scalar("query", ParamType::String), scalar("skip", ParamType::String), scalar("limit", ParamType::String), scalar("sort", ParamType::String), scalar("order", ParamType::String), csv("filters")],
-    }
-}
-
-crate::endpoint! {
-    GetAdminLibraryLibraries {
-        state: (),
-        params: Nothing,
-        query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<AdminLibrariesResponse>,
-        method: Method::Get,
-        path: "/api/v1/admin/library/libraries",
-        policy: admin_system("library:read"),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: true,
-        query_fields: [],
+        query_fields: [scalar("query", ParamType::String), scalar("source", ParamType::String), scalar("skip", ParamType::String), scalar("limit", ParamType::String), scalar("sort", ParamType::String), scalar("order", ParamType::String)],
     }
 }
 
@@ -245,6 +219,48 @@ fn saved(answer: Result<ListedSource, SourceError>) -> Result<LibrarySourceSaved
     }
 }
 
+async fn games(
+    context: Context<GetAdminLibrary>,
+    (): (),
+    query: AdminLibraryQuery,
+    (): (),
+) -> Result<JsonReply<AdminLibraryResponse>, HttpError> {
+    let invalid = || HttpError::new(ErrorCode::InvalidQuery);
+    let (skip, take) = query.window().map_err(|_| invalid())?;
+    let source = query
+        .source
+        .map(|id| LibrarySourceId::parse(&id).ok_or_else(invalid))
+        .transpose()?;
+    let page = context.state.list(GameQuery {
+        name: query.query.filter(|text| !text.is_empty()),
+        source,
+        sort: match query.sort {
+            None | Some(LibrarySort::Name) => GameSort::Name,
+            Some(LibrarySort::Added) => GameSort::Added,
+        },
+        direction: match query.order {
+            None | Some(SortOrder::Asc) => SortDirection::Ascending,
+            Some(SortOrder::Desc) => SortDirection::Descending,
+        },
+        window: ListWindow::new(skip, take),
+    });
+    let page = page
+        .await
+        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    let results = page.games.into_iter().map(|game| AdminLibraryEntry {
+        id: game.id.to_string(),
+        name: game.name,
+        source_id: game.source.to_string(),
+        source_name: game.source_name,
+        folder: game.folder,
+        added: time(game.added_at),
+    });
+    Ok(JsonReply(AdminLibraryResponse {
+        results: results.collect(),
+        count: number(page.total),
+    }))
+}
+
 async fn list(
     context: Context<GetAdminLibrarySources>,
     (): (),
@@ -379,11 +395,10 @@ async fn add_games(
     }
 }
 
-pub(super) fn routes(sources: &Arc<dyn Sources>) -> Vec<Route> {
+pub(super) fn routes(sources: &Arc<dyn Sources>, library: &Arc<dyn Games>) -> Vec<Route> {
     let state = || Arc::clone(sources);
     vec![
-        placeholder::<GetAdminLibrary>().expect("the route is valid"),
-        placeholder::<GetAdminLibraryLibraries>().expect("the route is valid"),
+        bind::<GetAdminLibrary>(Arc::clone(library), games).expect("the route is valid"),
         bind::<GetAdminLibrarySources>(state(), list).expect("the route is valid"),
         bind::<PostAdminLibrarySources>(state(), add).expect("the route is valid"),
         bind::<PatchAdminLibrarySources>(state(), change).expect("the route is valid"),

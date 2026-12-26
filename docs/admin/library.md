@@ -63,6 +63,9 @@ added again.
 
 A renamed folder appears as a new one, and its game as missing. Give the folder its old name again to keep the game.
 
+**Library** then lists all games. **Remove** hides a game and touches no file. Add its folder again to bring it back
+with everything that belongs to it.
+
 ## What the page says about a source
 
 | State | Meaning and remedy |

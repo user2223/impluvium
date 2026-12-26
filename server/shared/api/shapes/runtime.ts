@@ -8,8 +8,6 @@ import type { AuthProvider } from "./AuthProvider";
 import type { CompanyAction } from "./CompanyAction";
 import type { DepotManifestVersion } from "./DepotManifestVersion";
 import type { GameType } from "./GameType";
-import type { LibraryBackend } from "./LibraryBackend";
-import type { LibraryOffline } from "./LibraryOffline";
 import type { MetadataSource } from "./MetadataSource";
 import type { MfaMethod } from "./MfaMethod";
 import type { Platform } from "./Platform";
@@ -39,14 +37,6 @@ export type DepotManifestVersionExhaustive = Exhaustive<[DepotManifestVersion] e
 /** Every value of `GameType`, in the order of the server. */
 export const gameTypeValues = ["Game", "Emulator", "Dependency"] as const satisfies readonly GameType[];
 export type GameTypeExhaustive = Exhaustive<[GameType] extends [(typeof gameTypeValues)[number]] ? true : false>;
-
-/** Every value of `LibraryBackend`, in the order of the server. */
-export const libraryBackendValues = ["Filesystem", "FlatFilesystem"] as const satisfies readonly LibraryBackend[];
-export type LibraryBackendExhaustive = Exhaustive<[LibraryBackend] extends [(typeof libraryBackendValues)[number]] ? true : false>;
-
-/** Every value of `LibraryOffline`, in the order of the server. */
-export const libraryOfflineValues = ["offline"] as const satisfies readonly LibraryOffline[];
-export type LibraryOfflineExhaustive = Exhaustive<[LibraryOffline] extends [(typeof libraryOfflineValues)[number]] ? true : false>;
 
 /** Every value of `MetadataSource`, in the order of the server. */
 export const metadataSourceValues = ["Manual", "GiantBomb", "Steam", "PCGamingWiki", "IGDB", "Metacritic", "OpenCritic"] as const satisfies readonly MetadataSource[];

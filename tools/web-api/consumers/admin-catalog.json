@@ -14,7 +14,6 @@
     "server/components/Selector/Platform.vue",
     "server/pages/admin/library/[id]/import.vue",
     "server/pages/admin/library/[id]/index.vue",
-    "server/pages/admin/library/index.vue",
     "server/pages/admin/library/mass-import.vue",
     "server/pages/admin/metadata/companies/[id]/index.vue",
     "server/pages/admin/metadata/companies/index.vue",

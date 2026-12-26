@@ -181,7 +181,7 @@ import { throwAccountLoadError } from "~/utils/account-load-error";
 const navigation: Array<NavigationItem & { icon: Component }> = [
   {
     label: $t("header.admin.library"),
-    route: "/admin/library/sources",
+    route: "/admin/library",
     prefix: "/admin/library",
     icon: ServerStackIcon,
   },

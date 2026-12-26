@@ -13,7 +13,7 @@ function equalVariants(actual, expected) {
 
 test('every generated runtime array contains exactly its Rust-derived TypeScript enum variants', async () => {
   const arrays = Object.entries(runtime).filter(([name]) => name.endsWith('Values'));
-  assert.equal(arrays.length, 14);
+  assert.equal(arrays.length, 12);
   assert.ok(runtime.authProviderValues);
   assert.ok(runtime.mfaMethodValues);
   for (const [constant, values] of arrays) {

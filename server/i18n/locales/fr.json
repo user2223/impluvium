@@ -264,8 +264,6 @@
     "addGames": "Tous les jeux",
     "addToLib": "Ajouter à la bibliothèque",
     "admin": {
-      "detectedGame": "impluvium a détecté que vous avez des nouveaux jeux a importer.",
-      "detectedVersion": "impluvium a détecté que vous avez des nouvelles versions de ce jeu à importer.",
       "game": {
         "addAgeRating": "Ajouter une classification",
         "addCarouselNoImages": "Pas d'image a ajouter.",
@@ -293,7 +291,6 @@
       "gameLibrary": "Bibliothèque de jeux",
       "import": {
         "import": "Importer",
-        "link": "Imported {arrow}",
         "selectDir": "Merci de choisir un dossier…",
         "selectPlatform": "Merci de sélectionner une plateforme…",
         "version": {
@@ -322,8 +319,6 @@
           "version": "Sélectionner la version à importer"
         }
       },
-      "libraryHint": "Pas de bibliothèque configurée.",
-      "libraryHintDocsLink": "Qu'est-ce que cela veut dire ? {arrow}",
       "metadata": {
         "companies": {
           "action": "Gérer {arrow}",
@@ -380,8 +375,6 @@
           "title": "Tags"
         }
       },
-      "metadataProvider": "Fournisseur de données méta",
-      "noGames": "Pas de jeu importé",
       "offline": "impluvium n'a pas pu accéder à ce jeu.",
       "offlineTitle": "Jeu hors-ligne",
       "openEditor": "Ouvrir dans l'éditeur {arrow}",
@@ -391,11 +384,8 @@
         "link": "Sources {arrow}",
         "sources": "Sources de Bibliothèques"
       },
-      "subheader": "Lorsque que vous rajoutez des dossiers à vos sources de bibliothèques, impluvium le détectera et vous demandera de les importer. Chaque jeu a besoin d’être importé avant que vous puissiez importer une version.",
-      "title": "Bibliothèques",
       "version": {
         "delta": "Mode de mise à jour",
-        "noVersions": "Vous n'avez aucune version de ce jeu de disponible.",
         "noVersionsAdded": "pas de version ajoutée"
       },
       "versionPriority": "Priorité des versions"

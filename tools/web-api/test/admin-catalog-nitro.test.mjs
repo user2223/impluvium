@@ -313,30 +313,6 @@ test('admin game detail carries exact bytes, nullable client sizes and optional 
   });
 });
 
-test('the catalog list projects each library to its registry identity', async () => {
-  const library = { id: game.libraryId, name: 'Sample library', backend: 'Filesystem' };
-  const source = { ...library, working: true, options: { path: 'example' }, fsStats: { freeSpace: 2, totalSpace: 3 } };
-  const calls = [];
-  await serve([
-    ['get', '/api/v1/admin/library', 'library/index.get'],
-  ], {
-    deepmerge: require('deepmerge'),
-    '~/server/internal/db/database': { game: { count: async () => 1 } },
-    '~/server/internal/library': {
-      fetchGamesWithStatus: async (args) => {
-        calls.push(args);
-        return [{ game: { ...game, library: source, versions: [], unimportedGameVersions: [] }, status: 'offline' }];
-      },
-    },
-  }, async (fetch) => {
-    const list = await fetch('GET /api/v1/admin/library', { query: { skip: '3', limit: '4', sort: 'name', order: 'asc' } });
-    assert.deepEqual(calls, [{ skip: 3, take: 4, orderBy: { mName: 'asc' } }]);
-    assert.deepEqual(list.body, { results: [{
-      game: { ...gameWire, library, versions: [], unimportedGameVersions: [] }, status: 'offline',
-    }], count: 1 });
-  });
-});
-
 test('mass import filters absent and empty version lists before answering', async () => {
   const version = { type: 'local', name: 'next', identifier: 'next' };
   await serve([['get', '/api/v1/admin/import/massversion', 'import/massversion/index.get']], {
@@ -358,7 +334,6 @@ test('mass import filters absent and empty version lists before answering', asyn
 test('catalog Nitro projections match the registry DTOs in both directions', () => {
   const paths = [
     ['GET /api/v1/admin/game/{id}', 'game/[id]/index.get'],
-    ['GET /api/v1/admin/library', 'library/index.get'],
     ['GET /api/v1/admin/import/massversion', 'import/massversion/index.get'],
   ];
   const probe = join(root, 'server/server/admin-catalog-contract-probe.ts');

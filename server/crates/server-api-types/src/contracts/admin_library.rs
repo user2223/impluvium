@@ -3,43 +3,50 @@
 
 //! Library administration. Answers are no-store.
 
-use std::collections::BTreeMap;
-
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::admin_game::UnimportedVersion;
-use super::catalog::CatalogGame;
-use crate::enums::{LibraryBackend, LibraryOffline, SortOrder, StoreSort};
+use crate::Timestamp;
+use crate::enums::SortOrder;
 
-/// Query strings; defaults skip=0, limit=24 (cap 50), sort=default, order=desc.
+/// The order of the games.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LibrarySort {
+    /// By name.
+    Name,
+    /// By the day they were added.
+    Added,
+}
+
+/// Which games to list. All values are strings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminLibraryQuery {
-    /// Case-insensitive name search.
+    /// Text in the name, in any letter case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub query: Option<String>,
-    /// Nonnegative decimal offset.
+    /// The id of a source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub source: Option<String>,
+    /// The number of games to leave out, 0 without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub skip: Option<String>,
-    /// Nonnegative decimal page size; zero is allowed.
+    /// The number of games in the answer, 50 without it and at most.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub limit: Option<String>,
-    /// Default/newest use release date; recent uses import date.
+    /// By name without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub sort: Option<StoreSort>,
-    /// Sort direction.
+    pub sort: Option<LibrarySort>,
+    /// Ascending without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub order: Option<SortOrder>,
-    /// Comma-separated version.none, metadata.featured, metadata.noCarousel, metadata.emptyDescription; unknown filters are ignored.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub filters: Option<String>,
 }
 
 impl AdminLibraryQuery {
@@ -50,21 +57,37 @@ impl AdminLibraryQuery {
     /// A paging value is not an unsigned 32-bit decimal integer.
     pub fn window(&self) -> Result<(u32, u32), std::num::ParseIntError> {
         let skip = super::paging_integer(self.skip.as_deref().unwrap_or("0"))?;
-        let limit = super::paging_integer(self.limit.as_deref().unwrap_or("24"))?;
+        let limit = super::paging_integer(self.limit.as_deref().unwrap_or("50"))?;
         Ok((skip, limit.min(50)))
     }
 }
 
-/// The source identity exposed by the library list, without options or credentials.
+/// A game in the list of the administration. The answer does not look at the disk.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct LibrarySummary {
-    /// The source id.
+pub struct AdminLibraryEntry {
+    /// The game id.
     pub id: String,
-    /// The source name shown in the library UI.
+    /// The name of the game.
     pub name: String,
-    /// The backend.
-    pub backend: LibraryBackend,
+    /// The id of its source.
+    pub source_id: String,
+    /// The name of its source.
+    pub source_name: String,
+    /// The name of its folder in the source.
+    pub folder: String,
+    /// When it was added.
+    pub added: Timestamp,
+}
+
+/// One part of the list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct AdminLibraryResponse {
+    /// The games.
+    pub results: Vec<AdminLibraryEntry>,
+    /// The number of all games that match.
+    pub count: u32,
 }
 
 /// A folder in which the server finds games. The answer does not look at the disk.
@@ -257,88 +280,3 @@ pub enum LibraryGamesAdded {
     /// The source has another folder by now.
     SourceChanged,
 }
-
-/// Only the version path selected by the library list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryVersionPath {
-    /// The path, always present and nullable.
-    pub version_path: Option<String>,
-}
-
-/// Only the depot fields selected by the library list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryDepotVersion {
-    /// The depot version id.
-    pub id: String,
-    /// The version name.
-    pub version_name: String,
-}
-
-/// The scalar game and exactly the loaded library list relations.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminLibraryGame {
-    /// The scalar game, flattened.
-    #[serde(flatten)]
-    pub game: CatalogGame,
-    /// Only the source identity; options are exclusive to source routes.
-    pub library: LibrarySummary,
-    /// Selected version paths.
-    pub versions: Vec<LibraryVersionPath>,
-    /// Selected depot versions.
-    pub unimported_game_versions: Vec<LibraryDepotVersion>,
-}
-
-/// The status of a reachable library.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryOnlineStatus {
-    /// Whether no version is imported.
-    pub no_versions: bool,
-    /// Versions awaiting import.
-    pub unimported_versions: Vec<UnimportedVersion>,
-}
-
-/// A literal offline status or the online status object, without a wrapper tag.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(untagged)]
-pub enum AdminLibraryStatus {
-    /// The exact string offline.
-    Offline(LibraryOffline),
-    /// A reachable library.
-    Online(LibraryOnlineStatus),
-}
-
-/// One game and its computed status.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminLibraryEntry {
-    /// The loaded game.
-    pub game: AdminLibraryGame,
-    /// Offline or the status object.
-    pub status: AdminLibraryStatus,
-}
-
-/// Paged results and the total matching count.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminLibraryResponse {
-    /// The requested page.
-    pub results: Vec<AdminLibraryEntry>,
-    /// Total matches.
-    pub count: u32,
-}
-
-/// Paths awaiting import, keyed by library id.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminLibrariesResponse {
-    /// Unimported library paths excluding running imports.
-    pub unimported_games: BTreeMap<String, Vec<String>>,
-    /// Whether any sources are configured.
-    pub has_libraries: bool,
-}
-
-redacted_debug!(AdminLibrariesResponse, shown: [has_libraries], hidden: [unimported_games]);

@@ -5,6 +5,9 @@
 
 use std::collections::BTreeSet;
 
+use server_db::domain::ports::library::{
+    GameFilter, GameScope, GameSort, ListWindow, SortDirection,
+};
 use server_db::domain::ports::sources::{
     AddedGames, FolderOutcome, ListedSource, Obstacle, SavedSource, SourceStore, WantedGame,
 };
@@ -331,4 +334,41 @@ async fn a_large_collection_is_added_in_one_go() {
     );
     assert!(started.elapsed() < Duration::from_secs(5));
     assert_eq!(listed(&test).await, [row("Library", "/library", 3000)]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn games_are_listed_for_one_source() {
+    let test = with_relationships().await;
+    let disk = saved(add(&test, "Disk", "/disk").await);
+    let games = wanted(&["b", "a"]);
+    let added = test.db.add_games(disk.id, "/disk", &games);
+    added.await.expect("add games");
+    let scope = GameScope {
+        archived: Archived::Hidden,
+        restricted_for: None,
+    };
+    for (library_source, expected) in [
+        (None, vec!["Emulator", "Game", "Name of a", "Name of b"]),
+        (Some(disk.id), vec!["Name of a", "Name of b"]),
+        (Some(source(SOURCE)), vec!["Emulator", "Game"]),
+        (Some(source(UNKNOWN)), vec![]),
+    ] {
+        let filter = GameFilter {
+            library_source,
+            ..GameFilter::default()
+        };
+        let (sort, window) = (GameSort::Name, ListWindow::new(0, 50));
+        let list = test
+            .db
+            .games(scope, &filter, sort, SortDirection::Ascending, window);
+        let list = list.await.expect("list");
+        let names: Vec<_> = list
+            .games
+            .iter()
+            .map(|game| game.fields.name.as_str())
+            .collect();
+        assert_eq!(names, expected);
+        assert_eq!(list.total, expected.len() as u64);
+    }
 }

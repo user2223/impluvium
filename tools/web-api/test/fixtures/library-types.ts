@@ -30,6 +30,11 @@ const { body: list } = await fetch("GET /api/v1/admin/library/sources");
 export const places: string[] = [list.libraryDir, `${list.uid}:${list.gid}`];
 export const sources: LibrarySource[] = list.sources;
 
+const { body: games } = await fetch("GET /api/v1/admin/library", {
+  query: { query: "half", source: "source", skip: "50", limit: "50", sort: "added", order: "desc" },
+});
+export const names: string[] = games.results.map(({ name, sourceName }) => `${name} ${sourceName}`);
+
 const fields = { name: "Games", folder: "/library" };
 const { body: added } = await fetch("POST /api/v1/admin/library/sources", { body: fields });
 export const answer: string =
@@ -39,11 +44,11 @@ await fetch("PATCH /api/v1/admin/library/sources", { body: { id: "source", ...fi
 const params = { id: "source" };
 const { body: contents } = await fetch("GET /api/v1/admin/library/sources/{id}/folders", { params });
 export const found: string[] = contents.folders.map(({ folder, name }) => `${folder}: ${name}`);
-const { body: games } = await fetch("POST /api/v1/admin/library/sources/{id}/games", {
+const { body: created } = await fetch("POST /api/v1/admin/library/sources/{id}/games", {
   params,
   body: { folder: "/library", games: [{ folder: "Half_Life", name: "Half Life" }] },
 });
-export const outcomes: LibraryFolderOutcome[] = games.status === "added" ? games.outcomes : [];
+export const outcomes: LibraryFolderOutcome[] = created.status === "added" ? created.outcomes : [];
 await fetch("POST /api/v1/admin/game/{id}/archive", { params });
 const removed = await fetch("POST /api/v1/admin/library/sources/{id}/archive", { params });
 export const removedStatus: 204 = removed.status;

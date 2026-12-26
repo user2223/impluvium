@@ -150,11 +150,11 @@ fn admin_company_projections_and_relationship_requests_round_trip() {
 }
 
 #[test]
-fn admin_library_query_defaults_bounds_and_filters_match_the_list() {
+fn the_window_of_the_library_list_has_a_default_and_a_limit() {
     let empty: AdminLibraryQuery = round_trip(json!({}));
-    assert_eq!(empty.window(), Ok((0, 24)));
+    assert_eq!(empty.window(), Ok((0, 50)));
     let query: AdminLibraryQuery = round_trip(json!({ "query": "Game", "skip": "2", "limit": "80",
-        "sort": "name", "order": "asc", "filters": "version.none,metadata.featured" }));
+        "sort": "name", "order": "asc" }));
     assert_eq!(query.window(), Ok((2, 50)));
     let query: AdminLibraryQuery = round_trip(json!({ "limit": "0" }));
     assert_eq!(query.window(), Ok((0, 0)));
@@ -230,25 +230,15 @@ fn folders_become_games_and_each_has_an_outcome() {
 }
 
 #[test]
-fn admin_library_list_keeps_online_offline_and_loaded_relation_shapes() {
-    let mut loaded = game();
-    loaded["library"] = json!({ "id": "library", "name": "Library", "backend": "Filesystem" });
-    loaded["versions"] = json!([{ "versionPath": null }]);
-    loaded["unimportedGameVersions"] = json!([{ "id": "depot", "versionName": "release" }]);
-    for status in [
-        json!("offline"),
-        json!({ "noVersions": false,
-        "unimportedVersions": [{ "type": "depot", "name": "release", "identifier": "depot" }] }),
-    ] {
-        let value: AdminLibraryResponse =
-            round_trip(json!({ "results": [{ "game": loaded, "status": status }], "count": 1 }));
-        assert!(!format!("{value:?}").contains("secret-marker"));
+fn a_listed_game_names_its_source_and_its_folder() {
+    let _: AdminLibraryResponse = round_trip(json!({ "count": 1, "results": [{
+        "id": "game", "name": "Half Life", "sourceId": "library", "sourceName": "Library",
+        "folder": "Half_Life", "added": DATE
+    }] }));
+    for sort in ["name", "added"] {
+        let _: AdminLibraryQuery =
+            round_trip(json!({ "query": "half", "source": "library", "sort": sort }));
     }
-    assert!(serde_json::from_value::<AdminLibraryStatus>(json!("other")).is_err());
-    let value: AdminLibrariesResponse = round_trip(
-        json!({ "unimportedGames": { "library": ["private-path-marker"] }, "hasLibraries": true }),
-    );
-    assert!(!format!("{value:?}").contains("private-path-marker"));
 }
 
 #[test]
@@ -305,29 +295,4 @@ fn multipart_descriptors_export_fields_and_redact_file_bytes() {
     ] {
         assert!(crate::export::root_names().iter().any(|root| root == name));
     }
-}
-
-#[test]
-fn library_list_projection_excludes_source_options() {
-    let expected = json!({ "id": "library", "name": "Library", "backend": "Filesystem" });
-    let _: LibrarySummary = round_trip(expected.clone());
-    let mut loaded = game();
-    loaded["library"] = json!({ "id": "library", "name": "Library", "backend": "Filesystem",
-        "options": { "password": "secret-marker", "basePath": "private-path-marker" } });
-    loaded["versions"] = json!([]);
-    loaded["unimportedGameVersions"] = json!([]);
-    let answer: AdminLibraryResponse = serde_json::from_value(json!({
-        "results": [{ "game": loaded, "status": "offline" }], "count": 1,
-    }))
-    .unwrap();
-    let encoded = serde_json::to_value(answer).unwrap();
-    assert_eq!(encoded["results"][0]["game"]["library"], expected);
-    assert!(!encoded.to_string().contains("secret-marker"));
-    assert!(!encoded.to_string().contains("private-path-marker"));
-    assert!(!LibrarySummary::decl(&ts_rs::Config::new()).contains("options"));
-    assert!(
-        crate::export::root_names()
-            .iter()
-            .any(|name| name == "LibrarySummary")
-    );
 }

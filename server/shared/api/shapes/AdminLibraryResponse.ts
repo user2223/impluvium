@@ -7,14 +7,14 @@
 import type { AdminLibraryEntry } from "./AdminLibraryEntry";
 
 /**
- * Paged results and the total matching count.
+ * One part of the list.
  */
 export type AdminLibraryResponse = { 
 /**
- * The requested page.
+ * The games.
  */
 results: Array<AdminLibraryEntry>, 
 /**
- * Total matches.
+ * The number of all games that match.
  */
 count: number, };

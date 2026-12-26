@@ -254,8 +254,6 @@
     "addGames": "Wszystkie Gry",
     "addToLib": "Dodaj do Biblioteki",
     "admin": {
-      "detectedGame": "impluvium wykrył że masz nowe gry do zaimportowania.",
-      "detectedVersion": "impluvium wykrył że masz nowe wersje tej gry do zaimportowania.",
       "game": {
         "addAgeRating": "Dodaj kategorię",
         "addCarouselNoImages": "Brak obrazów do dodania.",
@@ -283,7 +281,6 @@
       "gameLibrary": "Biblioteka Gier",
       "import": {
         "import": "Importuj",
-        "link": "Importuj {arrow}",
         "selectDir": "Wybierz katalog…",
         "selectPlatform": "Wybierz platformę…",
         "version": {
@@ -310,8 +307,6 @@
           "version": "Wybierz wersję do zaimportowania"
         }
       },
-      "libraryHint": "Brak skonfigurowanych bibliotek.",
-      "libraryHintDocsLink": "Co to oznacza? {arrow}",
       "metadata": {
         "companies": {
           "action": "Zarządzaj {arrow}",
@@ -368,8 +363,6 @@
           "title": "Tagi"
         }
       },
-      "metadataProvider": "Dostawca Metadanych",
-      "noGames": "Brak zaimportowanych gier",
       "offline": "impluvium nie mógł uzyskać dostępu do tej gry.",
       "offlineTitle": "Gra Offline",
       "openEditor": "Otwórz w Edytorze {arrow}",
@@ -379,11 +372,8 @@
         "link": "Źródła {arrow}",
         "sources": "Źródła Biblioteki"
       },
-      "subheader": "Gdy dodasz foldery do źródeł biblioteki, impluvium je wykryje i poprosi o zaimportowanie. Każda gra musi zostać zaimportowana, zanim będzie można zaimportować jej wersję.",
-      "title": "Biblioteki",
       "version": {
         "delta": "Tryb uaktualnienia",
-        "noVersions": "Nie masz dostępnych wersji tej gry.",
         "noVersionsAdded": "nie dodano żadnych wersji"
       },
       "versionPriority": "Priorytet wersji"

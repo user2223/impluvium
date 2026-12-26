@@ -104,11 +104,6 @@ api_enums!(
         #[serde(rename = "import:check-integrity")]
         ImportCheckIntegrity,
     }
-    /// Library provider implementations.
-    LibraryBackend {
-        Filesystem,
-        FlatFilesystem,
-    }
     /// A company relationship to a game.
     CompanyAction {
         #[serde(rename = "developed")]
@@ -122,11 +117,6 @@ api_enums!(
         Local,
         #[serde(rename = "depot")]
         Depot,
-    }
-    /// The exact offline status literal.
-    LibraryOffline {
-        #[serde(rename = "offline")]
-        Offline,
     }
     /// The platform a game is built for.
     Platform {
@@ -235,7 +225,7 @@ pub(crate) mod tests {
     #[test]
     fn runtime_list_matches_the_enum() {
         let listed = runtime_enums();
-        assert_eq!(listed.len(), 14);
+        assert_eq!(listed.len(), 12);
         assert_eq!(
             listed.iter().map(|entry| entry.name).collect::<Vec<_>>(),
             [
@@ -243,10 +233,8 @@ pub(crate) mod tests {
                 "MfaMethod",
                 "DepotManifestVersion",
                 "TaskGroup",
-                "LibraryBackend",
                 "CompanyAction",
                 "UnimportedVersionKind",
-                "LibraryOffline",
                 "Platform",
                 "MetadataSource",
                 "GameType",

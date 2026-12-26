@@ -237,6 +237,7 @@ pub(super) async fn list(
                     SELECT 1 FROM versions v
                     WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL)
                 ))
+                AND ($17::text IS NULL OR g.library_source_id = $17::text::uuid)
         )
         SELECT count(*) AS "total!", ARRAY (
             SELECT id::text FROM matching
@@ -267,6 +268,7 @@ pub(super) async fn list(
         direction == SortDirection::Descending,
         i64::from(window.take()),
         i64::from(window.skip()),
+        filter.library_source.map(|source| source.to_string()),
     )
     .fetch_one(&mut *connection)
     .await

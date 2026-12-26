@@ -26,7 +26,6 @@
   "server/i18n/locales/pl.json": {"literal-name":2,"word":3},
   "server/i18n/locales/ru.json": {"literal-name":2},
   "server/layouts/admin.vue": {"word":1},
-  "server/pages/admin/library/index.vue": {"oss":1},
   "server/prisma/migrations/20260126230112_general_settings/migration.sql": {"word":1},
   "server/prisma/models/app.prisma": {"word":1},
   "server/server/internal/clients/README.md": {"word":1},

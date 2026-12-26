@@ -188,6 +188,7 @@ pub struct CompanyFilter {
 /// default matches every game.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GameFilter {
+    pub library_source: Option<LibrarySourceId>,
     pub kind: Option<GameKind>,
     /// At least one of these tags. An empty list matches nothing.
     pub tags: Option<Vec<TagId>>,

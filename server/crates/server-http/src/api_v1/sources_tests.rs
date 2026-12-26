@@ -9,8 +9,8 @@ use super::*;
 use serde_json::{Value, json};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::Actor;
-use server_domain::ports::games::Games;
-use server_domain::ports::library::LibrarySourceFields;
+use server_domain::ports::games::{GamePage, GameQuery, Games, ListedGame};
+use server_domain::ports::library::{GameSort, LibrarySourceFields, ListWindow, SortDirection};
 use server_domain::ports::sources::{
     AddedGames, FolderOutcome, FolderProblem, FreeFolder, KnownFolder, LibraryPlace, ListedSource,
     Obstacle, SourceContents, SourceError, SourceState, Sources, WantedGame,
@@ -346,6 +346,7 @@ fn sources_are_for_administrators_only() {
     let app = app(&sources);
     for (method, path) in [
         ("GET", PATH.to_owned()),
+        ("GET", "/api/v1/admin/library".to_owned()),
         ("POST", PATH.to_owned()),
         ("PATCH", PATH.to_owned()),
         ("POST", format!("{PATH}/{SOURCE}/archive")),
@@ -420,12 +421,36 @@ fn folders_become_games_and_each_has_an_outcome() {
     }
 }
 
-/// Knows one game.
+/// Knows one game and remembers what was asked.
+#[derive(Default)]
 struct OneGame {
     away: bool,
+    asked: Mutex<Vec<GameQuery>>,
 }
 
 impl Games for OneGame {
+    fn list(&self, query: GameQuery) -> BoxFuture<'_, Result<GamePage, StoreError>> {
+        self.asked.lock().unwrap().push(query);
+        let game = ListedGame {
+            id: GameId::parse(GAME).unwrap(),
+            name: "Half Life".into(),
+            source: LibrarySourceId::parse(SOURCE).unwrap(),
+            source_name: "Games".into(),
+            folder: "Half_Life".into(),
+            added_at: 1_767_225_600_123_456,
+        };
+        let page = GamePage {
+            games: vec![game],
+            total: 230,
+        };
+        let answer = if self.away {
+            Err(StoreError::Unavailable)
+        } else {
+            Ok(page)
+        };
+        Box::pin(async move { answer })
+    }
+
     fn remove(&self, id: GameId, _: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {
         let answer = if self.away {
             Err(StoreError::Unavailable)
@@ -436,19 +461,80 @@ impl Games for OneGame {
     }
 }
 
+fn with_games(games: &Arc<OneGame>) -> Router {
+    let context = SecurityContext::new(
+        ExternalOrigin::new(Scheme::Https, "app.example.test", None).unwrap(),
+        TrustedProxies::default(),
+        Arc::new(table()),
+    );
+    let registry = built_with(&Services {
+        games: Arc::clone(games) as Arc<dyn Games>,
+        ..Services::default()
+    });
+    build_with(registry, context, &AppOptions::default()).into_router()
+}
+
+#[test]
+fn games_are_listed_by_name_or_by_day_and_only_from_one_source_if_wanted() {
+    let games = Arc::new(OneGame::default());
+    let app = with_games(&games);
+    let read = |query: &str| {
+        let path = format!("/api/v1/admin/library{query}");
+        call(&app, "GET", &path, Some(cookie("admin")))
+    };
+    assert_eq!(
+        parsed(&read("")),
+        json!({ "count": 230, "results": [{
+            "id": GAME, "name": "Half Life", "sourceId": SOURCE, "sourceName": "Games",
+            "folder": "Half_Life", "added": "2026-01-01T00:00:00.123Z"
+        }] })
+    );
+    let all = format!("?query=half%20l&source={SOURCE}&skip=50&limit=20&sort=added&order=desc");
+    assert_eq!(read(&all).status, StatusCode::OK);
+    assert_eq!(read("?query=&limit=1000").status, StatusCode::OK);
+    let plain = GameQuery {
+        name: None,
+        source: None,
+        sort: GameSort::Name,
+        direction: SortDirection::Ascending,
+        window: ListWindow::new(0, 50),
+    };
+    let wanted = GameQuery {
+        name: Some("half l".into()),
+        source: LibrarySourceId::parse(SOURCE),
+        sort: GameSort::Added,
+        direction: SortDirection::Descending,
+        window: ListWindow::new(50, 20),
+    };
+    assert_eq!(
+        games.asked.lock().unwrap().split_off(0),
+        [plain.clone(), wanted, plain]
+    );
+    for query in [
+        "?source=no-id",
+        "?skip=-1",
+        "?limit=ten",
+        "?sort=size",
+        "?order=up",
+    ] {
+        assert_eq!(read(query).code(), "invalid_query", "{query}");
+    }
+    assert!(games.asked.lock().unwrap().is_empty());
+    let away = with_games(&Arc::new(OneGame {
+        away: true,
+        ..OneGame::default()
+    }));
+    let reply = call(&away, "GET", "/api/v1/admin/library", Some(cookie("admin")));
+    assert_eq!(reply.code(), "not_ready");
+}
+
 #[test]
 fn a_game_is_removed_without_an_answer() {
     let remove = |away, id: &str| {
-        let context = SecurityContext::new(
-            ExternalOrigin::new(Scheme::Https, "app.example.test", None).unwrap(),
-            TrustedProxies::default(),
-            Arc::new(table()),
-        );
-        let registry = built_with(&Services {
-            games: Arc::new(OneGame { away }),
-            ..Services::default()
-        });
-        let app = build_with(registry, context, &AppOptions::default()).into_router();
+        let app = with_games(&Arc::new(OneGame {
+            away,
+            ..OneGame::default()
+        }));
         let path = format!("/api/v1/admin/game/{id}/archive");
         call(&app, "POST", &path, Some(cookie("admin")))
             .status
