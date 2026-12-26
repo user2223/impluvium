@@ -12,6 +12,7 @@ use server_api_types::contracts::server::{
 use server_domain::ports::accounts::{
     Accounts, NewAccount, SetupAttempt, SetupError, TypedPassword,
 };
+use server_domain::ports::instance::{Instance, InstanceSettings};
 
 use super::{JSON_BODY_LIMIT, account_right, invalid_fields, limits, public};
 use crate::error::HttpError;
@@ -29,11 +30,9 @@ const GIT_REF: &str = match option_env!("IMPLUVIUM_GIT_REF") {
     None => "unknown",
 };
 
-type State = Arc<dyn Accounts>;
-
 crate::endpoint! {
     GetServer {
-        state: State,
+        state: Arc<dyn Instance>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -56,11 +55,8 @@ async fn get_server(
     (): (),
     (): (),
 ) -> Result<JsonReply<ServerInfo>, HttpError> {
-    let server = context
-        .state
-        .instance_settings()
-        .await
-        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    let server = context.state.settings().await;
+    let server = server.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
     Ok(JsonReply(ServerInfo {
         app_name: "impluvium".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
@@ -73,7 +69,7 @@ async fn get_server(
 
 crate::endpoint! {
     GetSettings {
-        state: State,
+        state: Arc<dyn Instance>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -90,18 +86,9 @@ crate::endpoint! {
     }
 }
 
-async fn get_settings(
-    context: Context<GetSettings>,
-    (): (),
-    (): (),
-    (): (),
-) -> Result<JsonReply<ServerSettings>, HttpError> {
-    let settings = context
-        .state
-        .instance_settings()
-        .await
-        .map_err(|_| HttpError::new(ErrorCode::NotReady))?;
-    Ok(JsonReply(ServerSettings {
+/// The settings as every signed-in caller sees them.
+pub(super) fn shown(settings: InstanceSettings) -> ServerSettings {
+    ServerSettings {
         general_settings: GeneralSettings {
             server_name: settings.name,
             m_logo_object_id: settings.logo.map(|logo| logo.to_string()),
@@ -109,12 +96,23 @@ async fn get_settings(
         store: StoreSettings {
             show_game_panel_text_decoration: settings.show_game_panel_text_decoration,
         },
-    }))
+    }
+}
+
+async fn get_settings(
+    context: Context<GetSettings>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<ServerSettings>, HttpError> {
+    let settings = context.state.settings().await;
+    let settings = settings.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(shown(settings)))
 }
 
 crate::endpoint! {
     PostSetup {
-        state: State,
+        state: Arc<dyn Accounts>,
         params: Nothing,
         query: Nothing,
         body: JsonBody<SetupRequest>,
@@ -159,11 +157,11 @@ async fn set_up(
     }
 }
 
-pub(super) fn routes(accounts: &State) -> Vec<Route> {
-    let info = bind::<GetServer>(Arc::clone(accounts), get_server);
+pub(super) fn routes(accounts: &Arc<dyn Accounts>, instance: &Arc<dyn Instance>) -> Vec<Route> {
+    let info = bind::<GetServer>(Arc::clone(instance), get_server);
     // Needs the right `settings:read`: users, administrators and the store window of the desktop
     // client hold it; a token needs it explicitly.
-    let settings = bind::<GetSettings>(Arc::clone(accounts), get_settings);
+    let settings = bind::<GetSettings>(Arc::clone(instance), get_settings);
     let setup = bind::<PostSetup>(Arc::clone(accounts), set_up);
     [info, settings, setup]
         .into_iter()

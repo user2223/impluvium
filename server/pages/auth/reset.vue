@@ -7,7 +7,7 @@
       class="flex flex-1 flex-col justify-center px-4 py-12 sm:px-6 lg:flex-none lg:px-20 xl:px-24"
     >
       <div class="mx-auto w-full max-w-sm lg:w-96">
-        <ApplicationLogo class="h-10 w-auto" />
+        <DropWordmark />
         <h1
           class="mt-8 text-2xl font-bold font-display leading-9 tracking-tight text-zinc-100"
         >

@@ -94,8 +94,8 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
     assert_eq!(lookup["head"], true);
     assert_eq!(lookup["query"]["shape"], "PairingCodeQuery");
     let upload = metadata("POST", "/api/v1/admin/settings/logo");
-    assert_eq!(upload["request"]["codec"], "multipart");
-    assert_eq!(upload["request"]["shape"], "AdminSettingsLogoForm");
+    assert_eq!(upload["request"]["codec"], "binary");
+    assert_eq!(upload["request"]["shape"], "BinaryUpload");
     let object = metadata("GET", "/api/v1/object/{id}");
     assert_eq!(object["head"], true);
     assert_eq!(object["answers"][0]["kind"], "binary");

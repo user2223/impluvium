@@ -135,8 +135,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/search/game": Route<"GET", "/api/v1/admin/search/game", never, S.AdminGameSearchQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminGameSearchResults, undefined>>>;
   "GET /api/v1/admin/services": Route<"GET", "/api/v1/admin/services", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminServices, undefined>>>;
   "PATCH /api/v1/admin/settings": Route<"PATCH", "/api/v1/admin/settings", never, never, RequestBody<"json", S.AdminSettingsPatch>, Answer<200, "json", Exclude<S.ServerSettings, undefined>>>;
-  "GET /api/v1/admin/settings/dummy-data": Route<"GET", "/api/v1/admin/settings/dummy-data", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminSettingsDummyData, undefined>>>;
-  "POST /api/v1/admin/settings/logo": Route<"POST", "/api/v1/admin/settings/logo", never, never, RequestBody<"multipart", S.AdminSettingsLogoForm>, Answer<200, "json", Exclude<S.AdminSettingsLogo, undefined>>>;
+  "POST /api/v1/admin/settings/logo": Route<"POST", "/api/v1/admin/settings/logo", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.AdminSettingsLogo, undefined>>>;
   "GET /api/v1/admin/tags": Route<"GET", "/api/v1/admin/tags", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CatalogTags, undefined>>>;
   "POST /api/v1/admin/tags": Route<"POST", "/api/v1/admin/tags", never, never, RequestBody<"json", S.AdminTagCreate>, Answer<200, "json", Exclude<S.CatalogTag, undefined>>>;
   "DELETE /api/v1/admin/tags/{id}": Route<"DELETE", "/api/v1/admin/tags/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
@@ -193,8 +192,6 @@ export interface RegistryRouteMap {
   "DELETE /api/v1/notifications/{id}": Route<"DELETE", "/api/v1/notifications/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "POST /api/v1/notifications/{id}/read": Route<"POST", "/api/v1/notifications/{id}/read", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.Notification, undefined>>>;
   "GET /api/v1/object/{id}": Route<"GET", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "binary", Exclude<S.ObjectDownload, undefined>> | Answer<304, "empty", never>>;
-  "POST /api/v1/object/{id}": Route<"POST", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.ObjectMutation, undefined>>>;
-  "DELETE /api/v1/object/{id}": Route<"DELETE", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ObjectMutation, undefined>>>;
   "GET /api/v1/screenshots": Route<"GET", "/api/v1/screenshots", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ScreenshotList, undefined>>>;
   "GET /api/v1/screenshots/game/{id}": Route<"GET", "/api/v1/screenshots/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ScreenshotList, undefined>>>;
   "POST /api/v1/screenshots/game/{id}": Route<"POST", "/api/v1/screenshots/game/{id}", { "id": string }, never, RequestBody<"binary", S.BinaryUpload>, Answer<204, "empty", never>>;
@@ -1031,64 +1028,6 @@ export const registryRoutes = {
       "mfa": "not_required",
       "rights": [
         "notifications:delete"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "DELETE /api/v1/object/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "ObjectMutation",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "DELETE",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/object/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "object:delete"
       ],
       "session": "account"
     },
@@ -2661,57 +2600,6 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
-  "GET /api/v1/admin/settings/dummy-data": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminSettingsDummyData",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/settings/dummy-data",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "settings:read"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
   "GET /api/v1/admin/tags": {
     "answers": [
       {
@@ -4041,7 +3929,7 @@ export const registryRoutes = {
     "path": "/api/v1/object/{id}",
     "policy": {
       "access": "public",
-      "reason": "object access is checked against stored permissions, including anonymous grants, by the handler"
+      "reason": "the sign-in page shows the logo; the handler checks the right for every other picture"
     },
     "query": {
       "codec": "url-encoded",
@@ -6398,7 +6286,7 @@ export const registryRoutes = {
     },
     "head": false,
     "limits": {
-      "max_body_bytes": 33554432,
+      "max_body_bytes": 10485760,
       "timeout_ms": 10000
     },
     "method": "POST",
@@ -6420,9 +6308,9 @@ export const registryRoutes = {
       "shape": null
     },
     "request": {
-      "codec": "multipart",
+      "codec": "binary",
       "headers": [],
-      "shape": "AdminSettingsLogoForm"
+      "shape": "BinaryUpload"
     },
     "session_cookie": null
   },
@@ -7734,64 +7622,6 @@ export const registryRoutes = {
       "codec": "none",
       "headers": [],
       "shape": null
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/object/{id}": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "ObjectMutation",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 33554432,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/object/{id}",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "object:update"
-      ],
-      "session": "account"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "binary",
-      "headers": [],
-      "shape": "BinaryUpload"
     },
     "session_cookie": null
   },

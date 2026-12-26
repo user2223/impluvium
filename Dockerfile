@@ -147,6 +147,8 @@ FROM ${RUST_BUILD_IMAGE} AS rust-build
 ENV RUSTUP_TOOLCHAIN=1.99.1
 WORKDIR /build
 COPY . .
+## The server names its revision in `GET /api/v1`, which the footer shows.
+ARG IMPLUVIUM_GIT_REF
 RUN SQLX_OFFLINE=true cargo build --release --locked -p server-bin --bin impluvium-server
 
 FROM ${IMPLUVIUM_DEBIAN_BASE_IMAGE} AS rust-runtime

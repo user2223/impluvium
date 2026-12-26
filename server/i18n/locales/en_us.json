@@ -363,7 +363,6 @@
       "overview": "Home",
       "settings": {
         "general": "General Settings",
-        "store": "Store",
         "title": "Settings",
         "tokens": "API tokens"
       },
@@ -698,18 +697,16 @@
         "customLogo": "Custom logo",
         "defaultLogo": "Default logo",
         "logo": "Logo",
+        "logoDescription": "JPEG, PNG or WebP with at most 10 MB. Everybody who opens the sign-in page sees it.",
         "serverName": "Server name",
-        "serverNameDescription": "The name of the server",
-        "serverNamePlaceholder": "My impluvium Instance",
+        "serverNamePlaceholder": "My games",
         "title": "General settings",
         "uploadLogo": "Upload logo"
       },
       "store": {
         "dropGameAltPlaceholder": "Example Game icon",
         "dropGameDescriptionPlaceholder": "This is an example game. It will be replaced if you import a game.",
-        "dropGameNamePlaceholder": "Example Game",
-        "showGamePanelTextDecoration": "Show title and description on game tiles (default: on)",
-        "title": "Store"
+        "dropGameNamePlaceholder": "Example Game"
       },
       "title": "Settings"
     }
@@ -791,6 +788,7 @@
   "type": "Type",
   "upload": "Upload",
   "uploadFile": "Upload file",
+  "uploadTooLarge": "This picture is too large. It can have at most 10 MB.",
   "user": {
     "editProfile": "Edit profile",
     "noActivity": "No recent activity",

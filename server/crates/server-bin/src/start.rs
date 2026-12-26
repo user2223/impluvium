@@ -49,8 +49,10 @@ use server_db::{
 };
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::{Accounts, Actor};
+use server_domain::ports::instance::Instance;
 use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
+use server_domain::ports::objects::ObjectStore;
 use server_domain::record_id::UserId;
 use server_http::api_v1::events::Events;
 use server_http::auth::{ExternalOrigin, OriginError, Scheme as OriginScheme, SecurityContext};
@@ -67,6 +69,7 @@ use crate::config::{
 };
 use crate::data_dir::{self, DataDirError, DataDirectory};
 use crate::emoji;
+use crate::instance::InstanceService;
 use crate::instance_keys::FileKeys;
 use crate::jobs::Jobs;
 use crate::logging::{self, JsonLogger, Level};
@@ -549,9 +552,10 @@ async fn run_owned(
         }
     };
     let events = Arc::<Events>::default();
+    let objects = Arc::new(FileObjectStore::new(database.clone(), &config.data_dir));
     let jobs = Jobs::new(
         Arc::new(database.clone()),
-        Arc::new(FileObjectStore::new(database.clone(), &config.data_dir)),
+        Arc::clone(&objects) as _,
         Arc::new(database.clone()),
         Arc::clone(&events),
         console.clone(),
@@ -559,6 +563,7 @@ async fn run_owned(
     let services = Services {
         jobs,
         events,
+        objects,
         database: database.clone(),
     };
     let exit = serve_owned(config, spa, emoji, console, &owner, readiness, &services).await;
@@ -577,6 +582,7 @@ async fn run_owned(
 struct Services {
     jobs: Arc<Jobs>,
     events: Arc<Events>,
+    objects: Arc<FileObjectStore>,
     database: Database,
 }
 
@@ -592,6 +598,7 @@ async fn serve_owned(
     let Services {
         jobs,
         events,
+        objects,
         database,
     } = services;
     let (Ok(origin), Ok(proxies)) = (
@@ -603,6 +610,13 @@ async fn serve_owned(
     };
     let store = Arc::new(database.clone());
     let external = origin.as_str().to_owned();
+    let objects = Arc::clone(objects) as Arc<dyn ObjectStore>;
+    let instance = InstanceService::new(
+        Arc::clone(&store),
+        Arc::clone(&objects),
+        external.clone(),
+        console.clone(),
+    );
     let accounts = match AccountService::open(store, external, console.clone()).await {
         Ok(accounts) => Arc::new(accounts),
         Err(error) => {
@@ -624,6 +638,8 @@ async fn serve_owned(
                 invitations: Arc::clone(&accounts) as Arc<dyn Invitations>,
                 jobs: Arc::clone(jobs) as Arc<dyn JobControl>,
                 events: Arc::clone(events),
+                instance: Arc::new(instance) as Arc<dyn Instance>,
+                objects,
             },
         ),
         SecurityContext::new(

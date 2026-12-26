@@ -107,7 +107,8 @@ const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/passw
   'POST /api/v1/admin/users/{id}/purge']);
 
 /** Routes that the Rust server answers in another form than the inherited handler. */
-const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation']);
+const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation',
+  'POST /api/v1/admin/settings/logo']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
@@ -147,6 +148,9 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
     }
     const reason = route.path.startsWith('/auth/') ? 'Browser navigation outside the fetch registry.'
       : key === 'HEAD /api/v1/object/{id}' ? 'HEAD is covered by the object GET contract.'
+        : route.path === '/api/v1/object/{id}' ? 'The registry has a route for each kind of picture, and unused objects are cleaned up.'
+        : key === 'POST /api/v1/admin/settings/logo' ? 'The registry takes the picture as the whole body.'
+        : route.path === '/api/v1/admin/settings/dummy-data' ? 'Only the page for the store settings used it, which comes back with the store.'
         : route.path === '/api/v1/task' ? 'The registry follows tasks over HTTP.'
         : route.path === '/api/v1/admin/users/{id}' ? 'The registry disables an account first and deletes it after a preview.'
         : changedRoutes.has(key) || route.path === '/api/v1/auth/signup/simple' ? 'The registry keeps the secret of an invitation out of lists and addresses.'

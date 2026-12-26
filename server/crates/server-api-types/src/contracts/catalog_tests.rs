@@ -11,7 +11,7 @@ use super::collection::{
     Collection, CollectionCreate, CollectionDeleted, CollectionEntry, CollectionGameId,
     CollectionList, CollectionParams, DefaultCollection,
 };
-use super::object::{BinaryUpload, ObjectDownload, ObjectMutation, ObjectParams, ObjectReference};
+use super::object::{BinaryUpload, ObjectDownload, ObjectParams, ObjectReference};
 use super::screenshot::{Screenshot, ScreenshotList, ScreenshotParams};
 use super::store::{FeaturedGames, StoreQuery, StoreResponse};
 use super::tests::round_trip;
@@ -172,9 +172,6 @@ fn collection_write_bodies_and_results_round_trip() {
     assert!(serde_json::from_value::<CollectionGameId>(json!({})).is_err());
     assert!(serde_json::from_value::<CollectionGameId>(json!({ "id": 1 })).is_err());
     let _: CollectionDeleted = round_trip(json!({ "success": true }));
-    for success in [false, true] {
-        let _: ObjectMutation = round_trip(json!({ "success": success }));
-    }
     let _: super::EmptyObject = round_trip(json!({}));
 }
 

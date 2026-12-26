@@ -9,7 +9,6 @@ use super::admin_import::*;
 use super::admin_settings::*;
 use super::admin_system::*;
 use super::admin_tasks::*;
-use super::catalog_tests::game;
 use super::tests::round_trip;
 use crate::TS;
 
@@ -243,20 +242,15 @@ fn settings_sections_are_optional_but_the_logo_is_required_and_nullable() {
     let _: AdminSettingsPatch = round_trip(json!({}));
     for logo in [Value::Null, json!("logo")] {
         let _: AdminSettingsPatch = round_trip(
-            json!({ "generalSettings": { "serverName": "Server", "mLogoObjectId": logo },
-            "store": { "showGamePanelTextDecoration": false } }),
+            json!({ "generalSettings": { "serverName": "Server", "mLogoObjectId": logo } }),
         );
     }
     for invalid in [
-        json!({ "store": null }),
         json!({ "generalSettings": null }),
         json!({ "generalSettings": { "serverName": "Server" } }),
-        json!({ "store": {} }),
     ] {
         assert!(serde_json::from_value::<AdminSettingsPatch>(invalid).is_err());
     }
-    let _: AdminSettingsDummyData = round_trip(json!({ "game": null }));
-    let _: AdminSettingsDummyData = round_trip(json!({ "game": game() }));
     let _: AdminSettingsLogo = round_trip(json!({ "id": "logo" }));
 }
 
@@ -319,20 +313,13 @@ fn task_history_redacts_nullable_json_and_uses_distinct_start_answers() {
 }
 
 #[test]
-fn logo_multipart_descriptor_redacts_bytes_and_new_dtos_are_export_roots() {
-    let form = AdminSettingsLogoForm {
-        files: vec![super::admin_game::AdminUploadFile {
-            name: Some("arbitrary".into()),
-            filename: "logo.png".into(),
-            content: super::object::BinaryUpload {
-                bytes: b"secret-marker".to_vec(),
-            },
-        }],
+fn an_uploaded_picture_is_redacted_and_new_dtos_are_export_roots() {
+    let picture = super::object::BinaryUpload {
+        bytes: b"secret-marker".to_vec(),
     };
-    assert!(format!("{form:?}").contains("[redacted]"));
-    assert!(!format!("{form:?}").contains("secret-marker"));
+    assert!(format!("{picture:?}").contains("[redacted]"));
+    assert!(!format!("{picture:?}").contains("secret-marker"));
     let config = ts_rs::Config::new();
-    assert!(AdminSettingsLogoForm::decl(&config).contains("files:"));
     assert!(AdminSettingsPatch::decl(&config).contains("generalSettings?: GeneralSettings"));
     assert!(AdminImportVersion::decl(&config).contains("onlySetup?: boolean"));
     let guesses = AdminVersionGuess::decl(&config);
@@ -346,7 +333,7 @@ fn logo_multipart_descriptor_redacts_bytes_and_new_dtos_are_export_roots() {
         "AdminGroupMembers",
         "AdminImportGame",
         "AdminVersionPreload",
-        "AdminSettingsLogoForm",
+        "AdminSettingsLogo",
         "AdminHome",
         "AdminServices",
         "AdminTasks",

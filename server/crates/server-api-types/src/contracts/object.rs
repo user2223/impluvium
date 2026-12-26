@@ -47,7 +47,7 @@ impl ObjectParams {
     }
 }
 
-/// Raw bytes accepted by both upload routes, never a multipart form or JSON document.
+/// The bytes of a picture, never a multipart form or a JSON document.
 #[derive(Clone, PartialEq, Eq, TS)]
 #[ts(type = "Blob | ArrayBuffer | Uint8Array<ArrayBuffer>")]
 pub struct BinaryUpload {
@@ -62,11 +62,3 @@ redacted_debug!(BinaryUpload, shown: [], hidden: [bytes]);
 #[derive(Debug, Clone, PartialEq, Eq, TS)]
 #[ts(type = "Blob | undefined")]
 pub struct ObjectDownload;
-
-/// The result of an object write or delete, including denied/missing objects.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct ObjectMutation {
-    /// Whether the operation succeeded under the stored object permissions.
-    pub success: bool,
-}

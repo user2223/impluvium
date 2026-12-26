@@ -28,8 +28,8 @@ async function registryCalls() {
   const reader: ReadableStreamDefaultReader<Uint8Array> = stream.body.getReader();
   await fetchRegistry("GET /api/v1/news", { query: { tags: ["one", "two"] } });
   await fetchRegistry("GET /api/v1/store", { query: { tags: "one,two" } });
-  await fetchRegistry("POST /api/v1/admin/settings/logo", { body: new FormData() });
-  await fetchRegistry("POST /api/v1/object/{id}", { params: { id: "sample" }, body: new Uint8Array([1, 2]) });
+  await fetchRegistry("POST /api/v1/admin/game/image", { body: new FormData() });
+  await fetchRegistry("POST /api/v1/admin/settings/logo", { body: new Uint8Array([1, 2]) });
   await fetchRegistry("POST /api/v1/auth/oidc/logout", { body: { logout_token: "sample" } });
   const pairingCode = await fetchRegistry("GET /api/v1/client/auth/code", { query: { code: "SAMPLE" } });
   const clientId: string = pairingCode.body;
@@ -57,11 +57,11 @@ async function registryCalls() {
   // @ts-expect-error CSV query fields retain their wire string.
   await fetchRegistry("GET /api/v1/store", { query: { tags: ["one", "two"] } });
   // @ts-expect-error Multipart transport requires FormData.
-  await fetchRegistry("POST /api/v1/admin/settings/logo", { body: { image: "sample" } });
+  await fetchRegistry("POST /api/v1/admin/game/image", { body: { image: "sample" } });
   // @ts-expect-error Raw binary uploads do not accept JSON descriptors.
-  await fetchRegistry("POST /api/v1/object/{id}", { params: { id: "sample" }, body: { data: [1, 2] } });
+  await fetchRegistry("POST /api/v1/admin/settings/logo", { body: { data: [1, 2] } });
   // @ts-expect-error Browser uploads require ArrayBuffer-backed bytes.
-  await fetchRegistry("POST /api/v1/object/{id}", { params: { id: "sample" }, body: sharedBytes });
+  await fetchRegistry("POST /api/v1/admin/settings/logo", { body: sharedBytes });
   // @ts-expect-error The method cannot be overridden.
   await fetchRegistry("GET /api/v1", { method: "POST" });
   // @ts-expect-error No free return-type parameter or alternate route map.

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE server_settings\n                SET server_name = $1, logo_object_id = $2::text::uuid, updated_at = now()\n                WHERE $2::text IS NULL OR EXISTS (\n                    SELECT 1 FROM stored_objects\n                    WHERE id = $2::text::uuid AND purpose = 'server_logo'\n                )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e55ce92e2adb92c60c6333986df4305949d6cdf08c3e1fcfd4095e9e1c9c9869"
+}

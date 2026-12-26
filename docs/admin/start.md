@@ -189,6 +189,15 @@ If the log says that all visitors behind a proxy share one limit, the server can
 the proxy in `IMPLUVIUM_TRUSTED_PROXIES` and let it send `X-Forwarded-For`, as in
 [Reverse proxies](reverse-proxy.md).
 
+## Name and logo
+
+An administrator gives the server a name and a logo under **Settings**. The header, the footer and the sign-in page
+show both, so everybody who can reach the server sees them.
+
+The logo is a JPEG, PNG or WebP with at most 10 MiB; the server looks at the picture itself, not at its name. A
+picture that was uploaded but not saved, and the logo it replaces, are removed by the nightly cleanup, see
+[Background jobs](#background-jobs).
+
 ## Stopping
 
 On `SIGTERM` or `SIGINT` the server turns the readiness probe to `503`, stops accepting connections and gives

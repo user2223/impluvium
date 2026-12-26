@@ -259,7 +259,6 @@
       "metadata": "Méta",
       "overview": "Accueil",
       "settings": {
-        "store": "Store",
         "title": "Paramètres",
         "tokens": "API tokens"
       },
@@ -532,9 +531,7 @@
       "store": {
         "dropGameAltPlaceholder": "Exemple d'icône de Jeu",
         "dropGameDescriptionPlaceholder": "Ceci est un jeu exemple. Il sera remplacé si vous importez un jeu.",
-        "dropGameNamePlaceholder": "Jeu Exemple",
-        "showGamePanelTextDecoration": "Afficher le titre et la description sur les tuiles de jeu (par défaut : activé)",
-        "title": "Store"
+        "dropGameNamePlaceholder": "Jeu Exemple"
       },
       "title": "Paramètres"
     }

@@ -221,9 +221,6 @@ async fn no_session_starts_when_the_account_changed_during_the_check() {
     let profile = test.db.profile(user).await.expect("a lookup");
     let profile = profile.expect("the account");
     assert_eq!((profile.username.as_str(), profile.avatar), ("Ada", None));
-    let server = test.db.instance_settings().await.expect("the settings");
-    assert_eq!((server.name.as_str(), server.logo), ("impluvium", None));
-    assert!(server.show_game_panel_text_decoration);
 }
 
 #[tokio::test(flavor = "current_thread")]

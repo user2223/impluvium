@@ -122,7 +122,7 @@ import type {
   LogoUpload,
   UploadTarget,
 } from "~/shared/api/upload";
-import { uploadMultipart } from "~/shared/api/upload";
+import { isTooLarge, uploadMultipart } from "~/shared/api/upload";
 import { failureText } from "~/shared/api/error";
 import {
   Dialog,
@@ -159,12 +159,33 @@ const emit = defineEmits<{
   "logo-upload": [response: LogoUpload];
 }>();
 
+// Somebody who has closed the dialog does not want the picture any more.
+let visits = 0;
+watch(open, () => {
+  visits++;
+});
+
 const uploadLoading = ref(false);
 const uploadError = ref<string | undefined>();
 async function uploadFile() {
   if (!currentFiles.value) return;
 
   const target = props.target;
+  if (target.key === "POST /api/v1/admin/settings/logo") {
+    const [picture] = currentFiles.value;
+    if (!picture) return;
+    if (isTooLarge(target.key, picture)) {
+      uploadError.value = t("uploadTooLarge");
+      return;
+    }
+    const visit = visits;
+    const result = await $registryFetch(target.key, { body: picture });
+    if (visit !== visits) return;
+    open.value = false;
+    file.value = undefined;
+    emit("logo-upload", result.body);
+    return;
+  }
   const form = uploadMultipart(target, currentFiles.value);
   switch (target.key) {
     case "POST /api/v1/admin/game/image": {
@@ -187,15 +208,6 @@ async function uploadFile() {
       emit("company-upload", result.body);
       break;
     }
-    case "POST /api/v1/admin/settings/logo": {
-      const result = await $registryFetch(target.key, {
-        body: form,
-      });
-      open.value = false;
-      file.value = undefined;
-      emit("logo-upload", result.body);
-      break;
-    }
     default: {
       const invalid: never = target;
       throw new Error(`Unsupported upload target: ${String(invalid)}`);
@@ -204,7 +216,9 @@ async function uploadFile() {
 }
 
 function uploadFile_wrapper() {
+  if (uploadLoading.value) return;
   uploadLoading.value = true;
+  uploadError.value = undefined;
   uploadFile()
     .catch((error) => {
       uploadError.value = failureText(error, t("errors.unknown"));

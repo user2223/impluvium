@@ -9,9 +9,9 @@ use std::sync::Mutex;
 
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountEntry, AccountField, AccountProfile, Accounts, Actor, InstanceSettings, ManageError,
-    PasswordChange, PasswordChangeError, SessionKey, SetupAttempt, SetupError, SignInAttempt,
-    SignInError, StartedSession, StoredSession,
+    AccountEntry, AccountField, AccountProfile, Accounts, Actor, ManageError, PasswordChange,
+    PasswordChangeError, SessionKey, SetupAttempt, SetupError, SignInAttempt, SignInError,
+    StartedSession, StoredSession,
 };
 use server_domain::ports::purge::{DependentGame, PurgeImpact, PurgePreview, PurgeToken};
 use server_domain::record_id::{GameId, UserId};
@@ -71,10 +71,6 @@ impl FakeAccounts {
 }
 
 impl Accounts for FakeAccounts {
-    fn external_address(&self) -> &str {
-        ORIGIN
-    }
-
     fn setup_required(&self) -> bool {
         true
     }
@@ -185,16 +181,6 @@ impl Accounts for FakeAccounts {
     ) -> BoxFuture<'_, Result<(), ManageError>> {
         self.see_managed(&format!("delete {}", confirmation.secret()), user, by);
         Box::pin(async { self.manage })
-    }
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
-        Box::pin(async {
-            Ok(InstanceSettings {
-                name: "Example".into(),
-                logo: None,
-                show_game_panel_text_decoration: true,
-            })
-        })
     }
 }
 
@@ -504,29 +490,12 @@ fn the_setup_creates_the_first_administrator_and_signs_in() {
 }
 
 #[test]
-fn the_sign_in_page_learns_about_the_server_and_the_setup() {
+fn the_sign_in_page_learns_about_the_setup() {
     let app = app(&Arc::new(FakeAccounts::default()));
     let auth = call(&app, "GET", "/api/v1/auth", None);
     assert_eq!(
         json(&auth),
         serde_json::json!({ "enabledAuthProviders": ["Simple"], "setupRequired": true })
-    );
-    let server = json(&call(&app, "GET", "/api/v1", None));
-    assert_eq!(server["external"], ORIGIN);
-    assert_eq!(server["serverName"], "Example");
-    assert_eq!(server["mLogoObjectId"], serde_json::Value::Null);
-}
-
-#[test]
-fn settings_show_what_every_account_may_know() {
-    let app = app(&Arc::new(FakeAccounts::default()));
-    let reply = call(&app, "GET", "/api/v1/settings", Some(cookie("mine")));
-    assert_eq!(
-        json(&reply),
-        serde_json::json!({
-            "generalSettings": { "serverName": "Example", "mLogoObjectId": null },
-            "store": { "showGamePanelTextDecoration": true },
-        })
     );
 }
 

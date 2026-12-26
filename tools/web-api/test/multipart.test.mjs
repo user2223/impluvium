@@ -39,16 +39,15 @@ test('file selections use filenames as field names and reject invalid multipart 
   const files = multipartFiles(selected);
   assert.equal(files[0].content, selected[0]);
   assert.deepEqual(files.map(({ name, filename }) => [name, filename]), [['same.png', 'same.png'], ['same.png', 'same.png']]);
-  assert.equal(registryMultipart('POST /api/v1/admin/settings/logo', { files }).getAll('same.png').length, 2);
   const game = uploadMultipart({ key: 'POST /api/v1/admin/game/image', fields: { id: 'sample' } }, selected);
   assert.equal(game.get('id'), 'sample');
   assert.equal(game.getAll('same.png').length, 2);
-  for (const key of ['POST /api/v1/admin/company/{id}/icon', 'POST /api/v1/admin/company/{id}/banner', 'POST /api/v1/admin/settings/logo']) {
+  for (const key of ['POST /api/v1/admin/company/{id}/icon', 'POST /api/v1/admin/company/{id}/banner']) {
     const form = uploadMultipart({ key, params: { id: 'sample' }, fields: {} }, selected);
     assert.deepEqual([...form.keys()], ['same.png', 'same.png']);
   }
   assert.throws(() => registryMultipart('GET /api/v1', { files: [] }), /multipart registry route/);
   assert.throws(() => registryMultipart('POST /api/v1/admin/game/image', { files: [], id: 1 }), /multipart text/);
-  assert.throws(() => registryMultipart('POST /api/v1/admin/settings/logo', { files: 'wrong' }), /multipart files/);
-  assert.throws(() => registryMultipart('POST /api/v1/admin/settings/logo', { files: [{ filename: '', content: new Blob() }] }), /filename/);
+  assert.throws(() => registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: 'wrong' }), /multipart files/);
+  assert.throws(() => registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: [{ filename: '', content: new Blob() }] }), /filename/);
 });

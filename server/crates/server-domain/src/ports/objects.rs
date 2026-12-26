@@ -173,6 +173,23 @@ pub trait ObjectStore: Send + Sync {
     ) -> BoxFuture<'_, Result<Option<Box<dyn ObjectContent>>, ObjectError>>;
 }
 
+/// A server without objects, for tests and the list of routes.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoObjects;
+
+impl ObjectStore for NoObjects {
+    fn upload(&self, _: NewObject) -> BoxFuture<'_, Result<Box<dyn ObjectUpload>, ObjectError>> {
+        Box::pin(async { Err(StoreError::Unavailable.into()) })
+    }
+
+    fn open(
+        &self,
+        _: ObjectId,
+    ) -> BoxFuture<'_, Result<Option<Box<dyn ObjectContent>>, ObjectError>> {
+        Box::pin(async { Err(StoreError::Unavailable.into()) })
+    }
+}
+
 /// Whether an unusually large cleanup may go ahead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CleanupLimit {

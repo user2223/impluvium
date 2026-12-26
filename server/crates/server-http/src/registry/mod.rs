@@ -18,8 +18,10 @@ use std::sync::Arc;
 
 use server_domain::policy::Policy;
 use server_domain::ports::accounts::{Accounts, NoAccounts};
+use server_domain::ports::instance::{Instance, NoInstance};
 use server_domain::ports::invitations::{Invitations, NoInvitations};
 use server_domain::ports::jobs::{JobControl, NoJobs};
+use server_domain::ports::objects::{NoObjects, ObjectStore};
 
 pub use path::{PathError, PathTemplate};
 pub use route::{
@@ -287,6 +289,10 @@ pub struct Services {
     pub jobs: Arc<dyn JobControl>,
     /// Tells open pages what has changed.
     pub events: Arc<Events>,
+    /// Name, logo and address of the server.
+    pub instance: Arc<dyn Instance>,
+    /// The files of pictures, saves and manifests.
+    pub objects: Arc<dyn ObjectStore>,
 }
 
 /// Holds nothing. For tests and the list of routes.
@@ -297,6 +303,8 @@ impl Default for Services {
             invitations: Arc::new(NoInvitations),
             jobs: Arc::new(NoJobs),
             events: Arc::default(),
+            instance: Arc::new(NoInstance),
+            objects: Arc::new(NoObjects),
         }
     }
 }

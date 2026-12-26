@@ -36,6 +36,8 @@ mod admin_rest_tests;
 mod catalog_tests;
 #[path = "events_tests.rs"]
 mod events_tests;
+#[path = "instance_tests.rs"]
+mod instance_tests;
 #[path = "invitations_tests.rs"]
 mod invitations_tests;
 #[path = "news_tests.rs"]
@@ -305,7 +307,6 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
             || path.ends_with("/banner")
             || path.ends_with("/icon")
             || path == "/api/v1/admin/game/image"
-            || path == "/api/v1/admin/settings/logo"
             || path == "/api/v1/admin/news")
     {
         headers.push((
@@ -317,7 +318,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 147] = [
+const ROUTES: [(&str, &str, bool); 144] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -356,7 +357,6 @@ const ROUTES: [(&str, &str, bool); 147] = [
     ("GET", "/api/v1/admin/import/version/preload", false),
     ("GET", "/api/v1/admin/search/game", false),
     ("GET", "/api/v1/admin/services", false),
-    ("GET", "/api/v1/admin/settings/dummy-data", false),
     ("PATCH", "/api/v1/admin/settings", false),
     ("POST", "/api/v1/admin/settings/logo", false),
     ("GET", "/api/v1/admin/task", false),
@@ -428,8 +428,6 @@ const ROUTES: [(&str, &str, bool); 147] = [
     ("POST", "/api/v1/collection/{id}/entry", false),
     ("DELETE", "/api/v1/collection/{id}/entry", false),
     ("GET", "/api/v1/object/{id}", true),
-    ("POST", "/api/v1/object/{id}", false),
-    ("DELETE", "/api/v1/object/{id}", false),
     ("GET", "/api/v1/screenshots", false),
     ("GET", "/api/v1/screenshots/{id}", false),
     ("DELETE", "/api/v1/screenshots/{id}", false),
@@ -468,8 +466,8 @@ const ROUTES: [(&str, &str, bool); 147] = [
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
-/// `invitations_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 26] = [
+/// `instance_tests`, `invitations_tests` and `tasks_tests`.
+const HANDLED: [(&str, &str); 29] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -496,6 +494,9 @@ const HANDLED: [(&str, &str); 26] = [
     ("POST", "/api/v1/admin/users/{id}/enable"),
     ("GET", "/api/v1/admin/users/{id}/purge-impact"),
     ("POST", "/api/v1/admin/users/{id}/purge"),
+    ("GET", "/api/v1/object/{id}"),
+    ("PATCH", "/api/v1/admin/settings"),
+    ("POST", "/api/v1/admin/settings/logo"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -1962,7 +1963,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("GET", "/api/v1/admin/import/version/preload"),
         ("GET", "/api/v1/admin/search/game"),
         ("GET", "/api/v1/admin/services"),
-        ("GET", "/api/v1/admin/settings/dummy-data"),
         ("GET", "/api/v1/admin/task"),
         ("POST", "/api/v1/admin/task"),
         ("GET", "/api/v1/admin/task/{id}"),
@@ -1981,8 +1981,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("DELETE", "/api/v1/collection/{id}"),
         ("POST", "/api/v1/collection/{id}/entry"),
         ("DELETE", "/api/v1/collection/{id}/entry"),
-        ("POST", "/api/v1/object/{id}"),
-        ("DELETE", "/api/v1/object/{id}"),
         ("GET", "/api/v1/screenshots"),
         ("GET", "/api/v1/screenshots/{id}"),
         ("DELETE", "/api/v1/screenshots/{id}"),

@@ -13,20 +13,19 @@ const files = [{ name: file.name, filename: file.name, content: file }];
 export const gameTarget = { key: "POST /api/v1/admin/game/image", fields: { id: "sample" } } satisfies UploadTarget;
 export const iconTarget = { key: "POST /api/v1/admin/company/{id}/icon", params: { id: "sample" }, fields: {} } satisfies UploadTarget;
 export const bannerTarget = { key: "POST /api/v1/admin/company/{id}/banner", params: { id: "sample" }, fields: {} } satisfies UploadTarget;
-export const logoTarget = { key: "POST /api/v1/admin/settings/logo", fields: {} } satisfies UploadTarget;
+export const logoTarget = { key: "POST /api/v1/admin/settings/logo" } satisfies UploadTarget;
 registryMultipart(gameTarget.key, { files, ...gameTarget.fields });
 registryMultipart(iconTarget.key, { files });
 registryMultipart(bannerTarget.key, { files });
-registryMultipart(logoTarget.key, { files });
 registryMultipart("POST /api/v1/admin/game/{id}/metadata", { files, name: "Sample", description: "" });
 registryMultipart("POST /api/v1/admin/news", { files, title: "Sample", description: "", content: "", tags: '["one"]' });
 
-declare const undecidedKey: typeof gameTarget.key | typeof logoTarget.key;
-// @ts-expect-error Logo fields alone are incomplete when the key could select a game upload.
+declare const undecidedKey: typeof gameTarget.key | typeof iconTarget.key;
+// @ts-expect-error Icon fields alone are incomplete when the key could select a game upload.
 registryMultipart(undecidedKey, { files });
 declare const pairedArguments:
   | [typeof gameTarget.key, { files: typeof files; id: string }]
-  | [typeof logoTarget.key, { files: typeof files }];
+  | [typeof iconTarget.key, { files: typeof files }];
 registryMultipart(...pairedArguments);
 
 // @ts-expect-error A game upload requires its descriptor's id text part.
@@ -39,12 +38,14 @@ registryMultipart("POST /api/v1/admin/game/{id}/metadata", { files, name: 1 });
 registryMultipart("POST /api/v1/admin/news", { files, title: "", description: "", content: "", tags: ["one"] });
 // @ts-expect-error Multipart routes alone can construct multipart bodies.
 registryMultipart("GET /api/v1", { files });
+// @ts-expect-error A logo is the whole body, not a part of a form.
+registryMultipart(logoTarget.key, { files });
 // @ts-expect-error Targets require brace params for company routes.
 const wrongCompanyTarget: UploadTarget = { key: "POST /api/v1/admin/company/{id}/icon", fields: {} };
 // @ts-expect-error A target's text fields are route-specific.
 const wrongLogoTarget: UploadTarget = { key: "POST /api/v1/admin/settings/logo", fields: { id: "sample" } };
 // @ts-expect-error The route does not have a title part.
-registryMultipart("POST /api/v1/admin/settings/logo", { files, title: "Sample" });
+registryMultipart(iconTarget.key, { files, title: "Sample" });
 const extraGameFields = { files, id: "sample", unexpected: "text" };
 // @ts-expect-error Extra multipart fields remain invalid when supplied through a variable.
 registryMultipart("POST /api/v1/admin/game/image", extraGameFields);

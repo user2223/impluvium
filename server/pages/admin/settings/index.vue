@@ -1,104 +1,95 @@
 <template>
   <div>
-    <form class="space-y-4" @submit.prevent="() => saveSettings()">
-      <div class="pb-4 border-b border-zinc-700 w-2xl mt-2">
+    <form class="space-y-4 max-w-2xl" @submit.prevent="save">
+      <div class="pb-4 border-b border-zinc-700 mt-2 space-y-4">
         <h2 class="text-xl font-semibold text-zinc-100">
           {{ $t("settings.admin.general.title") }}
         </h2>
 
-        <div class="mt-4">
+        <div>
           <label
             for="serverName"
             class="block text-sm/6 font-medium text-zinc-100"
             >{{ $t("settings.admin.general.serverName") }}</label
           >
-          <div class="mt-2">
-            <input
-              id="name"
-              v-model="settings.generalSettings.serverName"
-              type="text"
-              name="serverName"
-              :placeholder="$t('settings.admin.general.serverNamePlaceholder')"
-              class="block w-full rounded-md bg-zinc-800 px-3 py-1.5 text-base text-zinc-100 outline outline-1 -outline-offset-1 outline-zinc-700 placeholder:text-zinc-400 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-600 sm:text-sm/6"
-              @input="(event) => updateServerName(event)"
-            />
-          </div>
+          <input
+            id="serverName"
+            v-model="serverName"
+            type="text"
+            name="serverName"
+            required
+            maxlength="40"
+            :placeholder="$t('settings.admin.general.serverNamePlaceholder')"
+            class="mt-2 block w-full rounded-md bg-zinc-800 px-3 py-1.5 text-base text-zinc-100 outline outline-1 -outline-offset-1 outline-zinc-700 placeholder:text-zinc-400 focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-blue-600 sm:text-sm/6"
+          />
         </div>
 
-        <div class="mt-4">
-          <p for="logo" class="block text-sm/6 font-medium text-zinc-100">
+        <fieldset>
+          <legend class="block text-sm/6 font-medium text-zinc-100">
             {{ $t("settings.admin.general.logo") }}
+          </legend>
+          <p class="text-sm text-zinc-400">
+            {{ $t("settings.admin.general.logoDescription") }}
           </p>
           <ul class="flex gap-3">
             <li class="w-40 flex flex-col items-center">
               <div class="flex items-center max-w-25 mt-2 mb-2 h-full">
                 <ImageUpload
                   :hover-text="$t('settings.admin.general.uploadLogo')"
-                  :open-modal="openModal"
-                  :object-id="mCustomLogoObjectId"
+                  :open-modal="() => (uploading = true)"
+                  :object-id="customLogo"
                   :image-alt="$t('settings.admin.general.applicationLogo')"
                 />
               </div>
-              <label class="flex flex-col text-zinc-100 text-sm items-center">
-                <div class="flex items-center">
-                  <input
-                    v-model="settings.generalSettings.mLogoObjectId"
-                    class="mr-1"
-                    type="radio"
-                    name="mLogoObjectId"
-                    :value="mCustomLogoObjectId"
-                    @input="updateFormLogo"
-                  />
-                  {{ $t("settings.admin.general.customLogo") }}
-                </div>
+              <label class="flex items-center gap-x-1 text-zinc-100 text-sm">
+                <input
+                  v-model="logo"
+                  type="radio"
+                  name="logo"
+                  :value="customLogo"
+                  :disabled="customLogo === null"
+                />
+                {{ $t("settings.admin.general.customLogo") }}
               </label>
             </li>
             <li class="w-40 flex flex-col items-center">
               <div class="flex w-25 mt-2 mb-2 h-full">
-                <DropLogo @click="() => updateFormLogo(null)" />
+                <DropLogo />
               </div>
-              <label class="flex flex-col text-zinc-100 text-sm items-center">
-                <div class="flex items-center">
-                  <input
-                    v-model="settings.generalSettings.mLogoObjectId"
-                    class="mr-1"
-                    type="radio"
-                    name="isDefaultLogo"
-                    :checked="settings.generalSettings.mLogoObjectId === null"
-                    :value="null"
-                    @input="() => updateFormLogo(null)"
-                  />
-                  {{ $t("settings.admin.general.defaultLogo") }}
-                </div>
+              <label class="flex items-center gap-x-1 text-zinc-100 text-sm">
+                <input v-model="logo" type="radio" name="logo" :value="null" />
+                {{ $t("settings.admin.general.defaultLogo") }}
               </label>
             </li>
           </ul>
-        </div>
+        </fieldset>
       </div>
 
-      <ModalUploadFile
-        v-model="uploadLogoOpen"
-        :target="{ key: 'POST /api/v1/admin/settings/logo', fields: {} }"
-        accept="image/*"
-        @logo-upload="updateLogo"
-      />
-
+      <p v-if="problem" role="alert" class="text-sm text-red-500">
+        {{ problem }}
+      </p>
       <LoadingButton
         type="submit"
         class="inline-flex w-full shadow-sm sm:w-auto"
         :loading="saving"
-        :disabled="!allowSave"
+        :disabled="!changed"
       >
-        {{ allowSave ? $t("common.save") : $t("common.saved") }}
+        {{ changed ? $t("common.save") : $t("common.saved") }}
       </LoadingButton>
     </form>
+
+    <ModalUploadFile
+      v-model="uploading"
+      :target="{ key: 'POST /api/v1/admin/settings/logo' }"
+      accept="image/jpeg,image/png,image/webp"
+      @logo-upload="offer"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { failureMessage, readFailure } from "~/shared/api/error";
+import { failureText } from "~/shared/api/error";
 import type { AdminSettingsLogo } from "~/shared/api/shapes/AdminSettingsLogo";
-import type { ServerSettings } from "~/shared/api/shapes/ServerSettings";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const { t } = useI18n();
@@ -111,66 +102,47 @@ useHead({
   title: t("settings.admin.title"),
 });
 
-const { body: initialSettings } = await $registryFetch(
-  "GET /api/v1/settings",
-).catch(throwAccountLoadError);
-const settings = ref<ServerSettings>(initialSettings);
+const {
+  body: { generalSettings: current },
+} = await $registryFetch("GET /api/v1/settings").catch(throwAccountLoadError);
 
-const allowSave = ref<boolean>(false);
-const uploadLogoOpen = ref<boolean>(false);
-
-const mCustomLogoObjectId = ref<string>(
-  settings.value.generalSettings.mLogoObjectId || "",
+const serverName = ref(current.serverName);
+/** Without a logo of its own the server shows the one of the product. */
+const logo = ref<string | null>(current.mLogoObjectId);
+/** Stays on offer while the other one is chosen. */
+const customLogo = ref<string | null>(current.mLogoObjectId);
+const changed = computed(
+  () =>
+    serverName.value.trim() !== current.serverName ||
+    logo.value !== current.mLogoObjectId,
 );
 
-const updateServerName = (event: InputEvent) => {
-  settings.value.generalSettings.serverName =
-    (event.target as HTMLInputElement)?.value || "";
-  allowSave.value = true;
-};
+const uploading = ref(false);
+function offer({ id }: AdminSettingsLogo) {
+  customLogo.value = id;
+  logo.value = id;
+}
 
-const openModal = () => {
-  uploadLogoOpen.value = true;
-};
-
-const saving = ref<boolean>(false);
-
-async function saveSettings() {
+const saving = ref(false);
+const problem = ref<string>();
+async function save() {
+  if (saving.value) return;
   saving.value = true;
+  problem.value = undefined;
   try {
-    const { body } = await $registryFetch("PATCH /api/v1/admin/settings", {
+    await $registryFetch("PATCH /api/v1/admin/settings", {
       body: {
         generalSettings: {
-          serverName: settings.value.generalSettings.serverName,
-          mLogoObjectId: settings.value.generalSettings.mLogoObjectId,
+          serverName: serverName.value,
+          mLogoObjectId: logo.value,
         },
       },
     });
-    settings.value = body;
+    // The header, the footer and the icon of the page read them only once.
     window.location.reload();
-  } catch (e) {
-    createModal(
-      ModalType.Notification,
-      {
-        title: `Failed to save settings.`,
-        description: failureMessage(readFailure(e)),
-      },
-      (_, c) => c(),
-    );
+  } catch (failure) {
+    problem.value = failureText(failure, t("errors.unknown"));
+    saving.value = false;
   }
-  saving.value = false;
-  allowSave.value = false;
 }
-
-function updateLogo(response: AdminSettingsLogo) {
-  mCustomLogoObjectId.value = response.id;
-  settings.value.generalSettings.mLogoObjectId = response.id;
-  allowSave.value = true;
-}
-
-const updateFormLogo = (event: InputEvent | null) => {
-  settings.value.generalSettings.mLogoObjectId =
-    (event?.target as HTMLInputElement)?.value || null;
-  allowSave.value = true;
-};
 </script>

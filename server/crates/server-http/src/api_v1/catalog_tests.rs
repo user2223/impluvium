@@ -20,7 +20,7 @@ type CatalogExpected = (
     bool,
 );
 
-const CATALOG_ROUTES: [CatalogExpected; 23] = [
+const CATALOG_ROUTES: [CatalogExpected; 21] = [
     (
         "GET",
         "/api/v1/store",
@@ -196,28 +196,6 @@ const CATALOG_ROUTES: [CatalogExpected; 23] = [
         None,
         Some("ObjectDownload"),
         false,
-    ),
-    (
-        "POST",
-        "/api/v1/object/{id}",
-        "object:update",
-        "json",
-        "binary",
-        Some("BinaryUpload"),
-        None,
-        Some("ObjectMutation"),
-        true,
-    ),
-    (
-        "DELETE",
-        "/api/v1/object/{id}",
-        "object:delete",
-        "json",
-        "none",
-        None,
-        None,
-        Some("ObjectMutation"),
-        true,
     ),
     (
         "GET",
@@ -464,13 +442,12 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
                 if right.is_empty() { 501 } else { 403 },
             ),
         ] {
-            assert_eq!(
-                call(&router, method, path, Some(credential))
-                    .status
-                    .as_u16(),
-                expected,
-                "{method} {path} {who}"
-            );
+            let status = call(&router, method, path, Some(credential)).status;
+            if expected == 501 && HANDLED.contains(&(method, path)) {
+                assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path} {who}");
+            } else {
+                assert_eq!(status.as_u16(), expected, "{method} {path} {who}");
+            }
         }
     }
 }
@@ -556,7 +533,7 @@ fn literal_default_collection_paths_win_over_collection_ids() {
 }
 
 #[test]
-fn object_head_uses_the_get_policy_and_has_no_response_body() {
+fn an_object_answers_get_and_head_only() {
     let router = router();
     for credential in [
         None,
@@ -566,35 +543,17 @@ fn object_head_uses_the_get_policy_and_has_no_response_body() {
         Some(bearer("tok-settings")),
     ] {
         let reply = call(&router, "HEAD", "/api/v1/object/{id}", credential);
-        assert_eq!(reply.status, StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(reply.status, StatusCode::SERVICE_UNAVAILABLE);
         assert!(reply.body.is_empty());
         assert_eq!(cache_control(&reply), Some("no-store"));
     }
-    let inventory = built().inventory();
-    assert_eq!(
-        inventory
-            .iter()
-            .filter(|info| info.path == "/api/v1/object/{id}")
-            .count(),
-        3
-    );
-}
-
-#[test]
-fn object_mutations_reject_anonymous_and_unscoped_callers_at_the_gate() {
-    let router = router();
-    for method in ["POST", "DELETE"] {
-        for (credential, status) in [
-            (None, StatusCode::UNAUTHORIZED),
-            (Some(cookie("pending")), StatusCode::FORBIDDEN),
-            (Some(cookie("store")), StatusCode::FORBIDDEN),
-            (Some(bearer("tok-settings")), StatusCode::FORBIDDEN),
-            (Some(cookie("user")), StatusCode::NOT_IMPLEMENTED),
-        ] {
-            assert_eq!(
-                call(&router, method, "/api/v1/object/{id}", credential).status,
-                status
-            );
-        }
+    for method in ["POST", "PUT", "DELETE"] {
+        let reply = call(
+            &router,
+            method,
+            "/api/v1/object/{id}",
+            Some(cookie("admin")),
+        );
+        assert_eq!(reply.status, StatusCode::METHOD_NOT_ALLOWED, "{method}");
     }
 }

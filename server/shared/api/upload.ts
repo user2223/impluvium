@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { RegistryAnswer, RegistryOptions } from "./client";
+import { registryRoutes } from "./generated/routes.ts";
 import {
   multipartFiles,
   registryMultipart,
@@ -14,14 +15,13 @@ type UploadKey = Extract<
   | "POST /api/v1/admin/game/image"
   | "POST /api/v1/admin/company/{id}/icon"
   | "POST /api/v1/admin/company/{id}/banner"
-  | "POST /api/v1/admin/settings/logo"
 >;
 
 type TextFields<K extends UploadKey> = Omit<MultipartFields<K>, "files">;
 type UploadParams<K extends UploadKey> = Pick<RegistryOptions<K>, "params">;
 
 /** Targets bind path parameters and text fields to the selected upload route. */
-export type UploadTarget = {
+export type FormTarget = {
   [K in UploadKey]: {
     key: K;
     fields: keyof TextFields<K> extends never
@@ -30,9 +30,22 @@ export type UploadTarget = {
   } & UploadParams<K>;
 }[UploadKey];
 
+/** The picture is the whole body here, not a part of a form. */
+type PictureKey = "POST /api/v1/admin/settings/logo";
+
+export type UploadTarget = FormTarget | { key: PictureKey };
+
+/**
+ * The server refuses such a picture before it has arrived. A browser without a
+ * proxy in between then sees only a lost connection.
+ */
+export function isTooLarge(key: PictureKey, picture: Blob): boolean {
+  return picture.size > registryRoutes[key].limits.max_body_bytes;
+}
+
 /** Shared construction used by the modal; route descriptor changes must also typecheck here. */
 export function uploadMultipart(
-  target: UploadTarget,
+  target: FormTarget,
   selected: Iterable<File>,
 ): FormData {
   const files = multipartFiles(selected);
@@ -42,8 +55,6 @@ export function uploadMultipart(
     case "POST /api/v1/admin/company/{id}/icon":
       return registryMultipart(target.key, { files });
     case "POST /api/v1/admin/company/{id}/banner":
-      return registryMultipart(target.key, { files });
-    case "POST /api/v1/admin/settings/logo":
       return registryMultipart(target.key, { files });
     default: {
       const invalid: never = target;

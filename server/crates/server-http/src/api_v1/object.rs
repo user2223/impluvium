@@ -1,64 +1,77 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! GET/HEAD remain public with per-object checks, including anonymous read grants. Later
-//! handlers resolve a completed account with object:read or use only anonymous permissions.
-//! POST/DELETE require object:update/object:delete at the policy gate and an account in the
-//! handler. No inherited creation/grant call grants write/delete (all grants are read), so
-//! this does not remove a legitimate anonymous mutation. Policy-denied callers now receive
-//! 401/403 instead of { success: false }. Missing objects or denied stored mutation permissions
-//! still return { success: false }. A service token has no account and is rejected by the
-//! policy gate for mutations. Admin status adds no per-object bypass. Denied reads are 404.
-//! Match permission subjects exactly, never by an account-prefix startsWith comparison.
-//! Internal grants apply only to a resolved account; anonymous grants apply to everyone.
-//! Any stored permission permits reading; write/delete need their permission or a higher one.
+//! `GET` and `HEAD /api/v1/object/{id}`: the pictures of the server.
 //!
-//! Validate ObjectParams before any storage access; reject unsafe names instead of sanitizing
-//! into a different id. Uploads are raw nonempty bytes, limited to 32 MiB and protected by CSRF
-//! for cookie callers. The registry bounds the complete body even when an eventual handler
-//! reads a stream directly. These are existing objects: POST must not create a missing object.
-//! POST can replace their bytes while GET advertises immutable caching. This inherited
-//! replacement/cache mismatch remains open for the storage implementation.
+//! The logo that the server shows is for everybody, because the sign-in page has it. Another logo,
+//! perhaps one that is not saved yet, is for whoever sets it. The picture of an article is for
+//! callers with `object:read`. Nothing else is available here: pictures of games come with the
+//! check of age ratings, and saves and manifests have their own ways.
 //!
-//! GET is binary-or-empty: 200 carries the stored bytes and metadata Content-Type, 304 has no
-//! body. Authorize before reading a hash, evaluating If-None-Match or opening storage. Emit
-//! ETag (empty when no hash), and for GET the existing Cache-Control value
-//! private, max-age=31536000, s-maxage=31536000, immutable, including on 304. The route is not
-//! forced no-store: the API default fills only an absent Cache-Control. Later handlers must
-//! explicitly set this value to retain object caching. Errors remain no-store.
-//! Every object reply sets X-Content-Type-Options: nosniff; 304 omits Content-Type.
-//! This does not prevent active HTML or SVG served with its actual media type from
-//! executing on the application origin. Before serving user uploads, the object handler
-//! must enforce a trusted passive-media allowlist and use Content-Disposition: attachment
-//! for everything else (including HTML, SVG and unknown media). Adding that disposition
-//! requires extending the declared download header contract; do not trust upload MIME
-//! metadata as an allowlist decision or silently change existing inline downloads here.
+//! A missing right looks like a missing object. The right is also checked before a 304, so that a
+//! browser cannot show its copy after the session has ended. That is why the answer is
+//! `private, no-cache`: the bytes of an object never change, but who may see them does.
 //!
-//! The registry GET also answers HEAD. The later handler must inspect the request method:
-//! HEAD checks permission, sets Content-Type on 200 and ETag, evaluates If-None-Match and returns 200/304
-//! without fetching a download body, even when the backing source is missing. Hash computation
-//! may still read storage, as it does today. Match Nitro's HEAD
-//! comparison (a present request value equal to the actual hash); GET requires nonempty values.
-//! HEAD sends the same Cache-Control as GET, including on 304. Axum strips
-//! response bytes for HEAD, but avoiding the separate download fetch belongs to the handler.
-//! Use ObjectReply::Head with the stored representation length for an unconditional HEAD;
-//! an empty Downloaded value would incorrectly advertise Content-Length: 0.
-//! The HEAD variant requires the token from ConditionalHeaders::head. Conditional GET and
-//! HEAD replies also supply the representation length in ObjectReply::NotModified, so Axum
-//! preserves that length on 304 instead of inferring zero from the empty body.
+//! The answer is held in memory as a whole. A picture has at most 10 MiB, and everybody who loads
+//! the logo shares one copy, so strangers cannot fill the memory with it.
 
-use server_api_types::contracts::object::ObjectMutation;
+use std::sync::Arc;
 
-use super::{UPLOAD_BODY_LIMIT, account_right, limits, public};
+use axum::body::Bytes;
+use axum::http::HeaderValue;
+use server_api_types::ErrorCode;
+use server_domain::object::{ObjectPurpose, ObjectVisibility};
+use server_domain::policy::Right;
+use server_domain::ports::StoreError;
+use server_domain::ports::instance::Instance;
+use server_domain::ports::library::ObjectMetadata;
+use server_domain::ports::objects::{ObjectContent, ObjectError, ObjectStore};
+use server_domain::principal::Principal;
+use server_domain::record_id::ObjectId;
+use tokio::sync::Mutex;
+
+use super::{limits, public};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    BinaryBody, ConditionalHeaders, Id, JsonReply, NoCookies, NoHeaders, Nothing, ObjectReply,
-    PathInput, placeholder,
+    ConditionalHeaders, Context, Id, NoCookies, Nothing, ObjectHeaders, ObjectReply, PathInput,
+    bind,
 };
 use crate::registry::{Csrf, Method, Route};
 
+struct Pictures {
+    objects: Arc<dyn ObjectStore>,
+    instance: Arc<dyn Instance>,
+    /// The logo that was read last.
+    logo: Mutex<Option<(ObjectId, Bytes)>>,
+}
+
+impl Pictures {
+    /// Whether the server shows this as its logo right now.
+    async fn is_logo(&self, object: &ObjectMetadata) -> Result<bool, StoreError> {
+        let kind = (object.purpose, object.visibility);
+        if kind != (ObjectPurpose::ServerLogo, ObjectVisibility::Public) {
+            return Ok(false);
+        }
+        Ok(self.instance.settings().await?.logo == Some(object.id))
+    }
+
+    async fn read_logo(&self, content: Box<dyn ObjectContent>) -> Result<Bytes, ObjectError> {
+        let id = content.metadata().id;
+        let mut logo = self.logo.lock().await;
+        if let Some((known, bytes)) = &*logo
+            && *known == id
+        {
+            return Ok(bytes.clone());
+        }
+        let bytes = read(content).await?;
+        *logo = Some((id, bytes.clone()));
+        Ok(bytes)
+    }
+}
+
 crate::endpoint! {
     GetObjectId {
-        state: (),
+        state: Arc<Pictures>,
         params: PathInput<String, Id>,
         query: Nothing,
         body: Nothing,
@@ -68,7 +81,7 @@ crate::endpoint! {
         method: Method::Get,
         path: "/api/v1/object/{id}",
         policy: public(
-            "object access is checked against stored permissions, including anonymous grants, by the handler",
+            "the sign-in page shows the logo; the handler checks the right for every other picture",
         ),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
@@ -77,48 +90,102 @@ crate::endpoint! {
     }
 }
 
-crate::endpoint! {
-    PostObjectId {
-        state: (),
-        params: PathInput<String, Id>,
-        query: Nothing,
-        body: BinaryBody,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<ObjectMutation>,
-        method: Method::Post,
-        path: "/api/v1/object/{id}",
-        policy: account_right("object:update"),
-        limits: limits(UPLOAD_BODY_LIMIT),
-        csrf: Csrf::Required,
-        no_store: true,
-        query_fields: [],
-    }
+fn may_see(object: &ObjectMetadata, principal: &Principal) -> bool {
+    let right = match (object.purpose, object.visibility) {
+        (ObjectPurpose::ServerLogo, ObjectVisibility::Public) => "settings:update",
+        (ObjectPurpose::ArticleImage, ObjectVisibility::Public | ObjectVisibility::Users) => {
+            "object:read"
+        }
+        _ => return false,
+    };
+    let right = Right::new(right).expect("the right is valid");
+    principal.rights().contains(right)
 }
 
-crate::endpoint! {
-    DeleteObjectId {
-        state: (),
-        params: PathInput<String, Id>,
-        query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<ObjectMutation>,
-        method: Method::Delete,
-        path: "/api/v1/object/{id}",
-        policy: account_right("object:delete"),
-        limits: limits(0),
-        csrf: Csrf::Required,
-        no_store: true,
-        query_fields: [],
-    }
+fn is_known(header: Option<&HeaderValue>, etag: &str) -> bool {
+    header
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| {
+            value
+                .split(',')
+                .map(str::trim)
+                .any(|known| known == "*" || known.strip_prefix("W/").unwrap_or(known) == etag)
+        })
 }
 
-pub(super) fn routes() -> Vec<Route> {
-    vec![
-        placeholder::<GetObjectId>().expect("the route is valid"),
-        placeholder::<PostObjectId>().expect("the route is valid"),
-        placeholder::<DeleteObjectId>().expect("the route is valid"),
-    ]
+async fn read(mut content: Box<dyn ObjectContent>) -> Result<Bytes, ObjectError> {
+    let size = usize::try_from(content.metadata().size).map_err(|_| ObjectError::Storage)?;
+    let mut bytes = Vec::with_capacity(size);
+    while let Some(part) = content.next().await? {
+        bytes.extend_from_slice(&part);
+    }
+    Ok(bytes.into())
+}
+
+async fn get_object(
+    context: Context<GetObjectId>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<ObjectReply, HttpError> {
+    let missing = || HttpError::new(ErrorCode::NotFound);
+    let not_ready = |_: ObjectError| HttpError::new(ErrorCode::NotReady);
+    let pictures = context.state;
+    let id = ObjectId::parse(&id).ok_or_else(missing)?;
+    let content = match pictures.objects.open(id).await {
+        // The nightly cleanup reports a lost file. Here it must not tell a stranger that there is
+        // such an object.
+        Ok(None) | Err(ObjectError::Storage) => return Err(missing()),
+        Ok(Some(content)) => content,
+        Err(error) => return Err(not_ready(error)),
+    };
+    let object = content.metadata();
+    let is_logo = pictures.is_logo(object).await;
+    let is_logo = is_logo.map_err(|error| not_ready(error.into()))?;
+    if !is_logo && !may_see(object, context.principal.principal()) {
+        return Err(missing());
+    }
+    let digest: String = object
+        .sha256
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let etag = format!("\"{digest}\"");
+    let value = |text: &str| {
+        HeaderValue::from_str(text).map_err(|_| HttpError::new(ErrorCode::InternalError))
+    };
+    let headers = ObjectHeaders {
+        content_type: value(&object.media_type)?,
+        etag: value(&etag)?,
+        cache_control: HeaderValue::from_static("private, no-cache"),
+    };
+    let content_length = object.size;
+    if is_known(context.headers.if_none_match.as_ref(), &etag) {
+        return Ok(ObjectReply::NotModified {
+            content_length,
+            headers,
+        });
+    }
+    if let Some(request) = context.headers.head {
+        return Ok(ObjectReply::Head {
+            request,
+            content_length,
+            headers,
+        });
+    }
+    let bytes = if is_logo {
+        pictures.read_logo(content).await
+    } else {
+        read(content).await
+    };
+    Ok(ObjectReply::Downloaded(bytes.map_err(not_ready)?, headers))
+}
+
+pub(super) fn routes(objects: &Arc<dyn ObjectStore>, instance: &Arc<dyn Instance>) -> Vec<Route> {
+    let pictures = Pictures {
+        objects: Arc::clone(objects),
+        instance: Arc::clone(instance),
+        logo: Mutex::default(),
+    };
+    vec![bind::<GetObjectId>(Arc::new(pictures), get_object).expect("the route is valid")]
 }

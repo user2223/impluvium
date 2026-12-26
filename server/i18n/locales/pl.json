@@ -249,7 +249,6 @@
       "metadata": "Metadane",
       "overview": "Strona Główna",
       "settings": {
-        "store": "Sklep",
         "title": "Ustawienia",
         "tokens": "Tokeny API"
       },
@@ -508,9 +507,7 @@
       "store": {
         "dropGameAltPlaceholder": "Przykładowa ikonka Gry",
         "dropGameDescriptionPlaceholder": "To przykładowa gra. Będzie zastąpiona kiedy zaimportujesz grę.",
-        "dropGameNamePlaceholder": "Przykładowa Gra",
-        "showGamePanelTextDecoration": "Pokaż tytuł i opis na kafelkach gry (domyślnie: włączone)",
-        "title": "Sklep"
+        "dropGameNamePlaceholder": "Przykładowa Gra"
       },
       "title": "Ustawienia"
     }

@@ -19,7 +19,7 @@ type ExpectedRest = (
     bool,
 );
 
-const REST_ROUTES: [ExpectedRest; 28] = [
+const REST_ROUTES: [ExpectedRest; 27] = [
     (
         "GET",
         "/api/v1/admin",
@@ -263,17 +263,6 @@ const REST_ROUTES: [ExpectedRest; 28] = [
         true,
     ),
     (
-        "GET",
-        "/api/v1/admin/settings/dummy-data",
-        "account",
-        None,
-        "none",
-        "AdminSettingsDummyData",
-        None,
-        &[],
-        true,
-    ),
-    (
         "PATCH",
         "/api/v1/admin/settings",
         "settings:update",
@@ -288,8 +277,8 @@ const REST_ROUTES: [ExpectedRest; 28] = [
         "POST",
         "/api/v1/admin/settings/logo",
         "settings:update",
-        Some("AdminSettingsLogoForm"),
-        "multipart",
+        Some("BinaryUpload"),
+        "binary",
         "AdminSettingsLogo",
         None,
         &[],
@@ -333,7 +322,6 @@ const REST_ROUTES: [ExpectedRest; 28] = [
 fn scoped_names(name: &'static str) -> Vec<&'static str> {
     match name {
         "probe" => vec![],
-        "account" => vec!["settings:read"],
         "search" => vec!["game:read", "depot:read"],
         name => vec![name],
     }
@@ -384,6 +372,7 @@ fn admin_rest_contracts_are_registered() {
                 super::super::LARGE_JSON_BODY_LIMIT
             }
             "json" => super::super::JSON_BODY_LIMIT,
+            "binary" => 10 * 1024 * 1024,
             _ => 0,
         };
         assert_eq!(contract.limits().max_body_bytes, limit);
@@ -416,14 +405,7 @@ fn admin_rest_contracts_are_registered() {
             continue;
         }
         let requirement = info.policy.requirement().unwrap();
-        assert_eq!(
-            requirement.session(),
-            if name == "account" {
-                SessionKind::Account
-            } else {
-                SessionKind::Administration
-            }
-        );
+        assert_eq!(requirement.session(), SessionKind::Administration);
         assert_eq!(requirement.mfa().as_str(), "not_required");
         assert_eq!(requirement.fresh_login_within_secs(), None);
         let mut named: Vec<Right> = scoped_names(name)
@@ -508,12 +490,11 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
         let service =
             |rights: &RightSet| Principal::Token(Token::new(TokenKind::Service, rights, &owner));
         let probe = name == "probe";
-        let account = name == "account";
         for (who, principal, allowed) in [
             (
                 "user",
                 session(Role::User, SessionStage::Authenticated),
-                probe || account,
+                probe,
             ),
             (
                 "admin",
@@ -533,12 +514,12 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
                     SessionClass::Store,
                     5,
                 )),
-                probe || account,
+                probe,
             ),
             (
                 "device with right",
                 Principal::Device(Device::new(&granted, &owner)),
-                probe || account,
+                probe,
             ),
             (
                 "device without right",
@@ -548,14 +529,14 @@ fn admin_rest_policy_matrix_preserves_scopes_and_account_credentials() {
             (
                 "personal with right",
                 Principal::Token(Token::new(TokenKind::Personal, &granted, &owner)),
-                probe || account,
+                probe,
             ),
             (
                 "personal without right",
                 Principal::Token(Token::new(TokenKind::Personal, &RightSet::empty(), &owner)),
                 probe,
             ),
-            ("scoped system", service(&granted), !account),
+            ("scoped system", service(&granted), true),
             ("unscoped system", service(&RightSet::empty()), probe),
             (
                 "broad admin system",
@@ -592,38 +573,29 @@ fn admin_rest_router_gates_every_route_and_preserves_probe_access() {
     let router = router();
     for (method, path, name, _, _, _, _, _, _) in REST_ROUTES {
         let probe = name == "probe";
-        let account = name == "account";
         for (who, credential, expected) in [
             ("admin", Some(cookie("admin")), 501),
-            (
-                "user",
-                Some(cookie("user")),
-                if probe || account { 501 } else { 403 },
-            ),
+            ("user", Some(cookie("user")), if probe { 501 } else { 403 }),
             (
                 "store",
                 Some(cookie("store")),
-                if probe || account { 501 } else { 403 },
+                if probe { 501 } else { 403 },
             ),
             (
                 "pending",
                 Some(cookie("admin-pending")),
                 if probe { 501 } else { 403 },
             ),
-            (
-                "all scoped system",
-                Some(bearer("tok-catalog-admin")),
-                if account { 403 } else { 501 },
-            ),
+            ("all scoped system", Some(bearer("tok-catalog-admin")), 501),
             (
                 "personal admin",
                 Some(bearer("tok-catalog-personal")),
-                if probe || account { 501 } else { 403 },
+                if probe { 501 } else { 403 },
             ),
             (
                 "device admin",
                 Some(bearer("device-catalog-admin")),
-                if probe || account { 501 } else { 403 },
+                if probe { 501 } else { 403 },
             ),
             (
                 "broad system",
@@ -690,9 +662,9 @@ fn scoped_system_tokens_cannot_escape_their_administration_area() {
 }
 
 #[test]
-fn logo_multipart_limit_media_type_and_csrf_are_enforced_before_the_placeholder() {
+fn multipart_limit_media_type_and_csrf_are_enforced_before_the_placeholder() {
     let router = router();
-    let path = "/api/v1/admin/settings/logo";
+    let path = "/api/v1/admin/company/{id}/icon";
     let multipart = (
         "content-type",
         "multipart/form-data; boundary=fixture".to_owned(),

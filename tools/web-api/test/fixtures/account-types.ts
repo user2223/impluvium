@@ -51,10 +51,10 @@ export async function accountContractTest() {
   await $registryFetch("POST /api/v1/user/mfa/webauthn/finish", { body: assertion });
 
   await $registryFetch("PATCH /api/v1/admin/settings", { body: {} });
-  await $registryFetch("PATCH /api/v1/admin/settings", {
-    body: { store: { showGamePanelTextDecoration: false } },
+  const { body: { id: logoId } } = await $registryFetch("POST /api/v1/admin/settings/logo", {
+    body: new Blob(),
   });
-  for (const mLogoObjectId of [null, "logo"]) {
+  for (const mLogoObjectId of [null, logoId]) {
     const { body: settings } = await $registryFetch("PATCH /api/v1/admin/settings", {
       body: { generalSettings: { serverName: "Sample", mLogoObjectId } },
     });
@@ -64,7 +64,7 @@ export async function accountContractTest() {
   // @ts-expect-error A present general settings section requires the logo field.
   await $registryFetch("PATCH /api/v1/admin/settings", { body: { generalSettings: { serverName: "Sample" } } });
   // @ts-expect-error Omit the section to leave it unchanged.
-  await $registryFetch("PATCH /api/v1/admin/settings", { body: { store: null } });
+  await $registryFetch("PATCH /api/v1/admin/settings", { body: { generalSettings: null } });
 
   const membership = await $registryFetch("PATCH /api/v1/admin/groups/{id}/members", {
     params: { id: "group" },

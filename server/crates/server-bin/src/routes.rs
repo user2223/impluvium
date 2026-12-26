@@ -351,21 +351,21 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 153);
+        assert_eq!(registered.len(), 150);
         assert_eq!(upgrades.len(), 2);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            148
+            145
         );
-        assert_eq!(inventory.intersection(&registered).count(), 138);
-        assert_eq!(classified.len(), 42);
+        assert_eq!(inventory.intersection(&registered).count(), 135);
+        assert_eq!(classified.len(), 45);
         for (category, count) in [
             (Category::WebSocket, 2),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 5),
+            (Category::Removed, 8),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -458,7 +458,6 @@ mod tests {
                 ("GET", "/api/v1/admin/search/game"),
                 ("GET", "/api/v1/admin/services"),
                 ("PATCH", "/api/v1/admin/settings"),
-                ("GET", "/api/v1/admin/settings/dummy-data"),
                 ("POST", "/api/v1/admin/settings/logo"),
                 ("GET", "/api/v1/admin/tags"),
                 ("POST", "/api/v1/admin/tags"),
@@ -516,8 +515,6 @@ mod tests {
                 ("DELETE", "/api/v1/notifications/{id}"),
                 ("POST", "/api/v1/notifications/{id}/read"),
                 ("GET", "/api/v1/object/{id}"),
-                ("POST", "/api/v1/object/{id}"),
-                ("DELETE", "/api/v1/object/{id}"),
                 ("GET", "/api/v1/screenshots"),
                 ("GET", "/api/v1/screenshots/game/{id}"),
                 ("POST", "/api/v1/screenshots/game/{id}"),
@@ -723,7 +720,11 @@ mod tests {
         assert_eq!(get["contract"]["response_shape"], "ObjectDownload");
         assert_eq!(get["contract"]["success_statuses"], json!([200, 304]));
         assert!(get["contract"].get("no_store").is_none());
-        for path in ["/api/v1/object/{id}", "/api/v1/screenshots/game/{id}"] {
+        const MIB: u64 = 1024 * 1024;
+        for (path, limit, no_store) in [
+            ("/api/v1/screenshots/game/{id}", 32 * MIB, true),
+            ("/api/v1/admin/settings/logo", 10 * MIB, false),
+        ] {
             let upload = routes
                 .iter()
                 .find(|entry| entry["method"] == "POST" && entry["path"] == path)
@@ -731,11 +732,8 @@ mod tests {
             assert_eq!(upload["contract"]["request_body"], "binary");
             assert_eq!(upload["contract"]["request_shape"], "BinaryUpload");
             assert_eq!(upload["contract"]["csrf"]["mode"], "required");
-            assert_eq!(
-                upload["contract"]["limits"]["max_body_bytes"],
-                32 * 1024 * 1024
-            );
-            assert_eq!(upload["contract"]["no_store"], true);
+            assert_eq!(upload["contract"]["limits"]["max_body_bytes"], limit);
+            assert_eq!(upload["contract"]["no_store"] == true, no_store);
         }
     }
     #[test]
@@ -747,7 +745,6 @@ mod tests {
             "/api/v1/admin/game/{id}/metadata",
             "/api/v1/admin/company/{id}/banner",
             "/api/v1/admin/company/{id}/icon",
-            "/api/v1/admin/settings/logo",
         ] {
             let entry = routes
                 .iter()
@@ -821,7 +818,6 @@ mod tests {
         for (method, path) in [
             ("GET", "/api/v1/store"),
             ("GET", "/api/v1/collection"),
-            ("POST", "/api/v1/object/{id}"),
             ("GET", "/api/v1/screenshots"),
         ] {
             assert_eq!(entry(method, path)["policy"]["session"], "account");
@@ -833,9 +829,5 @@ mod tests {
             json!(["depot:read", "game:read"])
         );
         assert_eq!(search["policy"]["rights"], json!([]));
-        assert_eq!(
-            entry("GET", "/api/v1/admin/settings/dummy-data")["policy"]["session"],
-            "account"
-        );
     }
 }

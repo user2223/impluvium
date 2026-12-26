@@ -7,9 +7,9 @@
 use server_domain::credential::BoxFuture;
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountChange, AccountEntry, AccountProfile, AccountStore, InstanceSettings, NewAccount,
-    NewSession, PasswordLookup, PasswordRecord, PasswordReset, SessionCleanup, SessionKey,
-    SessionStart, StoredSession,
+    AccountChange, AccountEntry, AccountProfile, AccountStore, NewAccount, NewSession,
+    PasswordLookup, PasswordRecord, PasswordReset, SessionCleanup, SessionKey, SessionStart,
+    StoredSession,
 };
 use server_domain::ports::library::Change;
 use server_domain::principal::Role;
@@ -28,7 +28,7 @@ pub(super) const fn role(admin: bool) -> Role {
     if admin { Role::Admin } else { Role::User }
 }
 
-fn object(id: Option<String>) -> Result<Option<ObjectId>, StoreError> {
+pub(super) fn object(id: Option<String>) -> Result<Option<ObjectId>, StoreError> {
     id.map(|id| stored(ObjectId::parse(&id))).transpose()
 }
 
@@ -470,24 +470,6 @@ impl AccountStore for Database {
             let change = users::enable(connection, user).await?;
             transaction.commit().await?;
             Ok(account_change(change))
-        })
-    }
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
-        Box::pin(async move {
-            let row = sqlx::query!(
-                r#"SELECT server_name, logo_object_id::text AS "logo?",
-                    show_game_panel_text_decoration
-                FROM server_settings"#
-            )
-            .fetch_one(self.pool())
-            .await
-            .map_err(failure)?;
-            Ok(InstanceSettings {
-                name: row.server_name,
-                logo: object(row.logo)?,
-                show_game_panel_text_decoration: row.show_game_panel_text_decoration,
-            })
         })
     }
 }

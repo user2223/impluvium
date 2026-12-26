@@ -40,7 +40,6 @@
 
 <script setup lang="ts">
 import {
-  BuildingStorefrontIcon,
   CodeBracketIcon,
   ServerIcon,
   ServerStackIcon,
@@ -52,12 +51,6 @@ const navigation: Array<NavigationItem & { icon: Component }> = [
     route: "/admin/settings",
     prefix: "/admin/settings",
     icon: ServerIcon,
-  },
-  {
-    label: $t("header.admin.settings.store"),
-    route: "/admin/settings/store",
-    prefix: "/admin/settings/store",
-    icon: BuildingStorefrontIcon,
   },
   {
     label: $t("header.admin.settings.tokens"),

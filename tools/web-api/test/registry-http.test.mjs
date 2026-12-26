@@ -152,10 +152,10 @@ test('all registry request codecs reach HTTP with their declared content types a
     await fetch('POST /api/v1/auth/oidc/logout', { body: { logout_token: 'a+b &ü' } });
     const form = new FormData();
     form.append('image', new Blob(['sample-upload'], { type: 'image/png' }), 'sample.png');
-    await fetch('POST /api/v1/admin/settings/logo', { body: form });
+    await fetch('POST /api/v1/admin/game/image', { body: form });
     const bytes = new Uint8Array([0, 255, 128, 1]);
-    await fetch('POST /api/v1/object/{id}', { params: { id: 'sample' }, body: bytes });
-    await fetch('POST /api/v1/object/{id}', { params: { id: 'sample' }, body: new Blob([bytes], { type: 'image/png' }) });
+    await fetch('POST /api/v1/admin/settings/logo', { body: bytes });
+    await fetch('POST /api/v1/admin/settings/logo', { body: new Blob([bytes], { type: 'image/png' }) });
     respond({ status: 204, headers: {}, body: '' });
     await fetch('POST /api/v1/auth/signout');
     assert.deepEqual(observed.map(({ method }) => method), ['GET', 'PATCH', 'POST', 'POST', 'POST', 'POST', 'POST']);
@@ -176,9 +176,9 @@ test('all registry request codecs reach HTTP with their declared content types a
     assert.equal(observed[6].headers['content-type'], undefined);
     assert.equal(form.get('image').name, 'sample.png');
     await assert.rejects(fetch('GET /api/v1', { body: {} }), /no request body/);
-    await assert.rejects(fetch('POST /api/v1/object/{id}', { params: { id: 'sample' }, body: {} }), /Uint8Array/);
+    await assert.rejects(fetch('POST /api/v1/admin/settings/logo', { body: {} }), /Uint8Array/);
     await assert.rejects(fetch('GET /api/v1', { method: 'POST' }), /Unsupported/);
-    await assert.rejects(fetch('POST /api/v1/admin/settings/logo', { body: form, headers: { 'Content-Type': 'application/json' } }), /owns Content-Type/);
+    await assert.rejects(fetch('POST /api/v1/admin/game/image', { body: form, headers: { 'Content-Type': 'application/json' } }), /owns Content-Type/);
     assert.equal(observed.length, 7);
   });
 });

@@ -159,14 +159,6 @@ pub enum AccountChange {
     SessionEnded,
 }
 
-/// The settings that are not only for administrators.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstanceSettings {
-    pub name: String,
-    pub logo: Option<ObjectId>,
-    pub show_game_panel_text_decoration: bool,
-}
-
 pub trait AccountStore: Send + Sync {
     /// Whether there is an administrator, a disabled one included.
     fn has_administrator(&self) -> BoxFuture<'_, Result<bool, StoreError>>;
@@ -250,8 +242,6 @@ pub trait AccountStore: Send + Sync {
         user: UserId,
         by: SessionKey,
     ) -> BoxFuture<'_, Result<AccountChange, StoreError>>;
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
 
 /// Removes sessions and invitations that open nothing any more.
@@ -393,9 +383,6 @@ pub enum ManageError {
 }
 
 pub trait Accounts: Send + Sync {
-    /// The address under which browsers must open the server.
-    fn external_address(&self) -> &str;
-
     /// Whether the first administrator is still missing.
     fn setup_required(&self) -> bool;
 
@@ -439,8 +426,6 @@ pub trait Accounts: Send + Sync {
         confirmation: PurgeToken,
         by: Actor,
     ) -> BoxFuture<'_, Result<(), ManageError>>;
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>>;
 }
 
 /// A server without accounts, for tests and the list of routes.
@@ -448,10 +433,6 @@ pub trait Accounts: Send + Sync {
 pub struct NoAccounts;
 
 impl Accounts for NoAccounts {
-    fn external_address(&self) -> &str {
-        ""
-    }
-
     fn setup_required(&self) -> bool {
         false
     }
@@ -501,9 +482,5 @@ impl Accounts for NoAccounts {
 
     fn delete(&self, _: UserId, _: PurgeToken, _: Actor) -> BoxFuture<'_, Result<(), ManageError>> {
         Box::pin(async { Err(ManageError::Unavailable) })
-    }
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
-        Box::pin(async { Err(StoreError::Unavailable) })
     }
 }

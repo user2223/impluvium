@@ -28,10 +28,9 @@ use std::time::{Duration, Instant};
 use server_domain::credential::{BoxFuture, Credential, CredentialError, CredentialPort};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{
-    AccountEntry, AccountField, AccountProfile, AccountStore, Accounts, Actor, InstanceSettings,
-    ManageError, NewAccount, NewSession, PasswordChange, PasswordChangeError, SessionKey,
-    SessionStart, SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession,
-    TypedPassword,
+    AccountEntry, AccountField, AccountProfile, AccountStore, Accounts, Actor, ManageError,
+    NewAccount, NewSession, PasswordChange, PasswordChangeError, SessionKey, SessionStart,
+    SetupAttempt, SetupError, SignInAttempt, SignInError, StartedSession, TypedPassword,
 };
 use server_domain::ports::invitations::InvitationStore;
 use server_domain::ports::purge::{PurgePreview, PurgeStore, PurgeToken};
@@ -135,6 +134,7 @@ struct Inner {
     setup_code: Mutex<Option<String>>,
     /// The log has said that a proxy hides the addresses.
     proxy_reported: AtomicBool,
+    /// The address of the server, for the links that people get.
     external: String,
     console: Console,
 }
@@ -512,10 +512,6 @@ impl Inner {
 }
 
 impl Accounts for AccountService {
-    fn external_address(&self) -> &str {
-        &self.0.external
-    }
-
     fn setup_required(&self) -> bool {
         locked(&self.0.setup_code).is_some()
     }
@@ -585,10 +581,6 @@ impl Accounts for AccountService {
         let inner = Arc::clone(&self.0);
         let work = async move { inner.delete(user, confirmation, by).await };
         Box::pin(to_the_end(work, ManageError::Unavailable))
-    }
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
-        self.0.store.instance_settings()
     }
 }
 

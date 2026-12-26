@@ -226,10 +226,6 @@ impl AccountStore for FakeStore {
     ) -> BoxFuture<'_, Result<AccountChange, StoreError>> {
         Box::pin(async move { self.manage("enable", user, by) })
     }
-
-    fn instance_settings(&self) -> BoxFuture<'_, Result<InstanceSettings, StoreError>> {
-        Box::pin(async { Err(StoreError::Unavailable) })
-    }
 }
 
 fn open(purpose: LinkPurpose) -> OpenLink {

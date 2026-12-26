@@ -307,6 +307,24 @@ pub const ROUTES: &[ClassifiedRoute] = &[
         reason: "The inherited wildcard handler is narrowed to GET; other methods are removed from the account contract.",
     },
     ClassifiedRoute {
+        method: InheritedMethod::Get,
+        path: "/api/v1/admin/settings/dummy-data",
+        category: Category::Removed,
+        reason: "Only the page for the store settings used it, which comes back with the store.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Post,
+        path: "/api/v1/object/{id}",
+        category: Category::Removed,
+        reason: "Nothing called it. Every kind of picture has its own route for the upload.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Delete,
+        path: "/api/v1/object/{id}",
+        category: Category::Removed,
+        reason: "Nothing called it. The cleanup removes objects that nothing uses.",
+    },
+    ClassifiedRoute {
         method: InheritedMethod::Head,
         path: "/api/v1/object/{id}",
         category: Category::RouterHead,

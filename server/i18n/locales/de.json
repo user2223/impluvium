@@ -303,7 +303,7 @@
       "metadata": "Metadaten",
       "overview": "Startseite",
       "settings": {
-        "store": "Store",
+        "general": "Allgemein",
         "title": "Einstellungen",
         "tokens": "API-Schlüssel"
       },
@@ -581,12 +581,21 @@
   "settings": {
     "admin": {
       "description": "Konfiguriere impluvium Einstellungen",
+      "general": {
+        "applicationLogo": "Logo des Servers",
+        "customLogo": "Eigenes Logo",
+        "defaultLogo": "Standardlogo",
+        "logo": "Logo",
+        "logoDescription": "JPEG, PNG oder WebP mit höchstens 10 MB. Jeder sieht es, der die Anmeldeseite öffnet.",
+        "serverName": "Name des Servers",
+        "serverNamePlaceholder": "Meine Spiele",
+        "title": "Allgemeine Einstellungen",
+        "uploadLogo": "Logo hochladen"
+      },
       "store": {
         "dropGameAltPlaceholder": "Beispiel Spielsymbol",
         "dropGameDescriptionPlaceholder": "Dies ist ein exemplarisches Spiel. Es wird ersetzt wenn du ein Spiel importierst.",
-        "dropGameNamePlaceholder": "Beispielspiel",
-        "showGamePanelTextDecoration": "Zeige Titel und Beschreibung auf den Spielkacheln (Standard: an)",
-        "title": "Store"
+        "dropGameNamePlaceholder": "Beispielspiel"
       },
       "title": "Einstellungen"
     }
@@ -672,6 +681,7 @@
   "type": "Typ",
   "upload": "Hochladen",
   "uploadFile": "Datei hochladen",
+  "uploadTooLarge": "Dieses Bild ist zu groß. Es darf höchstens 10 MB haben.",
   "user": {
     "editProfile": "Profil bearbeiten",
     "noActivity": "Keine aktuellen Ereignisse",

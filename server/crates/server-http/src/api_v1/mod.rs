@@ -137,8 +137,10 @@ pub fn routes(services: &Services) -> Vec<Route> {
         invitations,
         jobs,
         events,
+        instance,
+        objects,
     } = services;
-    server::routes(accounts)
+    server::routes(accounts, instance)
         .into_iter()
         .chain(auth::routes(accounts, invitations))
         .chain(pairing::routes())
@@ -153,7 +155,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_depot::routes())
         .chain(admin_groups::routes())
         .chain(admin_import::routes())
-        .chain(admin_settings::routes())
+        .chain(admin_settings::routes(instance))
         .chain(admin_system::routes())
         .chain(admin_tasks::routes(jobs))
         .chain(events::routes(events))
@@ -161,7 +163,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(store::routes())
         .chain(catalog::routes())
         .chain(collection::routes())
-        .chain(object::routes())
+        .chain(object::routes(objects, instance))
         .chain(screenshot::routes())
         .chain(news::routes())
         .chain(notifications::routes())

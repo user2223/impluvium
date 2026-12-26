@@ -14,6 +14,7 @@
 
 mod accounts;
 mod games;
+mod instance;
 mod invitations;
 mod jobs;
 pub(crate) mod objects;
