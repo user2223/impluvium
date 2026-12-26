@@ -49,6 +49,7 @@ use server_db::{
 };
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::{Accounts, Actor};
+use server_domain::ports::games::Games;
 use server_domain::ports::instance::Instance;
 use server_domain::ports::invitations::Invitations;
 use server_domain::ports::jobs::JobControl;
@@ -72,6 +73,7 @@ use crate::config::{
 use crate::data_dir::{self, DataDirError, DataDirectory};
 use crate::emoji;
 use crate::folders::{Library, Reader};
+use crate::games::GameService;
 use crate::instance::InstanceService;
 use crate::instance_keys::FileKeys;
 use crate::jobs::Jobs;
@@ -637,6 +639,10 @@ async fn serve_owned(
         directory: config.library_dir(),
         data_directory: config.data_dir.clone(),
     };
+    let games = GameService {
+        library: Arc::clone(&store) as _,
+        console: console.clone(),
+    };
     let sources = SourceService {
         store: Arc::clone(&store) as _,
         reader: Reader::new(Arc::new(library.clone())),
@@ -667,6 +673,7 @@ async fn serve_owned(
                 instance: Arc::new(instance) as Arc<dyn Instance>,
                 news: Arc::new(news) as Arc<dyn News>,
                 sources: Arc::new(sources) as Arc<dyn Sources>,
+                games: Arc::new(games) as Arc<dyn Games>,
                 objects,
             },
         ),

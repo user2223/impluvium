@@ -242,17 +242,9 @@
       },
       "gameLibrary": "Game Treasure Hoard",
       "import": {
-        "bulkImportDescription": "When importing ye versions, ye won't be sent to the import duty.",
-        "bulkImportTitle": "Plunder the imports",
         "import": "Import, ye dog!",
         "link": "Import {arrow}",
-        "loading": "Loadin' plunder results, arrr…",
-        "search": "Search",
-        "searchPlaceholder": "Fallout 4, savvy?",
         "selectDir": "Pick a directory, ye landlubber…",
-        "selectGame": "Pick plunder to import",
-        "selectGamePlaceholder": "Pick a game, ye dog…",
-        "selectGameSearch": "Pick game",
         "selectPlatform": "Pick a ship, ye scallywag…",
         "version": {
           "advancedOptions": "Advanced options, savvy?",
@@ -276,8 +268,7 @@
           "updateMode": "Update mode, argh!",
           "updateModeDesc": "When enabled, these files will be installed atop (overwritin') the previous version's. If many 'update modes' be chained together, they be applied in order, ye hear!",
           "version": "Pick version to import"
-        },
-        "withoutMetadata": "Import without charts"
+        }
       },
       "metadata": {
         "companies": {

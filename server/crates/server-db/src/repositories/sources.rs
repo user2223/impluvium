@@ -3,11 +3,15 @@
 
 //! Library sources.
 
+use std::collections::HashMap;
+
 use server_domain::credential::BoxFuture;
+use server_domain::data_model::GameKind;
 use server_domain::ports::StoreError;
 use server_domain::ports::library::{Archived, Change, LibrarySource, LibrarySourceFields};
 use server_domain::ports::sources::{
-    KnownFolder, KnownSource, ListedSource, Obstacle, SavedSource, SourceStore,
+    AddedGames, FolderOutcome, KnownFolder, KnownSource, ListedSource, Obstacle, SavedSource,
+    SourceStore, WantedGame, has_source,
 };
 use server_domain::record_id::{GameId, LibrarySourceId};
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -319,6 +323,86 @@ async fn remove(
     Ok(Some(source.games))
 }
 
+/// Every folder is there. The row of the source is locked, so nobody else adds
+/// a game to it meanwhile.
+async fn add_games(
+    connection: &mut PgConnection,
+    id: LibrarySourceId,
+    root: &str,
+    games: &[WantedGame],
+) -> Result<AddedGames, StoreError> {
+    if !lock(connection, &id.to_string()).await? {
+        return Ok(AddedGames::SourceChanged);
+    }
+    let sources = list(&mut *connection, None).await?;
+    if !sources
+        .iter()
+        .any(|source| source.id == id && source.root == root)
+    {
+        return Ok(AddedGames::SourceChanged);
+    }
+    let others = sources.into_iter().filter(|source| source.id != id);
+    let others: Vec<String> = others.map(|source| source.root).collect();
+    let folders: Vec<String> = games.iter().map(|game| game.folder.clone()).collect();
+    let known = sqlx::query!(
+        r#"SELECT relative_path, archived_at IS NOT NULL AS "archived!" FROM games
+        WHERE library_source_id = $1::text::uuid AND relative_path = ANY($2)"#,
+        id.to_string(),
+        &folders,
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(failure)?;
+    let mut known: HashMap<String, bool> = known
+        .into_iter()
+        .map(|row| (row.relative_path, row.archived))
+        .collect();
+    let (mut outcomes, mut new, mut names, mut back) = (vec![], vec![], vec![], vec![]);
+    for game in games {
+        let folder = game.folder.clone();
+        outcomes.push(if has_source(root, &folder, &others) {
+            FolderOutcome::NotFound
+        } else {
+            // The same folder twice is there the second time.
+            match known.insert(folder.clone(), false) {
+                Some(false) => FolderOutcome::AlreadyThere,
+                Some(true) => {
+                    back.push(folder);
+                    FolderOutcome::Restored
+                }
+                None => {
+                    new.push(folder);
+                    names.push(game.name.clone());
+                    FolderOutcome::Added
+                }
+            }
+        });
+    }
+    sqlx::query!(
+        "INSERT INTO games
+            (id, library_source_id, relative_path, kind, name, short_description, description, updated_at)
+        SELECT gen_random_uuid(), $1::text::uuid, wanted.folder, $2, wanted.name, '', '', now()
+        FROM unnest($3::text[], $4::text[]) AS wanted (folder, name)",
+        id.to_string(),
+        GameKind::Game.as_str(),
+        &new,
+        &names,
+    )
+    .execute(&mut *connection)
+    .await
+    .map_err(failure)?;
+    sqlx::query!(
+        "UPDATE games SET archived_at = NULL, entry_version = entry_version + 1, updated_at = clock_timestamp()
+        WHERE library_source_id = $1::text::uuid AND relative_path = ANY($2) AND archived_at IS NOT NULL",
+        id.to_string(),
+        &back,
+    )
+    .execute(connection)
+    .await
+    .map_err(failure)?;
+    Ok(AddedGames::Added(outcomes))
+}
+
 impl SourceStore for Database {
     fn sources(&self) -> BoxFuture<'_, Result<Vec<ListedSource>, StoreError>> {
         Box::pin(list(self.pool(), None))
@@ -357,6 +441,13 @@ impl SourceStore for Database {
             .fetch_all(&mut *snapshot)
             .await
             .map_err(failure)?;
+            let names = sqlx::query_scalar!(
+                "SELECT g.name FROM games g JOIN library_sources s ON s.id = g.library_source_id
+                WHERE g.archived_at IS NULL AND s.archived_at IS NULL",
+            )
+            .fetch_all(&mut *snapshot)
+            .await
+            .map_err(failure)?;
             snapshot.commit().await.map_err(failure)?;
             Ok(Some(KnownSource {
                 root: source.root,
@@ -372,6 +463,7 @@ impl SourceStore for Database {
                     })
                     .collect::<Result<_, StoreError>>()?,
                 other_roots: sources.into_iter().map(|source| source.root).collect(),
+                names,
             }))
         })
     }
@@ -407,6 +499,20 @@ impl SourceStore for Database {
             let games = remove(&mut transaction.transaction, id).await?;
             transaction.commit().await?;
             Ok(games)
+        })
+    }
+
+    fn add_games<'a>(
+        &'a self,
+        id: LibrarySourceId,
+        root: &'a str,
+        games: &'a [WantedGame],
+    ) -> BoxFuture<'a, Result<AddedGames, StoreError>> {
+        Box::pin(async move {
+            let mut transaction = self.begin_write().await?;
+            let added = add_games(&mut transaction.transaction, id, root, games).await?;
+            transaction.commit().await?;
+            Ok(added)
         })
     }
 }

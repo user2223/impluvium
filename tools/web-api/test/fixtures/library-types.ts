@@ -3,6 +3,7 @@
 
 import type { RegistryFetch } from "../../../../server/shared/api/client";
 import type {
+  LibraryFolderOutcome,
   LibraryFolderUse,
   LibrarySource,
   LibrarySourceState,
@@ -38,6 +39,12 @@ await fetch("PATCH /api/v1/admin/library/sources", { body: { id: "source", ...fi
 const params = { id: "source" };
 const { body: contents } = await fetch("GET /api/v1/admin/library/sources/{id}/folders", { params });
 export const found: string[] = contents.folders.map(({ folder, name }) => `${folder}: ${name}`);
+const { body: games } = await fetch("POST /api/v1/admin/library/sources/{id}/games", {
+  params,
+  body: { folder: "/library", games: [{ folder: "Half_Life", name: "Half Life" }] },
+});
+export const outcomes: LibraryFolderOutcome[] = games.status === "added" ? games.outcomes : [];
+await fetch("POST /api/v1/admin/game/{id}/archive", { params });
 const removed = await fetch("POST /api/v1/admin/library/sources/{id}/archive", { params });
 export const removedStatus: 204 = removed.status;
 

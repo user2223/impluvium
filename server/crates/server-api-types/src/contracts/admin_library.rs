@@ -207,6 +207,55 @@ pub struct LibrarySourceFolders {
     pub missing: Vec<LibraryMissingGame>,
     /// The number of files, links and other entries that cannot be games.
     pub skipped: u32,
+    /// The names of all games of all sources.
+    pub names: Vec<String>,
+}
+
+/// A folder that becomes a game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryGameAdd {
+    /// The name of the folder.
+    pub folder: String,
+    /// The name of the game. A game that was removed keeps the name it had.
+    pub name: String,
+}
+
+/// Folders of a source that become games, all or none of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryGamesAdd {
+    /// The folder that the source had when these were chosen.
+    pub folder: String,
+    /// The folders in it.
+    pub games: Vec<LibraryGameAdd>,
+}
+
+/// What became of a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LibraryFolderOutcome {
+    /// It is a new game.
+    Added,
+    /// The removed game of this folder is back.
+    Restored,
+    /// It was a game already.
+    AlreadyThere,
+    /// The source has no such folder.
+    NotFound,
+}
+
+/// The outcome for each folder, or the reason why nothing was added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum LibraryGamesAdded {
+    /// The games are there.
+    Added {
+        /// In the order of the request.
+        outcomes: Vec<LibraryFolderOutcome>,
+    },
+    /// The source has another folder by now.
+    SourceChanged,
 }
 
 /// Only the version path selected by the library list.

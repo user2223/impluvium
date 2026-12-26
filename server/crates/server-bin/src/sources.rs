@@ -6,8 +6,7 @@
 //! The disk always comes first and the database second. A slow drive therefore never holds up
 //! anybody who writes.
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use server_domain::credential::BoxFuture;
@@ -15,8 +14,9 @@ use server_domain::ports::StoreError;
 use server_domain::ports::accounts::Actor;
 use server_domain::ports::library::LibrarySourceFields;
 use server_domain::ports::sources::{
-    FolderProblem, FreeFolder, KnownFolder, KnownSource, LibraryPlace, ListedSource, SavedSource,
-    SourceContents, SourceError, SourceState, SourceStore, Sources,
+    AddedGames, FolderOutcome, FolderProblem, FreeFolder, KnownFolder, KnownSource, LibraryPlace,
+    ListedSource, SavedSource, SourceContents, SourceError, SourceState, SourceStore, Sources,
+    WantedGame, has_source,
 };
 use server_domain::record_id::LibrarySourceId;
 
@@ -26,12 +26,20 @@ use crate::news::is_line;
 use crate::start::Console;
 
 const MAX_NAME_CHARS: usize = 100;
+const MAX_GAME_NAME_CHARS: usize = 200;
 
 pub(crate) struct SourceService {
     pub(crate) store: Arc<dyn SourceStore>,
     pub(crate) library: Library,
     pub(crate) reader: Reader,
     pub(crate) console: Console,
+}
+
+/// The name of a game made from its folder, as somebody would write it.
+fn suggestion(folder: &str) -> String {
+    let name = folder.replace(|letter: char| letter == '_' || letter.is_control(), " ");
+    let name: String = name.trim().chars().take(MAX_GAME_NAME_CHARS).collect();
+    if name.is_empty() { folder.into() } else { name }
 }
 
 /// Compares what is in the folder with what the database knows.
@@ -41,26 +49,19 @@ fn contents(known: KnownSource, listing: &Listing) -> SourceContents {
         .into_iter()
         .map(|game| (game.folder.clone(), game))
         .collect();
-    let root = Path::new(&known.root);
-    // Another source, or one is somewhere in it.
-    let is_other = |folder: &str| {
-        let folder = root.join(folder);
-        let mut others = known.other_roots.iter();
-        others.any(|other| Path::new(other).starts_with(&folder))
-    };
     let has_games = games.values().any(|game| !game.archived);
     let mut free = Vec::new();
     let mut found_any = false;
     for folder in &listing.folders {
         let game = games.remove(folder);
-        if is_other(folder) {
+        if has_source(&known.root, folder, &known.other_roots) {
             continue;
         }
         found_any = true;
         let (name, archived) = match game {
             Some(game) if !game.archived => continue,
             Some(game) => (game.name, true),
-            None => (folder.replace('_', " "), false),
+            None => (suggestion(folder), false),
         };
         free.push(FreeFolder {
             folder: folder.clone(),
@@ -74,6 +75,7 @@ fn contents(known: KnownSource, listing: &Listing) -> SourceContents {
             free: Vec::new(),
             missing: Vec::new(),
             skipped: listing.skipped,
+            names: known.names,
         };
     }
     SourceContents {
@@ -81,6 +83,7 @@ fn contents(known: KnownSource, listing: &Listing) -> SourceContents {
         free,
         missing: games.into_values().filter(|game| !game.archived).collect(),
         skipped: listing.skipped,
+        names: known.names,
     }
 }
 
@@ -183,6 +186,55 @@ impl SourceService {
         Ok(())
     }
 
+    async fn add_found(
+        &self,
+        id: LibrarySourceId,
+        root: &str,
+        mut games: Vec<WantedGame>,
+        by: Actor,
+    ) -> Result<AddedGames, SourceError> {
+        for game in &mut games {
+            game.name = game.name.trim().to_owned();
+            if !is_line(&game.name, MAX_GAME_NAME_CHARS) {
+                return Err(SourceError::InvalidName);
+            }
+        }
+        let known = self.store.known_source(id).await;
+        let known = known.map_err(|error| self.unavailable(error))?;
+        if known.ok_or(SourceError::NotFound)?.root != root {
+            return Ok(AddedGames::SourceChanged);
+        }
+        // Only what the disk shows can become a game. The names from the request are never opened.
+        let listing = self.reader.read(root).await.map_err(SourceError::Folder)?;
+        let there: HashSet<&str> = listing.folders.iter().map(String::as_str).collect();
+        let wanted: Vec<bool> = games
+            .iter()
+            .map(|game| there.contains(game.folder.as_str()))
+            .collect();
+        games.retain(|game| there.contains(game.folder.as_str()));
+        let added = self.store.add_games(id, root, &games).await;
+        let AddedGames::Added(outcomes) = added.map_err(|error| self.unavailable(error))? else {
+            return Ok(AddedGames::SourceChanged);
+        };
+        let count = |wanted| {
+            outcomes
+                .iter()
+                .filter(|outcome| **outcome == wanted)
+                .count()
+        };
+        let (new, back) = (count(FolderOutcome::Added), count(FolderOutcome::Restored));
+        if new + back > 0 {
+            let message = format!("library source {id}: {new} games added, {back} brought back");
+            self.console.admin_event(&message, by, None);
+        }
+        let mut outcomes = outcomes.into_iter();
+        let outcomes = wanted.into_iter().map(|there| {
+            let outcome = there.then(|| outcomes.next()).flatten();
+            outcome.unwrap_or(FolderOutcome::NotFound)
+        });
+        Ok(AddedGames::Added(outcomes.collect()))
+    }
+
     async fn look(&self, id: LibrarySourceId) -> Result<Option<SourceContents>, StoreError> {
         let Some(known) = self.store.known_source(id).await? else {
             return Ok(None);
@@ -194,6 +246,7 @@ impl SourceService {
                 free: Vec::new(),
                 missing: Vec::new(),
                 skipped: 0,
+                names: known.names,
             },
         }))
     }
@@ -240,6 +293,16 @@ impl Sources for SourceService {
     ) -> BoxFuture<'_, Result<Option<SourceContents>, StoreError>> {
         Box::pin(self.look(id))
     }
+
+    fn add_games(
+        &self,
+        id: LibrarySourceId,
+        root: String,
+        games: Vec<WantedGame>,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<AddedGames, SourceError>> {
+        Box::pin(async move { self.add_found(id, &root, games, by).await })
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -260,9 +323,10 @@ mod tests {
         sources: Mutex<Vec<ListedSource>>,
         removed: &'static str,
         games: Vec<KnownFolder>,
+        wanted: Mutex<Vec<WantedGame>>,
     }
 
-    fn id(number: usize) -> LibrarySourceId {
+    fn id_of(number: usize) -> LibrarySourceId {
         LibrarySourceId::parse(&format!("a0000000-0000-0000-0000-{number:012}")).unwrap()
     }
 
@@ -286,6 +350,7 @@ mod tests {
                     root: source.root.clone(),
                     games: self.games.clone(),
                     other_roots: Vec::new(),
+                    names: Vec::new(),
                 }))
             })
         }
@@ -301,7 +366,7 @@ mod tests {
                     return Ok(SavedSource::Blocked(obstacle));
                 }
                 let source = ListedSource {
-                    id: id(sources.len()),
+                    id: id_of(sources.len()),
                     name: fields.name.clone(),
                     root: fields.root_path.clone(),
                     games: 0,
@@ -330,6 +395,18 @@ mod tests {
             _: LibrarySourceId,
         ) -> BoxFuture<'_, Result<Option<u64>, StoreError>> {
             Box::pin(async { Ok(None) })
+        }
+
+        fn add_games<'a>(
+            &'a self,
+            _: LibrarySourceId,
+            _: &'a str,
+            games: &'a [WantedGame],
+        ) -> BoxFuture<'a, Result<AddedGames, StoreError>> {
+            Box::pin(async {
+                self.wanted.lock().unwrap().extend_from_slice(games);
+                Ok(AddedGames::Added(vec![FolderOutcome::Added; games.len()]))
+            })
         }
     }
 
@@ -384,7 +461,7 @@ mod tests {
                 assert_eq!((added, changed), (Err(error.clone()), Err(error)));
             }
             let unknown = service
-                .change(id(7), fields("Games", "/library/a"), BY)
+                .change(id_of(7), fields("Games", "/library/a"), BY)
                 .await;
             assert_eq!(unknown, Err(SourceError::NotFound));
         });
@@ -432,6 +509,68 @@ mod tests {
         });
     }
 
+    #[test]
+    fn only_folders_that_the_server_finds_become_games() {
+        let (service, _open) = service(FakeStore::default());
+        let wanted = |games: &[(&str, &str)]| -> Vec<WantedGame> {
+            let games = games.iter().map(|(folder, name)| WantedGame {
+                folder: (*folder).into(),
+                name: (*name).into(),
+            });
+            games.collect()
+        };
+        run(async {
+            let source = service.add(fields("Games", "/library/nas"), BY).await;
+            let id = source.unwrap().id;
+            let games = wanted(&[
+                ("../Portal", "A"),
+                ("Portal", " Portal 1 "),
+                ("Portal/bin", "B"),
+                ("Gone", "C"),
+            ]);
+            let added = service
+                .add_games(id, "/library/nas".into(), games, BY)
+                .await;
+            let nothing = FolderOutcome::NotFound;
+            let outcomes = vec![nothing, FolderOutcome::Added, nothing, nothing];
+            assert_eq!(added, Ok(AddedGames::Added(outcomes)));
+
+            let portal = || wanted(&[("Portal", "Portal")]);
+            let changed = service.add_games(id, "/library".into(), portal(), BY).await;
+            assert_eq!(changed, Ok(AddedGames::SourceChanged));
+            let unknown = service.add_games(id_of(7), "/library".into(), portal(), BY);
+            assert_eq!(unknown.await, Err(SourceError::NotFound));
+            for name in ["", "  ", "two\nlines"] {
+                let games = wanted(&[("Portal", name)]);
+                let refused = service
+                    .add_games(id, "/library/nas".into(), games, BY)
+                    .await;
+                assert_eq!(refused, Err(SourceError::InvalidName), "{name:?}");
+            }
+            let games = service.store.sources().await.unwrap();
+            assert_eq!(games.len(), 1);
+        });
+    }
+
+    #[test]
+    fn a_drive_that_hangs_adds_no_game() {
+        let (service, _open) = service(FakeStore {
+            removed: "/library/slow",
+            ..FakeStore::default()
+        });
+        run(async {
+            let source = service.add(fields("Slow", "/library/slow"), BY).await;
+            let games = vec![WantedGame {
+                folder: "Portal".into(),
+                name: "Portal".into(),
+            }];
+            let added = service
+                .add_games(source.unwrap().id, "/library/slow".into(), games, BY)
+                .await;
+            assert_eq!(added, Err(SourceError::Folder(FolderProblem::NoAnswer)));
+        });
+    }
+
     fn known(games: &[(&str, &str, bool)], other_roots: &[&str]) -> KnownSource {
         KnownSource {
             root: "/library".into(),
@@ -445,6 +584,7 @@ mod tests {
                 })
                 .collect(),
             other_roots: other_roots.iter().map(ToString::to_string).collect(),
+            names: vec!["half life".into(), "Doom".into()],
         }
     }
 
@@ -474,6 +614,7 @@ mod tests {
             .iter()
             .map(|free| (free.folder.as_str(), free.name.as_str(), free.archived))
             .collect();
+        assert_eq!(contents.names, ["half life", "Doom"]);
         assert_eq!(
             free,
             [
@@ -488,6 +629,20 @@ mod tests {
             .map(|game| game.name.as_str())
             .collect();
         assert_eq!(missing, ["Gone"]);
+    }
+
+    #[test]
+    fn the_name_of_a_folder_becomes_the_name_of_a_game() {
+        for (folder, name) in [
+            ("Half_Life_2", "Half Life 2"),
+            ("_Portal_", "Portal"),
+            ("Doom (1993) [v1.9]", "Doom (1993) [v1.9]"),
+            ("two\nlines", "two lines"),
+            ("_", "_"),
+        ] {
+            assert_eq!(suggestion(folder), name);
+        }
+        assert_eq!(suggestion(&"x".repeat(255)).len(), MAX_GAME_NAME_CHARS);
     }
 
     #[test]

@@ -3,7 +3,11 @@
 
 //! Sources of the library: one per folder, and none is lost with its games.
 
-use server_db::domain::ports::sources::{ListedSource, Obstacle, SavedSource, SourceStore};
+use std::collections::BTreeSet;
+
+use server_db::domain::ports::sources::{
+    AddedGames, FolderOutcome, ListedSource, Obstacle, SavedSource, SourceStore, WantedGame,
+};
 
 use super::*;
 
@@ -234,4 +238,97 @@ async fn a_source_knows_its_games_and_the_other_sources() {
     test.db.remove_source(source(SOURCE)).await.expect("remove");
     let known = test.db.known_source(nas.id).await.expect("read");
     assert!(known.expect("the source exists").other_roots.is_empty());
+}
+
+fn wanted(folders: &[&str]) -> Vec<WantedGame> {
+    let games = folders.iter().map(|folder| WantedGame {
+        folder: (*folder).into(),
+        name: format!("Name of {folder}"),
+    });
+    games.collect()
+}
+
+async fn add_games(test: &TestDb, root: &str, folders: &[&str]) -> AddedGames {
+    let games = wanted(folders);
+    let added = test.db.add_games(source(SOURCE), root, &games);
+    added.await.expect("add games")
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_folder_becomes_one_game_however_often_it_is_added() {
+    use FolderOutcome::{Added, AlreadyThere, Restored};
+    let test = with_relationships().await;
+    archive(&test, ArchivableRecord::Game(game(EMULATOR))).await;
+    let (first, second) = tokio::join!(
+        add_games(&test, "/library", &["a", "b", "game", "emu"]),
+        add_games(&test, "/library", &["b", "a", "c", "c"])
+    );
+    let (AddedGames::Added(first), AddedGames::Added(second)) = (first, second) else {
+        panic!("the source is there");
+    };
+    assert_eq!(&first[2..], [AlreadyThere, Restored]);
+    assert_eq!(&second[2..], [Added, AlreadyThere]);
+    // Whichever came first added both.
+    let (won, lost) = if first[0] == Added {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert_eq!(
+        (&won[..2], &lost[..2]),
+        (&[Added; 2][..], &[AlreadyThere; 2][..])
+    );
+    assert_eq!(listed(&test).await, [row("Library", "/library", 5)]);
+
+    // Whoever got no answer sends the same again.
+    let again = add_games(&test, "/library", &["a", "b", "c", "emu"]).await;
+    assert_eq!(again, AddedGames::Added(vec![AlreadyThere; 4]));
+    let known = test.db.known_source(source(SOURCE)).await;
+    let known = known.expect("read").expect("the source exists");
+    let names: Vec<_> = known.games.iter().map(|game| game.name.as_str()).collect();
+    let expected = ["Name of a", "Name of b", "Name of c", "Emulator", "Game"];
+    assert_eq!(names, expected);
+    let names: BTreeSet<_> = known.names.iter().map(String::as_str).collect();
+    assert_eq!(names, BTreeSet::from(expected));
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn no_game_is_added_to_a_source_that_has_changed() {
+    let test = with_relationships().await;
+    assert_eq!(
+        add_games(&test, "/old", &["a"]).await,
+        AddedGames::SourceChanged
+    );
+    saved(add(&test, "Disk", "/library/disks/nas").await);
+    assert_eq!(
+        add_games(&test, "/library", &["disks", "disks2"]).await,
+        AddedGames::Added(vec![FolderOutcome::NotFound, FolderOutcome::Added])
+    );
+    test.db.remove_source(source(SOURCE)).await.expect("remove");
+    assert_eq!(
+        add_games(&test, "/library", &["a"]).await,
+        AddedGames::SourceChanged
+    );
+    let unknown = test.db.add_games(source(UNKNOWN), "/library", &[]).await;
+    assert_eq!(unknown, Ok(AddedGames::SourceChanged));
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_large_collection_is_added_in_one_go() {
+    let test = TestDb::migrated().await;
+    let library = saved(add(&test, "Library", "/library").await);
+    let folders: Vec<String> = (0..3000).map(|number| format!("Game {number}")).collect();
+    let folders: Vec<&str> = folders.iter().map(String::as_str).collect();
+    let started = std::time::Instant::now();
+    let games = wanted(&folders);
+    let added = test.db.add_games(library.id, "/library", &games).await;
+    assert_eq!(
+        added,
+        Ok(AddedGames::Added(vec![FolderOutcome::Added; 3000]))
+    );
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert_eq!(listed(&test).await, [row("Library", "/library", 3000)]);
 }

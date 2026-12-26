@@ -19,7 +19,7 @@ type ExpectedRest = (
     bool,
 );
 
-const REST_ROUTES: [ExpectedRest; 26] = [
+const REST_ROUTES: [ExpectedRest; 24] = [
     (
         "GET",
         "/api/v1/admin",
@@ -148,28 +148,6 @@ const REST_ROUTES: [ExpectedRest; 26] = [
         None,
         "none",
         "AdminHome",
-        None,
-        &[],
-        true,
-    ),
-    (
-        "GET",
-        "/api/v1/admin/import/game",
-        "import:game:read",
-        None,
-        "none",
-        "AdminImportGames",
-        None,
-        &[],
-        true,
-    ),
-    (
-        "POST",
-        "/api/v1/admin/import/game",
-        "import:game:new",
-        Some("AdminImportGame"),
-        "json",
-        "AdminImportTask",
         None,
         &[],
         true,

@@ -7,7 +7,6 @@ import type {
   AdminGameDetail,
   AdminGameImages,
   CatalogGame,
-  LibrarySummary,
   UnimportedVersion,
 } from "../../../../server/shared/api/shapes";
 
@@ -20,12 +19,6 @@ export async function catalogContracts(fetch: RegistryFetch) {
 
   const mass = await fetch("GET /api/v1/admin/import/massversion");
   mass.body.map(({ versions }) => versions satisfies UnimportedVersion[]);
-  const imports = await fetch("GET /api/v1/admin/import/game");
-  imports.body.unimportedGames.map(({ library }) => library satisfies LibrarySummary);
-  const queued = await fetch("POST /api/v1/admin/import/game", {
-    body: { library: "source", path: "game-path", type: "Game" },
-  });
-  queued.body.taskId satisfies string;
   const versionOrder = await fetch("PATCH /api/v1/admin/game/{id}/versions", {
     params,
     body: { versions: ["latest"] },

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO games\n            (id, library_source_id, relative_path, kind, name, short_description, description, updated_at)\n        SELECT gen_random_uuid(), $1::text::uuid, wanted.folder, $2, wanted.name, '', '', now()\n        FROM unnest($3::text[], $4::text[]) AS wanted (folder, name)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "63755f890e42bbf6078320504e32f80fbdab1ae1cc0f76bc37e3a288191ccb7d"
+}

@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Import routes use import:game:read/new and import:version:read/new, without setup.
-//! Later game preparation returns unimported paths excluding active imports, with source
-//! summaries (id/name/backend) only, never options or filesystem statistics. Validate nonempty
-//! paths against the provider; reject duplicate metadata imports with 400. Submissions start
-//! a task with optional metadata; absence means manual metadata. Search requires nonempty q, sorts by fuzzy score,
+//! Search requires nonempty q, sorts by fuzzy score,
 //! and returns 404 when no provider produced results. Provider ids remain extensible strings.
 //!
 //! Version preparation requires a nonempty game id and a configured library (404), returning
@@ -22,9 +19,9 @@
 //! sends them. Keep preparation/task answers no-store. No age filtering.
 
 use server_api_types::contracts::admin_import::{
-    AdminImportGame, AdminImportGames, AdminImportSearchQuery, AdminImportSearchResults,
-    AdminImportTask, AdminImportVersion, AdminImportVersionQuery, AdminImportVersions,
-    AdminMassVersionGames, AdminMassVersionImport, AdminVersionPreload, AdminVersionPreloadQuery,
+    AdminImportSearchQuery, AdminImportSearchResults, AdminImportTask, AdminImportVersion,
+    AdminImportVersionQuery, AdminImportVersions, AdminMassVersionGames, AdminMassVersionImport,
+    AdminVersionPreload, AdminVersionPreloadQuery,
 };
 
 use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits};
@@ -32,44 +29,6 @@ use crate::registry::typed::{
     JsonBody, JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, placeholder,
 };
 use crate::registry::{Csrf, Method, ParamType, Route};
-
-crate::endpoint! {
-    GetAdminImportGame {
-        state: (),
-        params: Nothing,
-        query: Nothing,
-        body: Nothing,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<AdminImportGames>,
-        method: Method::Get,
-        path: "/api/v1/admin/import/game",
-        policy: admin_system("import:game:read"),
-        limits: limits(0),
-        csrf: Csrf::NotApplicable,
-        no_store: true,
-        query_fields: [],
-    }
-}
-
-crate::endpoint! {
-    PostAdminImportGame {
-        state: (),
-        params: Nothing,
-        query: Nothing,
-        body: JsonBody<AdminImportGame>,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<AdminImportTask>,
-        method: Method::Post,
-        path: "/api/v1/admin/import/game",
-        policy: admin_system("import:game:new"),
-        limits: limits(JSON_BODY_LIMIT),
-        csrf: Csrf::Required,
-        no_store: true,
-        query_fields: [],
-    }
-}
 
 crate::endpoint! {
     GetAdminImportGameSearch {
@@ -187,8 +146,6 @@ crate::endpoint! {
 
 pub(super) fn routes() -> Vec<Route> {
     vec![
-        placeholder::<GetAdminImportGame>().expect("the route is valid"),
-        placeholder::<PostAdminImportGame>().expect("the route is valid"),
         placeholder::<GetAdminImportGameSearch>().expect("the route is valid"),
         placeholder::<GetAdminImportMassversion>().expect("the route is valid"),
         placeholder::<PostAdminImportMassversion>().expect("the route is valid"),

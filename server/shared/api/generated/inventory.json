@@ -1554,57 +1554,6 @@
       },
       "session_cookie": null
     },
-    "GET /api/v1/admin/import/game": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "AdminImportGames",
-          "status": 200
-        }
-      ],
-      "csrf": {
-        "mode": "not_applicable"
-      },
-      "head": true,
-      "limits": {
-        "max_body_bytes": 0,
-        "timeout_ms": 10000
-      },
-      "method": "GET",
-      "no_store": true,
-      "params": [],
-      "path": "/api/v1/admin/import/game",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "import:game:read"
-        ],
-        "session": "administration"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "none",
-        "headers": [],
-        "shape": null
-      },
-      "session_cookie": null
-    },
     "GET /api/v1/admin/import/game/search": {
       "answers": [
         {
@@ -5292,6 +5241,60 @@
       },
       "session_cookie": null
     },
+    "POST /api/v1/admin/game/{id}/archive": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            }
+          ],
+          "kind": "empty",
+          "shape": null,
+          "status": 204
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 0,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [
+        {
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "path": "/api/v1/admin/game/{id}/archive",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "game:delete"
+        ],
+        "session": "administration"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "none",
+        "headers": [],
+        "shape": null
+      },
+      "session_cookie": null
+    },
     "POST /api/v1/admin/game/{id}/metadata": {
       "answers": [
         {
@@ -5398,57 +5401,6 @@
         "codec": "json",
         "headers": [],
         "shape": "AdminGroupWrite"
-      },
-      "session_cookie": null
-    },
-    "POST /api/v1/admin/import/game": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "AdminImportTask",
-          "status": 200
-        }
-      ],
-      "csrf": {
-        "mode": "required"
-      },
-      "head": false,
-      "limits": {
-        "max_body_bytes": 65536,
-        "timeout_ms": 10000
-      },
-      "method": "POST",
-      "no_store": true,
-      "params": [],
-      "path": "/api/v1/admin/import/game",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "import:game:new"
-        ],
-        "session": "administration"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "json",
-        "headers": [],
-        "shape": "AdminImportGame"
       },
       "session_cookie": null
     },
@@ -5656,6 +5608,64 @@
         "codec": "none",
         "headers": [],
         "shape": null
+      },
+      "session_cookie": null
+    },
+    "POST /api/v1/admin/library/sources/{id}/games": {
+      "answers": [
+        {
+          "headers": [
+            {
+              "descriptor": "cache directive",
+              "name": "Cache-Control"
+            },
+            {
+              "descriptor": "wire media type",
+              "name": "Content-Type"
+            }
+          ],
+          "kind": "json",
+          "shape": "LibraryGamesAdded",
+          "status": 200
+        }
+      ],
+      "csrf": {
+        "mode": "required"
+      },
+      "head": false,
+      "limits": {
+        "max_body_bytes": 1048576,
+        "timeout_ms": 10000
+      },
+      "method": "POST",
+      "no_store": true,
+      "params": [
+        {
+          "name": "id",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "path": "/api/v1/admin/library/sources/{id}/games",
+      "policy": {
+        "access": "protected",
+        "fresh_login_within_secs": null,
+        "mfa": "not_required",
+        "rights": [
+          "import:game:new"
+        ],
+        "session": "administration"
+      },
+      "query": {
+        "codec": "url-encoded",
+        "fields": [],
+        "shape": null
+      },
+      "request": {
+        "codec": "json",
+        "headers": [],
+        "shape": "LibraryGamesAdd"
       },
       "session_cookie": null
     },

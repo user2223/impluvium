@@ -309,6 +309,24 @@
     "admin": {
       "detectedGame": "impluvium hat erkannt, dass du ein neues Spiel importieren kannst.",
       "detectedVersion": "impluvium hat erkannt, dass du eine neue Version dieses Spiels importieren kannst.",
+      "folders": {
+        "add": "Spiele hinzufügen | {0} Spiel hinzufügen | {0} Spiele hinzufügen",
+        "added": "Keine Spiele hinzugefügt | {0} Spiel hinzugefügt | {0} Spiele hinzugefügt",
+        "alreadyThere": "{0} waren schon Spiele | {0} war schon ein Spiel | {0} waren schon Spiele",
+        "intro": "Diese Ordner deiner Quellen sind noch keine Spiele. Wähle aus, welche zu Spielen werden, und berichtige bei Bedarf die Namen.",
+        "nameInvalid": "Jedes Spiel braucht einen Namen mit höchstens 200 Zeichen.",
+        "nameOf": "Name des Spiels in {folder}",
+        "nameTaken": "Ein anderes Spiel hat diesen Namen.",
+        "nameTwice": "Ein anderer Ordner hat diesen Namen.",
+        "none": "Keine neuen Ordner",
+        "notFound": "{0} Ordner sind nicht mehr da | {0} Ordner ist nicht mehr da | {0} Ordner sind nicht mehr da",
+        "removed": "Dieses Spiel wurde entfernt. Es kommt mit diesem Namen zurück.",
+        "restored": "Keine Spiele zurückgeholt | {0} Spiel zurückgeholt | {0} Spiele zurückgeholt",
+        "selectAll": "Alle auswählen",
+        "selectAllHelp": "Lässt entfernte Spiele und doppelte Namen aus.",
+        "sourceChanged": "Eine Quelle hat inzwischen einen anderen Ordner. Sieh dir die Liste noch einmal an.",
+        "title": "Spiele hinzufügen"
+      },
       "game": {
         "addAgeRating": "Bewertung hinzufügen",
         "addCarouselNoImages": "Keine Bilder zum hinzufügen.",
@@ -335,17 +353,9 @@
       },
       "gameLibrary": "Spielebibliothek",
       "import": {
-        "bulkImportDescription": "Auf dieser Seite wirst du nicht zur Importaufgabe weitergeleitet, sodass du mehrere Spiele nacheinander importieren kannst.",
-        "bulkImportTitle": "Massenimport Modus",
         "import": "Import",
         "link": "Import {arrow}",
-        "loading": "Spieldaten werden geladen…",
-        "search": "Suche",
-        "searchPlaceholder": "Fallout 4",
         "selectDir": "Bitte wähle ein Verzeichnis aus…",
-        "selectGame": "Spiel zum Import auswählen",
-        "selectGamePlaceholder": "Bitte wähle ein Spiel aus…",
-        "selectGameSearch": "Spiel auswählen",
         "selectPlatform": "Bitte wähle eine Plattform aus…",
         "version": {
           "advancedOptions": "Erweiterte Optionen",
@@ -371,8 +381,7 @@
           "updateMode": "Aktualisierungsmodus",
           "updateModeDesc": "Wenn aktiviert, werden diese Dateien über die vorherige Version installiert (überschrieben). Werden mehrere ‚Update-Modi‘ hintereinander verwendet, werden sie in der angegebenen Reihenfolge angewendet.",
           "version": "Wähle die Version für den Import aus"
-        },
-        "withoutMetadata": "Ohne Metadaten importieren"
+        }
       },
       "libraryHint": "Keine Bibliotheken konfiguriert.",
       "libraryHintDocsLink": "Was bedeutet das? {arrow}",

@@ -105,7 +105,8 @@ const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/passw
   'POST /api/v1/auth/link', 'POST /api/v1/auth/link/account', 'POST /api/v1/auth/link/password', 'POST /api/v1/admin/users/{id}/password-link',
   'POST /api/v1/admin/users/{id}/disable', 'POST /api/v1/admin/users/{id}/enable', 'GET /api/v1/admin/users/{id}/purge-impact',
   'POST /api/v1/admin/users/{id}/purge', 'POST /api/v1/admin/news/image',
-  'POST /api/v1/admin/library/sources/{id}/archive', 'GET /api/v1/admin/library/sources/{id}/folders']);
+  'POST /api/v1/admin/library/sources/{id}/archive', 'GET /api/v1/admin/library/sources/{id}/folders',
+  'POST /api/v1/admin/library/sources/{id}/games', 'POST /api/v1/admin/game/{id}/archive']);
 
 /** Routes that the Rust server answers in another form than the inherited handler. */
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation',
@@ -143,6 +144,7 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
         : key === 'POST /api/v1/admin/settings/logo' ? 'The registry takes the picture as the whole body.'
         : route.path === '/api/v1/admin/settings/dummy-data' ? 'Only the page for the store settings used it, which comes back with the store.'
         : key === 'POST /api/v1/admin/news' ? 'The registry takes an article as JSON, after its picture.'
+        : route.path === '/api/v1/admin/import/game' ? 'The registry lists the folders of each source and adds many games at once.'
         : key === 'DELETE /api/v1/admin/library/sources' ? 'The registry hides a source and keeps its games.'
         : route.path === '/api/v1/admin/library/sources' || route.path === '/api/v1/admin/home' ? 'A source of the registry is a folder without other options.'
         : /^\/api\/v1\/notifications(\/|$)/.test(route.path) ? 'There are no notifications.'

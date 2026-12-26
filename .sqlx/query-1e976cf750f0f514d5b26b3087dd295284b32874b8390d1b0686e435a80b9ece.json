@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.name FROM games g JOIN library_sources s ON s.id = g.library_source_id\n                WHERE g.archived_at IS NULL AND s.archived_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1e976cf750f0f514d5b26b3087dd295284b32874b8390d1b0686e435a80b9ece"
+}

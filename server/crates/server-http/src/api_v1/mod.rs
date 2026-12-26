@@ -137,6 +137,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         instance,
         news,
         sources,
+        games,
         objects,
     } = services;
     server::routes(accounts, instance)
@@ -147,7 +148,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(user::routes(accounts))
         .chain(token::routes())
         .chain(admin_users::routes(accounts, invitations))
-        .chain(admin_game::routes())
+        .chain(admin_game::routes(games))
         .chain(admin_company::routes())
         .chain(admin_tags::routes())
         .chain(admin_library::routes(sources))

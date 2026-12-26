@@ -18,7 +18,7 @@ type ExpectedAdmin = (
     bool,
 );
 
-const ADMIN_ROUTES: [ExpectedAdmin; 31] = [
+const ADMIN_ROUTES: [ExpectedAdmin; 33] = [
     (
         "GET",
         "/api/v1/admin/game/{id}",
@@ -329,6 +329,26 @@ const ADMIN_ROUTES: [ExpectedAdmin; 31] = [
         "json",
         true,
     ),
+    (
+        "POST",
+        "/api/v1/admin/library/sources/{id}/games",
+        "import:game:new",
+        Some("LibraryGamesAdd"),
+        "json",
+        Some("LibraryGamesAdded"),
+        "json",
+        true,
+    ),
+    (
+        "POST",
+        "/api/v1/admin/game/{id}/archive",
+        "game:delete",
+        None,
+        "none",
+        None,
+        "empty",
+        true,
+    ),
 ];
 
 #[test]
@@ -381,7 +401,10 @@ fn admin_catalog_contracts_register_every_key() {
         assert_eq!(
             contract.limits().max_body_bytes,
             match body {
-                "json" if method == "PATCH" && path == "/api/v1/admin/game/{id}" => {
+                "json"
+                    if path.ends_with("/games")
+                        || method == "PATCH" && path == "/api/v1/admin/game/{id}" =>
+                {
                     super::super::LARGE_JSON_BODY_LIMIT
                 }
                 "json" => super::super::JSON_BODY_LIMIT,

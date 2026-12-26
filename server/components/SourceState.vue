@@ -11,9 +11,16 @@
     </button>
   </div>
   <div v-else-if="contents" class="space-y-1">
-    <p class="text-zinc-300">
-      {{ $t("library.admin.sources.newFolders", [fresh], fresh) }}
+    <p v-if="contents.folders.length === 0" class="text-zinc-300">
+      {{ $t("library.admin.folders.none") }}
     </p>
+    <NuxtLink
+      v-else
+      to="/admin/library/import"
+      class="text-blue-400 hover:text-blue-300"
+    >
+      {{ $t("library.admin.sources.newFolders", [fresh], fresh) }}
+    </NuxtLink>
     <p v-if="contents.missing.length > 0" class="text-yellow-500">
       {{
         $t(

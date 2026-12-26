@@ -371,6 +371,24 @@
         "add": "Add \"{0}\"",
         "noSelected": "No extensions selected."
       },
+      "folders": {
+        "add": "Add games | Add {0} game | Add {0} games",
+        "added": "No games added | {0} game added | {0} games added",
+        "alreadyThere": "{0} were games already | {0} was a game already | {0} were games already",
+        "intro": "These folders of your sources are no games yet. Choose which of them become games, and correct the names if needed.",
+        "nameInvalid": "Every game needs a name of up to 200 characters.",
+        "nameOf": "Name of the game in {folder}",
+        "nameTaken": "Another game has this name.",
+        "nameTwice": "Another folder has this name.",
+        "none": "No new folders",
+        "notFound": "{0} folders are not there any more | {0} folder is not there any more | {0} folders are not there any more",
+        "removed": "This game was removed. It comes back with this name.",
+        "restored": "No games are back | {0} game is back | {0} games are back",
+        "selectAll": "Select all",
+        "selectAllHelp": "Leaves out removed games and names that exist twice.",
+        "sourceChanged": "A source has another folder by now. Look at the list again.",
+        "title": "Add games"
+      },
       "game": {
         "addAgeRating": "Add Rating",
         "addCarouselNoImages": "No images to add.",
@@ -400,18 +418,9 @@
         "hint": "Type at least 4 characters to get results"
       },
       "import": {
-        "bulkImportDescription": "When on this page, you won't be redirect to the import task, so you can import multiple games in succession.",
-        "bulkImportTitle": "Bulk import mode",
         "import": "Import",
-        "importAs": "Import as",
         "link": "Import {arrow}",
-        "loading": "Loading game results…",
-        "search": "Search",
-        "searchPlaceholder": "Fallout 4",
         "selectDir": "Please select a directory…",
-        "selectGame": "Select game to import",
-        "selectGamePlaceholder": "Please select a game…",
-        "selectGameSearch": "Select game",
         "selectPlatform": "Please select a platform…",
         "version": {
           "displayName": "Display Name",
@@ -435,8 +444,7 @@
           "updateMode": "Update mode",
           "updateModeDesc": "When enabled, these files will be installed on top of (overwriting) the previous version's. If multiple \"update modes\" are chained together, they are applied in order.",
           "version": "Select version to import"
-        },
-        "withoutMetadata": "Import without metadata"
+        }
       },
       "launchRow": {
         "autosuggestHint": "Auto-suggest extensions",

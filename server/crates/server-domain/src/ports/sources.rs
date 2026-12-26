@@ -6,6 +6,8 @@
 //! The server only reads there. What it finds changes no game, and a source
 //! that cannot be read keeps all of its games.
 
+use std::path::Path;
+
 use super::StoreError;
 use super::accounts::Actor;
 use super::library::LibrarySourceFields;
@@ -59,6 +61,42 @@ pub struct KnownSource {
     pub games: Vec<KnownFolder>,
     /// The folders of all other sources that are not archived.
     pub other_roots: Vec<String>,
+    /// The names of all games that are not archived, whatever their source.
+    pub names: Vec<String>,
+}
+
+/// Whether a folder of a source is another source itself, or has one in it.
+/// Such a folder is never a game.
+pub fn has_source(root: &str, folder: &str, other_roots: &[String]) -> bool {
+    let folder = Path::new(root).join(folder);
+    let mut others = other_roots.iter();
+    others.any(|other| Path::new(other).starts_with(&folder))
+}
+
+/// A folder that becomes a game with this name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WantedGame {
+    pub folder: String,
+    pub name: String,
+}
+
+/// What became of a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderOutcome {
+    Added,
+    /// The archived game of this folder is back, with the name it had.
+    Restored,
+    AlreadyThere,
+    /// The source has no such folder, or another source is there.
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddedGames {
+    /// One outcome for each folder, in the same order.
+    Added(Vec<FolderOutcome>),
+    /// The source has another folder by now, or is archived. Nothing was added.
+    SourceChanged,
 }
 
 /// Sources change only while nothing else writes, so no game is added to one at
@@ -93,6 +131,15 @@ pub trait SourceStore: Send + Sync {
     /// Archives a source with its games and gives their number, or deletes a
     /// source that never had any. `None` when there is no such source.
     fn remove_source(&self, id: LibrarySourceId) -> BoxFuture<'_, Result<Option<u64>, StoreError>>;
+
+    /// Turns folders that exist into games, all at once, as long as the source
+    /// still has this folder.
+    fn add_games<'a>(
+        &'a self,
+        id: LibrarySourceId,
+        root: &'a str,
+        games: &'a [WantedGame],
+    ) -> BoxFuture<'a, Result<AddedGames, StoreError>>;
 }
 
 /// Why a folder cannot be read.
@@ -137,6 +184,9 @@ pub struct SourceContents {
     pub missing: Vec<KnownFolder>,
     /// Files, links and other entries that cannot be games.
     pub skipped: u64,
+    /// The names of all games of all sources, so that none is given twice by
+    /// mistake.
+    pub names: Vec<String>,
 }
 
 /// The place in which sources may be, and as whom the server reads there.
@@ -185,6 +235,16 @@ pub trait Sources: Send + Sync {
         &self,
         id: LibrarySourceId,
     ) -> BoxFuture<'_, Result<Option<SourceContents>, StoreError>>;
+
+    /// Turns folders into games. `root` is the folder that the source had when
+    /// they were chosen. Doing it twice changes nothing more.
+    fn add_games(
+        &self,
+        id: LibrarySourceId,
+        root: String,
+        games: Vec<WantedGame>,
+        by: Actor,
+    ) -> BoxFuture<'_, Result<AddedGames, SourceError>>;
 }
 
 /// A server without a library, for tests and the list of routes.
@@ -230,5 +290,15 @@ impl Sources for NoSources {
         _: LibrarySourceId,
     ) -> BoxFuture<'_, Result<Option<SourceContents>, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn add_games(
+        &self,
+        _: LibrarySourceId,
+        _: String,
+        _: Vec<WantedGame>,
+        _: Actor,
+    ) -> BoxFuture<'_, Result<AddedGames, SourceError>> {
+        Box::pin(async { Err(SourceError::Unavailable) })
     }
 }

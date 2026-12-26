@@ -7,65 +7,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::admin_game::UnimportedVersion;
-use super::admin_library::LibrarySummary;
 use super::admin_system::AdminGameSearchHit;
 use crate::enums::{GameType, Platform, UnimportedVersionKind};
 
-/// One unimported path with its source identity, without options or filesystem statistics.
-#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
-pub struct AdminImportGameEntry {
-    /// The unimported relative path.
-    pub game: String,
-    /// Only the source id, name and backend.
-    pub library: LibrarySummary,
-}
-
-redacted_debug!(AdminImportGameEntry, shown: [library], hidden: [game]);
-
-/// Paths not imported and not currently being imported.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminImportGames {
-    /// Flattened across configured libraries.
-    pub unimported_games: Vec<AdminImportGameEntry>,
-}
-
-/// Optional provider selection; provider ids are extensible strings, not MetadataSource values.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminImportMetadata {
-    /// Provider's game id.
-    pub id: String,
-    /// Registered provider id.
-    pub source_id: String,
-    /// The chosen name.
-    pub name: String,
-}
-
-/// Creates an import task with or without metadata.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminImportGame {
-    /// Library id.
-    pub library: String,
-    /// Nonempty relative game path; validated against the provider.
-    pub path: String,
-    /// Content type.
-    #[serde(rename = "type")]
-    pub kind: GameType,
-    /// Omit for manual metadata; null is invalid.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "super::non_null_option"
-    )]
-    #[ts(optional)]
-    pub metadata: Option<AdminImportMetadata>,
-}
-
-redacted_debug!(AdminImportGame, shown: [library, kind, metadata], hidden: [path]);
-
-/// A task created by a game, version or mass version import.
+/// A task created by a version or mass version import.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AdminImportTask {

@@ -210,11 +210,23 @@ fn the_folders_of_a_source_come_with_its_state() {
             "state": state,
             "folders": [{ "folder": "Half_Life", "name": "Half Life", "removed": false }],
             "missing": [{ "id": "game", "name": "Portal", "folder": "Portal" }],
-            "skipped": 2
+            "skipped": 2, "names": ["Portal"]
         }));
     }
-    let unknown = json!({ "state": "other", "folders": [], "missing": [], "skipped": 0 });
+    let unknown =
+        json!({ "state": "other", "folders": [], "missing": [], "skipped": 0, "names": [] });
     assert!(serde_json::from_value::<LibrarySourceFolders>(unknown).is_err());
+}
+
+#[test]
+fn folders_become_games_and_each_has_an_outcome() {
+    let _: LibraryGamesAdd = round_trip(json!({
+        "folder": "/library", "games": [{ "folder": "Half_Life", "name": "Half Life" }]
+    }));
+    let _: LibraryGamesAdded = round_trip(json!({
+        "status": "added", "outcomes": ["added", "restored", "alreadyThere", "notFound"]
+    }));
+    let _: LibraryGamesAdded = round_trip(json!({ "status": "sourceChanged" }));
 }
 
 #[test]

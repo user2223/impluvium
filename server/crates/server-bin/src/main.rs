@@ -9,6 +9,7 @@ mod config;
 mod data_dir;
 mod emoji;
 mod folders;
+mod games;
 mod healthcheck;
 mod instance;
 mod instance_keys;

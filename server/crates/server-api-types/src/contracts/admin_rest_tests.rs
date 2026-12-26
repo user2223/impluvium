@@ -19,11 +19,6 @@ fn group() -> Value {
         "updatedAt": DATE })
 }
 
-fn source() -> Value {
-    json!({ "id": "source", "name": "Library", "backend": "Filesystem", "working": true,
-        "options": { "password": "secret-marker" } })
-}
-
 fn selected_version() -> Value {
     json!({ "type": "depot", "name": "release", "identifier": "version" })
 }
@@ -144,28 +139,10 @@ fn group_writes_validate_required_names_optional_description_and_path_ids() {
 }
 
 #[test]
-fn import_game_projects_library_identity_and_home_lists_the_sources() {
-    let library = source();
-    let games: AdminImportGames = serde_json::from_value(json!({
-        "unimportedGames": [{ "game": "path", "library": library }]
-    }))
-    .unwrap();
-    let projected = json!({ "unimportedGames": [{ "game": "path", "library": {
-        "id": "source", "name": "Library", "backend": "Filesystem" } }] });
-    assert_eq!(serde_json::to_value(&games).unwrap(), projected);
-    let _: AdminImportGames = round_trip(projected);
+fn the_overview_lists_the_sources() {
     let _: AdminHome = round_trip(json!({ "gameCount": 3, "version": "version", "userStats": {
         "activeSessions": 1, "userCount": 2 }, "sources": [{
         "id": "source", "name": "Library", "folder": "/library", "games": 3 }] }));
-    let debug = format!("{games:?}");
-    assert!(debug.contains("[redacted]") && !debug.contains("secret-marker"));
-    let base = json!({ "library": "source", "path": "path", "type": "Game" });
-    let _: AdminImportGame = round_trip(base.clone());
-    let mut metadata = base;
-    metadata["metadata"] = json!({ "id": "provider-game", "sourceId": "provider", "name": "Game" });
-    let _: AdminImportGame = round_trip(metadata.clone());
-    metadata["metadata"] = Value::Null;
-    assert!(serde_json::from_value::<AdminImportGame>(metadata).is_err());
     let _: AdminImportTask = round_trip(json!({ "taskId": "task" }));
 }
 
@@ -327,7 +304,6 @@ fn an_uploaded_picture_is_redacted_and_new_dtos_are_export_roots() {
         "AdminGroupParams",
         "AdminGroupDetail",
         "AdminGroupMembers",
-        "AdminImportGame",
         "AdminVersionPreload",
         "AdminSettingsLogo",
         "AdminHome",

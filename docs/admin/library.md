@@ -51,6 +51,18 @@ them:
 sudo setfacl -R -m u:10001:rX -m d:u:10001:rX /srv/impluvium/library
 ```
 
+## Adding games
+
+**Add games** lists the folders of each source that are no games yet. Choose folders, correct the names if needed and
+add them all at once. The server suggests the name of the folder, with spaces instead of underscores. Nothing else
+is guessed, so remove a version number or the name of a release group yourself.
+
+**Select all** leaves out names that exist twice and games that were removed before. A folder that is no game after
+all can be removed again. It then stays in the list, marked as removed, and comes back with its old name when it is
+added again.
+
+A renamed folder appears as a new one, and its game as missing. Give the folder its old name again to keep the game.
+
 ## What the page says about a source
 
 | State | Meaning and remedy |

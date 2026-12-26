@@ -9,10 +9,11 @@ use super::*;
 use serde_json::{Value, json};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::Actor;
+use server_domain::ports::games::Games;
 use server_domain::ports::library::LibrarySourceFields;
 use server_domain::ports::sources::{
-    FolderProblem, FreeFolder, KnownFolder, LibraryPlace, ListedSource, Obstacle, SourceContents,
-    SourceError, SourceState, Sources,
+    AddedGames, FolderOutcome, FolderProblem, FreeFolder, KnownFolder, LibraryPlace, ListedSource,
+    Obstacle, SourceContents, SourceError, SourceState, Sources, WantedGame,
 };
 use server_domain::record_id::{GameId, LibrarySourceId};
 
@@ -26,6 +27,8 @@ struct FakeSources {
     away: bool,
     refused: Option<SourceError>,
     contents: Option<SourceContents>,
+    added: Option<AddedGames>,
+    wanted: Mutex<Vec<(String, WantedGame)>>,
     saved: Mutex<Vec<(Option<LibrarySourceId>, LibrarySourceFields)>>,
     removed: Mutex<Vec<LibrarySourceId>>,
 }
@@ -104,6 +107,20 @@ impl Sources for FakeSources {
         };
         Box::pin(async { answer })
     }
+
+    fn add_games(
+        &self,
+        id: LibrarySourceId,
+        root: String,
+        games: Vec<WantedGame>,
+        _: Actor,
+    ) -> BoxFuture<'_, Result<AddedGames, SourceError>> {
+        assert_eq!(id.to_string(), SOURCE);
+        let mut wanted = self.wanted.lock().unwrap();
+        wanted.extend(games.into_iter().map(|game| (root.clone(), game)));
+        let added = self.added.clone().unwrap_or(AddedGames::SourceChanged);
+        Box::pin(async { self.answer().map(|_| added) })
+    }
 }
 
 fn app(sources: &Arc<FakeSources>) -> Router {
@@ -120,9 +137,13 @@ fn app(sources: &Arc<FakeSources>) -> Router {
 }
 
 fn submit(app: &Router, method: &str, body: &Value) -> Reply {
+    submit_to(app, method, PATH, body)
+}
+
+fn submit_to(app: &Router, method: &str, path: &str, body: &Value) -> Reply {
     let request = Request::builder()
         .method(method)
-        .uri(PATH)
+        .uri(path)
         .extension(PeerAddress(SocketAddr::from(([192, 0, 2, 1], 4000))))
         .header("origin", ORIGIN)
         .header("cookie", cookie("admin").1)
@@ -287,6 +308,7 @@ fn the_folders_of_a_source_are_listed_with_its_state() {
             archived: false,
         }],
         skipped: 2,
+        names: vec!["Doom".into()],
     };
     for (state, word) in [
         (SourceState::Ready, "ready"),
@@ -305,7 +327,8 @@ fn the_folders_of_a_source_are_listed_with_its_state() {
                 "state": word,
                 "folders": [{ "folder": "Half_Life", "name": "Half Life", "removed": false }],
                 "missing": [{ "id": GAME, "name": "Portal", "folder": "portal" }],
-                "skipped": 2
+                "skipped": 2,
+                "names": ["Doom"]
             })
         );
     }
@@ -327,6 +350,8 @@ fn sources_are_for_administrators_only() {
         ("PATCH", PATH.to_owned()),
         ("POST", format!("{PATH}/{SOURCE}/archive")),
         ("GET", format!("{PATH}/{SOURCE}/folders")),
+        ("POST", format!("{PATH}/{SOURCE}/games")),
+        ("POST", format!("/api/v1/admin/game/{GAME}/archive")),
     ] {
         assert_eq!(call(&app, method, &path, None).status.as_u16(), 401);
         let user = call(&app, method, &path, Some(cookie("user")));
@@ -334,4 +359,103 @@ fn sources_are_for_administrators_only() {
     }
     assert!(sources.saved.lock().unwrap().is_empty());
     assert!(sources.removed.lock().unwrap().is_empty());
+}
+
+#[test]
+fn folders_become_games_and_each_has_an_outcome() {
+    let add = |added, refused| {
+        let sources = Arc::new(FakeSources {
+            added,
+            refused,
+            ..FakeSources::default()
+        });
+        let body = json!({ "folder": "/library", "games": [
+            { "folder": "Half_Life", "name": "Half Life" }, { "folder": "../etc", "name": "X" }
+        ] });
+        let path = format!("{PATH}/{SOURCE}/games");
+        let reply = submit_to(&app(&sources), "POST", &path, &body);
+        (reply, sources.wanted.lock().unwrap().clone())
+    };
+    let outcomes = vec![
+        FolderOutcome::Added,
+        FolderOutcome::Restored,
+        FolderOutcome::AlreadyThere,
+        FolderOutcome::NotFound,
+    ];
+    let (reply, wanted) = add(Some(AddedGames::Added(outcomes)), None);
+    assert_eq!(
+        parsed(&reply),
+        json!({ "status": "added", "outcomes": ["added", "restored", "alreadyThere", "notFound"] })
+    );
+    let game = |folder: &str, name: &str| {
+        let game = WantedGame {
+            folder: folder.into(),
+            name: name.into(),
+        };
+        ("/library".to_owned(), game)
+    };
+    assert_eq!(
+        wanted,
+        [game("Half_Life", "Half Life"), game("../etc", "X")]
+    );
+    let (reply, _) = add(Some(AddedGames::SourceChanged), None);
+    assert_eq!(parsed(&reply), json!({ "status": "sourceChanged" }));
+    for (error, status, fields) in [
+        (
+            SourceError::InvalidName,
+            400,
+            json!([{ "field": "games", "code": "invalid_name" }]),
+        ),
+        (
+            SourceError::Folder(FolderProblem::NoAnswer),
+            400,
+            json!([{ "field": "folder", "code": "no_answer" }]),
+        ),
+        (SourceError::NotFound, 404, Value::Null),
+        (SourceError::Unavailable, 503, Value::Null),
+    ] {
+        let (reply, _) = add(None, Some(error));
+        assert_eq!(reply.status.as_u16(), status);
+        assert_eq!(parsed(&reply)["fields"], fields);
+    }
+}
+
+/// Knows one game.
+struct OneGame {
+    away: bool,
+}
+
+impl Games for OneGame {
+    fn remove(&self, id: GameId, _: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {
+        let answer = if self.away {
+            Err(StoreError::Unavailable)
+        } else {
+            Ok(id.to_string() == GAME)
+        };
+        Box::pin(async move { answer })
+    }
+}
+
+#[test]
+fn a_game_is_removed_without_an_answer() {
+    let remove = |away, id: &str| {
+        let context = SecurityContext::new(
+            ExternalOrigin::new(Scheme::Https, "app.example.test", None).unwrap(),
+            TrustedProxies::default(),
+            Arc::new(table()),
+        );
+        let registry = built_with(&Services {
+            games: Arc::new(OneGame { away }),
+            ..Services::default()
+        });
+        let app = build_with(registry, context, &AppOptions::default()).into_router();
+        let path = format!("/api/v1/admin/game/{id}/archive");
+        call(&app, "POST", &path, Some(cookie("admin")))
+            .status
+            .as_u16()
+    };
+    assert_eq!(remove(false, GAME), 204);
+    assert_eq!(remove(false, SOURCE), 404);
+    assert_eq!(remove(false, "no-id"), 404);
+    assert_eq!(remove(true, GAME), 503);
 }

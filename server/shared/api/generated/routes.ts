@@ -101,6 +101,7 @@ export interface RegistryRouteMap {
   "PATCH /api/v1/admin/game/{id}": Route<"PATCH", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"json", S.AdminGamePatch>, Answer<200, "json", Exclude<S.CatalogGame, undefined>>>;
   "DELETE /api/v1/admin/game/{id}": Route<"DELETE", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "PATCH /api/v1/admin/game/{id}/age-ratings": Route<"PATCH", "/api/v1/admin/game/{id}/age-ratings", { "id": string }, never, RequestBody<"json", S.AdminAgeRatingsPatch>, Answer<200, "json", Exclude<S.AdminAgeRatings, undefined>>>;
+  "POST /api/v1/admin/game/{id}/archive": Route<"POST", "/api/v1/admin/game/{id}/archive", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "POST /api/v1/admin/game/{id}/metadata": Route<"POST", "/api/v1/admin/game/{id}/metadata", { "id": string }, never, RequestBody<"multipart", S.AdminGameMetadataForm>, Answer<200, "json", Exclude<S.CatalogGame, undefined>>>;
   "PATCH /api/v1/admin/game/{id}/tags": Route<"PATCH", "/api/v1/admin/game/{id}/tags", { "id": string }, never, RequestBody<"json", S.AdminGameTagsPatch>, Answer<204, "empty", never>>;
   "GET /api/v1/admin/game/{id}/versions": Route<"GET", "/api/v1/admin/game/{id}/versions", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminVersionList, undefined>>>;
@@ -114,8 +115,6 @@ export interface RegistryRouteMap {
   "PATCH /api/v1/admin/groups/{id}/members": Route<"PATCH", "/api/v1/admin/groups/{id}/members", { "id": string }, never, RequestBody<"json", S.AdminGroupMembersPatch>, Answer<200, "json", Exclude<S.AdminGroupMembers, undefined>> | Answer<204, "empty", never>>;
   "PATCH /api/v1/admin/groups/{id}/ratings": Route<"PATCH", "/api/v1/admin/groups/{id}/ratings", { "id": string }, never, RequestBody<"json", S.AdminGroupRatingsPatch>, Answer<200, "json", Exclude<S.AdminBannedRatings, undefined>>>;
   "GET /api/v1/admin/home": Route<"GET", "/api/v1/admin/home", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminHome, undefined>>>;
-  "GET /api/v1/admin/import/game": Route<"GET", "/api/v1/admin/import/game", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminImportGames, undefined>>>;
-  "POST /api/v1/admin/import/game": Route<"POST", "/api/v1/admin/import/game", never, never, RequestBody<"json", S.AdminImportGame>, Answer<200, "json", Exclude<S.AdminImportTask, undefined>>>;
   "GET /api/v1/admin/import/game/search": Route<"GET", "/api/v1/admin/import/game/search", never, S.AdminImportSearchQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminImportSearchResults, undefined>>>;
   "GET /api/v1/admin/import/massversion": Route<"GET", "/api/v1/admin/import/massversion", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminMassVersionGames, undefined>>>;
   "POST /api/v1/admin/import/massversion": Route<"POST", "/api/v1/admin/import/massversion", never, never, RequestBody<"json", S.AdminMassVersionImport>, Answer<200, "json", Exclude<S.AdminImportTask, undefined>>>;
@@ -129,6 +128,7 @@ export interface RegistryRouteMap {
   "PATCH /api/v1/admin/library/sources": Route<"PATCH", "/api/v1/admin/library/sources", never, never, RequestBody<"json", S.LibrarySourcePatch>, Answer<200, "json", Exclude<S.LibrarySourceSaved, undefined>>>;
   "POST /api/v1/admin/library/sources/{id}/archive": Route<"POST", "/api/v1/admin/library/sources/{id}/archive", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/admin/library/sources/{id}/folders": Route<"GET", "/api/v1/admin/library/sources/{id}/folders", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.LibrarySourceFolders, undefined>>>;
+  "POST /api/v1/admin/library/sources/{id}/games": Route<"POST", "/api/v1/admin/library/sources/{id}/games", { "id": string }, never, RequestBody<"json", S.LibraryGamesAdd>, Answer<200, "json", Exclude<S.LibraryGamesAdded, undefined>>>;
   "POST /api/v1/admin/news": Route<"POST", "/api/v1/admin/news", never, never, RequestBody<"json", S.NewsCreate>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
   "POST /api/v1/admin/news/image": Route<"POST", "/api/v1/admin/news/image", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.NewsImage, undefined>>>;
   "DELETE /api/v1/admin/news/{id}": Route<"DELETE", "/api/v1/admin/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsDeleted, undefined>>>;
@@ -1727,57 +1727,6 @@ export const registryRoutes = {
       "mfa": "not_required",
       "rights": [
         "game:read"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "none",
-      "headers": [],
-      "shape": null
-    },
-    "session_cookie": null
-  },
-  "GET /api/v1/admin/import/game": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminImportGames",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "not_applicable"
-    },
-    "head": true,
-    "limits": {
-      "max_body_bytes": 0,
-      "timeout_ms": 10000
-    },
-    "method": "GET",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/import/game",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "import:game:read"
       ],
       "session": "administration"
     },
@@ -5480,6 +5429,60 @@ export const registryRoutes = {
     },
     "session_cookie": null
   },
+  "POST /api/v1/admin/game/{id}/archive": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          }
+        ],
+        "kind": "empty",
+        "shape": null,
+        "status": 204
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 0,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/game/{id}/archive",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "game:delete"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "none",
+      "headers": [],
+      "shape": null
+    },
+    "session_cookie": null
+  },
   "POST /api/v1/admin/game/{id}/metadata": {
     "answers": [
       {
@@ -5586,57 +5589,6 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "AdminGroupWrite"
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/admin/import/game": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminImportTask",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 65536,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/import/game",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "import:game:new"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "json",
-      "headers": [],
-      "shape": "AdminImportGame"
     },
     "session_cookie": null
   },
@@ -5844,6 +5796,64 @@ export const registryRoutes = {
       "codec": "none",
       "headers": [],
       "shape": null
+    },
+    "session_cookie": null
+  },
+  "POST /api/v1/admin/library/sources/{id}/games": {
+    "answers": [
+      {
+        "headers": [
+          {
+            "descriptor": "cache directive",
+            "name": "Cache-Control"
+          },
+          {
+            "descriptor": "wire media type",
+            "name": "Content-Type"
+          }
+        ],
+        "kind": "json",
+        "shape": "LibraryGamesAdded",
+        "status": 200
+      }
+    ],
+    "csrf": {
+      "mode": "required"
+    },
+    "head": false,
+    "limits": {
+      "max_body_bytes": 1048576,
+      "timeout_ms": 10000
+    },
+    "method": "POST",
+    "no_store": true,
+    "params": [
+      {
+        "name": "id",
+        "representation": "string",
+        "type": "string",
+        "validation": "text"
+      }
+    ],
+    "path": "/api/v1/admin/library/sources/{id}/games",
+    "policy": {
+      "access": "protected",
+      "fresh_login_within_secs": null,
+      "mfa": "not_required",
+      "rights": [
+        "import:game:new"
+      ],
+      "session": "administration"
+    },
+    "query": {
+      "codec": "url-encoded",
+      "fields": [],
+      "shape": null
+    },
+    "request": {
+      "codec": "json",
+      "headers": [],
+      "shape": "LibraryGamesAdd"
     },
     "session_cookie": null
   },

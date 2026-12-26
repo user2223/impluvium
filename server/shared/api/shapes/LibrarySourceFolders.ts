@@ -27,4 +27,8 @@ missing: Array<LibraryMissingGame>,
 /**
  * The number of files, links and other entries that cannot be games.
  */
-skipped: number, };
+skipped: number, 
+/**
+ * The names of all games of all sources.
+ */
+names: Array<string>, };

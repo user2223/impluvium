@@ -322,8 +322,6 @@ const ROUTES: [(&str, &str, bool); 136] = [
     ("PATCH", "/api/v1/admin/groups/{id}/members", false),
     ("PATCH", "/api/v1/admin/groups/{id}/ratings", false),
     ("GET", "/api/v1/admin/home", false),
-    ("GET", "/api/v1/admin/import/game", false),
-    ("POST", "/api/v1/admin/import/game", false),
     ("GET", "/api/v1/admin/import/game/search", false),
     ("GET", "/api/v1/admin/import/massversion", false),
     ("POST", "/api/v1/admin/import/massversion", false),
@@ -410,6 +408,7 @@ const ROUTES: [(&str, &str, bool); 136] = [
     ("PATCH", "/api/v1/admin/game/{id}", false),
     ("DELETE", "/api/v1/admin/game/{id}", false),
     ("PATCH", "/api/v1/admin/game/{id}/age-ratings", false),
+    ("POST", "/api/v1/admin/game/{id}/archive", false),
     ("POST", "/api/v1/admin/game/{id}/metadata", false),
     ("PATCH", "/api/v1/admin/game/{id}/tags", false),
     ("GET", "/api/v1/admin/game/{id}/versions", false),
@@ -437,11 +436,12 @@ const ROUTES: [(&str, &str, bool); 136] = [
     ("PATCH", "/api/v1/admin/library/sources", false),
     ("POST", "/api/v1/admin/library/sources/{id}/archive", false),
     ("GET", "/api/v1/admin/library/sources/{id}/folders", false),
+    ("POST", "/api/v1/admin/library/sources/{id}/games", false),
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 39] = [
+const HANDLED: [(&str, &str); 41] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -481,6 +481,8 @@ const HANDLED: [(&str, &str); 39] = [
     ("PATCH", "/api/v1/admin/library/sources"),
     ("POST", "/api/v1/admin/library/sources/{id}/archive"),
     ("GET", "/api/v1/admin/library/sources/{id}/folders"),
+    ("POST", "/api/v1/admin/library/sources/{id}/games"),
+    ("POST", "/api/v1/admin/game/{id}/archive"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,
@@ -1776,8 +1778,6 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("PATCH", "/api/v1/admin/groups/{id}/members"),
         ("PATCH", "/api/v1/admin/groups/{id}/ratings"),
         ("GET", "/api/v1/admin/home"),
-        ("GET", "/api/v1/admin/import/game"),
-        ("POST", "/api/v1/admin/import/game"),
         ("GET", "/api/v1/admin/import/game/search"),
         ("GET", "/api/v1/admin/import/massversion"),
         ("POST", "/api/v1/admin/import/massversion"),
@@ -1833,6 +1833,7 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("PATCH", "/api/v1/admin/game/{id}"),
         ("DELETE", "/api/v1/admin/game/{id}"),
         ("PATCH", "/api/v1/admin/game/{id}/age-ratings"),
+        ("POST", "/api/v1/admin/game/{id}/archive"),
         ("POST", "/api/v1/admin/game/{id}/metadata"),
         ("PATCH", "/api/v1/admin/game/{id}/tags"),
         ("GET", "/api/v1/admin/game/{id}/versions"),
@@ -1857,6 +1858,7 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("PATCH", "/api/v1/admin/library/sources"),
         ("POST", "/api/v1/admin/library/sources/{id}/archive"),
         ("GET", "/api/v1/admin/library/sources/{id}/folders"),
+        ("POST", "/api/v1/admin/library/sources/{id}/games"),
     ]
     .into_iter()
     .map(|(method, path)| (method, path.to_owned()))

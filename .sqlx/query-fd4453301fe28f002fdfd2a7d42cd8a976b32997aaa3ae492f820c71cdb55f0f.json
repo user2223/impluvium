@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE games SET archived_at = NULL, entry_version = entry_version + 1, updated_at = clock_timestamp()\n        WHERE library_source_id = $1::text::uuid AND relative_path = ANY($2) AND archived_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fd4453301fe28f002fdfd2a7d42cd8a976b32997aaa3ae492f820c71cdb55f0f"
+}

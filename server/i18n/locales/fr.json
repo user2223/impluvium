@@ -292,17 +292,9 @@
       },
       "gameLibrary": "Bibliothèque de jeux",
       "import": {
-        "bulkImportDescription": "Lorsque vous êtes sur cette page, vous ne serez pas redirigé sur la tâche d'importation, pour que vous puissiez importer plusieurs jeux successivement.",
-        "bulkImportTitle": "Mode d'importation de masse",
         "import": "Importer",
         "link": "Imported {arrow}",
-        "loading": "Chargement des résultats des jeux…",
-        "search": "Rechercher",
-        "searchPlaceholder": "Fallout 4",
         "selectDir": "Merci de choisir un dossier…",
-        "selectGame": "Sélectionnez le jeu à importer",
-        "selectGamePlaceholder": "Merci de sélectionner un jeu…",
-        "selectGameSearch": "Sélectionner un jeu",
         "selectPlatform": "Merci de sélectionner une plateforme…",
         "version": {
           "advancedOptions": "Options avancées",
@@ -328,8 +320,7 @@
           "updateMode": "Mode de mise à jour",
           "updateModeDesc": "Lorsqu'ils sont activés, ces fichiers seront installés par-dessus (remplaçant) la version précédente. Si plusieurs \"modes de mise à jour\" sont enchaînés, ils sont appliqués dans l'ordre.",
           "version": "Sélectionner la version à importer"
-        },
-        "withoutMetadata": "Importer sans les données méta"
+        }
       },
       "libraryHint": "Pas de bibliothèque configurée.",
       "libraryHintDocsLink": "Qu'est-ce que cela veut dire ? {arrow}",

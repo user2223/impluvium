@@ -31,8 +31,8 @@ const declarations = `
 import type { RegistryFetch } from '../../../../server/shared/api/client';
 import { registryMultipart } from '../../../../server/shared/api/multipart';
 import type {
-  AdminCompanyResponse, AdminGameDetail, AdminImportGames, AdminImportSearchResults,
-  AdminImportVersion, CompanyAction, GameType, UnimportedVersion,
+  AdminCompanyResponse, AdminGameDetail, AdminImportVersion,
+  CompanyAction, UnimportedVersion,
 } from '../../../../server/shared/api/shapes';
 declare const $registryFetch: RegistryFetch;
 declare function ref<T>(value: T): { value: T };
@@ -68,20 +68,6 @@ declare const gameId: string;
 ${section(source, /^const \{\s*body: \{ game: rawGame, unimportedVersions \},?\s*\} = [^]*?^\}?\);/m)}
 `;
   },
-  GameImport: async () => {
-    const source = await script('pages/admin/library/import.vue');
-    return `
-declare const games: { value: AdminImportGames };
-declare const metadataResults: { value: AdminImportSearchResults | undefined };
-declare const currentlySelectedGame: { value: number };
-declare const currentlySelectedMetadata: { value: number };
-declare const bulkImportMode: { value: boolean };
-declare const gameSearchResultsError: { value: string | undefined };
-declare const importMode: { value: GameType };
-declare const router: { push(path: string): void };
-${section(source, /^async function importGame\(useMetadata: boolean\) \{[^]*?^\}/m)}
-`;
-  },
   VersionImport: async () => {
     const source = await script('pages/admin/library/[id]/import.vue');
     return `
@@ -105,7 +91,6 @@ for (const [name, file, before, after, consumer] of [
   ['rating input enum', join(shapes, 'AdminAgeRatingInput.ts'), 'organization: AgeRatingOrganization,', 'organization: "ESRB",', 'Metadata'],
   ['company action enum', join(shapes, 'CompanyAction.ts'), '"developed" | "published"', '"developed" | "producer"', 'CompanyDetail'],
   ['game path parameters', routes, '"/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none"', '"/api/v1/admin/game/{id}", { "gameId": string }, never, RequestBody<"none"', 'GameDetail'],
-  ['game import body', join(shapes, 'AdminImportGame.ts'), 'path: string,', 'libraryPath: string,', 'GameImport'],
   ['version import body', join(shapes, 'AdminImportVersion.ts'), 'id: string,', 'gameId: string,', 'VersionImport'],
   ['metadata multipart fields', join(shapes, 'AdminGameMetadataForm.ts'), 'description?: string,', 'summary?: string,', 'Metadata'],
 ]) test(`changing the ${name} fails the ${consumer} consumer and restoration passes`, async () => {

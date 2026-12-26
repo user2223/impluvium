@@ -35,6 +35,9 @@
 //! storage decision for the nonnullable cover/banner columns; do not emit undefined fields.
 //! All game administration answers are no-store because they carry library paths or commands.
 
+use std::sync::Arc;
+
+use server_api_types::ErrorCode;
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::admin_game::{
     AdminAgeRatings, AdminAgeRatingsPatch, AdminGameImageDelete, AdminGameImageForm,
@@ -42,11 +45,15 @@ use server_api_types::contracts::admin_game::{
     AdminVersionDelete, AdminVersionIds, AdminVersionList, AdminVersionOrder,
 };
 use server_api_types::contracts::catalog::CatalogGame;
+use server_domain::ports::games::Games;
+use server_domain::record_id::GameId;
 
+use super::admin_auth::actor;
 use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    Id, JsonBody, JsonOrEmpty, JsonReply, MultipartBody, NoContent, NoCookies, NoHeaders, Nothing,
-    PathInput, placeholder,
+    ClientAddress, Context, Id, JsonBody, JsonOrEmpty, JsonReply, MultipartBody, NoContent,
+    NoCookies, NoHeaders, Nothing, PathInput, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, Route};
 
@@ -259,11 +266,47 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+crate::endpoint! {
+    PostAdminGameIdArchive {
+        state: Arc<dyn Games>,
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: Nothing,
+        headers: ClientAddress,
+        cookies: NoCookies,
+        reply: NoContent,
+        method: Method::Post,
+        path: "/api/v1/admin/game/{id}/archive",
+        policy: admin_system("game:delete"),
+        limits: limits(0),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
+/// Only hides the game. Its folder brings it back.
+async fn remove(
+    context: Context<PostAdminGameIdArchive>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<NoContent, HttpError> {
+    let id = GameId::parse(&id).ok_or_else(|| HttpError::new(ErrorCode::NotFound))?;
+    let by = actor(context.principal.principal(), context.headers);
+    match context.state.remove(id, by).await {
+        Ok(true) => Ok(NoContent),
+        Ok(false) => Err(HttpError::new(ErrorCode::NotFound)),
+        Err(_) => Err(HttpError::new(ErrorCode::NotReady)),
+    }
+}
+
+pub(super) fn routes(games: &Arc<dyn Games>) -> Vec<Route> {
     vec![
         placeholder::<GetAdminGameId>().expect("the route is valid"),
         placeholder::<PatchAdminGameId>().expect("the route is valid"),
         placeholder::<DeleteAdminGameId>().expect("the route is valid"),
+        bind::<PostAdminGameIdArchive>(Arc::clone(games), remove).expect("the route is valid"),
         placeholder::<PatchAdminGameIdAgeRatings>().expect("the route is valid"),
         placeholder::<PostAdminGameIdMetadata>().expect("the route is valid"),
         placeholder::<PatchAdminGameIdTags>().expect("the route is valid"),

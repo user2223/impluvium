@@ -279,6 +279,16 @@ mod tests {
                 "The inherited server lists the folders of all sources at once with GET /api/v1/admin/library/libraries.",
             ),
             (
+                "POST",
+                "/api/v1/admin/library/sources/{id}/games",
+                "The inherited server adds one game at a time with POST /api/v1/admin/import/game.",
+            ),
+            (
+                "POST",
+                "/api/v1/admin/game/{id}/archive",
+                "The inherited server can only delete a game.",
+            ),
+            (
                 "GET",
                 "/api/v1/events",
                 "The inherited server has a socket for every page that updates itself.",
@@ -316,12 +326,12 @@ mod tests {
                 .count(),
             137
         );
-        assert_eq!(inventory.intersection(&registered).count(), 124);
-        assert_eq!(classified.len(), 58);
+        assert_eq!(inventory.intersection(&registered).count(), 122);
+        assert_eq!(classified.len(), 60);
         for (category, count) in [
             (Category::WebSocket, 4),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 19),
+            (Category::Removed, 21),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -333,7 +343,7 @@ mod tests {
                 "{category:?}"
             );
         }
-        assert_eq!(new.len(), 16);
+        assert_eq!(new.len(), 18);
     }
 
     #[test]
@@ -380,6 +390,7 @@ mod tests {
                 ("PATCH", "/api/v1/admin/game/{id}"),
                 ("DELETE", "/api/v1/admin/game/{id}"),
                 ("PATCH", "/api/v1/admin/game/{id}/age-ratings"),
+                ("POST", "/api/v1/admin/game/{id}/archive"),
                 ("POST", "/api/v1/admin/game/{id}/metadata"),
                 ("PATCH", "/api/v1/admin/game/{id}/tags"),
                 ("GET", "/api/v1/admin/game/{id}/versions"),
@@ -393,8 +404,6 @@ mod tests {
                 ("PATCH", "/api/v1/admin/groups/{id}/members"),
                 ("PATCH", "/api/v1/admin/groups/{id}/ratings"),
                 ("GET", "/api/v1/admin/home"),
-                ("GET", "/api/v1/admin/import/game"),
-                ("POST", "/api/v1/admin/import/game"),
                 ("GET", "/api/v1/admin/import/game/search"),
                 ("GET", "/api/v1/admin/import/massversion"),
                 ("POST", "/api/v1/admin/import/massversion"),
@@ -408,6 +417,7 @@ mod tests {
                 ("PATCH", "/api/v1/admin/library/sources"),
                 ("POST", "/api/v1/admin/library/sources/{id}/archive"),
                 ("GET", "/api/v1/admin/library/sources/{id}/folders"),
+                ("POST", "/api/v1/admin/library/sources/{id}/games"),
                 ("POST", "/api/v1/admin/news"),
                 ("POST", "/api/v1/admin/news/image"),
                 ("DELETE", "/api/v1/admin/news/{id}"),

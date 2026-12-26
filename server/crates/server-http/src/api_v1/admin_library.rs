@@ -20,18 +20,20 @@ use std::sync::Arc;
 
 use server_api_types::contracts::admin_library::{
     AdminLibrariesResponse, AdminLibraryQuery, AdminLibraryResponse, LibraryFolder,
-    LibraryFolderUse, LibraryMissingGame, LibrarySource, LibrarySourceCreate, LibrarySourceFolders,
-    LibrarySourceList, LibrarySourcePatch, LibrarySourceSaved, LibrarySourceState,
+    LibraryFolderOutcome, LibraryFolderUse, LibraryGamesAdd, LibraryGamesAdded, LibraryMissingGame,
+    LibrarySource, LibrarySourceCreate, LibrarySourceFolders, LibrarySourceList,
+    LibrarySourcePatch, LibrarySourceSaved, LibrarySourceState,
 };
 use server_api_types::{ErrorCode, FieldError};
 use server_domain::ports::library::LibrarySourceFields;
 use server_domain::ports::sources::{
-    FolderProblem, ListedSource, Obstacle, SourceError, SourceState, Sources,
+    AddedGames, FolderOutcome, FolderProblem, ListedSource, Obstacle, SourceError, SourceState,
+    Sources, WantedGame,
 };
 use server_domain::record_id::LibrarySourceId;
 
 use super::admin_auth::actor;
-use super::{JSON_BODY_LIMIT, admin_system, limits};
+use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, admin_system, limits};
 use crate::error::HttpError;
 use crate::registry::typed::{
     ClientAddress, Context, Id, JsonBody, JsonReply, NoContent, NoCookies, NoHeaders, Nothing,
@@ -172,6 +174,25 @@ crate::endpoint! {
     }
 }
 
+crate::endpoint! {
+    PostAdminLibrarySourcesIdGames {
+        state: Arc<dyn Sources>,
+        params: PathInput<String, Id>,
+        query: Nothing,
+        body: JsonBody<LibraryGamesAdd>,
+        headers: ClientAddress,
+        cookies: NoCookies,
+        reply: JsonReply<LibraryGamesAdded>,
+        method: Method::Post,
+        path: "/api/v1/admin/library/sources/{id}/games",
+        policy: admin_system("import:game:new"),
+        limits: limits(LARGE_JSON_BODY_LIMIT),
+        csrf: Csrf::Required,
+        no_store: true,
+        query_fields: [],
+    }
+}
+
 fn number(count: u64) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
@@ -194,6 +215,15 @@ fn refused(field: &str, code: &str) -> HttpError {
     HttpError::with_fields(ErrorCode::InvalidRequestBody, vec![field])
 }
 
+fn folder_code(problem: FolderProblem) -> &'static str {
+    match problem {
+        FolderProblem::Outside => "outside",
+        FolderProblem::NotFound => "not_found",
+        FolderProblem::NotReadable => "not_readable",
+        FolderProblem::NoAnswer => "no_answer",
+    }
+}
+
 fn saved(answer: Result<ListedSource, SourceError>) -> Result<LibrarySourceSaved, HttpError> {
     let in_use = |by, name| Ok(LibrarySourceSaved::InUse { by, name });
     match answer {
@@ -209,15 +239,7 @@ fn saved(answer: Result<ListedSource, SourceError>) -> Result<LibrarySourceSaved
             in_use(LibraryFolderUse::InnerSource, name)
         }
         Err(SourceError::InvalidName) => Err(refused("name", "invalid")),
-        Err(SourceError::Folder(problem)) => Err(refused(
-            "folder",
-            match problem {
-                FolderProblem::Outside => "outside",
-                FolderProblem::NotFound => "not_found",
-                FolderProblem::NotReadable => "not_readable",
-                FolderProblem::NoAnswer => "no_answer",
-            },
-        )),
+        Err(SourceError::Folder(problem)) => Err(refused("folder", folder_code(problem))),
         Err(SourceError::NotFound) => Err(HttpError::new(ErrorCode::NotFound)),
         Err(SourceError::Unavailable) => Err(HttpError::new(ErrorCode::NotReady)),
     }
@@ -317,7 +339,44 @@ async fn look(
         folders: folders.collect(),
         missing: missing.collect(),
         skipped: number(contents.skipped),
+        names: contents.names,
     }))
+}
+
+async fn add_games(
+    context: Context<PostAdminLibrarySourcesIdGames>,
+    id: String,
+    (): (),
+    body: LibraryGamesAdd,
+) -> Result<JsonReply<LibraryGamesAdded>, HttpError> {
+    let games = body.games.into_iter().map(|game| WantedGame {
+        folder: game.folder,
+        name: game.name,
+    });
+    let by = actor(context.principal.principal(), context.headers);
+    let added = context
+        .state
+        .add_games(source_id(&id)?, body.folder, games.collect(), by);
+    match added.await {
+        Ok(AddedGames::SourceChanged) => Ok(JsonReply(LibraryGamesAdded::SourceChanged)),
+        Ok(AddedGames::Added(outcomes)) => {
+            let outcomes = outcomes.into_iter().map(|outcome| match outcome {
+                FolderOutcome::Added => LibraryFolderOutcome::Added,
+                FolderOutcome::Restored => LibraryFolderOutcome::Restored,
+                FolderOutcome::AlreadyThere => LibraryFolderOutcome::AlreadyThere,
+                FolderOutcome::NotFound => LibraryFolderOutcome::NotFound,
+            });
+            Ok(JsonReply(LibraryGamesAdded::Added {
+                outcomes: outcomes.collect(),
+            }))
+        }
+        Err(SourceError::InvalidName) => Err(refused("games", "invalid_name")),
+        Err(SourceError::Folder(problem)) => Err(refused("folder", folder_code(problem))),
+        Err(SourceError::NotFound) => Err(HttpError::new(ErrorCode::NotFound)),
+        Err(SourceError::Blocked(_) | SourceError::Unavailable) => {
+            Err(HttpError::new(ErrorCode::NotReady))
+        }
+    }
 }
 
 pub(super) fn routes(sources: &Arc<dyn Sources>) -> Vec<Route> {
@@ -330,5 +389,6 @@ pub(super) fn routes(sources: &Arc<dyn Sources>) -> Vec<Route> {
         bind::<PatchAdminLibrarySources>(state(), change).expect("the route is valid"),
         bind::<PostAdminLibrarySourcesIdArchive>(state(), remove).expect("the route is valid"),
         bind::<GetAdminLibrarySourcesIdFolders>(state(), look).expect("the route is valid"),
+        bind::<PostAdminLibrarySourcesIdGames>(state(), add_games).expect("the route is valid"),
     ]
 }
