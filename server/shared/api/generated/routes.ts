@@ -180,7 +180,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/companies/{id}": Route<"GET", "/api/v1/companies/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CompanyResponse, undefined>>>;
   "GET /api/v1/emoji/{codepoint}": Route<"GET", "/api/v1/emoji/{codepoint}", { "codepoint": string }, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
   "GET /api/v1/events": Route<"GET", "/api/v1/events", never, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
-  "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameResponse, undefined>>>;
+  "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameCard, undefined>>>;
   "GET /api/v1/news": Route<"GET", "/api/v1/news", never, S.NewsQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsList, undefined>>>;
   "GET /api/v1/news/{id}": Route<"GET", "/api/v1/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
   "GET /api/v1/object/{id}": Route<"GET", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "binary", Exclude<S.ObjectDownload, undefined>> | Answer<304, "empty", never>>;
@@ -191,7 +191,7 @@ export interface RegistryRouteMap {
   "DELETE /api/v1/screenshots/{id}": Route<"DELETE", "/api/v1/screenshots/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
   "GET /api/v1/settings": Route<"GET", "/api/v1/settings", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.ServerSettings, undefined>>>;
   "POST /api/v1/setup": Route<"POST", "/api/v1/setup", never, never, RequestBody<"json", S.SetupRequest>, Answer<204, "empty", never>>;
-  "GET /api/v1/store": Route<"GET", "/api/v1/store", never, S.StoreQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.StoreResponse, undefined>>>;
+  "GET /api/v1/store": Route<"GET", "/api/v1/store", never, S.GameListQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameList, undefined>>>;
   "GET /api/v1/store/featured": Route<"GET", "/api/v1/store/featured", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.FeaturedGames, undefined>>>;
   "GET /api/v1/store/tags": Route<"GET", "/api/v1/store/tags", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CatalogTags, undefined>>>;
   "GET /api/v1/tags/{id}": Route<"GET", "/api/v1/tags/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.TagResponse, undefined>>>;
@@ -3235,7 +3235,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "GameResponse",
+        "shape": "GameCard",
         "status": 200
       }
     ],
@@ -3700,7 +3700,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "StoreResponse",
+        "shape": "GameList",
         "status": 200
       }
     ],
@@ -3730,42 +3730,7 @@ export const registryRoutes = {
       "fields": [
         {
           "codec": "scalar",
-          "name": "skip",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "scalar",
-          "name": "take",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "csv",
-          "name": "tags",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "csv",
-          "name": "platform",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "scalar",
-          "name": "company",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        },
-        {
-          "codec": "csv",
-          "name": "companyActions",
+          "name": "query",
           "representation": "string",
           "type": "string",
           "validation": "text"
@@ -3779,13 +3744,20 @@ export const registryRoutes = {
         },
         {
           "codec": "scalar",
-          "name": "order",
+          "name": "skip",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "limit",
           "representation": "string",
           "type": "string",
           "validation": "text"
         }
       ],
-      "shape": "StoreQuery"
+      "shape": "GameListQuery"
     },
     "request": {
       "codec": "none",

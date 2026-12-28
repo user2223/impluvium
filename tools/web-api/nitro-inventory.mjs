@@ -111,7 +111,8 @@ const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/passw
 /** Routes that the Rust server answers in another form than the inherited handler. */
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation',
   'POST /api/v1/admin/settings/logo', 'POST /api/v1/admin/news', 'GET /api/v1/admin/home', 'GET /api/v1/admin/library/sources',
-  'POST /api/v1/admin/library/sources', 'PATCH /api/v1/admin/library/sources', 'GET /api/v1/admin/library']);
+  'POST /api/v1/admin/library/sources', 'PATCH /api/v1/admin/library/sources', 'GET /api/v1/admin/library',
+  'GET /api/v1/store', 'GET /api/v1/games/{id}']);
 
 /** Exact matches, or a methodless Nitro handler serving a registry method. */
 export function registryHandlers(inventory, registry) {
@@ -146,6 +147,7 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
         : key === 'POST /api/v1/admin/news' ? 'The registry takes an article as JSON, after its picture.'
         : route.path === '/api/v1/admin/import/game' ? 'The registry lists the folders of each source and adds many games at once.'
         : route.path === '/api/v1/admin/library' ? 'The registry lists games without versions, dates of release and pictures.'
+        : route.path === '/api/v1/store' || route.path === '/api/v1/games/{id}' ? 'The registry shows people what every game has: its name and the day it was added.'
         : route.path === '/api/v1/admin/library/libraries' ? 'The registry lists the folders of each source.'
         : key === 'DELETE /api/v1/admin/library/sources' ? 'The registry hides a source and keeps its games.'
         : route.path === '/api/v1/admin/library/sources' || route.path === '/api/v1/admin/home' ? 'A source of the registry is a folder without other options.'

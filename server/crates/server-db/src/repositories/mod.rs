@@ -13,6 +13,7 @@
 //! an earlier time than that writer recorded.
 
 mod accounts;
+mod catalog;
 mod games;
 mod instance;
 mod invitations;
@@ -252,11 +253,11 @@ impl LibraryReader for Database {
     fn game(
         &self,
         id: GameId,
-        archived: Archived,
+        scope: GameScope,
     ) -> BoxFuture<'_, Result<Option<GameDetails>, StoreError>> {
         Box::pin(async move {
             let mut snapshot = self.snapshot().await?;
-            let game = games::read(&mut snapshot, id, archived).await?;
+            let game = games::read(&mut snapshot, id, scope).await?;
             snapshot.commit().await.map_err(failure)?;
             Ok(game)
         })
@@ -278,9 +279,13 @@ impl LibraryReader for Database {
         id: GameId,
         archived: Archived,
     ) -> BoxFuture<'_, Result<Option<Vec<Version>>, StoreError>> {
+        let scope = GameScope {
+            archived,
+            restricted_for: None,
+        };
         Box::pin(async move {
             let mut snapshot = self.snapshot().await?;
-            let versions = if games::is_visible(&mut snapshot, id, archived).await? {
+            let versions = if games::is_visible(&mut snapshot, id, scope).await? {
                 Some(versions::read_all(&mut snapshot, id, archived).await?)
             } else {
                 None

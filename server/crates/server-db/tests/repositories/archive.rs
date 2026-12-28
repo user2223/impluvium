@@ -75,13 +75,19 @@ pub(super) async fn contents(
 }
 
 async fn details(test: &TestDb, archived: Archived) -> Option<GameDetails> {
-    test.db.game(game(GAME), archived).await.expect("read")
+    test.db
+        .game(game(GAME), unrestricted(archived))
+        .await
+        .expect("read")
 }
 
 async fn entry_versions(test: &TestDb) -> Vec<u64> {
     let mut versions = Vec::new();
     for id in [GAME, EMULATOR] {
-        let details = test.db.game(game(id), Archived::Included).await;
+        let details = test
+            .db
+            .game(game(id), unrestricted(Archived::Included))
+            .await;
         versions.push(details.expect("read").expect("a game").game.entry_version);
     }
     versions
@@ -293,7 +299,7 @@ async fn archiving_a_source_waits_for_a_game_that_is_being_added() {
         assert_eq!(waiting.await, Ok(Change::Changed));
     }
     archiving.commit().await.expect("commit");
-    let details = test.db.game(added, Archived::Included).await;
+    let details = test.db.game(added, unrestricted(Archived::Included)).await;
     let details = details.expect("read").expect("a game");
     assert!(details.game.source_archived);
     assert_eq!(details.game.entry_version, 1);

@@ -1125,7 +1125,7 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         };
         let mut expected = match shape {
             "NewsQuery" => fields::<NewsQuery>(),
-            "StoreQuery" => fields::<store::StoreQuery>(),
+            "GameListQuery" => fields::<store::GameListQuery>(),
             "OidcCallbackQuery" => fields::<auth::OidcCallbackQuery>(),
             "PairingClientId" => fields::<pairing::PairingClientId>(),
             "PairingCodeQuery" => fields::<pairing::PairingCodeQuery>(),

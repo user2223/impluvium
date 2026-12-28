@@ -2,53 +2,31 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { $registryFetch } from "../../../../server/composables/request";
-import { formatByteSize, formatCount } from "../../../../server/shared/api/numbers";
 import type {
   Collection,
   CollectionEntry,
   DefaultCollection,
   EmptyObject,
-  GameResponse,
-  StoreQuery,
+  GameCard,
+  GameListQuery,
 } from "../../../../server/shared/api/shapes";
 
 export async function storePage() {
-  const query = {
-    skip: "50",
-    take: "50",
-    tags: "action,adventure",
-    platform: "Windows,Linux",
-    companyActions: "published,developed",
-    sort: "recent",
-    order: "desc",
-  } satisfies StoreQuery;
+  const query = { query: "half", sort: "newest", skip: "50", limit: "50" } satisfies GameListQuery;
   const { body } = await $registryFetch("GET /api/v1/store", { query });
 
   // @ts-expect-error pagination values are wire strings
   await $registryFetch("GET /api/v1/store", { query: { skip: 50 } });
-  // @ts-expect-error store filters use CSV, including when multiple values are selected
-  await $registryFetch("GET /api/v1/store", { query: { tags: ["action", "adventure"] } });
+  // @ts-expect-error there is one text to search for
+  await $registryFetch("GET /api/v1/store", { query: { query: ["half", "life"] } });
 
-  return body.results.length < body.count;
+  return { names: body.results.map(({ name }) => name), more: body.results.length < body.count };
 }
 
-export async function gameDetail(id: string) {
+export async function gamePage(id: string) {
   const { body } = await $registryFetch("GET /api/v1/games/{id}", { params: { id } });
-  const { sizes, rating } = body satisfies GameResponse;
-  const allowedSizes = [
-    null,
-    { versionId: "version", installSize: "1", downloadSize: "2" },
-  ] satisfies GameResponse["sizes"];
-
-  // @ts-expect-error a version size may be unavailable
-  formatByteSize(sizes[0].installSize);
-  // @ts-expect-error review counts must retain their decimal wire representation
-  const numericCount: number = rating._sum.mReviewCount ?? 0;
-  return {
-    allowedSizes,
-    sizes: sizes.filter((size) => size !== null).map((size) => formatByteSize(size.installSize)),
-    reviews: formatCount(rating._sum.mReviewCount ?? "0"),
-  };
+  const { name, added } = body satisfies GameCard;
+  return `${name} ${new Date(added).getFullYear()}`;
 }
 
 export async function collectionMutations(name: string, gameId: string) {

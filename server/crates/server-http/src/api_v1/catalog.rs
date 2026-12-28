@@ -1,35 +1,37 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Public catalog metadata requires store:read, including in the desktop store window.
-//! The policy requires an account credential and rejects service tokens before the handler.
-//! The game handler applies age restrictions before fetching details and answers 404 when
-//! restricted or missing, includes only this account's play time, computes ratings and version
-//! sizes in descending version order, preserves null size failures, and deduplicates platforms
-//! from setups/launches. Versions themselves are deleted from the answer; do not expose their
-//! manifests, file lists or launch commands. Company and tag lookups answer 404 when missing.
-//! Convert all byte sizes and the review-count sum to decimal strings and dates to Timestamp.
-//! Path ids are opaque nonempty strings validated with CatalogParams, not necessarily UUIDs.
-//! Administrators are exempt from age restrictions. For restricted accounts a game must
-//! have at least one age rating and no banned organization/rating pair to be visible.
+//! `GET /api/v1/games/{id}`: what the page of a game shows.
+//!
+//! A game that this account may not see answers like one that does not exist. The folder of a
+//! game and its source are nobody's business here. Companies and tags have no handler yet: they
+//! come with the pages on which an administrator enters them.
 
-use server_api_types::contracts::catalog::{CompanyResponse, GameResponse, TagResponse};
+use std::sync::Arc;
 
+use server_api_types::ErrorCode;
+use server_api_types::contracts::catalog::{CompanyResponse, TagResponse};
+use server_api_types::contracts::store::GameCard;
+use server_domain::ports::catalog::Catalog;
+use server_domain::record_id::GameId;
+
+use super::store::{card, viewer};
 use super::{account_right, limits};
+use crate::error::HttpError;
 use crate::registry::typed::{
-    Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, placeholder,
+    Context, Id, JsonReply, NoCookies, NoHeaders, Nothing, PathInput, bind, placeholder,
 };
 use crate::registry::{Csrf, Method, Route};
 
 crate::endpoint! {
     GetGamesId {
-        state: (),
+        state: Arc<dyn Catalog>,
         params: PathInput<String, Id>,
         query: Nothing,
         body: Nothing,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<GameResponse>,
+        reply: JsonReply<GameCard>,
         method: Method::Get,
         path: "/api/v1/games/{id}",
         policy: account_right("store:read"),
@@ -38,6 +40,20 @@ crate::endpoint! {
         no_store: true,
         query_fields: [],
     }
+}
+
+async fn game(
+    context: Context<GetGamesId>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<JsonReply<GameCard>, HttpError> {
+    let viewer = viewer(context.principal.principal())?;
+    let missing = || HttpError::new(ErrorCode::NotFound);
+    let id = GameId::parse(&id).ok_or_else(missing)?;
+    let found = context.state.card(viewer, id).await;
+    let found = found.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    found.map(card).map(JsonReply).ok_or_else(missing)
 }
 
 crate::endpoint! {
@@ -78,9 +94,9 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+pub(super) fn routes(catalog: &Arc<dyn Catalog>) -> Vec<Route> {
     vec![
-        placeholder::<GetGamesId>().expect("the route is valid"),
+        bind::<GetGamesId>(Arc::clone(catalog), game).expect("the route is valid"),
         placeholder::<GetCompaniesId>().expect("the route is valid"),
         placeholder::<GetTagsId>().expect("the route is valid"),
     ]

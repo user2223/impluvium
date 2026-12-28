@@ -205,7 +205,7 @@ const navigation: Array<NavigationItem & { icon: Component }> = [
   },
   {
     label: $t("header.back"),
-    route: "/news",
+    route: "/store",
     prefix: ".",
     icon: ArrowLeftIcon,
   },

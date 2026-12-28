@@ -12,7 +12,6 @@ import type { MetadataSource } from "./MetadataSource";
 import type { MfaMethod } from "./MfaMethod";
 import type { Platform } from "./Platform";
 import type { SortOrder } from "./SortOrder";
-import type { StoreSort } from "./StoreSort";
 import type { TaskGroup } from "./TaskGroup";
 import type { UnimportedVersionKind } from "./UnimportedVersionKind";
 
@@ -53,10 +52,6 @@ export type PlatformExhaustive = Exhaustive<[Platform] extends [(typeof platform
 /** Every value of `SortOrder`, in the order of the server. */
 export const sortOrderValues = ["asc", "desc"] as const satisfies readonly SortOrder[];
 export type SortOrderExhaustive = Exhaustive<[SortOrder] extends [(typeof sortOrderValues)[number]] ? true : false>;
-
-/** Every value of `StoreSort`, in the order of the server. */
-export const storeSortValues = ["default", "newest", "recent", "name"] as const satisfies readonly StoreSort[];
-export type StoreSortExhaustive = Exhaustive<[StoreSort] extends [(typeof storeSortValues)[number]] ? true : false>;
 
 /** Every value of `TaskGroup`, in the order of the server. */
 export const taskGroupValues = ["cleanup:invitations", "cleanup:objects", "cleanup:sessions", "check:update", "import:game", "import:version", "import:check-integrity"] as const satisfies readonly TaskGroup[];

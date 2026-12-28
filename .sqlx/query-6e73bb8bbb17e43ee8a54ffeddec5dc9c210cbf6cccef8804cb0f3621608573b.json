@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT 1 FROM games g JOIN library_sources s ON s.id = g.library_source_id\n            WHERE g.id = $3::text::uuid AND ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))\n                AND ($2::text IS NULL OR NOT EXISTS (\n                        SELECT 1 FROM user_group_memberships m\n                            JOIN banned_age_ratings b ON b.group_id = m.group_id\n                        WHERE m.user_id = $2::text::uuid\n                    )\n                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM game_age_ratings r\n                                JOIN banned_age_ratings b\n                                    ON b.organization = r.organization AND b.rating = r.rating\n                                JOIN user_group_memberships m ON m.group_id = b.group_id\n                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid\n                        )))) AS \"visible!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6e73bb8bbb17e43ee8a54ffeddec5dc9c210cbf6cccef8804cb0f3621608573b"
+}

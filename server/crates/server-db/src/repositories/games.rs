@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use server_domain::data_model::{AgeRatingOrganization, GameCompanyRole, GameImageRole, GameKind};
 use server_domain::object::ObjectPurpose;
+use server_domain::ports::catalog::Card;
 use server_domain::ports::library::{
     AgeRating, Archived, Change, CompanySummary, Game, GameDetails, GameFields, GameFilter,
     GameImages, GameList, GameScope, GameSort, ListWindow, MetadataReference, NewGame,
@@ -18,23 +19,77 @@ use sqlx::PgConnection;
 
 use super::{Origin, change, failure, stored, stored_u64};
 
+/// Runs a query macro of sqlx on the games `g` of the sources `s` that the
+/// scope shows. This is the only place with that rule. The scope takes `$1` and
+/// `$2`, the arguments of the caller follow.
+macro_rules! of_visible_games {
+    ($query:ident, $before:literal, $after:literal, $scope:expr $(, $argument:expr)* $(,)?) => {
+        sqlx::$query!(
+            $before
+                + r#"($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))
+                AND ($2::text IS NULL OR NOT EXISTS (
+                        SELECT 1 FROM user_group_memberships m
+                            JOIN banned_age_ratings b ON b.group_id = m.group_id
+                        WHERE m.user_id = $2::text::uuid
+                    )
+                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM game_age_ratings r
+                                JOIN banned_age_ratings b
+                                    ON b.organization = r.organization AND b.rating = r.rating
+                                JOIN user_group_memberships m ON m.group_id = b.group_id
+                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid
+                        )))"#
+                + $after,
+            $scope.archived == server_domain::ports::library::Archived::Included,
+            $scope.restricted_for.map(|user| user.to_string()),
+            $($argument),*
+        )
+    };
+}
+
 pub(super) async fn is_visible(
     connection: &mut PgConnection,
     id: GameId,
-    archived: Archived,
+    scope: GameScope,
 ) -> Result<bool, StoreError> {
-    sqlx::query_scalar!(
+    of_visible_games!(
+        query_scalar,
         r#"SELECT EXISTS (
             SELECT 1 FROM games g JOIN library_sources s ON s.id = g.library_source_id
-            WHERE g.id = $1::text::uuid
-                AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))
-        ) AS "visible!""#,
+            WHERE g.id = $3::text::uuid AND "#,
+        r#") AS "visible!""#,
+        scope,
         id.to_string(),
-        archived == Archived::Included,
     )
     .fetch_one(connection)
     .await
     .map_err(failure)
+}
+
+/// Reads what the page of one game shows.
+pub(super) async fn read_card(
+    connection: &mut PgConnection,
+    id: GameId,
+    scope: GameScope,
+) -> Result<Option<Card>, StoreError> {
+    let row = of_visible_games!(
+        query,
+        r#"SELECT g.name, (extract(epoch FROM g.created_at) * 1000000)::bigint AS "added_at!"
+        FROM games g JOIN library_sources s ON s.id = g.library_source_id
+        WHERE g.id = $3::text::uuid AND "#,
+        "",
+        scope,
+        id.to_string(),
+    )
+    .fetch_optional(connection)
+    .await
+    .map_err(failure)?;
+    Ok(row.map(|row| Card {
+        id,
+        name: row.name,
+        added_at: row.added_at,
+    }))
 }
 
 struct GameRow {
@@ -135,19 +190,15 @@ fn object_list(ids: &[String]) -> Result<Vec<ObjectId>, StoreError> {
 pub(super) async fn read(
     connection: &mut PgConnection,
     id: GameId,
-    archived: Archived,
+    scope: GameScope,
 ) -> Result<Option<GameDetails>, StoreError> {
-    let Some(row) = select_games!(
-        "g.id = $1::text::uuid AND ($2::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))",
-        id.to_string(),
-        archived == Archived::Included,
-    )
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(failure)?
-    else {
+    if !is_visible(connection, id, scope).await? {
         return Ok(None);
-    };
+    }
+    let row = select_games!("g.id = $1::text::uuid", id.to_string())
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(failure)?;
     let (developers, publishers) = read_companies(connection, id).await?;
     Ok(Some(GameDetails {
         game: row.into_game()?,
@@ -156,7 +207,7 @@ pub(super) async fn read(
         tags: read_tags(connection, id).await?,
         age_ratings: read_age_ratings(connection, id).await?,
         reviews: read_reviews(connection, id).await?,
-        platforms: read_platforms(connection, id, archived).await?,
+        platforms: read_platforms(connection, id, scope.archived).await?,
     }))
 }
 
@@ -190,24 +241,13 @@ pub(super) async fn list(
         GameSort::Added => "added",
         GameSort::Name => "name",
     };
-    let matches = sqlx::query!(
+    let matches = of_visible_games!(
+        query,
         r#"WITH matching AS (
             SELECT g.id, g.name, g.released_at, g.created_at
             FROM games g JOIN library_sources s ON s.id = g.library_source_id
-            WHERE ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))
-                AND ($2::text IS NULL OR NOT EXISTS (
-                        SELECT 1 FROM user_group_memberships m
-                            JOIN banned_age_ratings b ON b.group_id = m.group_id
-                        WHERE m.user_id = $2::text::uuid
-                    )
-                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)
-                        AND NOT EXISTS (
-                            SELECT 1 FROM game_age_ratings r
-                                JOIN banned_age_ratings b
-                                    ON b.organization = r.organization AND b.rating = r.rating
-                                JOIN user_group_memberships m ON m.group_id = b.group_id
-                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid
-                        )))
+            WHERE "#,
+        r#"
                 AND ($3::text IS NULL OR g.kind = $3)
                 AND ($4::text[] IS NULL OR EXISTS (
                     SELECT 1 FROM game_tag_links l
@@ -252,8 +292,7 @@ pub(super) async fn list(
             LIMIT $15::bigint OFFSET $16::bigint
         ) AS "ids!"
         FROM matching"#,
-        scope.archived == Archived::Included,
-        scope.restricted_for.map(|user| user.to_string()),
+        scope,
         filter.kind.map(GameKind::as_str),
         tags.as_deref(),
         filter.platforms.as_deref(),

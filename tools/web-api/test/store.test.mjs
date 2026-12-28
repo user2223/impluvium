@@ -67,30 +67,14 @@ async function withRegistryFetch(dispatch, run) {
   }
 }
 
-test('public game null sizes and review counts retain their presentation after registry decoding', async () => {
-  const size = publicGameSizes([base]).get('base');
+test('public game sizes and large counts keep their presentation', () => {
+  assert.equal(formatByteSize(publicGameSizes([base]).get('base').installSize), '8.00 PiB');
   for (const [count, expected] of [
-    [null, '0'],
+    ['0', '0'],
     ['9007199254740993', '9,007,199,254,740,993'],
     ['18446744073709551615', '18,446,744,073,709,551,615'],
   ]) {
-    const gameDetail = {
-      game: { ...game, developers: [], publishers: [], tags: [], ageRatings: [], playtime: [] },
-      rating: { _avg: { mReviewRating: null }, _sum: { mReviewCount: count } },
-      sizes: [null, size],
-      platforms: [],
-    };
-    await withRegistryFetch((request) => {
-      assert.equal(new URL(request.url).pathname, '/api/v1/games/game');
-      return Response.json(gameDetail);
-    }, async (fetch) => {
-      const answer = await fetch('GET /api/v1/games/{id}', { params: { id: 'game' } });
-      assert.equal(answer.status, 200);
-      assert.deepEqual(answer.body, gameDetail);
-      const available = answer.body.sizes.filter((entry) => entry !== null);
-      assert.deepEqual(available.map((entry) => formatByteSize(entry.installSize)), ['8.00 PiB']);
-      assert.equal(formatCount(answer.body.rating._sum.mReviewCount ?? '0', 'en-US'), expected);
-    });
+    assert.equal(formatCount(count, 'en-US'), expected);
   }
 });
 
@@ -134,12 +118,9 @@ test('collection mutations encode the collection path and game body independentl
   ]);
 });
 
-test('store paging retains string pagination, CSV fields and the results/count envelope', async () => {
-  const query = {
-    skip: '50', take: '50', tags: 'action,adventure & ü', platform: 'Windows,Linux',
-    company: 'company', companyActions: 'published,developed', sort: 'recent', order: 'desc',
-  };
-  const page = { results: [], count: 42 };
+test('a list of games retains string pagination and the results/count envelope', async () => {
+  const query = { query: 'half & ü', sort: 'newest', skip: '50', limit: '50' };
+  const page = { results: [{ id: game.id, name: game.mName, added: game.created }], count: 51 };
   await withRegistryFetch((request) => {
     const url = new URL(request.url);
     assert.equal(request.method, 'GET');

@@ -150,9 +150,14 @@ import { XMarkIcon } from "@heroicons/vue/24/solid";
 const router = useRouter();
 const { t } = useI18n();
 
-const homepageURL = "/news";
-// Store and library follow as soon as the server has them.
+const homepageURL = "/store";
+// The library follows as soon as the server has it.
 const navigation: Ref<Array<NavigationItem>> = computed(() => [
+  {
+    prefix: "/store",
+    route: "/store",
+    label: t("store.title"),
+  },
   {
     prefix: "/news",
     route: "/news",

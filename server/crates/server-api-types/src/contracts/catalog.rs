@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 use super::object::ObjectReference;
 use crate::dec64::DecU64;
-use crate::enums::{AgeRatingOrganization, GameType, MetadataSource, Platform};
+use crate::enums::{AgeRatingOrganization, GameType, MetadataSource};
 use crate::time::Timestamp;
 
 /// The game, company or tag id in a catalog path.
@@ -27,7 +27,7 @@ impl CatalogParams {
     }
 }
 
-/// The scalar game record returned by the store and collections.
+/// The scalar game record of the administration and of collections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogGame {
@@ -108,20 +108,6 @@ pub struct CatalogTag {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct CatalogTags(pub Vec<CatalogTag>);
 
-/// A developer or publisher selected by the game detail handler.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GameCompany {
-    /// The company id.
-    pub id: String,
-    /// The name.
-    pub m_name: String,
-    /// The short description.
-    pub m_short_description: String,
-    /// The logo object reference.
-    pub m_logo_object_id: ObjectReference,
-}
-
 /// An age rating loaded for a game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -165,26 +151,7 @@ pub struct LibraryGame {
     pub playtime: Vec<GamePlaytime>,
 }
 
-/// The game detail record, without versions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GameDetail {
-    /// The scalar record, flattened onto the wire.
-    #[serde(flatten)]
-    pub game: CatalogGame,
-    /// The developers.
-    pub developers: Vec<GameCompany>,
-    /// The publishers.
-    pub publishers: Vec<GameCompany>,
-    /// The tags.
-    pub tags: Vec<CatalogTag>,
-    /// The age ratings.
-    pub age_ratings: Vec<GameAgeRating>,
-    /// Only the requesting account's play time.
-    pub playtime: Vec<GamePlaytime>,
-}
-
-/// The only version summary the public game handler answers.
+/// The sizes of a version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GameVersionSize {
@@ -194,48 +161,6 @@ pub struct GameVersionSize {
     pub install_size: DecU64,
     /// Download bytes as a decimal string.
     pub download_size: DecU64,
-}
-
-/// The average review rating, including an empty aggregate.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct RatingAverage {
-    /// The average, or null when no rating exists.
-    pub m_review_rating: Option<f64>,
-}
-
-/// The sum of review counts, including an empty aggregate.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct RatingCount {
-    /// The total as a decimal string, or null.
-    pub m_review_count: Option<DecU64>,
-}
-
-/// The aggregate returned by the game handler.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GameRating {
-    /// The average.
-    #[serde(rename = "_avg")]
-    pub average: RatingAverage,
-    /// The count sum.
-    #[serde(rename = "_sum")]
-    pub sum: RatingCount,
-}
-
-/// The public game answer. A size calculation may fail and yields a null array element.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GameResponse {
-    /// The game with selected relations.
-    pub game: GameDetail,
-    /// The review aggregates.
-    pub rating: GameRating,
-    /// Sizes in descending version order; a failed calculation is null.
-    pub sizes: Vec<Option<GameVersionSize>>,
-    /// Distinct platforms from launches and setups.
-    pub platforms: Vec<Platform>,
 }
 
 /// The public company answer.

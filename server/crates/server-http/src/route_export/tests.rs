@@ -119,7 +119,7 @@ fn metadata_preserves_wire_codecs_answers_and_cookie_headers() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|field| field["name"] == "tags" && field["codec"] == "csv")
+            .any(|field| field["name"] == "query" && field["codec"] == "scalar")
     );
 }
 

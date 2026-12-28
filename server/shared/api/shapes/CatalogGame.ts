@@ -10,7 +10,7 @@ import type { ObjectReference } from "./ObjectReference";
 import type { Timestamp } from "./Timestamp";
 
 /**
- * The scalar game record returned by the store and collections.
+ * The scalar game record of the administration and of collections.
  */
 export type CatalogGame = { 
 /**

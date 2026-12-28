@@ -44,6 +44,8 @@ mod invitations_tests;
 mod news_tests;
 #[path = "sources_tests.rs"]
 mod sources_tests;
+#[path = "store_tests.rs"]
+mod store_tests;
 #[path = "tasks_tests.rs"]
 mod tasks_tests;
 
@@ -439,8 +441,9 @@ const ROUTES: [(&str, &str, bool); 135] = [
 ];
 
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
-/// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests` and `tasks_tests`.
-const HANDLED: [(&str, &str); 42] = [
+/// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests`, `store_tests` and
+/// `tasks_tests`.
+const HANDLED: [(&str, &str); 44] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -483,6 +486,8 @@ const HANDLED: [(&str, &str); 42] = [
     ("POST", "/api/v1/admin/library/sources/{id}/games"),
     ("POST", "/api/v1/admin/game/{id}/archive"),
     ("GET", "/api/v1/admin/library"),
+    ("GET", "/api/v1/store"),
+    ("GET", "/api/v1/games/{id}"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,

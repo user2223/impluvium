@@ -8,14 +8,16 @@ use std::collections::BTreeSet;
 
 use server_db::domain::data_model::{GameCompanyRole, GameKind};
 use server_db::domain::ports::StoreError;
+use server_db::domain::ports::catalog::{Card, CardOrder, CardQuery, Catalog, Viewer};
 use server_db::domain::ports::library::{
     Archived, Change, CompanyFilter, GameFields, GameFilter, GameScope, GameSort, LibraryReader,
     ListWindow, SortDirection,
 };
+use server_db::domain::principal::Role;
 use server_db::domain::record_id::{CompanyId, GameId, TagId, UserId};
 
 use super::super::{TestDb, run_model_fixture};
-use super::begin;
+use super::{begin, unrestricted};
 
 const EVERYTHING: GameScope = GameScope {
     archived: Archived::Included,
@@ -281,10 +283,11 @@ fn tag(number: u8) -> TagId {
     TagId::parse(&format!("90000000-0000-0000-0000-00000000000{number}")).expect("a tag id")
 }
 
+fn user(number: u8) -> UserId {
+    UserId::parse(&format!("10000000-0000-0000-0000-00000000000{number}")).expect("a user id")
+}
+
 fn scopes() -> Vec<GameScope> {
-    let user = |number: u8| {
-        UserId::parse(&format!("10000000-0000-0000-0000-00000000000{number}")).expect("a user id")
-    };
     let mut scopes = Vec::new();
     for archived in [Archived::Hidden, Archived::Included] {
         for restricted_for in [
@@ -432,6 +435,61 @@ async fn combined_filters_match_the_model() {
     );
 }
 
+/// A list, a single game and the page of a game must agree on what an account may see.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn every_way_shows_an_account_the_same_games() {
+    let test = TestDb::migrated().await;
+    run_model_fixture(&test, include_str!("../fixtures/model/game-list.sql")).await;
+    let model = Model::load(&test).await;
+    let anything = GameFilter::default();
+    let (mut banned, mut allowed) = (0, 0);
+    for number in 1..=4 {
+        for role in [Role::User, Role::Admin] {
+            let viewer = Viewer::new(user(number), role);
+            let scope = viewer.scope();
+            for game in &model.games {
+                let visible = model.contains(game, scope, &anything);
+                let card = Card {
+                    id: game.id,
+                    name: game.name.clone(),
+                    added_at: game.added * 1_000_000,
+                };
+                let single = test.db.card(viewer, game.id).await.expect("read a card");
+                assert_eq!(single, visible.then_some(card), "{viewer:?} {}", game.name);
+                let details = test.db.game(game.id, scope).await.expect("read the game");
+                assert_eq!(details.is_some(), visible, "{viewer:?} {}", game.name);
+                if !game.archived && !model.bans.is_empty() && role == Role::User {
+                    *(if visible { &mut allowed } else { &mut banned }) += 1;
+                }
+            }
+            let games = GameFilter {
+                kind: Some(GameKind::Game),
+                ..GameFilter::default()
+            };
+            for (order, sort, direction) in [
+                (CardOrder::Name, GameSort::Name, SortDirection::Ascending),
+                (
+                    CardOrder::Newest,
+                    GameSort::Added,
+                    SortDirection::Descending,
+                ),
+            ] {
+                let query = CardQuery {
+                    name: None,
+                    order,
+                    window: WHOLE,
+                };
+                let cards = test.db.cards(viewer, query).await.expect("list the cards");
+                let ids: Vec<_> = cards.games.iter().map(|card| card.id).collect();
+                assert_eq!(ids, model.list(scope, &games, sort, direction));
+                assert_eq!(cards.total, ids.len() as u64);
+            }
+        }
+    }
+    assert!(banned > 0 && allowed > 0, "{banned} {allowed}");
+}
+
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
 async fn pages_join_into_the_whole_list_and_carry_complete_games() {
@@ -457,7 +515,7 @@ async fn pages_join_into_the_whole_list_and_carry_complete_games() {
             for game in joined {
                 let single = test
                     .db
-                    .game(game.id, Archived::Included)
+                    .game(game.id, unrestricted(Archived::Included))
                     .await
                     .expect("read the game")
                     .expect("a listed game exists");

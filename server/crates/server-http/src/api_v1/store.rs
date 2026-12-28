@@ -1,44 +1,98 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Store listing and filters, guarded by store:read for browsers, store sessions and personal
-//! tokens and devices. The policy refuses service tokens; later handlers apply that
-//! account's age restrictions to the list and featured cards, and return only Game content in
-//! the paged list. Featured cards need no type filter. Tags are sorted by name.
-//! Query defaults are skip=0, take=10 (at most 50), sort=default, order=desc and
-//! companyActions=published,developed. Default/newest sort by release date, recent by import
-//! date, name by name. Tags, platforms and company actions are comma-separated. Unknown
-//! platform names are ignored; a filter containing only unknown platforms yields no results.
-//! The paging validator refuses negative and malformed integers rather than using parseInt's
-//! partial coercion. Only the list is paged. Age-filtered answers must
-//! remain no-store.
-//! Administrators are exempt from age restrictions. For restricted accounts a game must
-//! have at least one age rating and no banned organization/rating pair to be visible.
+//! `GET /api/v1/store`: the games of the server, for everybody with an account.
+//!
+//! The list knows who asks and leaves out what this account may not see, also from the count.
+//! It has only what the server knows about every game. Tags, companies, pictures and featured
+//! games come with the pages on which an administrator enters them, so their routes have no
+//! handler yet.
 
+use std::sync::Arc;
+
+use server_api_types::ErrorCode;
 use server_api_types::contracts::catalog::CatalogTags;
-use server_api_types::contracts::store::{FeaturedGames, StoreQuery, StoreResponse};
+use server_api_types::contracts::store::{
+    FeaturedGames, GameCard, GameList, GameListQuery, GameOrder,
+};
+use server_domain::ports::catalog::{Card, CardOrder, CardQuery, Cards, Catalog, Viewer};
+use server_domain::ports::library::ListWindow;
+use server_domain::principal::Principal;
 
+use super::admin_auth::time;
+use super::admin_library::number;
 use super::{account_right, limits};
-use crate::registry::typed::{JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, placeholder};
+use crate::error::HttpError;
+use crate::registry::typed::{
+    Context, JsonReply, NoCookies, NoHeaders, Nothing, QueryInput, bind, placeholder,
+};
 use crate::registry::{Csrf, Method, ParamType, Route};
+
+/// The account that asks. Access without one, such as a token, is refused instead of reading
+/// without the rules for its owner.
+pub(super) fn viewer(principal: &Principal) -> Result<Viewer, HttpError> {
+    Viewer::of(principal).ok_or_else(|| HttpError::new(ErrorCode::Unauthenticated))
+}
+
+pub(super) fn asked(query: GameListQuery) -> Result<CardQuery, HttpError> {
+    let window = query.window();
+    let (skip, take) = window.map_err(|_| HttpError::new(ErrorCode::InvalidQuery))?;
+    Ok(CardQuery {
+        name: query.query.filter(|text| !text.is_empty()),
+        order: match query.sort {
+            None | Some(GameOrder::Name) => CardOrder::Name,
+            Some(GameOrder::Newest) => CardOrder::Newest,
+        },
+        window: ListWindow::new(skip, take),
+    })
+}
+
+pub(super) fn card(card: Card) -> GameCard {
+    GameCard {
+        id: card.id.to_string(),
+        name: card.name,
+        added: time(card.added_at),
+    }
+}
+
+pub(super) fn list(cards: Cards) -> GameList {
+    GameList {
+        results: cards.games.into_iter().map(card).collect(),
+        count: number(cards.total),
+    }
+}
 
 crate::endpoint! {
     GetStore {
-        state: (),
+        state: Arc<dyn Catalog>,
         params: Nothing,
-        query: QueryInput<StoreQuery>,
+        query: QueryInput<GameListQuery>,
         body: Nothing,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<StoreResponse>,
+        reply: JsonReply<GameList>,
         method: Method::Get,
         path: "/api/v1/store",
         policy: account_right("store:read"),
         limits: limits(0),
         csrf: Csrf::NotApplicable,
         no_store: true,
-        query_fields: [scalar("skip", ParamType::String), scalar("take", ParamType::String), csv("tags"), csv("platform"), scalar("company", ParamType::String), csv("companyActions"), scalar("sort", ParamType::String), scalar("order", ParamType::String)],
+        query_fields: [scalar("query", ParamType::String), scalar("sort", ParamType::String), scalar("skip", ParamType::String), scalar("limit", ParamType::String)],
     }
+}
+
+async fn games(
+    context: Context<GetStore>,
+    (): (),
+    query: GameListQuery,
+    (): (),
+) -> Result<JsonReply<GameList>, HttpError> {
+    let cards = context
+        .state
+        .cards(viewer(context.principal.principal())?, asked(query)?);
+    let cards = cards.await;
+    let cards = cards.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(list(cards)))
 }
 
 crate::endpoint! {
@@ -79,9 +133,9 @@ crate::endpoint! {
     }
 }
 
-pub(super) fn routes() -> Vec<Route> {
+pub(super) fn routes(catalog: &Arc<dyn Catalog>) -> Vec<Route> {
     vec![
-        placeholder::<GetStore>().expect("the route is valid"),
+        bind::<GetStore>(Arc::clone(catalog), games).expect("the route is valid"),
         placeholder::<GetStoreFeatured>().expect("the route is valid"),
         placeholder::<GetStoreTags>().expect("the route is valid"),
     ]

@@ -3048,7 +3048,7 @@
             }
           ],
           "kind": "json",
-          "shape": "GameResponse",
+          "shape": "GameCard",
           "status": 200
         }
       ],
@@ -3513,7 +3513,7 @@
             }
           ],
           "kind": "json",
-          "shape": "StoreResponse",
+          "shape": "GameList",
           "status": 200
         }
       ],
@@ -3543,42 +3543,7 @@
         "fields": [
           {
             "codec": "scalar",
-            "name": "skip",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          },
-          {
-            "codec": "scalar",
-            "name": "take",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          },
-          {
-            "codec": "csv",
-            "name": "tags",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          },
-          {
-            "codec": "csv",
-            "name": "platform",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          },
-          {
-            "codec": "scalar",
-            "name": "company",
-            "representation": "string",
-            "type": "string",
-            "validation": "text"
-          },
-          {
-            "codec": "csv",
-            "name": "companyActions",
+            "name": "query",
             "representation": "string",
             "type": "string",
             "validation": "text"
@@ -3592,13 +3557,20 @@
           },
           {
             "codec": "scalar",
-            "name": "order",
+            "name": "skip",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "limit",
             "representation": "string",
             "type": "string",
             "validation": "text"
           }
         ],
-        "shape": "StoreQuery"
+        "shape": "GameListQuery"
       },
       "request": {
         "codec": "none",

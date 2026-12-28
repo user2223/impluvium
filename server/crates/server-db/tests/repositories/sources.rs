@@ -98,7 +98,12 @@ async fn a_removed_source_comes_back_with_its_games() {
     assert_eq!(test.db.remove_source(source(SOURCE)).await, Ok(None));
     assert!(listed(&test).await.is_empty());
     assert_eq!(test.db.known_source(source(SOURCE)).await, Ok(None));
-    assert_eq!(test.db.game(game(GAME), Archived::Hidden).await, Ok(None));
+    assert_eq!(
+        test.db
+            .game(game(GAME), unrestricted(Archived::Hidden))
+            .await,
+        Ok(None)
+    );
     assert_eq!(
         change(&test, source(SOURCE), "Library", "/library").await,
         SavedSource::NotFound
@@ -120,7 +125,10 @@ async fn a_removed_source_comes_back_with_its_games() {
         archive::contents(&test, archive::ARCHIVE_STATE).await,
         everything
     );
-    let details = test.db.game(game(GAME), Archived::Hidden).await;
+    let details = test
+        .db
+        .game(game(GAME), unrestricted(Archived::Hidden))
+        .await;
     let details = details.expect("read").expect("the game is back");
     assert!(details.game.entry_version > 0);
 

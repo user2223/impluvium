@@ -11,8 +11,9 @@ use server_db::domain::data_model::{AgeRatingOrganization, GameKind, VersionKind
 use server_db::domain::object::{ObjectPurpose, ObjectVisibility};
 use server_db::domain::ports::StoreError;
 use server_db::domain::ports::library::{
-    ArchivableRecord, Archived, Change, GameFields, GameImages, LibraryReader, LibrarySourceFields,
-    LibraryTransaction, LibraryWriter, MetadataReference, NewGame, NewVersion, ReviewSummary,
+    ArchivableRecord, Archived, Change, GameFields, GameImages, GameScope, LibraryReader,
+    LibrarySourceFields, LibraryTransaction, LibraryWriter, MetadataReference, NewGame, NewVersion,
+    ReviewSummary,
 };
 use server_db::domain::record_id::{GameId, LibrarySourceId, ObjectId, VersionId};
 
@@ -51,6 +52,14 @@ fn source(id: &str) -> LibrarySourceId {
 
 fn game(id: &str) -> GameId {
     GameId::parse(id).expect("a game id")
+}
+
+/// All games, whatever ratings somebody may see.
+const fn unrestricted(archived: Archived) -> GameScope {
+    GameScope {
+        archived,
+        restricted_for: None,
+    }
 }
 
 fn version(id: &str) -> VersionId {
@@ -147,7 +156,7 @@ async fn new_records_receive_ids_times_and_defaults() {
     assert_ne!(game_id, second_id);
     let reader: &dyn LibraryReader = &test.db;
     assert_eq!(
-        reader.game(game_id, Archived::Included).await,
+        reader.game(game_id, unrestricted(Archived::Included)).await,
         Ok(None),
         "nothing is visible before the commit"
     );
@@ -166,7 +175,7 @@ async fn new_records_receive_ids_times_and_defaults() {
     assert!((now - 60_000_000..=now).contains(&stored.created_at));
 
     let stored = reader
-        .game(game_id, Archived::Hidden)
+        .game(game_id, unrestricted(Archived::Hidden))
         .await
         .expect("read the game")
         .expect("the game exists");
@@ -259,7 +268,7 @@ async fn every_change_advances_the_time_and_the_entry_version() {
         transaction.commit().await.expect("commit");
         let stored = test
             .db
-            .game(game(GAME), Archived::Hidden)
+            .game(game(GAME), unrestricted(Archived::Hidden))
             .await
             .expect("read the game")
             .expect("the game exists");
@@ -375,7 +384,7 @@ async fn related_records_are_complete_and_ordered() {
 
     let stored = test
         .db
-        .game(game(GAME), Archived::Hidden)
+        .game(game(GAME), unrestricted(Archived::Hidden))
         .await
         .expect("read the game")
         .expect("the game exists");
@@ -509,7 +518,10 @@ async fn archived_records_stay_hidden_below_every_parent() {
             source_hidden,
             "{table}"
         );
-        let game_row = reader.game(game(GAME), hidden).await.expect("read");
+        let game_row = reader
+            .game(game(GAME), unrestricted(hidden))
+            .await
+            .expect("read");
         assert_eq!(game_row.is_none(), game_hidden, "{table}");
         if let Some(row) = game_row {
             assert_eq!(row.platforms, [1], "only the setup version still counts");
@@ -540,7 +552,7 @@ async fn archived_records_stay_hidden_below_every_parent() {
                 .is_some()
         );
         let row = reader
-            .game(game(GAME), included)
+            .game(game(GAME), unrestricted(included))
             .await
             .expect("read")
             .expect("a game");
@@ -569,7 +581,10 @@ async fn archived_records_stay_hidden_below_every_parent() {
             reader.library_source(source(UNKNOWN), archived).await,
             Ok(None)
         );
-        assert_eq!(reader.game(game(UNKNOWN), archived).await, Ok(None));
+        assert_eq!(
+            reader.game(game(UNKNOWN), unrestricted(archived)).await,
+            Ok(None)
+        );
         assert_eq!(
             reader.game_versions(game(UNKNOWN), archived).await,
             Ok(None)
@@ -662,7 +677,7 @@ async fn numbers_keep_the_whole_unsigned_range() {
     drop(transaction);
     let stored = test
         .db
-        .game(game(GAME), Archived::Hidden)
+        .game(game(GAME), unrestricted(Archived::Hidden))
         .await
         .expect("read the game")
         .expect("the game exists");
@@ -732,7 +747,7 @@ async fn imported_records_keep_their_ids_and_times() {
     );
     let stored = test
         .db
-        .game(game(GAME), Archived::Hidden)
+        .game(game(GAME), unrestricted(Archived::Hidden))
         .await
         .expect("read the game")
         .expect("the game keeps its id");
@@ -906,7 +921,7 @@ async fn the_later_of_two_writers_records_the_later_time() {
         .await
         .expect("the first change");
     late.commit().await.expect("commit the first change");
-    let read = || test.db.game(game(GAME), Archived::Hidden);
+    let read = || test.db.game(game(GAME), unrestricted(Archived::Hidden));
     let first = read().await.expect("read").expect("a game");
     early
         .update_game(game(GAME), &GameFields::named("Second"))

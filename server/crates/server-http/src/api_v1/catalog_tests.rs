@@ -28,8 +28,8 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "json",
         "none",
         None,
-        Some("StoreQuery"),
-        Some("StoreResponse"),
+        Some("GameListQuery"),
+        Some("GameList"),
         true,
     ),
     (
@@ -62,7 +62,7 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "none",
         None,
         None,
-        Some("GameResponse"),
+        Some("GameCard"),
         true,
     ),
     (
@@ -327,16 +327,7 @@ fn catalog_library_object_and_screenshot_contracts_are_registered() {
             .map(|param| (param.name, param.kind))
             .collect();
         let expected_queries = if path == "/api/v1/store" {
-            vec![
-                "skip",
-                "take",
-                "tags",
-                "platform",
-                "company",
-                "companyActions",
-                "sort",
-                "order",
-            ]
+            vec!["query", "sort", "skip", "limit"]
         } else {
             vec![]
         };
@@ -443,11 +434,15 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
             ),
         ] {
             let status = call(&router, method, path, Some(credential)).status;
-            if expected == 501 && HANDLED.contains(&(method, path)) {
-                assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE, "{path} {who}");
+            let expected = if expected != 501 || !HANDLED.contains(&(method, path)) {
+                expected
+            } else if right.is_empty() {
+                503
             } else {
-                assert_eq!(status.as_u16(), expected, "{method} {path} {who}");
-            }
+                // Nobody here has an account, so the handlers cannot tell what to show.
+                401
+            };
+            assert_eq!(status.as_u16(), expected, "{method} {path} {who}");
         }
     }
 }

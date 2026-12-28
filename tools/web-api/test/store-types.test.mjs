@@ -15,7 +15,8 @@ const context = join(root, 'tools/web-api/test/fixtures/store-context.d.ts');
 const components = [
   'app.vue',
   'components/Modal/CreateCollection.vue',
-  'components/StoreView.vue',
+  'components/GameBrowser.vue',
+  'pages/store/index.vue',
   'pages/store/[id]/index.vue',
 ].map(file => join(root, 'server', file));
 const scriptPath = file => file.replace(/\.vue$/, '.api-contract.ts');
@@ -29,7 +30,7 @@ async function sources() {
     assert.ok(script, `Missing TypeScript setup in ${file}`);
     const alias = relative(dirname(file), join(root, 'server'));
     return [scriptPath(file), script
-      .replace(/^import (?:\{[^}]*\}|\w+) from "(?:vue|@headlessui\/vue|@heroicons\/vue\/[^"]+|micromark)";\r?\n/gm, '')
+      .replace(/^import (?:\{[^}]*\}|\w+) from "(?:vue|@headlessui\/vue|@heroicons\/vue\/[^"]+)";\r?\n/gm, '')
       .replaceAll('from "~/', `from "${alias}/`)];
   }));
   return new Map([
@@ -39,15 +40,18 @@ async function sources() {
       declare function ref<T>(value: T): { value: T };
       declare function ref<T>(): { value: T | undefined };
       declare function computed<T>(getter: () => T): { readonly value: T };
+      declare function shallowRef<T>(): { value: T | undefined };
       declare function watch<T>(source: { readonly value: T }, callback: (value: T) => void): void;
-      declare function useTemplateRef<T>(name: string): { readonly value: T | null };
-      declare function useInfiniteScroll(
-        target: { readonly value: HTMLElement | null }, load: () => Promise<void>,
-        options: { distance: number; canLoadMore: () => boolean },
-      ): { reset: () => void };
-      type StoreFilterOption = import("../../../../server/composables/store").StoreFilterOption;
-      declare function useI18n(): { locale: { value: string } };
-      declare function useRoute(): { params: { id: string | string[] } };
+      declare function useI18n(): { t: (key: string) => string };
+      declare function useRoute(): {
+        path: string; params: { id: string | string[] };
+        query: Record<string, string | null | Array<string | null>>;
+      };
+      declare function useRouter(): Record<"push" | "replace", (to: { query: Record<string, string> }) => Promise<unknown>>
+        & { currentRoute: { value: { path: string } } };
+      declare const usePagedList: typeof import("../../../../server/composables/paged-list").usePagedList;
+      declare const $registryFetch: typeof import("../../../../server/composables/request").$registryFetch;
+      declare function onUnmounted(callback: () => void): void;
       declare function useUser(): { value: { admin: boolean } | null | undefined };
       declare function isClientRequest(): boolean;
       declare function initializeUser(): Promise<void>;
@@ -56,8 +60,7 @@ async function sources() {
       declare function useNuxtApp(): { runWithContext<T>(callback: () => T): T };
       declare function clearNuxtState(keys: string[]): void;
       declare function startSessionWatch(): () => void;
-      declare function createError(error: { statusCode: number; fatal: boolean; statusMessage: string; cause: unknown }): Error;
-      declare function micromark(markdown: string): string;
+      declare function createError(error: { statusCode: number; fatal: boolean; statusMessage?: string; cause: unknown }): Error;
       declare function useHead(head: { title: string }): void;
       declare function defineProps<T>(): Readonly<T>;
       declare function defineEmits<T>(): <K extends keyof T>(
@@ -81,18 +84,13 @@ test('store, collection and shell type fixtures accept the registry contracts', 
 const shape = (name) => `server/shared/api/shapes/${name}.ts`;
 const contract = /store-types\.ts/;
 const detail = /pages\/store\/\[id\]\/index\.api-contract\.ts/;
-const store = /StoreView\.api-contract\.ts/;
+const browser = /GameBrowser\.api-contract\.ts/;
 const create = /CreateCollection\.api-contract\.ts/;
 for (const [file, before, after, ...consumers] of [
   [shape('ServerInfo'), 'external: string', 'external: number', /server\/app\.api-contract\.ts/],
-  [shape('GameVersionSize'), 'installSize: DecU64', 'installSize: number', detail, contract],
-  // Accepting only known sizes would still be safe for the consumer. Pin the
-  // nullable wire representation independently from the consumer diagnostics.
-  [shape('GameResponse'), 'Array<GameVersionSize | null>', 'Array<GameVersionSize>', contract],
-  [shape('RatingCount'), 'mReviewCount: DecU64 | null', 'mReviewCount: number | null', detail, contract],
-  [shape('StoreQuery'), 'take?: string', 'take?: number', store, contract],
-  [shape('StoreQuery'), 'tags?: string', 'tags?: Array<string>', store, contract],
-  [shape('StoreSort'), '"recent"', '"added"', store, contract],
+  [shape('GameListQuery'), 'limit?: string', 'limit?: number', browser, contract],
+  [shape('GameOrder'), '"newest"', '"latest"', browser, contract],
+  [shape('GameCard'), 'name: string', 'title: string', detail, contract],
   [shape('CollectionCreate'), 'name: string', 'title: string', create],
   [shape('CollectionGameId'), 'id: string', 'gameId: string', create],
   [

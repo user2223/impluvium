@@ -4,6 +4,6 @@
 
 <script setup lang="ts">
 definePageMeta({
-  redirect: "/news",
+  redirect: "/store",
 });
 </script>

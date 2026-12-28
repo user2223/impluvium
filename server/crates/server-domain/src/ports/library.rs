@@ -163,7 +163,7 @@ pub struct GameDetails {
     pub platforms: Vec<i32>,
 }
 
-/// Which games a list may contain at all.
+/// Which games a caller may see at all.
 ///
 /// The server decides this from the caller's rights. It must never be taken
 /// from a request.
@@ -367,8 +367,8 @@ pub struct ObjectMetadata {
     pub created_at: UnixMicros,
 }
 
-/// Reads library records. A single record that does not exist and one hidden
-/// by [`Archived::Hidden`] both give `None`.
+/// Reads library records. A single record that does not exist and one that is
+/// hidden from the caller both give `None`.
 pub trait LibraryReader: Send + Sync {
     fn library_source(
         &self,
@@ -379,7 +379,7 @@ pub trait LibraryReader: Send + Sync {
     fn game(
         &self,
         id: GameId,
-        archived: Archived,
+        scope: GameScope,
     ) -> BoxFuture<'_, Result<Option<GameDetails>, StoreError>>;
 
     fn games<'a>(
@@ -392,6 +392,7 @@ pub trait LibraryReader: Send + Sync {
     ) -> BoxFuture<'a, Result<GameList, StoreError>>;
 
     /// The versions of a game by sort key, or `None` when the game is missing or hidden.
+    /// Does not look at age ratings, and neither does [`version`](Self::version).
     fn game_versions(
         &self,
         id: GameId,

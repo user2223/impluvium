@@ -138,6 +138,7 @@ pub fn routes(services: &Services) -> Vec<Route> {
         news,
         sources,
         games,
+        catalog,
         objects,
     } = services;
     server::routes(accounts, instance)
@@ -160,8 +161,8 @@ pub fn routes(services: &Services) -> Vec<Route> {
         .chain(admin_tasks::routes(jobs))
         .chain(events::routes(events))
         .chain(admin_news::routes(news))
-        .chain(store::routes())
-        .chain(catalog::routes())
+        .chain(store::routes(catalog))
+        .chain(catalog::routes(catalog))
         .chain(collection::routes())
         .chain(object::routes(objects, instance))
         .chain(screenshot::routes())

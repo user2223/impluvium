@@ -1,74 +1,78 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Store filters and the distinct list and featured projections.
+//! The list of games that people see, and the games that the store puts first.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::catalog::CatalogGame;
 use super::object::ObjectReference;
-use crate::enums::{SortOrder, StoreSort};
+use crate::time::Timestamp;
 
-/// The query string. Lists stay comma-separated, as used by the store UI.
+/// The order of a list of games.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum GameOrder {
+    /// By name.
+    Name,
+    /// The game that was added last comes first.
+    Newest,
+}
+
+/// Which part of a list of games to show. All values are strings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct StoreQuery {
-    /// Items to skip; defaults to the string 0.
+pub struct GameListQuery {
+    /// Text in the name, in any letter case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub query: Option<String>,
+    /// By name without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort: Option<GameOrder>,
+    /// The number of games to leave out, 0 without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub skip: Option<String>,
-    /// Items to take; defaults to the string 10 and is capped at 50.
+    /// The number of games in the answer, 50 without it and at most.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub take: Option<String>,
-    /// Comma-separated tag ids.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub tags: Option<String>,
-    /// Comma-separated platforms; ignore unrecognized platform names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub platform: Option<String>,
-    /// The company id to filter.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub company: Option<String>,
-    /// Comma-separated published/developed; defaults to published,developed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub company_actions: Option<String>,
-    /// Defaults to default (release date); newest is also release date.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub sort: Option<StoreSort>,
-    /// Defaults to descending.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub order: Option<SortOrder>,
+    pub limit: Option<String>,
 }
 
-impl StoreQuery {
-    /// Parses ASCII digit paging values and caps the page at 50. A zero take is allowed.
-    /// Unlike the old parseInt coercion, trailing junk and negative values are refused.
+impl GameListQuery {
+    /// Parses ASCII digit paging strings, refusing signs, whitespace and numeric coercions.
     ///
     /// # Errors
     ///
-    /// A value is not an unsigned 32-bit decimal integer.
+    /// A paging value is not an unsigned 32-bit decimal integer.
     pub fn window(&self) -> Result<(u32, u32), std::num::ParseIntError> {
         let skip = super::paging_integer(self.skip.as_deref().unwrap_or("0"))?;
-        let take = super::paging_integer(self.take.as_deref().unwrap_or("10"))?;
-        Ok((skip, take.min(50)))
+        let limit = super::paging_integer(self.limit.as_deref().unwrap_or("50"))?;
+        Ok((skip, limit.min(50)))
     }
 }
 
-/// The store uses results/count rather than the common page envelope.
+/// What the server knows about a game that somebody may see.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct StoreResponse {
-    /// The matching scalar game records.
-    pub results: Vec<CatalogGame>,
-    /// Total matching games.
+pub struct GameCard {
+    /// The game id.
+    pub id: String,
+    /// The name of the game.
+    pub name: String,
+    /// When it was added.
+    pub added: Timestamp,
+}
+
+/// One part of a list of games.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GameList {
+    /// The games of this part.
+    pub results: Vec<GameCard>,
+    /// The number of games in the whole list.
     pub count: u32,
 }
 

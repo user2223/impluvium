@@ -159,18 +159,7 @@ api_enums!(
         #[serde(rename = "ACB")]
         Acb,
     }
-    /// The store's sort keys. Default and newest both sort by release date.
-    StoreSort {
-        #[serde(rename = "default")]
-        Default,
-        #[serde(rename = "newest")]
-        Newest,
-        #[serde(rename = "recent")]
-        Recent,
-        #[serde(rename = "name")]
-        Name,
-    }
-    /// The direction of a store sort.
+    /// The direction of a sorted list.
     SortOrder {
         #[serde(rename = "asc")]
         Asc,
@@ -225,7 +214,7 @@ pub(crate) mod tests {
     #[test]
     fn runtime_list_matches_the_enum() {
         let listed = runtime_enums();
-        assert_eq!(listed.len(), 12);
+        assert_eq!(listed.len(), 11);
         assert_eq!(
             listed.iter().map(|entry| entry.name).collect::<Vec<_>>(),
             [
@@ -239,7 +228,6 @@ pub(crate) mod tests {
                 "MetadataSource",
                 "GameType",
                 "AgeRatingOrganization",
-                "StoreSort",
                 "SortOrder",
             ]
         );

@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use server_domain::policy::Policy;
 use server_domain::ports::accounts::{Accounts, NoAccounts};
+use server_domain::ports::catalog::{Catalog, NoCatalog};
 use server_domain::ports::games::{Games, NoGames};
 use server_domain::ports::instance::{Instance, NoInstance};
 use server_domain::ports::invitations::{Invitations, NoInvitations};
@@ -260,8 +261,10 @@ pub struct Services {
     pub news: Arc<dyn News>,
     /// The folders in which the server finds games.
     pub sources: Arc<dyn Sources>,
-    /// The games of all sources.
+    /// The games of all sources, for their administration.
     pub games: Arc<dyn Games>,
+    /// The games as each account may see them.
+    pub catalog: Arc<dyn Catalog>,
     /// The files of pictures, saves and manifests.
     pub objects: Arc<dyn ObjectStore>,
 }
@@ -278,6 +281,7 @@ impl Default for Services {
             news: Arc::new(NoNews),
             sources: Arc::new(NoSources),
             games: Arc::new(NoGames),
+            catalog: Arc::new(NoCatalog),
             objects: Arc::new(NoObjects),
         }
     }

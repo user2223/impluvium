@@ -108,8 +108,6 @@
   "chars": {
     "arrow": "→",
     "arrowBack": "←",
-    "arrowDown": "↓",
-    "arrowUp": "↑",
     "quoted": "\"\"",
     "srComma": ", {0}"
   },
@@ -269,6 +267,13 @@
       "github": "GitHub"
     },
     "version": "impluvium {version} {gitRef}"
+  },
+  "games": {
+    "newestFirst": "Neueste zuerst",
+    "notFound": "Kein Spiel hat „{text}“ im Namen.",
+    "order": "Reihenfolge",
+    "search": "Nach Namen suchen",
+    "tryAgain": "Noch einmal versuchen"
   },
   "header": {
     "admin": {
@@ -444,13 +449,9 @@
         "added": "Hinzugefügt",
         "allSources": "Alle Quellen",
         "intro": "Alle hinzugefügten Spiele, ob ihre Ordner gerade da sind oder nicht.",
-        "newestFirst": "Neueste zuerst",
         "none": "Es gibt noch keine Spiele.",
-        "order": "Reihenfolge",
-        "range": "{from}–{to} von {count}",
         "removeHelp": "Das Spiel verschwindet aus allen Listen. Keine Datei wird angerührt und nichts gelöscht: Füge den Ordner {folder} wieder hinzu, und das Spiel ist zurück.",
         "removeTitle": "\"{name}\" entfernen?",
-        "search": "Nach Namen suchen",
         "source": "Quelle"
       },
       "shortDesc": "Kurzbeschreibung",
@@ -508,9 +509,7 @@
     },
     "gameCount": "{0} Spiele | {0} Spiele | {0} Spiele",
     "inLib": "In der Bibliothek",
-    "launcherOpen": "Im Launcher öffnen",
     "noGames": "Keine Spiele in der Bibliothek",
-    "notFound": "Spiel nicht gefunden",
     "search": "Durchsuche Bibliothek…",
     "subheader": "Verwalte deine Spiele in Sammlungen für einen einfacheren Zugriff auf alle deine Spiele."
   },
@@ -555,6 +554,12 @@
     "label": "Link"
   },
   "options": "Einstellungen",
+  "pages": {
+    "gap": "…",
+    "page": "Seite {0}",
+    "range": "{from}–{to} von {count}",
+    "title": "Seiten"
+  },
   "selectLanguage": "Sprache auswählen",
   "services": {
     "nginx": {
@@ -602,39 +607,15 @@
   },
   "store": {
     "about": "Über",
-    "ageRating": "Altersfreigabe",
-    "commingSoon": "Demnächst verfügbar",
-    "developers": "Entwickler | Entwickler | Entwickler",
+    "added": "Hinzugefügt am {date}",
+    "empty": "Es gibt noch keine Spiele.",
     "exploreMore": "Mehr entdecken {arrow}",
-    "featured": "Empfohlen",
-    "images": "Spielbilder",
-    "lookAt": "Schau es dir an",
-    "noDevelopers": "Keine Entwickler",
-    "noFeatured": "KEINE HERVORGEHOBENEN SPIELE",
+    "noDownload": "Für dieses Spiel gibt es noch nichts herunterzuladen.",
     "noGame": "KEIN SPIEL",
-    "noImages": "Keine Bilder",
-    "noPublishers": "Kein Publisher.",
-    "noTags": "Keine Tags",
-    "openAdminDashboard": "Im Admin Dashboard öffnen",
-    "openFeatured": "Spiele in der Admin-Bibliothek markieren {arrow}",
-    "platform": "Plattform | Plattform | Plattform",
-    "publishers": "Publisher | Publisher | Publisher",
-    "rating": "Bewertung",
     "readLess": "Weniger anzeigen",
     "readMore": "Mehr anzeigen",
     "recentlyUpdated": "Kürzlich aktualisiert",
-    "released": "Veröffentlicht",
-    "reviews": "({0} Bewertungen)",
-    "size": "Größe",
-    "tags": "Tags",
     "title": "Store",
-    "view": {
-      "sort": "Sortieren",
-      "srFilters": "Filter",
-      "srGames": "Spiele",
-      "srViewGrid": "Raster anzeigen"
-    },
-    "viewInStore": "Im Store ansehen",
     "website": "Webseite"
   },
   "tasks": {

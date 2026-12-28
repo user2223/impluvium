@@ -41,14 +41,14 @@ test('registry requests preserve encoded params, queries and CSV wire strings ov
     await fetch('GET /api/v1/admin/company/{id}', { params });
     await fetch('GET /api/v1/news');
     await fetch('GET /api/v1/news', { query: { limit: '10', skip: '20' } });
-    await fetch('GET /api/v1/store', { query: { tags: 'one,two & ü', platform: 'Windows,Linux' } });
+    await fetch('GET /api/v1/store', { query: { query: 'one,two & ü', sort: 'newest' } });
     assert.equal(observed[0].url, '/api/v1/admin/company/sample%2Fwith%20%252F%3F%23%C3%BC');
     assert.equal(observed[1].url, '/api/v1/news');
     assert.equal(observed[2].url, '/api/v1/news?limit=10&skip=20');
-    assert.equal(observed[3].url, '/api/v1/store?tags=one%2Ctwo+%26+%C3%BC&platform=Windows%2CLinux');
+    assert.equal(observed[3].url, '/api/v1/store?query=one%2Ctwo+%26+%C3%BC&sort=newest');
     assert.deepEqual(params, { id: 'sample/with %2F?#ü' });
     await assert.rejects(fetch('GET /api/v1/news', { query: { limit: 10 } }), /representation/);
-    await assert.rejects(fetch('GET /api/v1/store', { query: { tags: ['one', 'two'] } }), /representation/);
+    await assert.rejects(fetch('GET /api/v1/store', { query: { query: ['one', 'two'] } }), /representation/);
     await assert.rejects(fetch('GET /api/v1/admin/company/{id}', { params: { id: '..' } }), /Invalid path/);
     await assert.rejects(fetch('DELETE /api/v1/admin/token/{id}', { params: { id: 'bad-uuid' } }), /Invalid parameter/);
     assert.equal(observed.length, 4);

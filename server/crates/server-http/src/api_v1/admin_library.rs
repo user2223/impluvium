@@ -167,7 +167,7 @@ crate::endpoint! {
     }
 }
 
-fn number(count: u64) -> u32 {
+pub(super) fn number(count: u64) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 

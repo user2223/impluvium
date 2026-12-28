@@ -4,8 +4,8 @@
 use serde_json::{Value, json};
 
 use super::catalog::{
-    CatalogGame, CatalogParams, CatalogTags, CompanyResponse, GameAgeRating, GameResponse,
-    GameVersionSize, TagResponse,
+    CatalogGame, CatalogParams, CatalogTags, CompanyResponse, GameAgeRating, GameVersionSize,
+    TagResponse,
 };
 use super::collection::{
     Collection, CollectionCreate, CollectionDeleted, CollectionEntry, CollectionGameId,
@@ -13,7 +13,7 @@ use super::collection::{
 };
 use super::object::{BinaryUpload, ObjectDownload, ObjectParams, ObjectReference};
 use super::screenshot::{Screenshot, ScreenshotList, ScreenshotParams};
-use super::store::{FeaturedGames, StoreQuery, StoreResponse};
+use super::store::{FeaturedGames, GameList, GameListQuery};
 use super::tests::round_trip;
 use crate::TS;
 
@@ -44,17 +44,15 @@ fn playtime() -> Value {
 }
 
 #[test]
-fn store_filters_keep_absence_and_paging_rules() {
-    let empty: StoreQuery = round_trip(json!({}));
-    assert_eq!(empty.window(), Ok((0, 10)));
-    let query: StoreQuery = round_trip(json!({
-        "skip": "3", "take": "80", "tags": "a,b", "platform": "Windows,Linux",
-        "company": "company", "companyActions": "developed,published",
-        "sort": "recent", "order": "asc",
+fn a_list_of_games_keeps_absence_and_paging_rules() {
+    let empty: GameListQuery = round_trip(json!({}));
+    assert_eq!(empty.window(), Ok((0, 50)));
+    let query: GameListQuery = round_trip(json!({
+        "query": "half", "sort": "newest", "skip": "3", "limit": "80",
     }));
     assert_eq!(query.window(), Ok((3, 50)));
-    for (take, expected) in [("0", 0), ("1", 1), ("50", 50)] {
-        let query: StoreQuery = serde_json::from_value(json!({ "take": take })).unwrap();
+    for (limit, expected) in [("0", 0), ("1", 1), ("50", 50)] {
+        let query: GameListQuery = serde_json::from_value(json!({ "limit": limit })).unwrap();
         assert_eq!(query.window(), Ok((0, expected)));
     }
     for bad in [
@@ -67,19 +65,19 @@ fn store_filters_keep_absence_and_paging_rules() {
         "1 ",
         "\u{ff11}",
     ] {
-        for name in ["skip", "take"] {
-            let query: StoreQuery = serde_json::from_value(json!({ (name): bad })).unwrap();
+        for name in ["skip", "limit"] {
+            let query: GameListQuery = serde_json::from_value(json!({ (name): bad })).unwrap();
             assert!(query.window().is_err(), "{name} {bad}");
         }
     }
-    assert!(serde_json::from_value::<StoreQuery>(json!({ "skip": 3 })).is_err());
-    assert!(serde_json::from_value::<StoreQuery>(json!({ "sort": "other" })).is_err());
-    assert!(serde_json::from_value::<StoreQuery>(json!({ "order": "other" })).is_err());
+    assert!(serde_json::from_value::<GameListQuery>(json!({ "skip": 3 })).is_err());
+    assert!(serde_json::from_value::<GameListQuery>(json!({ "sort": "other" })).is_err());
 }
 
 #[test]
 fn store_and_featured_answers_have_distinct_projections() {
-    let _: StoreResponse = round_trip(json!({ "results": [game()], "count": 1 }));
+    let card = json!({ "id": "game", "name": "Game", "added": DATE });
+    let _: GameList = round_trip(json!({ "results": [card], "count": 1 }));
     let _: CatalogGame = round_trip(game());
     let _: FeaturedGames = round_trip(json!([{
         "id": "game", "mName": "Game", "mShortDescription": "Short",
@@ -91,37 +89,12 @@ fn store_and_featured_answers_have_distinct_projections() {
 }
 
 #[test]
-fn catalog_details_keep_selected_relations_and_null_sizes() {
-    let mut detail = game();
-    detail["developers"] = json!([{ "id": "company", "mName": "Company",
-        "mShortDescription": "Short", "mLogoObjectId": "logo" }]);
-    detail["publishers"] = json!([]);
-    detail["tags"] = json!([{ "id": "tag", "name": "Tag" }]);
-    detail["ageRatings"] = json!([{ "id": "rating", "gameId": "game",
-        "organization": "PEGI", "rating": "12", "ratingCoverUrl": null }]);
-    detail["playtime"] = json!([playtime()]);
-    let answer: GameResponse = round_trip(json!({
-        "game": detail, "rating": { "_avg": { "mReviewRating": 0.5 },
-            "_sum": { "mReviewCount": "9007199254740993" } },
-        "sizes": [null, { "versionId": "version", "installSize": "18446744073709551615",
-            "downloadSize": "9007199254740993" }], "platforms": ["macOS", "Linux"],
+fn version_sizes_keep_every_digit() {
+    let size: GameVersionSize = round_trip(json!({
+        "versionId": "version", "installSize": "18446744073709551615",
+        "downloadSize": "9007199254740993",
     }));
-    assert!(answer.sizes[0].is_none());
-    assert_eq!(
-        answer.sizes[1].as_ref().unwrap().install_size.get(),
-        u64::MAX
-    );
-    let encoded = serde_json::to_value(&answer).unwrap();
-    for absent in [
-        "versions",
-        "launches",
-        "setups",
-        "dropletManifest",
-        "fileList",
-        "ratings",
-    ] {
-        assert!(encoded["game"].get(absent).is_none(), "{absent}");
-    }
+    assert_eq!(size.install_size.get(), u64::MAX);
     assert!(
         serde_json::from_value::<GameVersionSize>(json!({
             "versionId": "version", "installSize": 42, "downloadSize": "0",
@@ -141,9 +114,6 @@ fn company_tag_and_nullable_rating_round_trip() {
     absent.as_object_mut().unwrap().remove("ratingCoverUrl");
     let value: GameAgeRating = serde_json::from_value(absent).unwrap();
     assert!(serde_json::to_value(value).unwrap()["ratingCoverUrl"].is_null());
-    let _: super::catalog::GameRating = round_trip(json!({
-        "_avg": { "mReviewRating": null }, "_sum": { "mReviewCount": null },
-    }));
 }
 
 #[test]

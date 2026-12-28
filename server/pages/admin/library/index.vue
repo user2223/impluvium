@@ -40,7 +40,7 @@
       @submit.prevent="() => search()"
     >
       <label class="grow text-sm font-medium text-zinc-100 sm:max-w-sm">
-        {{ $t("library.admin.overview.search") }}
+        {{ $t("games.search") }}
         <input
           v-model="typed"
           type="search"
@@ -68,7 +68,7 @@
         </select>
       </label>
       <label class="text-sm font-medium text-zinc-100">
-        {{ $t("library.admin.overview.order") }}
+        {{ $t("games.order") }}
         <select
           :value="wanted.sort"
           class="mt-1 block rounded-md border-0 bg-zinc-800 py-1.5 pl-3 pr-8 text-sm text-zinc-100 ring-1 ring-inset ring-zinc-700 focus:ring-2 focus:ring-inset focus:ring-blue-600"
@@ -79,7 +79,7 @@
         >
           <option value="name">{{ $t("common.name") }}</option>
           <option value="added">
-            {{ $t("library.admin.overview.newestFirst") }}
+            {{ $t("games.newestFirst") }}
           </option>
         </select>
       </label>
@@ -165,33 +165,14 @@
           </tbody>
         </table>
       </div>
-      <nav class="mt-4 flex items-center justify-between text-sm text-zinc-400">
-        <button
-          type="button"
-          class="rounded-md bg-zinc-800 px-3 py-1.5 font-semibold text-zinc-100 enabled:hover:bg-zinc-700 disabled:opacity-40"
-          :disabled="shownPage <= 1"
-          @click="() => show({ page: shownPage - 1 })"
-        >
-          {{ $t("library.admin.nav.backPagination") }}
-        </button>
-        <p>
-          {{
-            $t("library.admin.overview.range", {
-              from: (shownPage - 1) * PAGE + 1,
-              to: (shownPage - 1) * PAGE + list.results.length,
-              count: list.count,
-            })
-          }}
-        </p>
-        <button
-          type="button"
-          class="rounded-md bg-zinc-800 px-3 py-1.5 font-semibold text-zinc-100 enabled:hover:bg-zinc-700 disabled:opacity-40"
-          :disabled="shownPage >= pages"
-          @click="() => show({ page: shownPage + 1 })"
-        >
-          {{ $t("library.admin.nav.nextPagination") }}
-        </button>
-      </nav>
+      <ListPages
+        :page="page"
+        :pages="pages"
+        :from="range.from"
+        :to="range.to"
+        :count="list.count"
+        @show="(number) => show({ page: number })"
+      />
     </template>
 
     <ModalRemoveGame
@@ -204,16 +185,10 @@
 </template>
 
 <script setup lang="ts">
-import { failureText } from "~/shared/api/error";
 import type { AdminLibraryEntry } from "~/shared/api/shapes/AdminLibraryEntry";
-import type { AdminLibraryResponse } from "~/shared/api/shapes/AdminLibraryResponse";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
-const PAGE = 50;
-
 const { t } = useI18n();
-const route = useRoute();
-const router = useRouter();
 
 useHead({
   title: t("library.admin.gameLibrary"),
@@ -225,108 +200,37 @@ definePageMeta({
 
 const place = await fetchLibrarySources().catch(throwAccountLoadError);
 
-interface Wanted {
-  search: string;
-  /** Empty for all sources. */
-  source: string;
-  sort: "name" | "added";
-  page: number;
-}
-
-/** The address alone says what to show, so going back shows it again. */
-const wanted = computed<Wanted>(() => {
-  const asked = (name: string) => route.query[name]?.toString() ?? "";
-  const source = asked("source");
-  return {
-    search: asked("search"),
-    // A source that was removed since must not filter without being seen.
-    source: place.sources.some(({ id }) => id === source) ? source : "",
-    sort: asked("sort") === "added" ? "added" : "name",
-    page: Math.max(1, Math.trunc(Number(asked("page"))) || 1),
-  };
+const {
+  wanted,
+  show,
+  list,
+  page,
+  pages,
+  range,
+  problem,
+  load,
+  typed,
+  type,
+  search,
+} = await usePagedList({
+  sorts: ["name", "added"],
+  sources: place.sources.map(({ id }) => id),
+  read: async ({ search, sort, source, skip, limit }) => {
+    const { body } = await $registryFetch("GET /api/v1/admin/library", {
+      query: {
+        ...(search && { query: search }),
+        ...(source && { source }),
+        sort,
+        order: sort === "added" ? "desc" : "asc",
+        skip,
+        limit,
+      },
+    });
+    return body;
+  },
 });
 
 const chosen = (event: Event) => (event.target as HTMLSelectElement).value;
-
-/** Another list begins on its first page. */
-function show(change: Partial<Wanted>, how: "push" | "replace" = "push") {
-  const { search, source, sort, page } = {
-    ...wanted.value,
-    page: 1,
-    ...change,
-  };
-  void router[how]({
-    query: {
-      ...(search && { search }),
-      ...(source && { source }),
-      ...(sort !== "name" && { sort }),
-      ...(page > 1 && { page: String(page) }),
-    },
-  });
-}
-
-const list = ref<AdminLibraryResponse>();
-/** The page that the list shows, while another one may be on its way. */
-const shownPage = ref(1);
-const pages = computed(() => Math.ceil((list.value?.count ?? 0) / PAGE));
-const problem = ref<string>();
-
-/** Only the answer to the last question counts. */
-let latest = 0;
-
-async function load() {
-  const request = ++latest;
-  const { search, source, sort, page } = wanted.value;
-  problem.value = undefined;
-  try {
-    const { body } = await $registryFetch("GET /api/v1/admin/library", {
-      query: {
-        skip: String((page - 1) * PAGE),
-        limit: String(PAGE),
-        sort,
-        order: sort === "added" ? "desc" : "asc",
-        ...(search && { query: search }),
-        ...(source && { source }),
-      },
-    });
-    if (request !== latest) return;
-    if (body.results.length === 0 && body.count > 0) {
-      // The last game of the last page is gone.
-      show({ page: Math.ceil(body.count / PAGE) }, "replace");
-      return;
-    }
-    list.value = body;
-    shownPage.value = page;
-  } catch (failure) {
-    if (request !== latest) return;
-    // Games that do not belong to the question would be misleading.
-    list.value = undefined;
-    problem.value = failureText(failure, t("errors.unknown"));
-  }
-}
-
-const typed = ref(wanted.value.search);
-let typing: ReturnType<typeof setTimeout> | undefined;
-
-watch(wanted, (now, before) => {
-  if (now.search !== before.search) typed.value = now.search;
-  void load();
-});
-
-function search() {
-  clearTimeout(typing);
-  if (typed.value === wanted.value.search) void load();
-  else show({ search: typed.value }, "replace");
-}
-
-function type() {
-  // What is still on its way belongs to the text before.
-  latest += 1;
-  clearTimeout(typing);
-  typing = setTimeout(search, 250);
-}
-
-onUnmounted(() => clearTimeout(typing));
 
 const removing = ref<AdminLibraryEntry>();
 /** A removed game may have been one without its folder. */
@@ -337,6 +241,4 @@ async function removed() {
   round.value += 1;
   await load();
 }
-
-await load();
 </script>

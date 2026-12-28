@@ -161,8 +161,6 @@
   "chars": {
     "arrow": "→",
     "arrowBack": "←",
-    "arrowDown": "↓",
-    "arrowUp": "↑",
     "srComma": ", {0}"
   },
   "common": {
@@ -328,6 +326,13 @@
       "github": "GitHub"
     },
     "version": "impluvium {version} {gitRef}"
+  },
+  "games": {
+    "newestFirst": "Newest first",
+    "notFound": "No game has “{text}” in its name.",
+    "order": "Order",
+    "search": "Search by name",
+    "tryAgain": "Try again"
   },
   "header": {
     "admin": {
@@ -514,10 +519,6 @@
           "title": "Tags"
         }
       },
-      "nav": {
-        "backPagination": "Previous",
-        "nextPagination": "Next"
-      },
       "offline": "impluvium couldn't access this game.",
       "offlineTitle": "Game offline",
       "openEditor": "Open in Editor {arrow}",
@@ -526,13 +527,9 @@
         "added": "Added",
         "allSources": "All sources",
         "intro": "All games that were added, whether or not their folders are there right now.",
-        "newestFirst": "Newest first",
         "none": "There are no games yet.",
-        "order": "Order",
-        "range": "{from}–{to} of {count}",
         "removeHelp": "The game disappears from all lists. No file is touched, and nothing is deleted: add the folder {folder} again, and the game is back.",
         "removeTitle": "Remove \"{name}\"?",
-        "search": "Search by name",
         "source": "Source"
       },
       "shortDesc": "Short Description",
@@ -598,10 +595,7 @@
     },
     "gameCount": "{0} games | {0} game | {0} games",
     "inLib": "In Library",
-    "launcherOpen": "Open in Launcher",
     "noGames": "No games in library",
-    "notFound": "Game not found",
-    "playtime": "Playtime: {time} hours",
     "search": "Search library…",
     "subheader": "Organize your games into collections for easy access, and access all your games."
   },
@@ -646,6 +640,12 @@
     "label": "Link"
   },
   "options": "Options",
+  "pages": {
+    "gap": "…",
+    "page": "Page {0}",
+    "range": "{from}–{to} of {count}",
+    "title": "Pages"
+  },
   "selectLanguage": "Select language",
   "services": {
     "nginx": {
@@ -691,36 +691,11 @@
     "title": "Set up impluvium"
   },
   "store": {
-    "ageRating": "Age Rating",
-    "commingSoon": "coming soon",
-    "developers": "Developers | Developer | Developers",
-    "featured": "Featured",
-    "images": "Game Images",
-    "lookAt": "Check it out",
-    "noDevelopers": "No developers",
-    "noFeatured": "NO FEATURED GAMES",
+    "added": "Added on {date}",
+    "empty": "There are no games yet.",
+    "noDownload": "There is nothing to download for this game yet.",
     "noGame": "NO GAME",
-    "noImages": "No images",
-    "noPublishers": "No publishers.",
-    "noTags": "No tags",
-    "openAdminDashboard": "Open in Admin Dashboard",
-    "openFeatured": "Star games in Admin Library {arrow}",
-    "platform": "Platform | Platform | Platforms",
-    "publishers": "Publishers | Publisher | Publishers",
-    "rating": "Rating",
-    "released": "Released",
-    "reviews": "({0} Reviews)",
-    "size": "Size",
-    "sizeUnavailable": "Size unavailable",
-    "tags": "Tags",
-    "title": "Store",
-    "view": {
-      "sort": "Sort",
-      "srFilters": "Filters",
-      "srGames": "Games",
-      "srViewGrid": "View grid"
-    },
-    "viewInStore": "View in Store"
+    "title": "Store"
   },
   "tasks": {
     "admin": {

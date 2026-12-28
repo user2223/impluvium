@@ -77,7 +77,7 @@ test('registry codecs produce bytes without mutating DTOs or normalising query r
   ] } };
   assert.equal(registryURL(news, undefined, { tags: ['one & ü', 'two,three'], search: '?#' }), '/api/v1/news?tags=one+%26+%C3%BC&tags=two%2Cthree&search=%3F%23');
   assert.equal(registryURL(news, undefined, { tags: [] }), '/api/v1/news');
-  assert.equal(registryURL(registryRoutes['GET /api/v1/store'], undefined, { tags: 'one,two' }), '/api/v1/store?tags=one%2Ctwo');
+  assert.equal(registryURL(registryRoutes['GET /api/v1/store'], undefined, { query: 'one,two' }), '/api/v1/store?query=one%2Ctwo');
   assert.equal(registryURL(registryRoutes['GET /api/v1/object/{id}'], { id: 'a/b ?#ü' }), '/api/v1/object/a%2Fb%20%3F%23%C3%BC');
   assert.throws(() => registryURL(news, undefined, { tags: 'one,two' }), /repeated/);
   assert.throws(() => registryURL(news, undefined, { unknown: 'value' }), /Unexpected query/);

@@ -7,7 +7,7 @@
 import type { DecU64 } from "./DecU64";
 
 /**
- * The only version summary the public game handler answers.
+ * The sizes of a version.
  */
 export type GameVersionSize = { 
 /**

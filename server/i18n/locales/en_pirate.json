@@ -305,9 +305,7 @@
     },
     "gameCount": "{0} plunder | {0} plunder | {0} plunder",
     "inLib": "In Treasure Hoard",
-    "launcherOpen": "Open in Launcher, argh!",
     "noGames": "No plunder in treasure hoard, savvy!",
-    "notFound": "Plunder not found, matey!",
     "search": "Search treasure hoard, ye dog…",
     "subheader": "Sort yer plunder into collections for easy access, and get to all yer plunder, savvy!"
   },
@@ -346,23 +344,12 @@
   "selectLanguage": "Pick yer tongue",
   "settings": "Settings",
   "store": {
-    "ageRating": "Age Rating, ye landlubber!",
-    "commingSoon": "comin' soon, argh!",
     "exploreMore": "Explore more {arrow}, ye dog!",
-    "images": "Plunder Images",
-    "lookAt": "Look at it, ye scurvy dog!",
     "noGame": "no plunder",
-    "noImages": "No images, savvy!",
-    "openAdminDashboard": "Open in Cap'n's Quarters",
-    "platform": "Ship | Ship | Ships",
-    "rating": "Rating, argh!",
     "readLess": "Click to read less, matey!",
     "readMore": "Click to read more, ye dog!",
     "recentlyUpdated": "Recently Updated",
-    "released": "Released, argh!",
-    "reviews": "({0} Sea Tales)",
-    "title": "Store",
-    "view": "View in Store"
+    "title": "Store"
   },
   "tasks": {
     "admin": {

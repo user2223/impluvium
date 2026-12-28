@@ -26,7 +26,7 @@ async function registryCalls() {
   }
   const stream = await fetchRegistry("GET /api/v1/emoji/{codepoint}", { params: { codepoint: "1f600" } });
   const reader: ReadableStreamDefaultReader<Uint8Array> = stream.body.getReader();
-  await fetchRegistry("GET /api/v1/store", { query: { tags: "one,two" } });
+  await fetchRegistry("GET /api/v1/store", { query: { query: "one,two" } });
   await fetchRegistry("POST /api/v1/admin/game/image", { body: new FormData() });
   await fetchRegistry("POST /api/v1/admin/settings/logo", { body: new Uint8Array([1, 2]) });
   await fetchRegistry("POST /api/v1/auth/oidc/logout", { body: { logout_token: "sample" } });
@@ -46,7 +46,7 @@ async function registryCalls() {
   // @ts-expect-error A route without a request body forbids one.
   await fetchRegistry("GET /api/v1", { body: {} });
   // @ts-expect-error CSV query fields retain their wire string.
-  await fetchRegistry("GET /api/v1/store", { query: { tags: ["one", "two"] } });
+  await fetchRegistry("GET /api/v1/store", { query: { query: ["one", "two"] } });
   // @ts-expect-error Multipart transport requires FormData.
   await fetchRegistry("POST /api/v1/admin/game/image", { body: { image: "sample" } });
   // @ts-expect-error Raw binary uploads do not accept JSON descriptors.
