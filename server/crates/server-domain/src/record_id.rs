@@ -80,6 +80,8 @@ record_ids! {
     ObjectId,
     /// A company.
     CompanyId,
+    /// A collection of games of one account.
+    CollectionId,
     /// A game tag.
     TagId,
     /// An age rating of a game.

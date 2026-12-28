@@ -10,8 +10,11 @@ use serde_json::{Value, json};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{SessionKey, StoredSession};
 use server_domain::ports::catalog::{Card, CardOrder, CardQuery, Cards, Catalog, Viewer};
+use server_domain::ports::collections::{
+    CollectionName, CollectionSummary, Collections, ListSummary, ListedGames, OwnList, OwnLists,
+};
 use server_domain::ports::library::ListWindow;
-use server_domain::record_id::{GameId, UserId};
+use server_domain::record_id::{CollectionId, GameId, UserId};
 
 const GAME: &str = "b0000000-0000-0000-0000-000000000001";
 const HIDDEN: &str = "b0000000-0000-0000-0000-000000000002";
@@ -207,4 +210,269 @@ fn access_without_an_account_and_a_missing_database_show_no_games() {
         let reply = call(&away, "GET", path, Some(cookie("reader")));
         assert_eq!(reply.code(), "not_ready", "{path}");
     }
+}
+
+const COLLECTION: &str = "c0000000-0000-0000-0000-000000000001";
+const OTHER: &str = "c0000000-0000-0000-0000-000000000002";
+
+#[derive(Debug, PartialEq, Eq)]
+enum Asked {
+    Lists(Option<GameId>),
+    Games(OwnList, CardQuery),
+    Create(String),
+    Delete(CollectionId),
+    Add(OwnList, GameId),
+    Remove(OwnList, GameId),
+}
+
+/// Knows a library and one collection and remembers what was asked.
+#[derive(Default)]
+struct OneCollection {
+    away: bool,
+    asked: Mutex<Vec<(Viewer, Asked)>>,
+}
+
+fn own(id: &str) -> OwnList {
+    OwnList::Collection(CollectionId::parse(id).unwrap())
+}
+
+impl OneCollection {
+    fn see<T>(&self, viewer: Viewer, asked: Asked, answer: T) -> Result<T, StoreError> {
+        self.asked.lock().unwrap().push((viewer, asked));
+        if self.away {
+            Err(StoreError::Unavailable)
+        } else {
+            Ok(answer)
+        }
+    }
+
+    fn knows(list: OwnList) -> bool {
+        list == OwnList::Library || list == own(COLLECTION)
+    }
+}
+
+impl Collections for OneCollection {
+    fn lists(
+        &self,
+        viewer: Viewer,
+        game: Option<GameId>,
+    ) -> BoxFuture<'_, Result<OwnLists, StoreError>> {
+        let lists = OwnLists {
+            library: ListSummary {
+                games: 3,
+                holds_game: true,
+            },
+            collections: vec![CollectionSummary {
+                id: CollectionId::parse(COLLECTION).unwrap(),
+                name: "To play".into(),
+                summary: ListSummary::default(),
+            }],
+        };
+        let answer = self.see(viewer, Asked::Lists(game), lists);
+        Box::pin(async move { answer })
+    }
+
+    fn games(
+        &self,
+        viewer: Viewer,
+        list: OwnList,
+        query: CardQuery,
+    ) -> BoxFuture<'_, Result<Option<ListedGames>, StoreError>> {
+        let games = Self::knows(list).then(|| ListedGames {
+            name: (list != OwnList::Library).then(|| "To play".into()),
+            cards: Cards {
+                games: vec![card()],
+                total: 1,
+            },
+        });
+        let answer = self.see(viewer, Asked::Games(list, query), games);
+        Box::pin(async move { answer })
+    }
+
+    fn create(
+        &self,
+        viewer: Viewer,
+        name: CollectionName,
+    ) -> BoxFuture<'_, Result<CollectionId, StoreError>> {
+        let id = CollectionId::parse(COLLECTION).unwrap();
+        let answer = self.see(viewer, Asked::Create(name.as_str().into()), id);
+        Box::pin(async move { answer })
+    }
+
+    fn delete(&self, viewer: Viewer, id: CollectionId) -> BoxFuture<'_, Result<bool, StoreError>> {
+        let known = Self::knows(OwnList::Collection(id));
+        let answer = self.see(viewer, Asked::Delete(id), known);
+        Box::pin(async move { answer })
+    }
+
+    fn add(
+        &self,
+        viewer: Viewer,
+        list: OwnList,
+        game: GameId,
+    ) -> BoxFuture<'_, Result<bool, StoreError>> {
+        let known = Self::knows(list) && game.to_string() == GAME;
+        let answer = self.see(viewer, Asked::Add(list, game), known);
+        Box::pin(async move { answer })
+    }
+
+    fn remove(
+        &self,
+        viewer: Viewer,
+        list: OwnList,
+        game: GameId,
+    ) -> BoxFuture<'_, Result<bool, StoreError>> {
+        let answer = self.see(viewer, Asked::Remove(list, game), Self::knows(list));
+        Box::pin(async move { answer })
+    }
+}
+
+fn with_collections(collections: &Arc<OneCollection>) -> Router {
+    app(&Services {
+        collections: Arc::clone(collections) as Arc<dyn Collections>,
+        ..Services::default()
+    })
+}
+
+fn submit(app: &Router, method: &str, path: &str, who: &str, body: &Value) -> Reply {
+    let (name, value) = cookie(who);
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .extension(PeerAddress(SocketAddr::from(([192, 0, 2, 1], 4000))))
+        .header(name, value)
+        .header("origin", ORIGIN)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    receive(app, request)
+}
+
+#[test]
+fn an_account_reads_its_library_and_its_collections() {
+    let collections = Arc::new(OneCollection::default());
+    let app = with_collections(&collections);
+    let read = |path: &str| {
+        let path = format!("/api/v1/collection{path}");
+        call(&app, "GET", &path, Some(cookie("reader")))
+    };
+    let reply = read(&format!("?game={GAME}"));
+    assert_eq!(cache_control(&reply), Some("no-store"));
+    assert_eq!(
+        parsed(&reply),
+        json!({
+            "library": { "games": 3, "hasGame": true },
+            "collections": [
+                { "id": COLLECTION, "name": "To play", "games": 0, "hasGame": false }
+            ],
+        })
+    );
+    assert_eq!(read("").status, StatusCode::OK);
+    let games = |name| json!({ "name": name, "results": [shown()], "count": 1 });
+    assert_eq!(parsed(&read("/default?query=half")), games(Value::Null));
+    let one = read(&format!("/{COLLECTION}?sort=newest&skip=50"));
+    assert_eq!(parsed(&one), games(json!("To play")));
+    assert_eq!(read(&format!("/{OTHER}")).code(), "not_found");
+
+    let game = GameId::parse(GAME);
+    let query = |name: Option<&str>, order, skip| CardQuery {
+        name: name.map(Into::into),
+        order,
+        window: ListWindow::new(skip, 50),
+    };
+    let asked = [
+        Asked::Lists(game),
+        Asked::Lists(None),
+        Asked::Games(OwnList::Library, query(Some("half"), CardOrder::Name, 0)),
+        Asked::Games(own(COLLECTION), query(None, CardOrder::Newest, 50)),
+        Asked::Games(own(OTHER), query(None, CardOrder::Name, 0)),
+    ];
+    assert_eq!(
+        collections.asked.lock().unwrap().split_off(0),
+        asked.map(|asked| (viewer("reader"), asked))
+    );
+    for (path, code) in [
+        ("?game=no-id", "invalid_query"),
+        ("/default?skip=-1", "invalid_query"),
+        ("/no-id", "not_found"),
+    ] {
+        assert_eq!(read(path).code(), code, "{path}");
+    }
+    assert!(collections.asked.lock().unwrap().is_empty());
+}
+
+#[test]
+fn an_account_changes_its_library_and_its_collections() {
+    let collections = Arc::new(OneCollection::default());
+    let app = with_collections(&collections);
+    let send = |method: &str, path: &str, body: &Value| {
+        let path = format!("/api/v1/collection{path}");
+        submit(&app, method, &path, "keeper", body)
+    };
+    let created = send("POST", "", &json!({ "name": " To play " }));
+    assert_eq!(parsed(&created), json!({ "id": COLLECTION }));
+    for name in ["", "  ", "a\nb"] {
+        let refused = send("POST", "", &json!({ "name": name }));
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            parsed(&refused)["fields"],
+            json!([{ "field": "name", "code": "invalid" }])
+        );
+    }
+
+    let (game, hidden) = (json!({ "id": GAME }), json!({ "id": HIDDEN }));
+    let entry = |id: &str| format!("/{id}/entry");
+    for (method, path, body, status) in [
+        ("POST", "/default/entry".to_owned(), &game, 204),
+        ("POST", entry(COLLECTION), &game, 204),
+        ("POST", entry(COLLECTION), &hidden, 404),
+        ("POST", entry(OTHER), &game, 404),
+        ("DELETE", "/default/entry".to_owned(), &game, 204),
+        ("DELETE", entry(COLLECTION), &hidden, 204),
+        ("DELETE", entry(OTHER), &game, 404),
+        ("DELETE", format!("/{COLLECTION}"), &game, 204),
+        ("DELETE", format!("/{OTHER}"), &game, 404),
+    ] {
+        let reply = send(method, &path, body);
+        assert_eq!(reply.status.as_u16(), status, "{method} {path} {body}");
+        assert_eq!(reply.body.is_empty(), status == 204);
+    }
+    let id = |id| GameId::parse(id).unwrap();
+    let asked = [
+        Asked::Create("To play".into()),
+        Asked::Add(OwnList::Library, id(GAME)),
+        Asked::Add(own(COLLECTION), id(GAME)),
+        Asked::Add(own(COLLECTION), id(HIDDEN)),
+        Asked::Add(own(OTHER), id(GAME)),
+        Asked::Remove(OwnList::Library, id(GAME)),
+        Asked::Remove(own(COLLECTION), id(HIDDEN)),
+        Asked::Remove(own(OTHER), id(GAME)),
+        Asked::Delete(CollectionId::parse(COLLECTION).unwrap()),
+        Asked::Delete(CollectionId::parse(OTHER).unwrap()),
+    ];
+    assert_eq!(
+        collections.asked.lock().unwrap().split_off(0),
+        asked.map(|asked| (viewer("keeper"), asked))
+    );
+    let nobody = submit(
+        &app,
+        "POST",
+        "/api/v1/collection/default/entry",
+        "admin",
+        &game,
+    );
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+    assert!(collections.asked.lock().unwrap().is_empty());
+    let away = with_collections(&Arc::new(OneCollection {
+        away: true,
+        ..OneCollection::default()
+    }));
+    let reply = submit(
+        &away,
+        "POST",
+        "/api/v1/collection/default/entry",
+        "reader",
+        &game,
+    );
+    assert_eq!(reply.code(), "not_ready");
 }

@@ -9,6 +9,7 @@ use std::error::Error;
 
 pub mod accounts;
 pub mod catalog;
+pub mod collections;
 pub mod games;
 pub mod instance;
 pub mod invitations;

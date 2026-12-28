@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM collection_entries\n                WHERE collection_id = $1::text::uuid AND game_id = $2::text::uuid",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ddb0a43b82ed74046f15e78cfa7a9f3b8619ce8a8b8a3e87943674703861cd1a"
+}

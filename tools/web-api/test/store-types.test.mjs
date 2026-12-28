@@ -10,17 +10,20 @@ import { checkRegistryTypes } from '../check-registry-types.mjs';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const fixture = join(root, 'tools/web-api/test/fixtures/store-types.ts');
-const collection = join(root, 'server/composables/collection.ts');
 const context = join(root, 'tools/web-api/test/fixtures/store-context.d.ts');
 const components = [
   'app.vue',
   'components/Modal/CreateCollection.vue',
+  'components/Modal/DeleteCollection.vue',
   'components/GameBrowser.vue',
+  'components/GameLists.vue',
+  'pages/library/index.vue',
+  'pages/library/collection/[id]/index.vue',
   'pages/store/index.vue',
   'pages/store/[id]/index.vue',
 ].map(file => join(root, 'server', file));
 const scriptPath = file => file.replace(/\.vue$/, '.api-contract.ts');
-const roots = [fixture, collection, context, ...components.map(scriptPath)];
+const roots = [fixture, context, ...components.map(scriptPath)];
 
 async function sources() {
   // Compile the real request calls and state flow with a small UI context.
@@ -61,18 +64,13 @@ async function sources() {
       declare function clearNuxtState(keys: string[]): void;
       declare function startSessionWatch(): () => void;
       declare function createError(error: { statusCode: number; fatal: boolean; statusMessage?: string; cause: unknown }): Error;
-      declare function useHead(head: { title: string }): void;
+      declare function useHead(head: { title: string | { value: string } }): void;
       declare function defineProps<T>(): Readonly<T>;
       declare function defineEmits<T>(): <K extends keyof T>(
         event: K, ...args: T[K] extends unknown[] ? T[K] : never
       ) => void;
-      declare function defineModel<T>(options: { required: true }): { value: T };
-      declare const useCollections: typeof import("../../../../server/composables/collection").useCollections;
-      declare const ModalType: { Notification: "notification" };
-      declare function createModal(
-        type: "notification", options: { title: string; description: string },
-        callback: (value: unknown, close: () => void) => void
-      ): void;
+      declare function navigateTo(to: string, options: { replace: boolean }): Promise<void>;
+      declare function showError(error: { statusCode: number; fatal: boolean }): void;
     `],
   ]);
 }
@@ -86,18 +84,22 @@ const contract = /store-types\.ts/;
 const detail = /pages\/store\/\[id\]\/index\.api-contract\.ts/;
 const browser = /GameBrowser\.api-contract\.ts/;
 const create = /CreateCollection\.api-contract\.ts/;
+const lists = /GameLists\.api-contract\.ts/;
 for (const [file, before, after, ...consumers] of [
   [shape('ServerInfo'), 'external: string', 'external: number', /server\/app\.api-contract\.ts/],
   [shape('GameListQuery'), 'limit?: string', 'limit?: number', browser, contract],
   [shape('GameOrder'), '"newest"', '"latest"', browser, contract],
   [shape('GameCard'), 'name: string', 'title: string', detail, contract],
   [shape('CollectionCreate'), 'name: string', 'title: string', create],
-  [shape('CollectionGameId'), 'id: string', 'gameId: string', create],
+  [shape('CollectionGameId'), 'id: string', 'gameId: string', lists, contract],
+  [shape('CollectionQuery'), 'game?: string', 'gameId?: string', lists, contract],
+  [shape('CollectionSummary'), 'hasGame: boolean', 'holds: boolean', contract],
+  [shape('CollectionGames'), 'name: string | null', 'title: string | null', /pages\/library\/collection\/\[id\]\/index\.api-contract\.ts/, contract],
   [
     'server/shared/api/generated/routes.ts',
-    '"GET /api/v1/collection/{id}": Route<"GET", "/api/v1/collection/{id}", { "id": string }',
-    '"GET /api/v1/collection/{id}": Route<"GET", "/api/v1/collection/{id}", { "collectionId": string }',
-    /composables\/collection\.ts/,
+    '"DELETE /api/v1/collection/{id}": Route<"DELETE", "/api/v1/collection/{id}", { "id": string }',
+    '"DELETE /api/v1/collection/{id}": Route<"DELETE", "/api/v1/collection/{id}", { "collectionId": string }',
+    /DeleteCollection\.api-contract\.ts/,
   ],
 ]) test(`changing ${before} breaks the store contract consumers and restoration passes`, async () => {
   const path = join(root, file);

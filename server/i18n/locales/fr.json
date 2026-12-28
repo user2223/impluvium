@@ -166,18 +166,6 @@
       }
     },
     "invalidBody": "Corps de requête non valide : {0}",
-    "library": {
-      "add": {
-        "desc": "impluvium n'a pas pu ajouter ce jeu à votre bibliothèque : {0}",
-        "title": "Échec de l'ajout du jeu à la bibliothèque"
-      },
-      "collection": {
-        "create": {
-          "desc": "impluvium n'a pas pu créer votre collection : {0}",
-          "title": "Échec de la création de la collection"
-        }
-      }
-    },
     "news": {
       "article": {
         "delete": {
@@ -394,18 +382,11 @@
       "collections": "Collections",
       "create": "Créer une Collection",
       "createDesc": "Les collections peuvent être utilisées pour organiser vos jeux et vous permettre de les trouver plus facilement, surtout si vous possédez une grosse bibliothèque.",
-      "delete": "Supprimer la Collection",
-      "namePlaceholder": "Nom de la collection",
-      "noCollections": "Pas de collection",
-      "notFound": "Collection non trouvée",
-      "subheader": "Ajouter une nouvelle collection pour organiser vos jeux",
-      "title": "Collection"
+      "delete": "Supprimer la Collection"
     },
     "gameCount": "{0} jeux | {0} jeu | {0} jeux",
     "inLib": "Dans la Bibliothèque",
-    "noGames": "Pas de jeu dans la bibliothèque",
-    "search": "Chercher bibliothèque…",
-    "subheader": "Organiser vos jeux en collections pour un accès facile, et accéder à tous vos jeux."
+    "noGames": "Pas de jeu dans la bibliothèque"
   },
   "news": {
     "article": {
@@ -453,18 +434,12 @@
   "settings": {
     "admin": {
       "description": "Configurer les paramètres d'impluvium",
-      "store": {
-        "dropGameAltPlaceholder": "Exemple d'icône de Jeu",
-        "dropGameDescriptionPlaceholder": "Ceci est un jeu exemple. Il sera remplacé si vous importez un jeu.",
-        "dropGameNamePlaceholder": "Jeu Exemple"
-      },
       "title": "Paramètres"
     }
   },
   "store": {
     "about": "À propos",
     "exploreMore": "Explorer plus {arrow}",
-    "noGame": "PAS DE JEU",
     "readLess": "Cliquez pour lire moins",
     "readMore": "Clique pour lire plus",
     "recentlyUpdated": "Récemment Mis à Jour",

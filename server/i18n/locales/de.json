@@ -208,18 +208,6 @@
       }
     },
     "invalidBody": "Ungültiger Anfragenkörper: {0}",
-    "library": {
-      "add": {
-        "desc": "impluvium konnte dieses Spiel nicht zu deiner Bibliothek hinzufügen: {0}",
-        "title": "Das Spiel konnte nicht zur Bibliothek hinzugefügt werden"
-      },
-      "collection": {
-        "create": {
-          "desc": "Das Erstellen der Sammlung ist fehlgeschlagen: {0}",
-          "title": "Das Erstellen der Sammlung ist fehlgeschlagen"
-        }
-      }
-    },
     "news": {
       "article": {
         "delete": {
@@ -496,22 +484,19 @@
     },
     "back": "Zurück zur Bibliothek",
     "collection": {
-      "addToNew": "Zur neuen Sammlung hinzufügen",
+      "addToNew": "Zu einer neuen Sammlung hinzufügen",
       "collections": "Sammlungen",
-      "create": "Sammlung erstellen",
-      "createDesc": "Sammlungen können genutzt werden, um deine Spiele zu organisieren und sie einfacher zu finden. Besonders bei großen Bibliotheken.",
+      "create": "Neue Sammlung",
+      "createDesc": "In Sammlungen fasst du Spiele zusammen, die für dich zusammengehören. Niemand sonst sieht sie.",
       "delete": "Sammlung löschen",
-      "namePlaceholder": "Sammlungsname",
-      "noCollections": "Keine Sammlungen",
-      "notFound": "Sammlung nicht gefunden",
-      "subheader": "Füge eine neue Sammlung hinzu, um deine Spiele zu organisieren",
-      "title": "Sammlung"
+      "deleteHelp": "Die Sammlung ist endgültig weg. Kein Spiel wird gelöscht.",
+      "deleteTitle": "„{name}“ löschen?",
+      "empty": "In dieser Sammlung sind noch keine Spiele."
     },
     "gameCount": "{0} Spiele | {0} Spiele | {0} Spiele",
-    "inLib": "In der Bibliothek",
-    "noGames": "Keine Spiele in der Bibliothek",
-    "search": "Durchsuche Bibliothek…",
-    "subheader": "Verwalte deine Spiele in Sammlungen für einen einfacheren Zugriff auf alle deine Spiele."
+    "inLib": "In deiner Bibliothek",
+    "noGames": "In deiner Bibliothek sind noch keine Spiele.",
+    "toStore": "Im Store umsehen"
   },
   "news": {
     "article": {
@@ -585,11 +570,6 @@
         "title": "Allgemeine Einstellungen",
         "uploadLogo": "Logo hochladen"
       },
-      "store": {
-        "dropGameAltPlaceholder": "Beispiel Spielsymbol",
-        "dropGameDescriptionPlaceholder": "Dies ist ein exemplarisches Spiel. Es wird ersetzt wenn du ein Spiel importierst.",
-        "dropGameNamePlaceholder": "Beispielspiel"
-      },
       "title": "Einstellungen"
     }
   },
@@ -611,7 +591,6 @@
     "empty": "Es gibt noch keine Spiele.",
     "exploreMore": "Mehr entdecken {arrow}",
     "noDownload": "Für dieses Spiel gibt es noch nichts herunterzuladen.",
-    "noGame": "KEIN SPIEL",
     "readLess": "Weniger anzeigen",
     "readMore": "Mehr anzeigen",
     "recentlyUpdated": "Kürzlich aktualisiert",

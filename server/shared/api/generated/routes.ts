@@ -168,15 +168,15 @@ export interface RegistryRouteMap {
   "POST /api/v1/client/auth/callback": Route<"POST", "/api/v1/client/auth/callback", never, never, RequestBody<"json", S.PairingClientId>, Answer<200, "json", Exclude<S.PairingCallback, undefined>>>;
   "GET /api/v1/client/auth/code": Route<"GET", "/api/v1/client/auth/code", never, S.PairingCodeQuery, RequestBody<"none", never>, Answer<200, "text", never>>;
   "POST /api/v1/client/auth/code": Route<"POST", "/api/v1/client/auth/code", never, never, RequestBody<"json", S.PairingClientId>, Answer<204, "empty", never>>;
-  "GET /api/v1/collection": Route<"GET", "/api/v1/collection", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionList, undefined>>>;
-  "POST /api/v1/collection": Route<"POST", "/api/v1/collection", never, never, RequestBody<"json", S.CollectionCreate>, Answer<200, "json", Exclude<S.Collection, undefined>>>;
-  "GET /api/v1/collection/default": Route<"GET", "/api/v1/collection/default", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.DefaultCollection, undefined>>>;
-  "POST /api/v1/collection/default/entry": Route<"POST", "/api/v1/collection/default/entry", never, never, RequestBody<"json", S.CollectionGameId>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
-  "DELETE /api/v1/collection/default/entry": Route<"DELETE", "/api/v1/collection/default/entry", never, never, RequestBody<"json", S.CollectionGameId>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
-  "GET /api/v1/collection/{id}": Route<"GET", "/api/v1/collection/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.Collection, undefined>>>;
-  "DELETE /api/v1/collection/{id}": Route<"DELETE", "/api/v1/collection/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionDeleted, undefined>>>;
-  "POST /api/v1/collection/{id}/entry": Route<"POST", "/api/v1/collection/{id}/entry", { "id": string }, never, RequestBody<"json", S.CollectionGameId>, Answer<200, "json", Exclude<S.CollectionEntry, undefined>>>;
-  "DELETE /api/v1/collection/{id}/entry": Route<"DELETE", "/api/v1/collection/{id}/entry", { "id": string }, never, RequestBody<"json", S.CollectionGameId>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
+  "GET /api/v1/collection": Route<"GET", "/api/v1/collection", never, S.CollectionQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionOverview, undefined>>>;
+  "POST /api/v1/collection": Route<"POST", "/api/v1/collection", never, never, RequestBody<"json", S.CollectionCreate>, Answer<200, "json", Exclude<S.CollectionCreated, undefined>>>;
+  "GET /api/v1/collection/default": Route<"GET", "/api/v1/collection/default", never, S.GameListQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionGames, undefined>>>;
+  "POST /api/v1/collection/default/entry": Route<"POST", "/api/v1/collection/default/entry", never, never, RequestBody<"json", S.CollectionGameId>, Answer<204, "empty", never>>;
+  "DELETE /api/v1/collection/default/entry": Route<"DELETE", "/api/v1/collection/default/entry", never, never, RequestBody<"json", S.CollectionGameId>, Answer<204, "empty", never>>;
+  "GET /api/v1/collection/{id}": Route<"GET", "/api/v1/collection/{id}", { "id": string }, S.GameListQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CollectionGames, undefined>>>;
+  "DELETE /api/v1/collection/{id}": Route<"DELETE", "/api/v1/collection/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
+  "POST /api/v1/collection/{id}/entry": Route<"POST", "/api/v1/collection/{id}/entry", { "id": string }, never, RequestBody<"json", S.CollectionGameId>, Answer<204, "empty", never>>;
+  "DELETE /api/v1/collection/{id}/entry": Route<"DELETE", "/api/v1/collection/{id}/entry", { "id": string }, never, RequestBody<"json", S.CollectionGameId>, Answer<204, "empty", never>>;
   "GET /api/v1/companies/{id}": Route<"GET", "/api/v1/companies/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CompanyResponse, undefined>>>;
   "GET /api/v1/emoji/{codepoint}": Route<"GET", "/api/v1/emoji/{codepoint}", { "codepoint": string }, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
   "GET /api/v1/events": Route<"GET", "/api/v1/events", never, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
@@ -769,15 +769,11 @@ export const registryRoutes = {
           {
             "descriptor": "cache directive",
             "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
           }
         ],
-        "kind": "json",
-        "shape": "EmptyObject",
-        "status": 200
+        "kind": "empty",
+        "shape": null,
+        "status": 204
       }
     ],
     "csrf": {
@@ -820,15 +816,11 @@ export const registryRoutes = {
           {
             "descriptor": "cache directive",
             "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
           }
         ],
-        "kind": "json",
-        "shape": "CollectionDeleted",
-        "status": 200
+        "kind": "empty",
+        "shape": null,
+        "status": 204
       }
     ],
     "csrf": {
@@ -878,15 +870,11 @@ export const registryRoutes = {
           {
             "descriptor": "cache directive",
             "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
           }
         ],
-        "kind": "json",
-        "shape": "EmptyObject",
-        "status": 200
+        "kind": "empty",
+        "shape": null,
+        "status": 204
       }
     ],
     "csrf": {
@@ -2918,7 +2906,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "CollectionList",
+        "shape": "CollectionOverview",
         "status": 200
       }
     ],
@@ -2945,8 +2933,16 @@ export const registryRoutes = {
     },
     "query": {
       "codec": "url-encoded",
-      "fields": [],
-      "shape": null
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "game",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "CollectionQuery"
     },
     "request": {
       "codec": "none",
@@ -2969,7 +2965,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "DefaultCollection",
+        "shape": "CollectionGames",
         "status": 200
       }
     ],
@@ -2996,8 +2992,37 @@ export const registryRoutes = {
     },
     "query": {
       "codec": "url-encoded",
-      "fields": [],
-      "shape": null
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "query",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "sort",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "skip",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "limit",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "GameListQuery"
     },
     "request": {
       "codec": "none",
@@ -3020,7 +3045,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "Collection",
+        "shape": "CollectionGames",
         "status": 200
       }
     ],
@@ -3054,8 +3079,37 @@ export const registryRoutes = {
     },
     "query": {
       "codec": "url-encoded",
-      "fields": [],
-      "shape": null
+      "fields": [
+        {
+          "codec": "scalar",
+          "name": "query",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "sort",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "skip",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        },
+        {
+          "codec": "scalar",
+          "name": "limit",
+          "representation": "string",
+          "type": "string",
+          "validation": "text"
+        }
+      ],
+      "shape": "GameListQuery"
     },
     "request": {
       "codec": "none",
@@ -6931,7 +6985,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "Collection",
+        "shape": "CollectionCreated",
         "status": 200
       }
     ],
@@ -6975,15 +7029,11 @@ export const registryRoutes = {
           {
             "descriptor": "cache directive",
             "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
           }
         ],
-        "kind": "json",
-        "shape": "EmptyObject",
-        "status": 200
+        "kind": "empty",
+        "shape": null,
+        "status": 204
       }
     ],
     "csrf": {
@@ -7026,15 +7076,11 @@ export const registryRoutes = {
           {
             "descriptor": "cache directive",
             "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
           }
         ],
-        "kind": "json",
-        "shape": "CollectionEntry",
-        "status": 200
+        "kind": "empty",
+        "shape": null,
+        "status": 204
       }
     ],
     "csrf": {

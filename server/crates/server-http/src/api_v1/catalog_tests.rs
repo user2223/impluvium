@@ -94,8 +94,8 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "json",
         "none",
         None,
-        None,
-        Some("CollectionList"),
+        Some("CollectionQuery"),
+        Some("CollectionOverview"),
         true,
     ),
     (
@@ -106,7 +106,7 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "json",
         Some("CollectionCreate"),
         None,
-        Some("Collection"),
+        Some("CollectionCreated"),
         true,
     ),
     (
@@ -116,30 +116,30 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "json",
         "none",
         None,
-        None,
-        Some("DefaultCollection"),
+        Some("GameListQuery"),
+        Some("CollectionGames"),
         true,
     ),
     (
         "POST",
         "/api/v1/collection/default/entry",
         "library:add",
-        "json",
+        "empty",
         "json",
         Some("CollectionGameId"),
         None,
-        Some("EmptyObject"),
+        None,
         true,
     ),
     (
         "DELETE",
         "/api/v1/collection/default/entry",
         "library:remove",
-        "json",
+        "empty",
         "json",
         Some("CollectionGameId"),
         None,
-        Some("EmptyObject"),
+        None,
         true,
     ),
     (
@@ -149,41 +149,41 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "json",
         "none",
         None,
-        None,
-        Some("Collection"),
+        Some("GameListQuery"),
+        Some("CollectionGames"),
         true,
     ),
     (
         "DELETE",
         "/api/v1/collection/{id}",
         "collections:delete",
-        "json",
+        "empty",
         "none",
         None,
         None,
-        Some("CollectionDeleted"),
+        None,
         true,
     ),
     (
         "POST",
         "/api/v1/collection/{id}/entry",
         "collections:add",
-        "json",
+        "empty",
         "json",
         Some("CollectionGameId"),
         None,
-        Some("CollectionEntry"),
+        None,
         true,
     ),
     (
         "DELETE",
         "/api/v1/collection/{id}/entry",
         "collections:remove",
-        "json",
+        "empty",
         "json",
         Some("CollectionGameId"),
         None,
-        Some("EmptyObject"),
+        None,
         true,
     ),
     (
@@ -326,10 +326,10 @@ fn catalog_library_object_and_screenshot_contracts_are_registered() {
             .iter()
             .map(|param| (param.name, param.kind))
             .collect();
-        let expected_queries = if path == "/api/v1/store" {
-            vec!["query", "sort", "skip", "limit"]
-        } else {
-            vec![]
+        let expected_queries = match query {
+            Some("GameListQuery") => vec!["query", "sort", "skip", "limit"],
+            Some("CollectionQuery") => vec!["game"],
+            _ => vec![],
         };
         assert_eq!(
             queries,
@@ -402,7 +402,7 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
     }
     // Exercise the actual policy gate as well as its pure decision.
     let router = router();
-    for (method, path, right, _, _, _, _, _, _) in CATALOG_ROUTES {
+    for (method, path, right, _, body, _, _, _, _) in CATALOG_ROUTES {
         for (who, credential, expected) in [
             ("user", cookie("user"), 501),
             ("admin", cookie("admin"), 501),
@@ -438,6 +438,9 @@ fn catalog_policy_matrix_preserves_browser_store_and_token_access() {
                 expected
             } else if right.is_empty() {
                 503
+            } else if body == "json" {
+                // The request says nothing about its body.
+                415
             } else {
                 // Nobody here has an account, so the handlers cannot tell what to show.
                 401
@@ -467,7 +470,7 @@ fn literal_default_collection_paths_win_over_collection_ids() {
             "POST",
             "/api/v1/collection/default/entry",
             "tok-library-add",
-            501,
+            415,
         ),
         (
             "POST",
@@ -485,13 +488,13 @@ fn literal_default_collection_paths_win_over_collection_ids() {
             "POST",
             "/api/v1/collection/{id}/entry",
             "tok-collection-add",
-            501,
+            415,
         ),
         (
             "DELETE",
             "/api/v1/collection/default/entry",
             "tok-library-remove",
-            501,
+            415,
         ),
         (
             "DELETE",
@@ -500,7 +503,7 @@ fn literal_default_collection_paths_win_over_collection_ids() {
             403,
         ),
         ("DELETE", "/api/v1/collection/default", "user", 405),
-        ("DELETE", "/api/v1/collection/{id}", "user", 501),
+        ("DELETE", "/api/v1/collection/{id}", "user", 401),
     ] {
         let credential = if credential == "user" {
             cookie(credential)
@@ -523,7 +526,7 @@ fn literal_default_collection_paths_win_over_collection_ids() {
             Some(cookie("store"))
         )
         .status,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::UNAUTHORIZED
     );
 }
 

@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 use server_domain::data_model::{AgeRatingOrganization, GameCompanyRole, GameImageRole, GameKind};
 use server_domain::object::ObjectPurpose;
 use server_domain::ports::catalog::Card;
+use server_domain::ports::collections::OwnList;
 use server_domain::ports::library::{
     AgeRating, Archived, Change, CompanySummary, Game, GameDetails, GameFields, GameFilter,
     GameImages, GameList, GameScope, GameSort, ListWindow, MetadataReference, NewGame,
@@ -47,6 +48,8 @@ macro_rules! of_visible_games {
         )
     };
 }
+
+pub(super) use of_visible_games;
 
 pub(super) async fn is_visible(
     connection: &mut PgConnection,
@@ -278,6 +281,13 @@ pub(super) async fn list(
                     WHERE v.game_id = g.id AND ($1::boolean OR v.archived_at IS NULL)
                 ))
                 AND ($17::text IS NULL OR g.library_source_id = $17::text::uuid)
+                AND ($18::text IS NULL OR EXISTS (
+                    SELECT 1 FROM collection_entries e
+                        JOIN collections c ON c.id = e.collection_id
+                    WHERE e.game_id = g.id AND c.user_id = $18::text::uuid
+                        AND CASE WHEN $19::text IS NULL THEN c.kind = 'library'
+                            ELSE c.id = $19::text::uuid AND c.kind IS NULL END
+                ))
         )
         SELECT count(*) AS "total!", ARRAY (
             SELECT id::text FROM matching
@@ -308,6 +318,11 @@ pub(super) async fn list(
         i64::from(window.take()),
         i64::from(window.skip()),
         filter.library_source.map(|source| source.to_string()),
+        filter.own_list.map(|own| own.owner.to_string()),
+        filter.own_list.and_then(|own| match own.list {
+            OwnList::Library => None,
+            OwnList::Collection(id) => Some(id.to_string()),
+        }),
     )
     .fetch_one(&mut *connection)
     .await

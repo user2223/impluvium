@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use super::collections::ListFilter;
 use super::objects::StagedObject;
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
@@ -189,6 +190,8 @@ pub struct CompanyFilter {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GameFilter {
     pub library_source: Option<LibrarySourceId>,
+    /// The library or a collection of an account.
+    pub own_list: Option<ListFilter>,
     pub kind: Option<GameKind>,
     /// At least one of these tags. An empty list matches nothing.
     pub tags: Option<Vec<TagId>>,

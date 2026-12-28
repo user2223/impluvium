@@ -1003,7 +1003,7 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
 
     use serde::de::{IntoDeserializer, value};
     use server_api_types::contracts::{
-        admin_import, admin_library, admin_system, admin_tasks, auth, pairing, store,
+        admin_import, admin_library, admin_system, admin_tasks, auth, collection, pairing, store,
     };
 
     #[derive(Default)]
@@ -1125,6 +1125,7 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         };
         let mut expected = match shape {
             "NewsQuery" => fields::<NewsQuery>(),
+            "CollectionQuery" => fields::<collection::CollectionQuery>(),
             "GameListQuery" => fields::<store::GameListQuery>(),
             "OidcCallbackQuery" => fields::<auth::OidcCallbackQuery>(),
             "PairingClientId" => fields::<pairing::PairingClientId>(),
@@ -1159,5 +1160,5 @@ fn every_query_contract_declares_exactly_its_serde_field_names() {
         }
         seen.insert(shape.to_owned());
     }
-    assert_eq!(seen.len(), 11);
+    assert_eq!(seen.len(), 12);
 }

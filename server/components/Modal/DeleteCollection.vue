@@ -1,32 +1,29 @@
 <template>
-  <ModalTemplate :model-value="!!collection">
+  <ModalTemplate :model-value="true" @update:model-value="() => close()">
     <template #default>
-      <div>
-        <DialogTitle
-          as="h3"
-          class="text-lg font-bold font-display text-zinc-100"
-        >
-          {{ $t("library.collection.delete") }}
-        </DialogTitle>
-        <p class="mt-1 text-sm text-zinc-400">
-          {{ $t("common.deleteConfirm", [collection?.name]) }}
-        </p>
-        <p class="mt-2 text-sm font-bold text-red-500">
-          {{ $t("common.cannotUndo") }}
-        </p>
-      </div>
+      <DialogTitle as="h3" class="text-lg font-bold font-display text-zinc-100">
+        {{ $t("library.collection.deleteTitle", { name }) }}
+      </DialogTitle>
+      <p class="text-sm text-zinc-400">
+        {{ $t("library.collection.deleteHelp") }}
+      </p>
+      <p v-if="problem" role="alert" class="text-sm text-red-600">
+        {{ problem }}
+      </p>
     </template>
     <template #buttons>
       <LoadingButton
-        :loading="deleteLoading"
+        :loading="busy"
         class="bg-red-600 text-white hover:bg-red-500"
-        @click="() => deleteCollection()"
+        @click="() => remove()"
       >
         {{ $t("common.delete") }}
       </LoadingButton>
       <button
+        type="button"
         class="inline-flex items-center rounded-md bg-zinc-800 px-3 py-2 text-sm font-semibold font-display text-white hover:bg-zinc-700"
-        @click="() => (collection = undefined)"
+        :disabled="busy"
+        @click="() => close()"
       >
         {{ $t("cancel") }}
       </button>
@@ -37,44 +34,32 @@
 <script setup lang="ts">
 import { DialogTitle } from "@headlessui/vue";
 import { $registryFetch } from "~/composables/request";
-import { failureText } from "~/shared/api/error";
-import type { Collection } from "~/shared/api/shapes";
+import { failureStatus, failureText } from "~/shared/api/error";
 
-const collection = defineModel<Collection | undefined>();
-const deleteLoading = ref(false);
+const { id, name } = defineProps<{ id: string; name: string }>();
+const emit = defineEmits<{ close: []; deleted: [] }>();
 
-const collections = await useCollections();
 const { t } = useI18n();
+const busy = ref(false);
+const problem = ref<string>();
 
-async function deleteCollection() {
+/** The page has to hear what became of a deletion. */
+function close() {
+  if (!busy.value) emit("close");
+}
+
+async function remove() {
+  if (busy.value) return;
+  busy.value = true;
+  problem.value = undefined;
   try {
-    if (!collection.value) return;
-
-    deleteLoading.value = true;
-    await $registryFetch("DELETE /api/v1/collection/{id}", {
-      params: {
-        id: collection.value.id,
-      },
-    });
-    const index = collections.value.findIndex(
-      (e) => e.id == collection.value?.id,
-    );
-    collections.value.splice(index, 1);
-
-    collection.value = undefined;
-  } catch (error) {
-    createModal(
-      ModalType.Notification,
-      {
-        title: t("errors.library.add.title"),
-        description: t("errors.library.add.desc", [
-          failureText(error, t("errors.unknown")),
-        ]),
-      },
-      (_, c) => c(),
-    );
-  } finally {
-    deleteLoading.value = false;
+    await $registryFetch("DELETE /api/v1/collection/{id}", { params: { id } });
+    emit("deleted");
+  } catch (failure) {
+    // It may have been deleted in another window.
+    if (failureStatus(failure) === 404) emit("deleted");
+    else problem.value = failureText(failure, t("errors.unknown"));
   }
+  busy.value = false;
 }
 </script>

@@ -10,6 +10,6 @@
  */
 export type CollectionCreate = { 
 /**
- * The name, including an empty name as accepted by the existing handler.
+ * The name, one line of 1 to 100 characters.
  */
 name: string, };

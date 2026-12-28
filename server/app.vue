@@ -40,9 +40,7 @@ const stopContext = onSessionContext((session) => {
   if (session || generation === contextGeneration) return;
   contextGeneration = generation;
   user.value = undefined;
-  nuxtApp.runWithContext(() =>
-    clearNuxtState(["collections", "library", "news", "older-news", "users"]),
-  );
+  nuxtApp.runWithContext(() => clearNuxtState(["news", "older-news", "users"]));
 });
 
 const stopSessionWatch = startSessionWatch();

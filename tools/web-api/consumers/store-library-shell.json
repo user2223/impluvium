@@ -2,15 +2,15 @@
   "area": "store-library-shell",
   "consumers": [
     "server/app.vue",
-    "server/components/AddLibraryButton.vue",
     "server/components/ApplicationLogo.vue",
     "server/components/DropWordmark.vue",
     "server/components/GameBrowser.vue",
+    "server/components/GameLists.vue",
     "server/components/Modal/CreateCollection.vue",
     "server/components/Modal/DeleteCollection.vue",
     "server/components/UserFooter.vue",
-    "server/composables/collection.ts",
     "server/layouts/default.vue",
+    "server/pages/library/collection/[id]/index.vue",
     "server/pages/library/index.vue",
     "server/pages/store/[id]/index.vue",
     "server/pages/store/index.vue"

@@ -50,6 +50,7 @@ use server_db::{
 use server_domain::credential::CredentialPort;
 use server_domain::ports::accounts::{Accounts, Actor};
 use server_domain::ports::catalog::Catalog;
+use server_domain::ports::collections::Collections;
 use server_domain::ports::games::Games;
 use server_domain::ports::instance::Instance;
 use server_domain::ports::invitations::Invitations;
@@ -653,6 +654,7 @@ async fn serve_owned(
         console: console.clone(),
     };
     let catalog = Arc::clone(&store) as Arc<dyn Catalog>;
+    let collections = Arc::clone(&store) as Arc<dyn Collections>;
     let accounts = match AccountService::open(store, external, console.clone()).await {
         Ok(accounts) => Arc::new(accounts),
         Err(error) => {
@@ -679,6 +681,7 @@ async fn serve_owned(
                 sources: Arc::new(sources) as Arc<dyn Sources>,
                 games: Arc::new(games) as Arc<dyn Games>,
                 catalog,
+                collections,
                 objects,
             },
         ),

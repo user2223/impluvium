@@ -11,6 +11,7 @@
       </time>
     </p>
     <p class="mt-6 max-w-prose text-zinc-400">{{ $t("store.noDownload") }}</p>
+    <GameLists class="mt-8" :game="game.id" />
   </div>
 </template>
 

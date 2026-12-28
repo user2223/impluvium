@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id::text AS \"id!\" FROM collections\n        WHERE user_id = $1::text::uuid AND CASE WHEN $2::text IS NULL THEN kind = 'library'\n            ELSE id = $2::text::uuid AND kind IS NULL END\n        FOR KEY SHARE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "eb235e318f2d2743ed4b88551aebd333116ce55ccfdbb0b49a4fd871c2992125"
+}

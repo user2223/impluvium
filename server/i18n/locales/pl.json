@@ -159,18 +159,6 @@
       }
     },
     "invalidBody": "Nieprawidłowa treść żądania: {0}",
-    "library": {
-      "add": {
-        "desc": "impluvium nie mógł dodać tej gry do twojej biblioteki: {0}",
-        "title": "Nie udało się dodać gry do biblioteki"
-      },
-      "collection": {
-        "create": {
-          "desc": "impluvium nie mógł utworzyć twojej kolekcji: {0}",
-          "title": "Nie udało się utworzyć kolekcji"
-        }
-      }
-    },
     "news": {
       "article": {
         "delete": {
@@ -384,18 +372,11 @@
       "collections": "Kolekcje",
       "create": "Stwórz Kolekcję",
       "createDesc": "Kolekcje mogą pomóc Ci uporządkować swoje gry i ułatwić ich odnajdywanie, zwłaszcza jeśli masz dużą bibliotekę.",
-      "delete": "Usuń Kolekcję",
-      "namePlaceholder": "Nazwa Kolekcji",
-      "noCollections": "Brak kolekcji",
-      "notFound": "Kolekcja nie znaleziona",
-      "subheader": "Dodaj nową kolekcję aby zorganizować swoje gry",
-      "title": "Kolekcja"
+      "delete": "Usuń Kolekcję"
     },
     "gameCount": "{0} gry | {0} gra | {0} gier",
     "inLib": "W Bibliotece",
-    "noGames": "Brak gier w bibliotece",
-    "search": "Przeszukaj bibliotekę…",
-    "subheader": "Zorganizuj swoje gry w kolekcje, aby mieć do nich łatwy dostęp i mieć dostęp do wszystkich swoich gier."
+    "noGames": "Brak gier w bibliotece"
   },
   "lowest": "najniższy",
   "news": {
@@ -435,18 +416,12 @@
   "settings": {
     "admin": {
       "description": "Skonfiguruj ustawienia impluvium",
-      "store": {
-        "dropGameAltPlaceholder": "Przykładowa ikonka Gry",
-        "dropGameDescriptionPlaceholder": "To przykładowa gra. Będzie zastąpiona kiedy zaimportujesz grę.",
-        "dropGameNamePlaceholder": "Przykładowa Gra"
-      },
       "title": "Ustawienia"
     }
   },
   "store": {
     "about": "O",
     "exploreMore": "Odkryj więcej {arrow}",
-    "noGame": "BRAK GRY",
     "readLess": "Kliknij aby przeczytać mniej",
     "readMore": "Kliknij aby przeczytać więcej",
     "recentlyUpdated": "Ostatnio Zaktualizowane",

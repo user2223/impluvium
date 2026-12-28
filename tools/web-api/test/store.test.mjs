@@ -15,14 +15,7 @@ const base = {
   negativeFileList: [],
   manifest: '{"chunks":{"main":{"files":[{"filename":"kept","length":9007199254740993},{"filename":"replaced","length":11},{"filename":"removed","length":5}]}}}',
 };
-const game = {
-  id: 'game', metadataSource: 'Manual', metadataId: 'game', type: 'Game',
-  created: '2026-01-01T00:00:00.000Z', mReleased: '2026-01-01T00:00:00.000Z',
-  mName: 'Sample', mShortDescription: '', mDescription: '', featured: false,
-  mIconObjectId: '', mBannerObjectId: '', mCoverObjectId: '',
-  mImageCarouselObjectIds: [], mImageLibraryObjectIds: [],
-  libraryId: 'library', libraryPath: 'sample',
-};
+const game = { id: 'game', name: 'Sample', added: '2026-01-01T00:00:00.000Z' };
 
 test('public sizes preserve manifest integer tokens and account for whole download chunks', () => {
   const delta = {
@@ -78,49 +71,41 @@ test('public game sizes and large counts keep their presentation', () => {
   }
 });
 
-test('collection mutations encode the collection path and game body independently and retain JSON objects', async () => {
+test('collection mutations encode the collection path and game body independently and answer nothing', async () => {
   const collectionId = 'my collection/ü';
-  const gameId = game.id;
   const observed = [];
-  const collection = { id: collectionId, name: 'Sample', isDefault: false, userId: 'user', entries: [] };
-  const entry = { collectionId, gameId, game };
-  const replies = [collection, entry, {}, {}, {}, { success: true }];
   await withRegistryFetch(async (request) => {
     const body = request.body === null ? undefined : await request.json();
     observed.push([request.method, new URL(request.url).pathname, body]);
     assert.equal(request.headers.get('Content-Type'), body === undefined ? null : 'application/json');
-    return Response.json(replies[observed.length - 1]);
+    return new Response(null, { status: 204 });
   }, async (fetch) => {
     const params = { id: collectionId };
-    const body = { id: gameId };
-    const mutations = [
-      ['POST /api/v1/collection', { body: { name: 'Sample' } }],
+    const body = { id: game.id };
+    for (const [key, options] of [
       ['POST /api/v1/collection/{id}/entry', { params, body }],
       ['DELETE /api/v1/collection/{id}/entry', { params, body }],
       ['POST /api/v1/collection/default/entry', { body }],
       ['DELETE /api/v1/collection/default/entry', { body }],
       ['DELETE /api/v1/collection/{id}', { params }],
-    ];
-    for (const [index, [key, options]] of mutations.entries()) {
+    ]) {
       const answer = await fetch(key, options);
-      assert.equal(answer.status, 200);
-      assert.equal(answer.kind, 'json');
-      assert.deepEqual(answer.body, replies[index]);
+      assert.equal(answer.status, 204);
+      assert.equal(answer.body, undefined);
     }
   });
   assert.deepEqual(observed, [
-    ['POST', '/api/v1/collection', { name: 'Sample' }],
-    ['POST', '/api/v1/collection/my%20collection%2F%C3%BC/entry', { id: gameId }],
-    ['DELETE', '/api/v1/collection/my%20collection%2F%C3%BC/entry', { id: gameId }],
-    ['POST', '/api/v1/collection/default/entry', { id: gameId }],
-    ['DELETE', '/api/v1/collection/default/entry', { id: gameId }],
+    ['POST', '/api/v1/collection/my%20collection%2F%C3%BC/entry', { id: game.id }],
+    ['DELETE', '/api/v1/collection/my%20collection%2F%C3%BC/entry', { id: game.id }],
+    ['POST', '/api/v1/collection/default/entry', { id: game.id }],
+    ['DELETE', '/api/v1/collection/default/entry', { id: game.id }],
     ['DELETE', '/api/v1/collection/my%20collection%2F%C3%BC', undefined],
   ]);
 });
 
 test('a list of games retains string pagination and the results/count envelope', async () => {
   const query = { query: 'half & ü', sort: 'newest', skip: '50', limit: '50' };
-  const page = { results: [{ id: game.id, name: game.mName, added: game.created }], count: 51 };
+  const page = { results: [game], count: 51 };
   await withRegistryFetch((request) => {
     const url = new URL(request.url);
     assert.equal(request.method, 'GET');

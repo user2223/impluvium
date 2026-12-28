@@ -23,14 +23,14 @@ fn card(game: Game) -> Card {
     }
 }
 
-fn cards(list: GameList) -> Cards {
+pub(super) fn cards(list: GameList) -> Cards {
     Cards {
         games: list.games.into_iter().map(card).collect(),
         total: list.total,
     }
 }
 
-const fn sorted(order: CardOrder) -> (GameSort, SortDirection) {
+pub(super) const fn sorted(order: CardOrder) -> (GameSort, SortDirection) {
     match order {
         CardOrder::Name => (GameSort::Name, SortDirection::Ascending),
         CardOrder::Newest => (GameSort::Added, SortDirection::Descending),

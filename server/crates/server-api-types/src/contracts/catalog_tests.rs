@@ -8,8 +8,8 @@ use super::catalog::{
     TagResponse,
 };
 use super::collection::{
-    Collection, CollectionCreate, CollectionDeleted, CollectionEntry, CollectionGameId,
-    CollectionList, CollectionParams, DefaultCollection,
+    CollectionCreate, CollectionCreated, CollectionGameId, CollectionGames, CollectionOverview,
+    CollectionQuery,
 };
 use super::object::{BinaryUpload, ObjectDownload, ObjectParams, ObjectReference};
 use super::screenshot::{Screenshot, ScreenshotList, ScreenshotParams};
@@ -36,11 +36,6 @@ pub(super) fn company() -> Value {
         "mDescription": "Long", "mLogoObjectId": "logo", "mBannerObjectId": "banner",
         "mWebsite": "https://games.example.test",
     })
-}
-
-fn playtime() -> Value {
-    json!({ "gameId": "game", "userId": "account", "seconds": 7,
-        "createdAt": DATE, "updatedAt": DATE })
 }
 
 #[test]
@@ -117,32 +112,28 @@ fn company_tag_and_nullable_rating_round_trip() {
 }
 
 #[test]
-fn collection_shapes_distinguish_default_playtime() {
-    let entry = json!({ "collectionId": "collection", "gameId": "game", "game": game() });
-    let _: CollectionEntry = round_trip(entry.clone());
-    let collection = json!({ "id": "collection", "name": "Collection", "isDefault": false,
-        "userId": "account", "entries": [entry] });
-    let _: Collection = round_trip(collection.clone());
-    let _: CollectionList = round_trip(json!([collection]));
-    let mut library_game = game();
-    library_game["playtime"] = json!([playtime()]);
-    let library: DefaultCollection = round_trip(json!({ "id": "library", "name": "Library",
-        "isDefault": true, "userId": "account", "entries": [{ "collectionId": "library",
-            "gameId": "game", "game": library_game }] }));
-    assert_eq!(library.entries[0].game.playtime[0].seconds, 7);
-    assert!(serde_json::from_value::<super::catalog::LibraryGame>(game()).is_err());
+fn collections_say_what_is_in_them() {
+    let _: CollectionQuery = round_trip(json!({}));
+    let _: CollectionQuery = round_trip(json!({ "game": "game" }));
+    let _: CollectionOverview = round_trip(json!({
+        "library": { "games": 3, "hasGame": true },
+        "collections": [{ "id": "collection", "name": "To play", "games": 0, "hasGame": false }],
+    }));
+    let card = json!({ "id": "game", "name": "Game", "added": DATE });
+    let _: CollectionGames =
+        round_trip(json!({ "name": "To play", "results": [card.clone()], "count": 1 }));
+    let library: CollectionGames =
+        round_trip(json!({ "name": null, "results": [card], "count": 1 }));
+    assert_eq!(library.name, None);
 }
 
 #[test]
 fn collection_write_bodies_and_results_round_trip() {
     let _: CollectionCreate = round_trip(json!({ "name": "" }));
-    let request: CollectionGameId = round_trip(json!({ "id": "game" }));
-    assert!(request.is_valid());
-    assert!(!CollectionGameId { id: String::new() }.is_valid());
+    let _: CollectionCreated = round_trip(json!({ "id": "collection" }));
+    let _: CollectionGameId = round_trip(json!({ "id": "game" }));
     assert!(serde_json::from_value::<CollectionGameId>(json!({})).is_err());
     assert!(serde_json::from_value::<CollectionGameId>(json!({ "id": 1 })).is_err());
-    let _: CollectionDeleted = round_trip(json!({ "success": true }));
-    let _: super::EmptyObject = round_trip(json!({}));
 }
 
 #[test]
@@ -177,17 +168,6 @@ fn path_parameters_validate_opaque_ids() {
     let catalog: CatalogParams = round_trip(json!({ "id": "opaque-id" }));
     assert!(catalog.is_valid());
     assert!(!CatalogParams { id: String::new() }.is_valid());
-    for id in ["collection", "opaque-id"] {
-        let params: CollectionParams = round_trip(json!({ "id": id }));
-        assert!(params.is_valid());
-    }
-    assert!(
-        !CollectionParams {
-            id: "default".into()
-        }
-        .is_valid()
-    );
-    assert!(!CollectionParams { id: String::new() }.is_valid());
     for id in ["object", "profile-picture.png", "non-uuid"] {
         let params: ObjectParams = round_trip(json!({ "id": id }));
         assert!(params.is_valid());

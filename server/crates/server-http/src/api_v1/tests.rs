@@ -443,7 +443,7 @@ const ROUTES: [(&str, &str, bool); 135] = [
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests`, `store_tests` and
 /// `tasks_tests`.
-const HANDLED: [(&str, &str); 44] = [
+const HANDLED: [(&str, &str); 53] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -488,6 +488,15 @@ const HANDLED: [(&str, &str); 44] = [
     ("GET", "/api/v1/admin/library"),
     ("GET", "/api/v1/store"),
     ("GET", "/api/v1/games/{id}"),
+    ("GET", "/api/v1/collection"),
+    ("POST", "/api/v1/collection"),
+    ("GET", "/api/v1/collection/default"),
+    ("POST", "/api/v1/collection/default/entry"),
+    ("DELETE", "/api/v1/collection/default/entry"),
+    ("GET", "/api/v1/collection/{id}"),
+    ("DELETE", "/api/v1/collection/{id}"),
+    ("POST", "/api/v1/collection/{id}/entry"),
+    ("DELETE", "/api/v1/collection/{id}/entry"),
 ];
 
 /// Method, path, response kind, success status, request body, request shape, query shape,

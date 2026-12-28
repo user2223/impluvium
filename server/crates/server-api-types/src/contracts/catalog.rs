@@ -27,7 +27,7 @@ impl CatalogParams {
     }
 }
 
-/// The scalar game record of the administration and of collections.
+/// The scalar game record of the administration.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogGame {
@@ -122,33 +122,6 @@ pub struct GameAgeRating {
     pub rating: String,
     /// The badge URL; always present, possibly null.
     pub rating_cover_url: Option<String>,
-}
-
-/// The play time of the requesting account.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GamePlaytime {
-    /// The game id.
-    pub game_id: String,
-    /// The account id.
-    pub user_id: String,
-    /// Seconds played.
-    pub seconds: u32,
-    /// When tracking started.
-    pub created_at: Timestamp,
-    /// When tracking last changed.
-    pub updated_at: Timestamp,
-}
-
-/// The default library adds play time to the scalar game record.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct LibraryGame {
-    /// The scalar record, flattened onto the wire.
-    #[serde(flatten)]
-    pub game: CatalogGame,
-    /// Only the requesting account's play time.
-    pub playtime: Vec<GamePlaytime>,
 }
 
 /// The sizes of a version.

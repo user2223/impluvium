@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO collection_entries (collection_id, game_id)\n                VALUES ($1::text::uuid, $2::text::uuid) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efe71c8b3eec72d8e9f99b2501a5ac0d0d34de74d4868be1aee0ba1d0fdcb581"
+}

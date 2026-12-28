@@ -582,15 +582,11 @@
             {
               "descriptor": "cache directive",
               "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
             }
           ],
-          "kind": "json",
-          "shape": "EmptyObject",
-          "status": 200
+          "kind": "empty",
+          "shape": null,
+          "status": 204
         }
       ],
       "csrf": {
@@ -633,15 +629,11 @@
             {
               "descriptor": "cache directive",
               "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
             }
           ],
-          "kind": "json",
-          "shape": "CollectionDeleted",
-          "status": 200
+          "kind": "empty",
+          "shape": null,
+          "status": 204
         }
       ],
       "csrf": {
@@ -691,15 +683,11 @@
             {
               "descriptor": "cache directive",
               "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
             }
           ],
-          "kind": "json",
-          "shape": "EmptyObject",
-          "status": 200
+          "kind": "empty",
+          "shape": null,
+          "status": 204
         }
       ],
       "csrf": {
@@ -2731,7 +2719,7 @@
             }
           ],
           "kind": "json",
-          "shape": "CollectionList",
+          "shape": "CollectionOverview",
           "status": 200
         }
       ],
@@ -2758,8 +2746,16 @@
       },
       "query": {
         "codec": "url-encoded",
-        "fields": [],
-        "shape": null
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "game",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "CollectionQuery"
       },
       "request": {
         "codec": "none",
@@ -2782,7 +2778,7 @@
             }
           ],
           "kind": "json",
-          "shape": "DefaultCollection",
+          "shape": "CollectionGames",
           "status": 200
         }
       ],
@@ -2809,8 +2805,37 @@
       },
       "query": {
         "codec": "url-encoded",
-        "fields": [],
-        "shape": null
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "query",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "sort",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "skip",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "limit",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "GameListQuery"
       },
       "request": {
         "codec": "none",
@@ -2833,7 +2858,7 @@
             }
           ],
           "kind": "json",
-          "shape": "Collection",
+          "shape": "CollectionGames",
           "status": 200
         }
       ],
@@ -2867,8 +2892,37 @@
       },
       "query": {
         "codec": "url-encoded",
-        "fields": [],
-        "shape": null
+        "fields": [
+          {
+            "codec": "scalar",
+            "name": "query",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "sort",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "skip",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          },
+          {
+            "codec": "scalar",
+            "name": "limit",
+            "representation": "string",
+            "type": "string",
+            "validation": "text"
+          }
+        ],
+        "shape": "GameListQuery"
       },
       "request": {
         "codec": "none",
@@ -6744,7 +6798,7 @@
             }
           ],
           "kind": "json",
-          "shape": "Collection",
+          "shape": "CollectionCreated",
           "status": 200
         }
       ],
@@ -6788,15 +6842,11 @@
             {
               "descriptor": "cache directive",
               "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
             }
           ],
-          "kind": "json",
-          "shape": "EmptyObject",
-          "status": 200
+          "kind": "empty",
+          "shape": null,
+          "status": 204
         }
       ],
       "csrf": {
@@ -6839,15 +6889,11 @@
             {
               "descriptor": "cache directive",
               "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
             }
           ],
-          "kind": "json",
-          "shape": "CollectionEntry",
-          "status": 200
+          "kind": "empty",
+          "shape": null,
+          "status": 204
         }
       ],
       "csrf": {

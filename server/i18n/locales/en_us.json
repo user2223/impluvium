@@ -267,18 +267,6 @@
       }
     },
     "invalidBody": "Invalid request body: {0}",
-    "library": {
-      "add": {
-        "desc": "impluvium couldn't add this game to your library: {0}",
-        "title": "Failed to add game to library"
-      },
-      "collection": {
-        "create": {
-          "desc": "impluvium couldn't create your collection: {0}",
-          "title": "Failed to create collection"
-        }
-      }
-    },
     "news": {
       "article": {
         "delete": {
@@ -367,8 +355,8 @@
     }
   },
   "library": {
-    "addGames": "All Games",
-    "addToLib": "Add to Library",
+    "addGames": "All games",
+    "addToLib": "Add to library",
     "admin": {
       "fileExtSelector": {
         "add": "Add \"{0}\"",
@@ -580,24 +568,21 @@
         "title": "Versions"
       }
     },
-    "back": "Back to Library",
+    "back": "Back to the library",
     "collection": {
-      "addToNew": "Add to new collection",
+      "addToNew": "Add to a new collection",
       "collections": "Collections",
-      "create": "Create Collection",
-      "createDesc": "Collections can used to organise your games and find them more easily, especially if you have a large library.",
-      "delete": "Delete Collection",
-      "namePlaceholder": "Collection name",
-      "noCollections": "No collections",
-      "notFound": "Collection not found",
-      "subheader": "Add a new collection to organize your games",
-      "title": "Collection"
+      "create": "New collection",
+      "createDesc": "Collections put games together that belong together for you. Nobody else sees them.",
+      "delete": "Delete collection",
+      "deleteHelp": "The collection is gone for good. No game is deleted.",
+      "deleteTitle": "Delete “{name}”?",
+      "empty": "There are no games in this collection."
     },
     "gameCount": "{0} games | {0} game | {0} games",
-    "inLib": "In Library",
-    "noGames": "No games in library",
-    "search": "Search library…",
-    "subheader": "Organize your games into collections for easy access, and access all your games."
+    "inLib": "In your library",
+    "noGames": "There are no games in your library.",
+    "toStore": "Look around in the store"
   },
   "news": {
     "article": {
@@ -670,11 +655,6 @@
         "title": "General settings",
         "uploadLogo": "Upload logo"
       },
-      "store": {
-        "dropGameAltPlaceholder": "Example Game icon",
-        "dropGameDescriptionPlaceholder": "This is an example game. It will be replaced if you import a game.",
-        "dropGameNamePlaceholder": "Example Game"
-      },
       "title": "Settings"
     }
   },
@@ -694,7 +674,6 @@
     "added": "Added on {date}",
     "empty": "There are no games yet.",
     "noDownload": "There is nothing to download for this game yet.",
-    "noGame": "NO GAME",
     "title": "Store"
   },
   "tasks": {

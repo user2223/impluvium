@@ -1,35 +1,37 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The requesting account's collections and default library. Only the default library
-//! loads play time; other collections never pretend that relation was loaded.
+//! The library and the collections of the account that asks.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::catalog::{CatalogGame, LibraryGame};
+use super::store::GameCard;
 
-/// The id of a non-default collection.
+/// Which game to look for in the lists.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct CollectionParams {
-    /// An opaque, nonempty collection id.
-    pub id: String,
-}
-
-impl CollectionParams {
-    /// A default collection is addressed by its literal route, never as an id.
-    pub fn is_valid(&self) -> bool {
-        !self.id.is_empty() && self.id != "default"
-    }
+pub struct CollectionQuery {
+    /// The game id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub game: Option<String>,
 }
 
 /// The JSON body for creating a collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionCreate {
-    /// The name, including an empty name as accepted by the existing handler.
+    /// The name, one line of 1 to 100 characters.
     pub name: String,
+}
+
+/// The answer to creating a collection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct CollectionCreated {
+    /// The collection id.
+    pub id: String,
 }
 
 /// The JSON body of all four entry writes.
@@ -40,77 +42,48 @@ pub struct CollectionGameId {
     pub id: String,
 }
 
-impl CollectionGameId {
-    /// The handlers require a nonempty game id.
-    pub fn is_valid(&self) -> bool {
-        !self.id.is_empty()
-    }
-}
-
-/// The entry returned by a non-default collection and by adding an entry.
+/// What the account sees of its library.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct CollectionEntry {
-    /// The collection id.
-    pub collection_id: String,
-    /// The game id.
-    pub game_id: String,
-    /// The scalar game record.
-    pub game: CatalogGame,
+pub struct LibrarySummary {
+    /// The number of games in it.
+    pub games: u32,
+    /// Whether the game of the query is in it. False without one.
+    pub has_game: bool,
 }
 
-/// An entry of the default library includes the caller's play time.
+/// What the account sees of one of its collections.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct LibraryEntry {
-    /// The collection id.
-    pub collection_id: String,
-    /// The game id.
-    pub game_id: String,
-    /// The game with play time.
-    pub game: LibraryGame,
-}
-
-/// A non-default collection with its entries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct Collection {
+pub struct CollectionSummary {
     /// The collection id.
     pub id: String,
     /// The name.
     pub name: String,
-    /// False for these routes.
-    pub is_default: bool,
-    /// The owner.
-    pub user_id: String,
-    /// The visible entries.
-    pub entries: Vec<CollectionEntry>,
+    /// The number of games in it.
+    pub games: u32,
+    /// Whether the game of the query is in it. False without one.
+    pub has_game: bool,
 }
 
-/// The default library with its entries.
+/// The library and all collections, by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct DefaultCollection {
-    /// The collection id.
-    pub id: String,
-    /// The name.
-    pub name: String,
-    /// True for the default library.
-    pub is_default: bool,
-    /// The owner.
-    pub user_id: String,
-    /// The visible entries.
-    pub entries: Vec<LibraryEntry>,
+pub struct CollectionOverview {
+    /// The library.
+    pub library: LibrarySummary,
+    /// The other collections.
+    pub collections: Vec<CollectionSummary>,
 }
 
-/// The collection list is a bare array and excludes the default library.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct CollectionList(pub Vec<Collection>);
-
-/// The collection deletion answer.
+/// One part of the games in a collection or in the library.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
-pub struct CollectionDeleted {
-    /// True after deleting an owned non-default collection.
-    pub success: bool,
+pub struct CollectionGames {
+    /// The name of the collection. The library has none.
+    pub name: Option<String>,
+    /// The games of this part.
+    pub results: Vec<GameCard>,
+    /// The number of games in the whole collection.
+    pub count: u32,
 }

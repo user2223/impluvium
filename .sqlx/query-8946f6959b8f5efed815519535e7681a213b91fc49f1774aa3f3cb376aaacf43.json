@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO collections (id, user_id, name, kind)\n        VALUES (gen_random_uuid(), $1::text::uuid, 'Library', 'library')\n        ON CONFLICT (user_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8946f6959b8f5efed815519535e7681a213b91fc49f1774aa3f3cb376aaacf43"
+}

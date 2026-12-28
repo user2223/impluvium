@@ -14,6 +14,7 @@
 
 mod accounts;
 mod catalog;
+mod collections;
 mod games;
 mod instance;
 mod invitations;

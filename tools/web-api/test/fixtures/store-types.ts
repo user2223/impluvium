@@ -3,10 +3,6 @@
 
 import { $registryFetch } from "../../../../server/composables/request";
 import type {
-  Collection,
-  CollectionEntry,
-  DefaultCollection,
-  EmptyObject,
   GameCard,
   GameListQuery,
 } from "../../../../server/shared/api/shapes";
@@ -29,17 +25,19 @@ export async function gamePage(id: string) {
   return `${name} ${new Date(added).getFullYear()}`;
 }
 
-export async function collectionMutations(name: string, gameId: string) {
-  const { body: collection } = await $registryFetch("POST /api/v1/collection", {
-    body: { name },
-  });
-  const params = { id: collection.id };
+export async function collections(name: string, gameId: string) {
+  const { body: created } = await $registryFetch("POST /api/v1/collection", { body: { name } });
+  const params = { id: created.id };
   const body = { id: gameId };
   const added = await $registryFetch("POST /api/v1/collection/{id}/entry", { params, body });
   const removed = await $registryFetch("DELETE /api/v1/collection/{id}/entry", { params, body });
   const saved = await $registryFetch("POST /api/v1/collection/default/entry", { body });
   const unsaved = await $registryFetch("DELETE /api/v1/collection/default/entry", { body });
-  const library = await $registryFetch("GET /api/v1/collection/default");
+  const deleted = await $registryFetch("DELETE /api/v1/collection/{id}", { params });
+  const query = { query: "half", sort: "newest", skip: "50", limit: "50" } satisfies GameListQuery;
+  const { body: library } = await $registryFetch("GET /api/v1/collection/default", { query });
+  const { body: one } = await $registryFetch("GET /api/v1/collection/{id}", { params, query });
+  const { body: all } = await $registryFetch("GET /api/v1/collection", { query: { game: gameId } });
 
   // @ts-expect-error the path ID and body ID live in distinct options
   await $registryFetch("POST /api/v1/collection/{id}/entry", { body });
@@ -47,11 +45,13 @@ export async function collectionMutations(name: string, gameId: string) {
   await $registryFetch("POST /api/v1/collection/{id}/entry", { params, body: { gameId } });
   // @ts-expect-error legacy colon route keys are excluded
   await $registryFetch("DELETE /api/v1/collection/:id", { params });
+  // @ts-expect-error the library has no name of its own
+  one.name.trim();
 
   return {
-    collection: collection satisfies Collection,
-    entry: added.body satisfies CollectionEntry,
-    library: library.body satisfies DefaultCollection,
-    empty: [removed.body, saved.body, unsaved.body] satisfies EmptyObject[],
+    statuses: [added.status, removed.status, saved.status, unsaved.status, deleted.status] satisfies 204[],
+    title: one.name ?? "Library",
+    names: [...library.results, ...one.results].map(({ name }) => name),
+    lists: [all.library.hasGame, ...all.collections.map(({ hasGame }) => hasGame)],
   };
 }

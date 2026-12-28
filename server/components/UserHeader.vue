@@ -151,12 +151,16 @@ const router = useRouter();
 const { t } = useI18n();
 
 const homepageURL = "/store";
-// The library follows as soon as the server has it.
 const navigation: Ref<Array<NavigationItem>> = computed(() => [
   {
     prefix: "/store",
     route: "/store",
     label: t("store.title"),
+  },
+  {
+    prefix: "/library",
+    route: "/library",
+    label: t("userHeader.links.library"),
   },
   {
     prefix: "/news",

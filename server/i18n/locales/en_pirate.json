@@ -139,18 +139,6 @@
       }
     },
     "invalidBody": "Invalid request, ye barnacle-encrusted body: {0}",
-    "library": {
-      "add": {
-        "desc": "impluvium couldn't add this game to yer treasure hoard: {0}",
-        "title": "Failed to add game to yer treasure hoard"
-      },
-      "collection": {
-        "create": {
-          "desc": "impluvium couldn't forge yer collection, argh: {0}",
-          "title": "Failed to forge collection"
-        }
-      }
-    },
     "news": {
       "article": {
         "delete": {
@@ -296,18 +284,11 @@
       "collections": "Collections",
       "create": "Forge Collection",
       "createDesc": "Collections can be used to sort yer plunder and find 'em easier, especially if ye have a grand treasure hoard, argh!",
-      "delete": "Scuttle Collection",
-      "namePlaceholder": "Collection name, matey!",
-      "noCollections": "No collections, savvy!",
-      "notFound": "Collection not found, argh!",
-      "subheader": "Add a new collection to sort yer plunder",
-      "title": "Collection"
+      "delete": "Scuttle Collection"
     },
     "gameCount": "{0} plunder | {0} plunder | {0} plunder",
     "inLib": "In Treasure Hoard",
-    "noGames": "No plunder in treasure hoard, savvy!",
-    "search": "Search treasure hoard, ye dog…",
-    "subheader": "Sort yer plunder into collections for easy access, and get to all yer plunder, savvy!"
+    "noGames": "No plunder in treasure hoard, savvy!"
   },
   "news": {
     "article": {
@@ -345,7 +326,6 @@
   "settings": "Settings",
   "store": {
     "exploreMore": "Explore more {arrow}, ye dog!",
-    "noGame": "no plunder",
     "readLess": "Click to read less, matey!",
     "readMore": "Click to read more, ye dog!",
     "recentlyUpdated": "Recently Updated",
