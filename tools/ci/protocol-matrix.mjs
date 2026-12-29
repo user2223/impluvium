@@ -23,7 +23,7 @@ export function previousBaselines(options) {
   } catch { fail('previous baseline directory is missing or unreadable'); }
   const comparison = json(options['previous-comparison']), base = comparison.base;
   if (comparison.version !== 1 || !/^[a-f0-9]{40}$/.test(comparison.currentSha ?? '') || comparison.currentSha !== options['source-sha'] ||
-      !['pull_request', 'push', 'workflow_dispatch'].includes(comparison.event) || !['available', 'unavailable'].includes(base?.status)) fail('previous comparison does not match the current source');
+      !['pull_request', 'push', 'schedule', 'workflow_dispatch'].includes(comparison.event) || !['available', 'unavailable'].includes(base?.status)) fail('previous comparison does not match the current source');
   let source;
   if (base.status === 'available') {
     source = verifyReceipt(json(options['previous-source-receipt']), base.sha);

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { yamlData } from '../pnpm-licences.mjs';
-import { protocolSteps, protocolWorkflowIssues } from '../protocol-workflow.mjs';
+import { protocolSteps, protocolWorkflowIssues, scopeCondition, scopedSteps } from '../protocol-workflow.mjs';
 
 const source = () => yamlData(fileURLToPath(new URL('../../../.gitea/workflows/ci.yml', import.meta.url)));
 test('the real workflow satisfies all exact required execution blocks', () => {
-  assert.equal(protocolSteps.length, 32);
+  assert.equal(protocolSteps.length, 34);
   assert.deepEqual(protocolWorkflowIssues(source()), []);
 });
 const mutations = {
@@ -30,6 +30,46 @@ for (const [job, name] of protocolSteps) for (const [label, mutate] of Object.en
     const expected = ['removed', 'different job'].includes(label) ? `${job} needs exactly one required step: ${name}` :
       label === 'reordered' ? `${job} required step out of order:` : `${job} required execution block differs: ${name}`;
     assert.ok(issues.some(issue => issue.startsWith(expected)), expected);
+  });
+}
+test('exactly the listed steps depend on the scope, and only through its one condition', () => {
+  const names = protocolSteps.map(([, name]) => name);
+  assert.equal(scopedSteps.size, 18);
+  for (const name of scopedSteps) assert.ok(names.includes(name), name);
+  for (const job of ['checks', 'rust']) for (const step of source().jobs[job].steps) {
+    assert.equal(step.if === scopeCondition, scopedSteps.has(step.name), `${job}/${step.name}`);
+  }
+});
+for (const [job, name] of protocolSteps.filter(([, name]) => scopedSteps.has(name))) {
+  for (const condition of [undefined, true, "steps.scope.outputs.protocol == 'true'", "steps.scope.outputs.protocol != 'true'", 'false']) {
+    test(`${job}/${name} rejects the condition ${condition}`, () => {
+      const workflow = source();
+      workflow.jobs[job].steps.find(step => step.name === name).if = condition;
+      assert.ok(protocolWorkflowIssues(workflow).includes(`${job} required execution block differs: ${name}`));
+    });
+  }
+}
+for (const job of ['checks', 'rust']) for (const condition of [scopeCondition, "steps.scope.outputs.protocol == 'true'", "always() && steps['scope'].outputs.protocol"]) {
+  test(`${job} rejects ${condition} on a step that is not listed`, () => {
+    const workflow = source(), names = protocolSteps.map(([, name]) => name);
+    const step = workflow.jobs[job].steps.find(step => step.run && !names.includes(step.name));
+    step.if = condition;
+    assert.deepEqual(protocolWorkflowIssues(workflow), [`${job} step may not depend on the scope: ${step.name}`]);
+  });
+}
+for (const job of ['checks', 'rust']) {
+  test(`${job} takes the scope from its one step`, () => {
+    for (const mutate of [
+      steps => { delete steps.find(step => step.id === 'scope').id; },
+      steps => { steps.find(step => step.id === 'scope').id = 'other'; },
+      steps => { steps.unshift({ id: 'scope', run: 'echo protocol=false >> "$GITHUB_OUTPUT"' }); },
+      steps => { steps.find(step => step.id === 'scope').env.PR_BASE_SHA = '${{ github.sha }}'; },
+      steps => { steps.find(step => step.id === 'scope').if = scopeCondition; },
+    ]) {
+      const workflow = source();
+      mutate(workflow.jobs[job].steps);
+      assert.ok(protocolWorkflowIssues(workflow).length, mutate.toString());
+    }
   });
 }
 for (const job of ['checks', 'rust']) for (const field of ['if', 'continue-on-error', 'needs']) test(`${job} may not declare ${field}`, () => {
@@ -60,7 +100,8 @@ for (const mutate of [
   workflow => { workflow.jobs.gate = { if: false, steps: [{ run: ':' }] }; workflow.jobs.rust.needs = ['gate']; },
   workflow => { workflow.on.pull_request['paths-ignore'] = ['engine/**']; },
   workflow => { workflow.on.push.paths = ['docs/**']; },
-  workflow => { workflow.on.push.branches = ['other']; },
+  workflow => { workflow.on.push.branches = ['impluvium/main']; },
+  workflow => { delete workflow.on.schedule; },
   workflow => { workflow.on.push.tags = ['other*']; },
   workflow => { delete workflow.on.pull_request; },
 ]) test(`workflow execution boundary rejects ${mutate.toString()}`, () => {

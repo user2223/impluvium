@@ -373,6 +373,24 @@ Container reports require completed hash execution, all 46 BLAKE3 checks and
 complete execution-bound coverage. The coverage package command uses this same
 container entry because its source-only counterpart cannot complete BLAKE3.
 
+## Which runs are complete
+
+A merge into `impluvium/main` is always a fast-forward. The run of a pull request
+checks out the commit that the branch has afterwards, so the branch gets no run of
+its own, and the publication check uses the run of the pull request.
+
+The protocol checks take most of the time of a run, and most pull requests cannot
+change their result. `protocol-scope.mjs` compares the files with the base of the
+pull request and prints `protocol=false` when none of them is an input: the engine,
+Cargo manifests and lock files, toolchains, package files, workflows, and everything
+in `tools/ci` except its self-tests and a short list of files that only the server
+uses. A new file in `tools/ci` is an input until it is added to that list.
+
+Every doubt means a complete run. Release tags, the weekly run and a run by hand are
+always complete. A base that cannot be read fails the step. The workflow checker
+allows exactly one condition, on exactly the listed steps, and it lets them run
+unless the decision was `false`.
+
 ## Protocol evidence and tools
 
 `protocol-tools.mjs --root DIR --work DIR --kind codegen|windows` prepares
@@ -971,8 +989,8 @@ nightly Clippy, selected with `--package`) and `tools/ci/test-baseline.json`
 or from the previous head of a push. Only a base revision whose `ci.yml` does
 not mention a baseline file yet may lack it (the change that introduces the
 file); otherwise the job fails. A pull request or branch push without a base
-revision also fails; only a new branch, a tag push and a manual run check the
-current baselines alone. To measure counts, run the job's steps in its
+revision also fails; only a new branch, a tag, the weekly run and a manual run
+check the current baselines alone. To measure counts, run the job's steps in its
 container image: the tools print the observed count of every selected package,
 also when the check fails.
 

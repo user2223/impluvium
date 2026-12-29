@@ -1,15 +1,19 @@
 # impluvium CI – builds and checks only. This workflow gets no secrets: publication, privacy checks and releases
 # happen outside of CI. Runs only on the dedicated runner (label impluvium-linux, no Docker socket in jobs).
-# Pull requests against impluvium/main run the same jobs; the publication check uses the push run on impluvium/main.
+# A merge is always a fast-forward, so the commit on impluvium/main is the one that the run of its pull request has
+# tested, and the publication check uses that run. The branch needs no run of its own.
+# A pull request leaves the protocol checks out when it changes nothing they depend on (tools/ci/protocol-scope.mjs).
+# Release tags, the weekly run and a run by hand are complete.
 name: impluvium-ci
 
 on:
   push:
-    branches: ["impluvium/main"]
     # Release tags are plain SemVer: v0.1.0, v0.1.0-rc.1.
     tags: ["v*"]
   pull_request:
     branches: ["impluvium/main"]
+  schedule:
+    - cron: "17 1 * * 6"
   workflow_dispatch:
     # The probe tag must match the product version.
     inputs:
@@ -19,8 +23,7 @@ on:
         default: ""
 
 # Cancel superseded runs of the same pull request. Every other run gets its own group (keyed by event and commit),
-# so a push run on the main branch is never cancelled or replaced, also not by a manual run of the same commit;
-# publication needs each push run to finish.
+# so the run of a release tag is never cancelled or replaced, also not by a manual run of the same commit.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
   cancel-in-progress: true
@@ -67,7 +70,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           # Feature gates may only shrink compared with the base revision.
-          # A missing base fails the run; only a new branch, a tag push and a manual run have none.
+          # A missing base fails the run; only a new branch, a tag, the weekly run and a manual run have none.
           mkdir -p "$RUNNER_TEMP/base"
           case "$EVENT_NAME:$GITHUB_REF" in
             pull_request:*) base="$PR_BASE_SHA" ;;
@@ -173,7 +176,17 @@ jobs:
             --filter "{./engine/protocol/ts}..." \
             --filter "{./engine/protocol/conformance/reference}..." \
             --filter "{./engine/protocol/conformance/interop}..." --fail-if-no-match
+      - name: Scope of the protocol checks
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          node tools/ci/protocol-scope.mjs --root . --event "$EVENT_NAME" --ref "$GITHUB_REF" --current-sha "$GITHUB_SHA" \
+            --pr-base "$PR_BASE_SHA" --before "$PUSH_BEFORE" >> "$GITHUB_OUTPUT"
       - name: Verified local protocol generators
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           node tools/ci/protocol-tools.mjs --root . --work /work --kind codegen
           echo "$GITHUB_WORKSPACE/engine/protocol/ts/node_modules/.bin" >> "$GITHUB_PATH"
@@ -183,9 +196,11 @@ jobs:
           done
           cargo fetch --locked
       - name: Protocol schema lint
+        if: steps.scope.outputs.protocol != 'false'
         working-directory: engine/protocol
         run: buf lint
       - name: Protocol comparison base (actual event commit)
+        if: steps.scope.outputs.protocol != 'false'
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -194,18 +209,22 @@ jobs:
           node tools/ci/protocol-base.mjs --root . --event "$EVENT_NAME" --ref "$GITHUB_REF" \
             --current-sha "$GITHUB_SHA" --pr-base "$PR_BASE_SHA" --before "$PUSH_BEFORE" --out /work/comparison
       - name: Protocol breaking comparison (report before wire freeze)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           node tools/ci/check-protocol-breaking.mjs --mode report --current "$GITHUB_WORKSPACE/engine/protocol" \
             --base /work/comparison/base/engine/protocol --source /work/comparison/source.json --out /work/results/breaking-base
       - name: Protocol breaking mechanism (field deletion must be detected)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           node tools/ci/check-protocol-breaking.mjs --mode selftest --current "$GITHUB_WORKSPACE/engine/protocol" \
             --out /work/results/breaking-selftest
       - name: Protocol drift (compare unchanged checked-in outputs)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt "$RUNNER_TEMP/protocol-drift-source.json"
           cargo run --locked --offline -p impluvium-protocol-xtask -- check-drift
       - name: Protocol codegen counterexamples (scratch copies only)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           cargo test --locked --offline -p impluvium-protocol-xtask --test codegen > /work/results/codegen-tests.txt 2>&1
           cargo metadata --locked --offline --format-version=1 > /work/results/codegen-metadata.json
@@ -216,22 +235,26 @@ jobs:
           node tools/ci/count-tests.mjs --baseline tools/ci/protocol-tests-xtask-codegen.json "${previous[@]}" \
             --metadata /work/results/codegen-metadata.json --input /work/results/codegen-tests.txt
       - name: Protocol TypeScript package (strict types, build and exports)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           pnpm -C engine/protocol/ts run typecheck
           pnpm -C engine/protocol/ts run build
           pnpm -C engine/protocol/ts run test
       - name: Protocol binary and ProtoJSON interop
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           pnpm -C engine/protocol/conformance/interop run typecheck
           pnpm -C engine/protocol/conformance/interop run build
           pnpm -C engine/protocol/conformance/interop run test
       - name: Reference types and imports
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           mkdir -p /work/results/reference /work/scratch/reference
           node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/reference/source.json
           pnpm -C engine/protocol/conformance/reference run typecheck -- --source-sha "$GITHUB_SHA"
           pnpm -C engine/protocol/conformance/reference run imports -- --source-sha "$GITHUB_SHA" --out /work/results/reference/imports
       - name: Reference conformance
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           pnpm -C engine/protocol/conformance/reference run corpus -- --source-sha "$GITHUB_SHA" --out /work/results/reference/corpus
           pnpm -C engine/protocol/conformance/reference run coverage -- --source-sha "$GITHUB_SHA" --out /work/results/reference/coverage
@@ -240,10 +263,12 @@ jobs:
           pnpm -C engine/protocol/conformance/reference run vectors -- --source-sha "$GITHUB_SHA" --out /work/results/reference/vectors
           pnpm -C engine/protocol/conformance/reference run limits -- --source-sha "$GITHUB_SHA" --out /work/results/reference/limits
       - name: Reference counterexamples
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           pnpm -C engine/protocol/conformance/reference run counterexamples -- --source-sha "$GITHUB_SHA" --out /work/results/reference/counterexamples
       - name: Licence boundary (Rust and installed TypeScript graph)
         run: |
+          mkdir -p /work/results
           cargo metadata --locked --all-features --format-version=1 > "$RUNNER_TEMP/metadata.json"
           test -f engine/protocol/ts/package.json
           test -f engine/protocol/conformance/reference/package.json
@@ -600,7 +625,7 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           # As in the rust job: the TypeScript error count may only fall compared with the revision this run
-          # builds on. A missing base fails the run; only a new branch, a tag push and a manual run have none.
+          # builds on. A missing base fails the run; only a new branch, a tag, the weekly run and a manual run have none.
           mkdir -p "$RUNNER_TEMP/base"
           case "$EVENT_NAME:$GITHUB_REF" in
             pull_request:*) base="$PR_BASE_SHA" ;;
@@ -681,7 +706,7 @@ jobs:
         run: |
           # The ratchets compare the baselines with those of the revision this run builds on: the target
           # branch of a pull request, the previous head for a branch push. Counts may only fall, test counts
-          # only rise. A missing base fails the run; only a new branch, a tag push and a manual run have none.
+          # only rise. A missing base fails the run; only a new branch, a tag, the weekly run and a manual run have none.
           mkdir -p "$RUNNER_TEMP/base"
           node tools/ci/protocol-base.mjs --root . --event "$EVENT_NAME" --ref "$GITHUB_REF" --current-sha "$GITHUB_SHA" --pr-base "$PR_BASE_SHA" --before "$PUSH_BEFORE" --out "$RUNNER_TEMP/base/comparison"
           case "$EVENT_NAME:$GITHUB_REF" in
@@ -767,7 +792,17 @@ jobs:
           node tools/ci/protocol-tools.mjs --root . --work /work --kind windows
           rustup target add x86_64-pc-windows-gnullvm
           cargo fetch --locked
+      - name: Scope of the protocol checks
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          node tools/ci/protocol-scope.mjs --root . --event "$EVENT_NAME" --ref "$GITHUB_REF" --current-sha "$GITHUB_SHA" \
+            --pr-base "$PR_BASE_SHA" --before "$PUSH_BEFORE" >> "$GITHUB_OUTPUT"
       - name: Hash and chunk benchmark tool (tests and Clippy)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           mkdir -p /work/results
           cargo test --locked --offline -p impluvium-hashchunk-bench --no-fail-fast > /work/results/hashchunk-tests.txt 2>&1
@@ -785,6 +820,7 @@ jobs:
             --metadata "$RUNNER_TEMP/metadata.json" --input /work/results/hashchunk-clippy.jsonl \
             --package impluvium-hashchunk-bench --package impluvium-protocol
       - name: Corpus loader, result data and tree digest tests
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           mkdir -p /work/results
           python3 --version
@@ -795,6 +831,7 @@ jobs:
           python3 -B engine/protocol/benchmarks/hashchunk/corpus/compare_tree_digest.py \
             --tool target/debug/chunkbench > /work/results/hashchunk-digest-comparison.txt 2>&1
       - name: Fuzz targets (tests, Clippy, start run and reader self-tests)
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           mkdir -p /work/results
           cargo test --locked --offline -p impluvium-protocol-fuzz --no-fail-fast > /work/results/fuzz-tests.txt 2>&1
@@ -844,6 +881,7 @@ jobs:
       - name: Attest product source independently from Git objects
         run: node tools/ci/export-protocol-source.mjs --repository . --commit "$GITHUB_SHA" --receipt /work/results/source.json
       - name: Protocol package-feature evidence, contracts and separate ratchets
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           node tools/ci/protocol-matrix.mjs --root . --contract tools/ci/protocol-graph.json --source-sha "$GITHUB_SHA" --source-receipt /work/results/source.json --windows-tools /work/llvm-mingw --out /work/results/profiles --previous-baselines "$RUNNER_TEMP/base" --previous-comparison "$RUNNER_TEMP/base/comparison/source.json" --previous-source-receipt "$RUNNER_TEMP/base/source.json"
           CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER=/work/llvm-mingw/bin/x86_64-w64-mingw32-clang \
@@ -854,6 +892,7 @@ jobs:
           cargo build --locked --offline --target x86_64-pc-windows-gnullvm --target-dir /work/engine-windows \
             -p impluvium-engine -p impluvium-builder -p impluvium-platform -p impluvium-launch -p impluvium-client
       - name: HTTP contracts behind pinned reverse proxies
+        if: steps.scope.outputs.protocol != 'false'
         run: |
           mkdir -p /work/results/http/client /work/results/http/server
           bash engine/protocol/conformance/http/prepare-proxies.sh /work/http-proxies > /work/results/http/build.log 2>&1
@@ -865,6 +904,7 @@ jobs:
           cat /work/results/http/server/tests.txt
           grep -q 'test result: ok. 1 passed' /work/results/http/server/tests.txt
       - name: Full protocol feature counterexamples (offline, package-preserving locks)
+        if: steps.scope.outputs.protocol != 'false'
         run: node tools/ci/protocol-negative.mjs --mode check --repository . --commit "$GITHUB_SHA" --contract tools/ci/protocol-graph.json --out /work/results/negative
       - name: Complete workspace legacy-path report
         run: |

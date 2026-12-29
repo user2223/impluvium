@@ -98,7 +98,7 @@ function compare(cwd, image, out, name) {
 
 function sourceRecord(file) {
   const source = json(file);
-  if (source.version !== 1 || !['pull_request', 'push', 'workflow_dispatch'].includes(source.event) ||
+  if (source.version !== 1 || !['pull_request', 'push', 'schedule', 'workflow_dispatch'].includes(source.event) ||
       !SHA.test(source.currentSha ?? '') || !source.base || !['available', 'unavailable'].includes(source.base.status)) {
     throw new InputError('source record needs version, event, currentSha and base.status');
   }
