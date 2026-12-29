@@ -190,9 +190,13 @@ mod tests {
         // Axum already serves HEAD through the GET registration of the object and leaves out the body.
         let object = "/api/v1/object/{id}".to_owned();
         let head = ("HEAD".to_owned(), object.clone(), "GET".to_owned(), object);
+        // What removed a picture now names a game that cannot exist: an id is never a word.
+        let delete = "DELETE".to_owned();
+        let image = "/api/v1/admin/game/image".to_owned();
+        let game = "/api/v1/admin/game/{id}".to_owned();
         assert_eq!(
             actual_overlaps,
-            BTreeSet::from([head]),
+            BTreeSet::from([head, (delete.clone(), image, delete, game)]),
             "unexplained overlap of a classified and a registered route"
         );
         for (method, path) in &inventory {
@@ -318,20 +322,20 @@ mod tests {
             }
         }
         assert_eq!(inventory.len(), 182);
-        assert_eq!(registered.len(), 141);
+        assert_eq!(registered.len(), 139);
         assert_eq!(
             registered
                 .iter()
                 .filter(|(_, path)| path == "/api/v1" || path.starts_with("/api/v1/"))
                 .count(),
-            136
+            134
         );
-        assert_eq!(inventory.intersection(&registered).count(), 121);
-        assert_eq!(classified.len(), 61);
+        assert_eq!(inventory.intersection(&registered).count(), 119);
+        assert_eq!(classified.len(), 63);
         for (category, count) in [
             (Category::WebSocket, 4),
             (Category::DesktopConnect, 34),
-            (Category::Removed, 22),
+            (Category::Removed, 24),
             (Category::RouterHead, 1),
         ] {
             assert_eq!(
@@ -385,13 +389,11 @@ mod tests {
                 ("POST", "/api/v1/admin/depot"),
                 ("POST", "/api/v1/admin/depot/upload"),
                 ("POST", "/api/v1/admin/game/image"),
-                ("DELETE", "/api/v1/admin/game/image"),
                 ("GET", "/api/v1/admin/game/{id}"),
                 ("PATCH", "/api/v1/admin/game/{id}"),
                 ("DELETE", "/api/v1/admin/game/{id}"),
                 ("PATCH", "/api/v1/admin/game/{id}/age-ratings"),
                 ("POST", "/api/v1/admin/game/{id}/archive"),
-                ("POST", "/api/v1/admin/game/{id}/metadata"),
                 ("PATCH", "/api/v1/admin/game/{id}/tags"),
                 ("GET", "/api/v1/admin/game/{id}/versions"),
                 ("PATCH", "/api/v1/admin/game/{id}/versions"),
@@ -699,7 +701,6 @@ mod tests {
         let routes = document["routes"].as_array().unwrap();
         for path in [
             "/api/v1/admin/game/image",
-            "/api/v1/admin/game/{id}/metadata",
             "/api/v1/admin/company/{id}/banner",
             "/api/v1/admin/company/{id}/icon",
         ] {

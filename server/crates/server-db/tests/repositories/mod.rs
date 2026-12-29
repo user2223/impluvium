@@ -23,6 +23,7 @@ mod accounts;
 mod archive;
 mod cleanup;
 mod collections;
+mod edit;
 mod instance;
 mod invitations;
 mod jobs;

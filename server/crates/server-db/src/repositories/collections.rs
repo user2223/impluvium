@@ -15,7 +15,7 @@ use server_domain::ports::library::GameFilter;
 use server_domain::record_id::{CollectionId, GameId};
 use sqlx::PgConnection;
 
-use super::catalog::{cards, sorted};
+use super::catalog::sorted;
 use super::{failure, games, stored};
 use crate::pool::Database;
 
@@ -148,21 +148,11 @@ impl Collections for Database {
                 ..GameFilter::default()
             };
             let (sort, direction) = sorted(query.order);
-            let found = games::list(
-                &mut snapshot,
-                viewer.scope(),
-                &filter,
-                sort,
-                direction,
-                query.window,
-                async {},
-            )
-            .await?;
+            let (scope, window) = (viewer.scope(), query.window);
+            let cards =
+                games::cards(&mut snapshot, scope, &filter, sort, direction, window).await?;
             snapshot.commit().await.map_err(failure)?;
-            Ok(Some(ListedGames {
-                name,
-                cards: cards(found),
-            }))
+            Ok(Some(ListedGames { name, cards }))
         })
     }
 

@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The list of games that people see, and the games that the store puts first.
+//! The games that people see: in lists, on their own page, and those that administrators recommend.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::object::ObjectReference;
-use crate::time::Timestamp;
+use crate::time::{Day, Timestamp};
 
 /// The order of a list of games.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -17,6 +17,8 @@ pub enum GameOrder {
     Name,
     /// The game that was added last comes first.
     Newest,
+    /// The game that was released last comes first. Games without that day are at the end.
+    Released,
 }
 
 /// Which part of a list of games to show. All values are strings.
@@ -54,7 +56,7 @@ impl GameListQuery {
     }
 }
 
-/// What the server knows about a game that somebody may see.
+/// A game in a list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GameCard {
@@ -64,6 +66,32 @@ pub struct GameCard {
     pub name: String,
     /// When it was added.
     pub added: Timestamp,
+    /// The picture for the lists, always present and nullable.
+    pub cover: Option<ObjectReference>,
+}
+
+/// What the page of a game shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct GameDetails {
+    /// The game id.
+    pub id: String,
+    /// The name of the game.
+    pub name: String,
+    /// When it was added.
+    pub added: Timestamp,
+    /// One line about the game, possibly empty.
+    pub short_description: String,
+    /// Markdown, possibly empty.
+    pub description: String,
+    /// The day on which it was released, always present and nullable.
+    pub released: Option<Day>,
+    /// The picture for the lists, always present and nullable.
+    pub cover: Option<ObjectReference>,
+    /// The picture behind the name, always present and nullable.
+    pub banner: Option<ObjectReference>,
+    /// The other pictures in their order.
+    pub images: Vec<ObjectReference>,
 }
 
 /// One part of a list of games.
@@ -76,36 +104,6 @@ pub struct GameList {
     pub count: u32,
 }
 
-/// The smaller developer/publisher projection used in featured cards.
+/// The games that administrators recommend, the last one added first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct FeaturedCompany {
-    /// The company id.
-    pub id: String,
-    /// The name.
-    pub m_name: String,
-}
-
-/// The selected fields of a featured game.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct FeaturedGame {
-    /// The game id.
-    pub id: String,
-    /// The name.
-    pub m_name: String,
-    /// The short description.
-    pub m_short_description: String,
-    /// The cover object reference.
-    pub m_cover_object_id: ObjectReference,
-    /// The banner object reference.
-    pub m_banner_object_id: ObjectReference,
-    /// The developers.
-    pub developers: Vec<FeaturedCompany>,
-    /// The publishers.
-    pub publishers: Vec<FeaturedCompany>,
-}
-
-/// The featured handler returns a bare array, ordered by import date descending.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-pub struct FeaturedGames(pub Vec<FeaturedGame>);
+pub struct FeaturedGames(pub Vec<GameCard>);

@@ -4,8 +4,7 @@
 use serde_json::{Value, json};
 
 use super::catalog::{
-    CatalogGame, CatalogParams, CatalogTags, CompanyResponse, GameAgeRating, GameVersionSize,
-    TagResponse,
+    CatalogGame, CatalogParams, CatalogTags, CompanyResponse, GameAgeRating, TagResponse,
 };
 use super::collection::{
     CollectionCreate, CollectionCreated, CollectionGameId, CollectionGames, CollectionOverview,
@@ -13,7 +12,7 @@ use super::collection::{
 };
 use super::object::{BinaryUpload, ObjectDownload, ObjectParams, ObjectReference};
 use super::screenshot::{Screenshot, ScreenshotList, ScreenshotParams};
-use super::store::{FeaturedGames, GameList, GameListQuery};
+use super::store::{FeaturedGames, GameDetails, GameList, GameListQuery};
 use super::tests::round_trip;
 use crate::TS;
 
@@ -70,32 +69,22 @@ fn a_list_of_games_keeps_absence_and_paging_rules() {
 }
 
 #[test]
-fn store_and_featured_answers_have_distinct_projections() {
-    let card = json!({ "id": "game", "name": "Game", "added": DATE });
-    let _: GameList = round_trip(json!({ "results": [card], "count": 1 }));
-    let _: CatalogGame = round_trip(game());
-    let _: FeaturedGames = round_trip(json!([{
-        "id": "game", "mName": "Game", "mShortDescription": "Short",
-        "mCoverObjectId": "cover", "mBannerObjectId": "banner",
-        "developers": [{ "id": "company", "mName": "Company" }], "publishers": [],
-    }]));
+fn games_in_lists_and_on_their_page_name_what_they_lack() {
+    let card = json!({ "id": "game", "name": "Game", "added": DATE, "cover": null });
+    let mut covered = card.clone();
+    covered["cover"] = json!("cover");
+    let _: GameList = round_trip(json!({ "results": [card, covered], "count": 2 }));
+    let _: FeaturedGames = round_trip(json!([covered]));
     let _: FeaturedGames = round_trip(json!([]));
+    let mut details = json!({ "id": "game", "name": "Game", "added": DATE,
+        "shortDescription": "", "description": "", "released": null, "cover": null,
+        "banner": null, "images": [] });
+    let _: GameDetails = round_trip(details.clone());
+    details["released"] = json!("2004-11-16");
+    details["images"] = json!(["second", "first"]);
+    let _: GameDetails = round_trip(details);
+    let _: CatalogGame = round_trip(game());
     let _: CatalogTags = round_trip(json!([{ "id": "tag", "name": "Tag" }]));
-}
-
-#[test]
-fn version_sizes_keep_every_digit() {
-    let size: GameVersionSize = round_trip(json!({
-        "versionId": "version", "installSize": "18446744073709551615",
-        "downloadSize": "9007199254740993",
-    }));
-    assert_eq!(size.install_size.get(), u64::MAX);
-    assert!(
-        serde_json::from_value::<GameVersionSize>(json!({
-            "versionId": "version", "installSize": 42, "downloadSize": "0",
-        }))
-        .is_err()
-    );
 }
 
 #[test]
@@ -119,7 +108,7 @@ fn collections_say_what_is_in_them() {
         "library": { "games": 3, "hasGame": true },
         "collections": [{ "id": "collection", "name": "To play", "games": 0, "hasGame": false }],
     }));
-    let card = json!({ "id": "game", "name": "Game", "added": DATE });
+    let card = json!({ "id": "game", "name": "Game", "added": DATE, "cover": null });
     let _: CollectionGames =
         round_trip(json!({ "name": "To play", "results": [card.clone()], "count": 1 }));
     let library: CollectionGames =

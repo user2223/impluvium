@@ -17,7 +17,6 @@ export const logoTarget = { key: "POST /api/v1/admin/settings/logo" } satisfies 
 registryMultipart(gameTarget.key, { files, ...gameTarget.fields });
 registryMultipart(iconTarget.key, { files });
 registryMultipart(bannerTarget.key, { files });
-registryMultipart("POST /api/v1/admin/game/{id}/metadata", { files, name: "Sample", description: "" });
 
 declare const undecidedKey: typeof gameTarget.key | typeof iconTarget.key;
 // @ts-expect-error Icon fields alone are incomplete when the key could select a game upload.
@@ -31,8 +30,8 @@ registryMultipart(...pairedArguments);
 registryMultipart("POST /api/v1/admin/game/image", { files });
 // @ts-expect-error A misspelled multipart field must fail before FormData construction.
 registryMultipart("POST /api/v1/admin/game/image", { files, gameId: "sample" });
-// @ts-expect-error Multipart metadata text is not a number.
-registryMultipart("POST /api/v1/admin/game/{id}/metadata", { files, name: 1 });
+// @ts-expect-error Multipart text is not a number.
+registryMultipart("POST /api/v1/admin/game/image", { files, id: 1 });
 // @ts-expect-error Multipart routes alone can construct multipart bodies.
 registryMultipart("GET /api/v1", { files });
 // @ts-expect-error A logo is the whole body, not a part of a form.

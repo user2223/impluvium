@@ -2,16 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire, stripTypeScriptTypes } from 'node:module';
+import { createRequire } from 'node:module';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadServerSource } from '../../web-spa/test/server-fixture.mjs';
 import { registryMultipart } from '../../../server/shared/api/multipart.ts';
-import * as versionSize from '../../../server/server/internal/admin-catalog/version-size.ts';
 import { callbackResponseType, createProgram, formatDiagnostics } from '../compiler.mjs';
 import { comparisonTypes, responseComparator } from '../nitro-comparison.mjs';
 import { loadRegistryWrapper } from './wrapper.mjs';
@@ -106,14 +104,6 @@ async function emptyResponse(answer, response) {
   assert.equal(await response.text(), '');
 }
 
-async function metadataEditorMethod(name, bindings) {
-  const source = await readFile(join(root, 'server/components/GameEditor/Metadata.vue'), 'utf8');
-  const definition = source.match(new RegExp(`^async function ${name}\\([^]*?^\\}`, 'm'))?.[0];
-  assert.ok(definition, name);
-  return new Function(...Object.keys(bindings),
-    `${stripTypeScriptTypes(definition)}\nreturn ${name};`)(...Object.values(bindings));
-}
-
 test('upload image returns the updated game on 200 and discards the staged upload on 204', async () => {
   let result = { ...game, mImageLibraryObjectIds: [...images.mImageLibraryObjectIds, 'new-image'] };
   const events = [];
@@ -136,84 +126,6 @@ test('upload image returns the updated game on 200 and discards the staged uploa
   });
 });
 
-test('delete image returns its projection on 200 and a bodyless 204 without an updated game', async () => {
-  const updated = { ...images, mBannerObjectId: 'cover', mImageLibraryObjectIds: ['cover'] };
-  let exists = true;
-  await serve([['delete', '/api/v1/admin/game/image', 'game/image/index.delete']], {
-    '~/server/internal/objects': { deleteAsSystem: async (id) => assert.equal(id, 'banner') },
-    '~/server/internal/db/database': { game: {
-      findUnique: async () => structuredClone(images),
-      updateManyAndReturn: async ({ data }) => {
-        assert.deepEqual(data, updated);
-        return exists ? [updated] : [];
-      },
-    } },
-  }, async (fetch, responses) => {
-    const key = 'DELETE /api/v1/admin/game/image';
-    const options = { body: { gameId: game.id, imageId: 'banner' } };
-    const removed = await fetch(key, options);
-    assert.equal(removed.status, 200);
-    assert.deepEqual(removed.body, updated);
-    exists = false;
-    const editorGame = { value: { id: game.id, ...structuredClone(images) } };
-    const notices = [];
-    let empty;
-    const deleteImage = await metadataEditorMethod('deleteImage', {
-      $registryFetch: async (...args) => (empty = await fetch(...args)),
-      createModal: (kind, notice) => notices.push([kind, notice]),
-      ModalType: { Notification: 'notification' },
-      t: (message) => message,
-      failureText: (_, fallback) => fallback,
-      game: editorGame,
-    });
-    await deleteImage('banner');
-    await emptyResponse(empty, responses.at(-1));
-    assert.deepEqual(notices, [['notification', {
-      title: 'errors.game.deleteImage.title',
-      description: 'errors.game.deleteImage.description',
-      buttonText: 'common.close',
-    }]]);
-    assert.deepEqual(editorGame.value, { id: game.id, ...images });
-  });
-});
-
-test('editor metadata uses the named icon file and preserves multipart text through the handler', async () => {
-  const events = [];
-  await serve([['post', '/api/v1/admin/game/:id/metadata', 'game/[id]/metadata.post']], {
-    '~/server/internal/db/database': { game: {
-      updateManyAndReturn: async ({ where, data }) => {
-        assert.equal(where.id, game.id);
-        assert.deepEqual(data, { mName: 'Edited', mShortDescription: '', mIconObjectId: 'new-image' });
-        return [{ ...game, ...data }];
-      },
-    } },
-    '~/server/internal/utils/handlefileupload': await uploads(events),
-  }, async (fetch) => {
-    const icon = new File(['icon bytes'], 'icon.png', { type: 'image/png' });
-    const coreMetadataUpdate = await metadataEditorMethod('coreMetadataUpdate', {
-      $registryFetch: async (key, options) => {
-        assert.equal(key, 'POST /api/v1/admin/game/{id}/metadata');
-        const { body } = options;
-        assert.deepEqual(Array.from(body.keys()).sort(), ['description', 'icon', 'name']);
-        const part = body.get('icon');
-        assert.ok(part instanceof File);
-        assert.equal(part.name, icon.name);
-        assert.equal(await part.text(), 'icon bytes');
-        const response = await fetch(key, options);
-        assert.equal(response.status, 200);
-        return response;
-      },
-      registryMultipart,
-      coreMetadataIconFileUpload: { value: { item: () => icon } },
-      coreMetadataName: { value: 'Edited' },
-      coreMetadataDescription: { value: '' },
-      game: { value: { id: game.id } },
-    });
-    assert.deepEqual(await coreMetadataUpdate(), { ...gameWire, mName: 'Edited', mIconObjectId: 'new-image' });
-    assert.deepEqual(events, [['file', 'icon bytes'], ['pull']]);
-  });
-});
-
 for (const [method, url, path, key, body] of [
   ['delete', '/api/v1/admin/company/:id', 'company/[id]/index.delete', 'DELETE /api/v1/admin/company/{id}'],
   ['delete', '/api/v1/admin/company/:id/game', 'company/[id]/game.delete', 'DELETE /api/v1/admin/company/{id}/game', { id: game.id }],
@@ -230,86 +142,6 @@ for (const [method, url, path, key, body] of [
   }, async (fetch, responses) => {
     const options = { params: { id: game.id }, ...(body ? { body } : {}) };
     await emptyResponse(await fetch(key, options), responses[0]);
-  });
-});
-
-test('admin game detail carries exact bytes, nullable client sizes and optional unimported versions', async () => {
-  const deepManifest = '{"size":17,"chunks":{},"extra":' +
-    '['.repeat(20_000) + '0' + ']'.repeat(20_000) + '}';
-  const cases = [
-    {
-      versionId: 'base',
-      dropletManifest: '{"size":18446744073709551615,"chunks":{"chunk":{"files":[{"filename":"game","length":9007199254740993}]}}}',
-      diskSize: '18446744073709551615',
-      clientSize: { versionId: 'base', installSize: '9007199254740993', downloadSize: '9007199254740993' },
-    },
-    { versionId: 'broken', dropletManifest: '{', diskSize: null, clientSize: null },
-    { versionId: 'deep', dropletManifest: deepManifest, diskSize: null, clientSize: null },
-    { versionId: 'no-chunks', dropletManifest: '{"size":17}', diskSize: '17', clientSize: null },
-    {
-      versionId: 'no-size',
-      dropletManifest: '{"chunks":{"chunk":{"files":[{"filename":"game","length":7}]}}}',
-      diskSize: null,
-      clientSize: { versionId: 'no-size', installSize: '7', downloadSize: '7' },
-    },
-  ];
-  const versions = cases.map(({ versionId, dropletManifest }, versionIndex) => ({
-    gameId: game.id, versionId, displayName: versionId, versionPath: null,
-    delta: false, versionIndex, onlySetup: false, fileList: ['game'], negativeFileList: [],
-    created, launches: [], setups: [],
-    dropletManifest,
-  }));
-  let available;
-  let plannerAvailable = true;
-  const prisma = {
-    game: { findUnique: async () => ({ ...game, versions, tags: [], ageRatings: [] }) },
-    gameVersion: {
-      findUnique: async ({ where }) => plannerAvailable
-        ? versions.find(({ versionId }) => versionId === where.versionId)
-        : null,
-      findMany: async ({ where }) => {
-        if (!plannerAvailable) return [];
-        const ids = where.versionId?.in;
-        return ids
-          ? versions.filter(({ versionId }) => ids.includes(versionId))
-          : versions.toSorted((a, b) => b.versionIndex - a.versionIndex || a.versionId.localeCompare(b.versionId));
-      },
-    },
-    $transaction: async (callback) => callback(prisma),
-  };
-  const manifestUtils = await loadServerSource('server/server/internal/library/manifest/utils.ts', {});
-  const manifestVersions = await loadServerSource('server/server/internal/library/manifest/versions.ts', {
-    'node:crypto': await import('node:crypto'),
-  });
-  const planner = await loadServerSource('server/server/internal/library/manifest/index.ts', {
-    '../../cache': { createCache: () => ({ has: async () => false, get: async () => null, set: async () => {} }) },
-    '../../db/database': prisma,
-    './utils': manifestUtils,
-    './versions': manifestVersions,
-  }, globals);
-  await serve([['get', '/api/v1/admin/game/:id', 'game/[id]/index.get']], {
-    '~/server/internal/admin-catalog/version-size': versionSize,
-    '~/server/internal/db/database': prisma,
-    '~/server/internal/library/manifest': planner,
-    '~/server/internal/library': { fetchUnimportedGameVersions: async () => available },
-  }, async (fetch) => {
-    const key = 'GET /api/v1/admin/game/{id}';
-    const options = { params: { id: game.id } };
-    const { body: first } = await fetch(key, options);
-    assert.equal(Object.hasOwn(first, 'unimportedVersions'), false);
-    assert.deepEqual(first.game, {
-      ...gameWire, tags: [], ageRatings: [],
-      versions: versions.map(({ dropletManifest: _manifest, ...fields }, index) => ({
-        ...fields, created: created.toISOString(),
-        diskSize: cases[index].diskSize, clientSize: cases[index].clientSize,
-      })),
-    });
-    plannerAvailable = false;
-    available = [];
-    const { body: second } = await fetch(key, options);
-    assert.deepEqual(second.unimportedVersions, []);
-    assert.equal(second.game.versions[0].clientSize, null);
-    assert.equal(second.game.versions[0].diskSize, '18446744073709551615');
   });
 });
 
@@ -333,7 +165,6 @@ test('mass import filters absent and empty version lists before answering', asyn
 
 test('catalog Nitro projections match the registry DTOs in both directions', () => {
   const paths = [
-    ['GET /api/v1/admin/game/{id}', 'game/[id]/index.get'],
     ['GET /api/v1/admin/import/massversion', 'import/massversion/index.get'],
   ];
   const probe = join(root, 'server/server/admin-catalog-contract-probe.ts');

@@ -196,9 +196,94 @@ impl<'de> Deserialize<'de> for Timestamp {
     }
 }
 
+/// A calendar day without a time and a time zone, on the wire `YYYY-MM-DD`.
+///
+/// Reading accepts exactly this form with a day that exists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, TS)]
+#[ts(type = "string")]
+pub struct Day(i64);
+
+impl Day {
+    /// The day in UTC of a number of milliseconds since the epoch, if it is in range.
+    pub fn from_unix_millis(millis: i64) -> Option<Self> {
+        let time = Timestamp::from_unix_millis(millis)?;
+        Some(Self(time.0.div_euclid(MILLIS_PER_DAY)))
+    }
+
+    /// The milliseconds since the Unix epoch at which the day begins in UTC.
+    pub const fn unix_millis(self) -> i64 {
+        self.0 * MILLIS_PER_DAY
+    }
+}
+
+impl fmt::Display for Day {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (year, month, day) = civil_from_days(self.0);
+        write!(f, "{year:04}-{month:02}-{day:02}")
+    }
+}
+
+impl FromStr for Day {
+    type Err = TimestampError;
+
+    fn from_str(text: &str) -> Result<Self, TimestampError> {
+        let time: Timestamp = format!("{text}T00:00:00.000Z").parse()?;
+        Ok(Self(time.0.div_euclid(MILLIS_PER_DAY)))
+    }
+}
+
+impl Serialize for Day {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Day {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse()
+            .map_err(|_| de::Error::custom("not a day of the form YYYY-MM-DD"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_day_has_no_time_and_begins_in_utc() {
+        for (text, millis) in [
+            ("1970-01-01", 0),
+            ("1969-12-31", -MILLIS_PER_DAY),
+            ("2004-11-16", 1_100_563_200_000),
+            ("0000-01-01", MIN_UNIX_MILLIS),
+            ("9999-12-31", MAX_UNIX_MILLIS + 1 - MILLIS_PER_DAY),
+        ] {
+            let day: Day = text.parse().unwrap();
+            assert_eq!(day.unix_millis(), millis, "{text}");
+            for within in [millis, millis + MILLIS_PER_DAY - 1] {
+                assert_eq!(Day::from_unix_millis(within), Some(day), "{text}");
+            }
+            let json = serde_json::to_string(&day).unwrap();
+            assert_eq!(json, format!("\"{text}\""));
+            assert_eq!(serde_json::from_str::<Day>(&json).unwrap(), day);
+        }
+        for text in [
+            "",
+            "2004-11-31",
+            "2003-02-29",
+            "2004-13-01",
+            "2004-1-1",
+            "04-11-16",
+            "12004-11-16",
+            "2004-11-16T00:00:00.000Z",
+            " 2004-11-16",
+            "16.11.2004",
+        ] {
+            assert!(text.parse::<Day>().is_err(), "{text}");
+        }
+        assert_eq!(Day::from_unix_millis(MAX_UNIX_MILLIS + 1), None);
+    }
 
     fn at(millis: i64) -> String {
         Timestamp::from_unix_millis(millis).unwrap().to_string()

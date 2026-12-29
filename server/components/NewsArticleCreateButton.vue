@@ -1,4 +1,3 @@
-<!-- eslint-disable vue/no-v-html -->
 <template>
   <div class="w-full">
     <!-- Create article button - only show for admin users -->
@@ -61,57 +60,12 @@
             class="block text-sm font-medium text-zinc-400"
             >{{ $t("news.article.content") }}</label
           >
-          <div class="mt-1 flex flex-col gap-4">
-            <!-- Markdown shortcuts -->
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="shortcut in markdownShortcuts"
-                :key="shortcut.label"
-                type="button"
-                class="px-2 py-1 text-sm rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition-colors"
-                @click="applyMarkdown(shortcut)"
-              >
-                {{ shortcut.label }}
-              </button>
-            </div>
-
-            <div
-              class="grid grid-rows-2 sm:grid-cols-2 sm:grid-rows-1 gap-4 h-[400px]"
-            >
-              <!-- Editor -->
-              <div class="flex flex-col">
-                <span class="text-sm text-zinc-500 mb-2">{{
-                  $t("news.article.editor")
-                }}</span>
-                <textarea
-                  id="content"
-                  ref="contentEditor"
-                  v-model="newArticle.content"
-                  class="flex-1 rounded-md bg-zinc-900 border-zinc-700 text-zinc-100 shadow-sm focus:border-primary-500 focus:ring-primary-500 font-mono resize-none"
-                  required
-                  @keydown="handleContentKeydown"
-                />
-              </div>
-
-              <!-- Preview -->
-              <div class="flex flex-col">
-                <span class="text-sm text-zinc-500 mb-2">{{
-                  $t("news.article.preview")
-                }}</span>
-                <div
-                  class="flex-1 p-4 rounded-md bg-zinc-900 border border-zinc-700 overflow-y-auto"
-                >
-                  <div
-                    class="prose prose-invert prose-sm h-full overflow-y-auto"
-                    v-html="markdownPreview"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-          <p class="mt-2 text-sm text-zinc-500">
-            {{ $t("news.article.editorGuide") }}
-          </p>
+          <MarkdownEditor
+            id="content"
+            v-model="newArticle.content"
+            required
+            class="mt-1"
+          />
           <p v-if="showsOwnPicture" role="alert" class="text-sm text-red-500">
             {{ $t("news.article.ownPicture") }}
           </p>
@@ -227,7 +181,6 @@ import {
   XCircleIcon,
   XMarkIcon,
 } from "@heroicons/vue/24/solid";
-import { micromark } from "micromark";
 import { sessionContext } from "~/composables/session-context";
 import { failureText } from "~/shared/api/error";
 import { isTooLarge } from "~/shared/api/upload";
@@ -265,100 +218,11 @@ const isValidArticle = computed(
     !showsOwnPicture.value,
 );
 
-const markdownPreview = computed(() => {
-  // By default micromark leaves out HTML and links that run a script.
-  return micromark(newArticle.value.content);
-});
-
 const file = ref<FileList | undefined>();
 const currentFile = computed(() => file.value?.item(0));
 const { t } = useI18n();
 
 const error = ref<string | undefined>();
-
-const contentEditor = ref<HTMLTextAreaElement>();
-
-const markdownShortcuts = [
-  {
-    label: t("editor.bold"),
-    prefix: "**",
-    suffix: "**",
-    placeholder: t("editor.boldPlaceholder"),
-  },
-  {
-    label: t("editor.italic"),
-    prefix: "_",
-    suffix: "_",
-    placeholder: t("editor.italicPlaceholder"),
-  },
-  {
-    label: t("editor.link"),
-    prefix: "[",
-    suffix: "](url)",
-    placeholder: t("editor.linkPlaceholder"),
-  },
-  {
-    label: t("editor.code"),
-    prefix: "`",
-    suffix: "`",
-    placeholder: t("editor.codePlaceholder"),
-  },
-  {
-    label: t("editor.listItem"),
-    prefix: "- ",
-    suffix: "",
-    placeholder: t("editor.listItemPlaceholder"),
-  },
-  {
-    label: t("editor.heading"),
-    prefix: "## ",
-    suffix: "",
-    placeholder: t("editor.headingPlaceholder"),
-  },
-];
-
-function handleContentKeydown(e: KeyboardEvent) {
-  if (e.key === "Enter") {
-    e.preventDefault();
-
-    const textarea = contentEditor.value;
-    if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const text = textarea.value;
-    const lineStart = text.lastIndexOf("\n", start - 1) + 1;
-    const currentLine = text.slice(lineStart, start);
-
-    // Check if the current line starts with a list marker
-    const listMatch = currentLine.match(/^(\s*)([-*+]|\d+\.)\s/);
-    let insertion = "\n";
-
-    if (listMatch) {
-      // If the line is empty except for the list marker, end the list
-      if (currentLine.trim() === listMatch[0].trim()) {
-        const removeLength = currentLine.length;
-        newArticle.value.content =
-          text.slice(0, lineStart) + text.slice(lineStart + removeLength);
-
-        // Move cursor to new position after removing the list marker
-        nextTick(() => {
-          textarea.selectionStart = textarea.selectionEnd = lineStart;
-        });
-        return;
-      }
-      // Otherwise, continue the list
-      insertion = "\n" + listMatch[1] + listMatch[2] + " ";
-    }
-
-    newArticle.value.content =
-      text.slice(0, start) + insertion + text.slice(start);
-
-    nextTick(() => {
-      textarea.selectionStart = textarea.selectionEnd =
-        start + insertion.length;
-    });
-  }
-}
 
 function addTag() {
   const tag = newTagInput.value.trim();
@@ -372,34 +236,6 @@ function removeTag(tagToRemove: string) {
   newArticle.value.tags = newArticle.value.tags.filter(
     (tag) => tag !== tagToRemove,
   );
-}
-
-function applyMarkdown(shortcut: (typeof markdownShortcuts)[0]) {
-  const textarea = contentEditor.value;
-  if (!textarea) return;
-
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const text = textarea.value;
-
-  const selectedText = text.substring(start, end);
-  const replacement = selectedText || shortcut.placeholder;
-
-  const newText =
-    text.substring(0, start) +
-    shortcut.prefix +
-    replacement +
-    shortcut.suffix +
-    text.substring(end);
-
-  newArticle.value.content = newText;
-
-  nextTick(() => {
-    textarea.focus();
-    const newStart = start + shortcut.prefix.length;
-    const newEnd = newStart + replacement.length;
-    textarea.setSelectionRange(newStart, newEnd);
-  });
 }
 
 async function createArticle() {
@@ -452,35 +288,3 @@ async function createArticle() {
   }
 }
 </script>
-
-<style scoped>
-.prose {
-  max-width: none;
-}
-
-.prose a {
-  color: #60a5fa;
-  text-decoration: none;
-}
-
-.prose a:hover {
-  text-decoration: underline;
-}
-
-.prose img {
-  border-radius: 0.5rem;
-}
-
-.prose code {
-  background: #27272a;
-  padding: 0.2em 0.4em;
-  border-radius: 0.25rem;
-  font-size: 0.875em;
-}
-
-.prose pre {
-  background: #18181b;
-  padding: 1em;
-  border-radius: 0.5rem;
-}
-</style>

@@ -1,171 +1,204 @@
 <template>
-  <div
-    class="lg:pl-20 fixed inset-x-0 bottom-0 top-16 lg:top-14 flex flex-col overflow-auto bg-zinc-900"
-  >
-    <div
-      class="bg-zinc-950 w-full flex flex-row items-center gap-2 justify-between px-2 pt-6 lg:pt-0"
-    >
-      <!--start-->
-      <div>
-        <Listbox v-model="currentMode" as="div" class="sm:hidden mb-2">
-          <div class="relative mt-2">
-            <ListboxButton
-              class="min-w-[10vw] w-full cursor-default inline-flex items-center gap-x-2 rounded-md bg-zinc-900 py-1.5 pr-2 pl-3 text-left text-zinc-200 outline-1 -outline-offset-1 outline-zinc-700 focus:outline-2 focus:-outline-offset-2 focus:outline-blue-600 sm:text-sm/6"
-            >
-              <span class="col-start-1 row-start-1 truncate">{{
-                currentMode
-              }}</span>
-
-              <PencilIcon class="ml-auto size-5" />
-
-              <ChevronUpDownIcon
-                class="text-gray-500 size-5"
-                aria-hidden="true"
-              />
-            </ListboxButton>
-
-            <transition
-              leave-active-class="transition ease-in duration-100"
-              leave-from-class="opacity-100"
-              leave-to-class="opacity-0"
-            >
-              <ListboxOptions
-                class="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-zinc-900 py-1 text-base shadow-lg ring-1 ring-white/5 focus:outline-hidden sm:text-sm"
-              >
-                <ListboxOption
-                  v-for="[value] in Object.entries(components)"
-                  v-slot="{ active, selected }"
-                  :key="value"
-                  as="template"
-                  :value="value"
-                >
-                  <li
-                    :class="[
-                      active
-                        ? 'bg-blue-600 text-white outline-hidden'
-                        : 'text-zinc-100',
-                      'relative cursor-default py-2 pr-9 pl-3 select-none',
-                    ]"
-                  >
-                    <span
-                      :class="[
-                        selected ? 'font-semibold' : 'font-normal',
-                        'block truncate',
-                      ]"
-                      >{{ value }}</span
-                    >
-
-                    <span
-                      v-if="selected"
-                      class="text-white absolute inset-y-0 right-0 flex items-center pr-4"
-                    >
-                      <PencilIcon class="size-5" aria-hidden="true" />
-                    </span>
-                  </li>
-                </ListboxOption>
-              </ListboxOptions>
-            </transition>
+  <div class="max-w-4xl">
+    <div class="gap-4 sm:flex sm:items-start sm:justify-between">
+      <div class="min-w-0">
+        <h1 class="text-xl font-semibold text-zinc-100 break-words">
+          {{ game.name }}
+        </h1>
+        <dl class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-400">
+          <div class="flex min-w-0 gap-x-2">
+            <dt>{{ $t("library.admin.overview.source") }}</dt>
+            <dd class="text-zinc-300 break-words">{{ game.sourceName }}</dd>
           </div>
-        </Listbox>
-
-        <div class="hidden sm:inline-flex pt-4 gap-x-2">
-          <div
-            v-for="[value, { icon }] in Object.entries(components)"
-            :key="value"
-          >
-            <button
-              :class="[
-                'inline-flex items-center gap-x-1 py-2 px-3 rounded-t-md font-semibold text-sm',
-                value == currentMode
-                  ? 'bg-zinc-900 text-zinc-100'
-                  : 'bg-transparent text-zinc-500',
-              ]"
-              @click="() => (currentMode = value as GameEditorMode)"
-            >
-              <component :is="icon" class="size-4" />
-              {{ value }}
-            </button>
+          <div class="flex min-w-0 gap-x-2">
+            <dt>{{ $t("library.admin.sources.folder") }}</dt>
+            <dd class="font-mono text-zinc-300 break-all">{{ game.folder }}</dd>
           </div>
-        </div>
+        </dl>
       </div>
-      <div>
-        <!-- open in store button -->
-        <NuxtLink
-          :href="`/store/${game.id}`"
-          type="button"
-          class="whitespace-nowrap inline-flex w-fit items-center gap-x-2 rounded-md bg-zinc-800 px-3 py-1 text-sm font-semibold font-display text-white shadow-sm hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
-        >
-          {{ $t("library.admin.openStore") }}
-          <ArrowTopRightOnSquareIcon
-            class="-mr-0.5 h-7 w-7 p-1"
-            aria-hidden="true"
-          />
-        </NuxtLink>
-      </div>
+      <NuxtLink
+        :to="`/store/${game.id}`"
+        class="mt-4 inline-block shrink-0 rounded-md bg-zinc-800 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-zinc-700 sm:mt-0"
+      >
+        {{ $t("library.admin.openStore") }}
+      </NuxtLink>
     </div>
-    <component
-      :is="components[currentMode].editor"
-      v-model="game"
-      :unimported-versions="unimportedVersions"
-    />
+
+    <!-- What is on its way can no longer be changed. -->
+    <form class="mt-8 space-y-6" :inert="saving" @submit.prevent="() => save()">
+      <div>
+        <label
+          for="game-name"
+          class="block text-sm font-medium leading-6 text-zinc-100"
+        >
+          {{ $t("common.name") }}
+        </label>
+        <input
+          id="game-name"
+          v-model="draft.name"
+          type="text"
+          autocomplete="off"
+          required
+          maxlength="200"
+          class="mt-2 block w-full rounded-md border-0 bg-zinc-800 px-3 py-1.5 text-zinc-100 shadow-sm ring-1 ring-inset ring-zinc-700 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
+        />
+      </div>
+      <div>
+        <label
+          for="game-line"
+          class="block text-sm font-medium leading-6 text-zinc-100"
+        >
+          {{ $t("library.admin.edit.line") }}
+        </label>
+        <p id="game-line-help" class="text-xs leading-5 text-zinc-400">
+          {{ $t("library.admin.edit.lineHelp") }}
+        </p>
+        <input
+          id="game-line"
+          v-model="draft.shortDescription"
+          type="text"
+          autocomplete="off"
+          maxlength="300"
+          aria-describedby="game-line-help"
+          class="mt-2 block w-full rounded-md border-0 bg-zinc-800 px-3 py-1.5 text-zinc-100 shadow-sm ring-1 ring-inset ring-zinc-700 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
+        />
+      </div>
+      <div class="flex flex-wrap items-end gap-x-10 gap-y-6">
+        <label class="text-sm font-medium leading-6 text-zinc-100">
+          {{ $t("library.admin.edit.released") }}
+          <input
+            v-model="draft.released"
+            type="date"
+            max="9999-12-31"
+            class="mt-2 block rounded-md border-0 bg-zinc-800 px-3 py-1.5 text-zinc-100 shadow-sm scheme-dark ring-1 ring-inset ring-zinc-700 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6"
+          />
+        </label>
+        <label
+          class="flex items-center gap-x-2 pb-1.5 text-sm font-medium leading-6 text-zinc-100"
+        >
+          <input
+            v-model="draft.featured"
+            type="checkbox"
+            class="size-4 rounded border-zinc-700 bg-zinc-800 text-blue-600 focus:ring-blue-600"
+          />
+          {{ $t("library.admin.edit.featured") }}
+        </label>
+      </div>
+      <div>
+        <label
+          for="game-text"
+          class="block text-sm font-medium leading-6 text-zinc-100"
+        >
+          {{ $t("library.admin.edit.text") }}
+        </label>
+        <MarkdownEditor
+          id="game-text"
+          v-model="draft.description"
+          :maxlength="100000"
+          class="mt-2"
+        />
+      </div>
+
+      <p v-if="problem" role="alert" class="text-sm text-red-500">
+        {{ problem }}
+      </p>
+      <LoadingButton
+        type="submit"
+        class="inline-flex w-full shadow-sm sm:w-auto"
+        :loading="saving"
+        :disabled="!changed"
+      >
+        {{ changed ? $t("common.save") : $t("common.saved") }}
+      </LoadingButton>
+    </form>
   </div>
 </template>
 
 <script setup lang="ts">
-import {
-  Listbox,
-  ListboxButton,
-  ListboxOption,
-  ListboxOptions,
-} from "@headlessui/vue";
-import { ChevronUpDownIcon } from "@heroicons/vue/16/solid";
-import { GameEditorMetadata, GameEditorVersion } from "#components";
-import {
-  ArrowTopRightOnSquareIcon,
-  DocumentIcon,
-  PencilIcon,
-  ServerStackIcon,
-} from "@heroicons/vue/24/outline";
-import type { Component } from "vue";
-
-const route = useRoute();
-const gameId = route.params.id.toString();
-const {
-  body: { game: rawGame, unimportedVersions },
-} = await $registryFetch("GET /api/v1/admin/game/{id}", {
-  params: { id: gameId },
-});
-const game = ref(rawGame);
+import { failureText, readFailure } from "~/shared/api/error";
+import type { AdminGame } from "~/shared/api/shapes/AdminGame";
+import type { AdminGamePatch } from "~/shared/api/shapes/AdminGamePatch";
+import { throwAccountLoadError } from "~/utils/account-load-error";
 
 definePageMeta({
   layout: "admin",
 });
 
-enum GameEditorMode {
-  Metadata = "Metadata",
-  Versions = "Versions",
-}
+const route = useRoute();
+const { t } = useI18n();
+const params = { id: route.params.id.toString() };
 
-const components: {
-  [key in GameEditorMode]: { editor: Component; icon: Component };
-} = {
-  [GameEditorMode.Metadata]: { editor: GameEditorMetadata, icon: DocumentIcon },
-  [GameEditorMode.Versions]: {
-    editor: GameEditorVersion,
-    icon: ServerStackIcon,
-  },
-};
-
-const currentMode = ref<GameEditorMode>(GameEditorMode.Metadata);
+const { body } = await $registryFetch("GET /api/v1/admin/game/{id}", {
+  params,
+}).catch(throwAccountLoadError);
+const game = shallowRef(body);
 
 useHead({
-  // To do a title with the game name in it, we need some sort of watch
-  title: `${currentMode.value} - ${game.value.mName}`,
+  title: () => game.value.name,
 });
 
-watch(currentMode, (v) => {
-  useHead({
-    title: `${v} - ${game.value.mName}`,
-  });
+/** What the form shows of a game. An empty day is none. */
+const entered = (game: AdminGame) => ({
+  name: game.name,
+  shortDescription: game.shortDescription,
+  description: game.description,
+  released: game.released ?? "",
+  featured: game.featured,
+});
+const draft = ref(entered(game.value));
+
+/** Only what is different, so that others can change the rest meanwhile. */
+const changes = computed(() => {
+  const before = entered(game.value);
+  const now = draft.value;
+  return {
+    ...(now.name !== before.name && { name: now.name }),
+    ...(now.shortDescription !== before.shortDescription && {
+      shortDescription: now.shortDescription,
+    }),
+    ...(now.description !== before.description && {
+      description: now.description,
+    }),
+    ...(now.released !== before.released && { released: now.released || null }),
+    ...(now.featured !== before.featured && { featured: now.featured }),
+  } satisfies AdminGamePatch;
+});
+const changed = computed(() => Object.keys(changes.value).length > 0);
+
+const saving = ref(false);
+const problem = ref<string>();
+
+function explained(failure: unknown) {
+  const reading = readFailure(failure);
+  const field =
+    reading?.kind === "api" ? reading.error.fields?.at(0) : undefined;
+  if (field?.code === "own_picture") {
+    return t("library.admin.edit.ownPicture");
+  }
+  if (field?.field === "name") return t("library.admin.folders.nameInvalid");
+  return failureText(failure, t("errors.unknown"));
+}
+
+async function save() {
+  if (saving.value || !changed.value) return;
+  saving.value = true;
+  problem.value = undefined;
+  try {
+    const answer = await $registryFetch("PATCH /api/v1/admin/game/{id}", {
+      params,
+      body: changes.value,
+    });
+    game.value = answer.body;
+    draft.value = entered(answer.body);
+  } catch (failure) {
+    problem.value = explained(failure);
+  } finally {
+    saving.value = false;
+  }
+}
+
+useUnsavedWork({
+  isUnsaved: () => changed.value,
+  question: t("library.admin.edit.leave"),
 });
 </script>

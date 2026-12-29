@@ -3,7 +3,8 @@
 
 import { $registryFetch } from "../../../../server/composables/request";
 import type {
-  GameCard,
+  FeaturedGames,
+  GameDetails,
   GameListQuery,
 } from "../../../../server/shared/api/shapes";
 
@@ -21,8 +22,15 @@ export async function storePage() {
 
 export async function gamePage(id: string) {
   const { body } = await $registryFetch("GET /api/v1/games/{id}", { params: { id } });
-  const { name, added } = body satisfies GameCard;
-  return `${name} ${new Date(added).getFullYear()}`;
+  const { name, added, released } = body satisfies GameDetails;
+  // @ts-expect-error a game may have no day of release
+  released.length;
+  return `${name} ${new Date(released ?? added).getFullYear()}`;
+}
+
+export async function recommended() {
+  const { body } = await $registryFetch("GET /api/v1/store/featured");
+  return (body satisfies FeaturedGames).map(({ name, cover }) => [name, cover ?? ""]);
 }
 
 export async function collections(name: string, gameId: string) {

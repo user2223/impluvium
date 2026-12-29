@@ -11,11 +11,12 @@ use std::sync::Arc;
 
 use server_api_types::ErrorCode;
 use server_api_types::contracts::catalog::{CompanyResponse, TagResponse};
-use server_api_types::contracts::store::GameCard;
-use server_domain::ports::catalog::Catalog;
+use server_api_types::contracts::store::GameDetails;
+use server_domain::ports::catalog::{CardDetails, Catalog};
 use server_domain::record_id::GameId;
 
-use super::store::{card, viewer};
+use super::admin_auth::time;
+use super::store::{day, reference, viewer};
 use super::{account_right, limits};
 use crate::error::HttpError;
 use crate::registry::typed::{
@@ -31,7 +32,7 @@ crate::endpoint! {
         body: Nothing,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<GameCard>,
+        reply: JsonReply<GameDetails>,
         method: Method::Get,
         path: "/api/v1/games/{id}",
         policy: account_right("store:read"),
@@ -42,18 +43,32 @@ crate::endpoint! {
     }
 }
 
+fn details(game: CardDetails) -> GameDetails {
+    GameDetails {
+        id: game.card.id.to_string(),
+        name: game.card.name,
+        added: time(game.card.added_at),
+        short_description: game.short_description,
+        description: game.description,
+        released: game.released_at.and_then(day),
+        cover: game.card.cover.map(reference),
+        banner: game.banner.map(reference),
+        images: game.images.into_iter().map(reference).collect(),
+    }
+}
+
 async fn game(
     context: Context<GetGamesId>,
     id: String,
     (): (),
     (): (),
-) -> Result<JsonReply<GameCard>, HttpError> {
+) -> Result<JsonReply<GameDetails>, HttpError> {
     let viewer = viewer(context.principal.principal())?;
     let missing = || HttpError::new(ErrorCode::NotFound);
     let id = GameId::parse(&id).ok_or_else(missing)?;
-    let found = context.state.card(viewer, id).await;
+    let found = context.state.details(viewer, id).await;
     let found = found.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
-    found.map(card).map(JsonReply).ok_or_else(missing)
+    found.map(details).map(JsonReply).ok_or_else(missing)
 }
 
 crate::endpoint! {

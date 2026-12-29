@@ -1,0 +1,89 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT g.name, (extract(epoch FROM g.created_at) * 1000000)::bigint AS \"added_at!\",\n            g.cover_object_id::text AS \"cover?\", g.short_description, g.description,\n            (extract(epoch FROM g.released_at) * 1000000)::bigint AS \"released_at?\",\n            g.banner_object_id::text AS \"banner?\",\n            ARRAY (SELECT i.object_id::text FROM game_images i\n                WHERE i.game_id = g.id AND i.role = 'carousel' ORDER BY i.position) AS \"images!\"\n        FROM games g JOIN library_sources s ON s.id = g.library_source_id\n        WHERE g.id = $3::text::uuid AND ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))\n                AND ($2::text IS NULL OR NOT EXISTS (\n                        SELECT 1 FROM user_group_memberships m\n                            JOIN banned_age_ratings b ON b.group_id = m.group_id\n                        WHERE m.user_id = $2::text::uuid\n                    )\n                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM game_age_ratings r\n                                JOIN banned_age_ratings b\n                                    ON b.organization = r.organization AND b.rating = r.rating\n                                JOIN user_group_memberships m ON m.group_id = b.group_id\n                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid\n                        )))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "added_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "cover?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "short_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "short_description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "games",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "released_at?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "banner?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "images!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c975283837a824d378729fd9c65c5dcfdd491693ee998de4d402e4d6f33727f0"
+}

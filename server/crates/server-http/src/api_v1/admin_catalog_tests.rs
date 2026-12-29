@@ -18,14 +18,14 @@ type ExpectedAdmin = (
     bool,
 );
 
-const ADMIN_ROUTES: [ExpectedAdmin; 32] = [
+const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
     (
         "GET",
         "/api/v1/admin/game/{id}",
         "game:read",
         None,
         "none",
-        Some("AdminGameResponse"),
+        Some("AdminGame"),
         "json",
         true,
     ),
@@ -35,7 +35,7 @@ const ADMIN_ROUTES: [ExpectedAdmin; 32] = [
         "game:update",
         Some("AdminGamePatch"),
         "json",
-        Some("CatalogGame"),
+        Some("AdminGame"),
         "json",
         true,
     ),
@@ -56,16 +56,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 32] = [
         Some("AdminAgeRatingsPatch"),
         "json",
         Some("AdminAgeRatings"),
-        "json",
-        true,
-    ),
-    (
-        "POST",
-        "/api/v1/admin/game/{id}/metadata",
-        "game:update",
-        Some("AdminGameMetadataForm"),
-        "multipart",
-        Some("CatalogGame"),
         "json",
         true,
     ),
@@ -116,16 +106,6 @@ const ADMIN_ROUTES: [ExpectedAdmin; 32] = [
         Some("AdminGameImageForm"),
         "multipart",
         Some("CatalogGame"),
-        "json-or-empty",
-        true,
-    ),
-    (
-        "DELETE",
-        "/api/v1/admin/game/image",
-        "game:image:delete",
-        Some("AdminGameImageDelete"),
-        "json",
-        Some("AdminGameImages"),
         "json-or-empty",
         true,
     ),
@@ -592,6 +572,6 @@ fn scoped_system_tokens_respect_account_and_invitation_rights() {
             Some(bearer("tok-game-read"))
         )
         .status,
-        StatusCode::NOT_IMPLEMENTED
+        StatusCode::SERVICE_UNAVAILABLE
     );
 }

@@ -454,10 +454,18 @@ async fn every_way_shows_an_account_the_same_games() {
                     id: game.id,
                     name: game.name.clone(),
                     added_at: game.added * 1_000_000,
+                    cover: None,
                 };
-                let single = test.db.card(viewer, game.id).await.expect("read a card");
-                assert_eq!(single, visible.then_some(card), "{viewer:?} {}", game.name);
-                let details = test.db.game(game.id, scope).await.expect("read the game");
+                let page = test.db.details(viewer, game.id).await;
+                let page = page.expect("read the page").map(|page| {
+                    assert_eq!(page.description, game.description);
+                    assert_eq!(page.released_at, game.released.map(|day| day * 1_000_000));
+                    assert_eq!(page.images.len() as i64, game.carousel);
+                    page.card
+                });
+                assert_eq!(page, visible.then_some(card), "{viewer:?} {}", game.name);
+                let details = test.db.game(game.id, scope).await;
+                let details = details.expect("read the game");
                 assert_eq!(details.is_some(), visible, "{viewer:?} {}", game.name);
                 if !game.archived && !model.bans.is_empty() && role == Role::User {
                     *(if visible { &mut allowed } else { &mut banned }) += 1;
@@ -474,6 +482,11 @@ async fn every_way_shows_an_account_the_same_games() {
                     GameSort::Added,
                     SortDirection::Descending,
                 ),
+                (
+                    CardOrder::Released,
+                    GameSort::Released,
+                    SortDirection::Descending,
+                ),
             ] {
                 let query = CardQuery {
                     name: None,
@@ -485,6 +498,16 @@ async fn every_way_shows_an_account_the_same_games() {
                 assert_eq!(ids, model.list(scope, &games, sort, direction));
                 assert_eq!(cards.total, ids.len() as u64);
             }
+            let featured = GameFilter {
+                only_featured: true,
+                ..games
+            };
+            let newest = (GameSort::Added, SortDirection::Descending);
+            let mut wanted = model.list(scope, &featured, newest.0, newest.1);
+            wanted.truncate(12);
+            let cards = test.db.featured(viewer).await.expect("list the best");
+            let ids: Vec<_> = cards.iter().map(|card| card.id).collect();
+            assert_eq!(ids, wanted, "{viewer:?}");
         }
     }
     assert!(banned > 0 && allowed > 0, "{banned} {allowed}");

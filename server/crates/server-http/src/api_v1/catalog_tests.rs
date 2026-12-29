@@ -62,7 +62,7 @@ const CATALOG_ROUTES: [CatalogExpected; 21] = [
         "none",
         None,
         None,
-        Some("GameCard"),
+        Some("GameDetails"),
         true,
     ),
     (

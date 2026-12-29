@@ -91,12 +91,10 @@
     "deleteConfirm": "Êtes vous sûr de vouloir supprimer \"{0}\" ?",
     "divider": "{'|'}",
     "edit": "Éditer",
-    "insert": "Insérer",
     "labelValueColon": "{label} : {value}",
     "name": "Nom",
     "noData": "Pas de donnée",
     "noResults": "Pas de résultat",
-    "noSelected": "Pas d'élément sélectionné.",
     "remove": "Retirer",
     "save": "Sauvegarder",
     "saved": "Sauvegardé",
@@ -113,6 +111,7 @@
     "boldPlaceholder": "Caractères gras",
     "code": "Code",
     "codePlaceholder": "code",
+    "guide": "Utilisez les raccourcis ci-dessus ou écrivez en Markdown directement. Supporte **gras**, *italique*, [lines](adresse), et plus.",
     "heading": "En-tête",
     "headingPlaceholder": "en-tête",
     "italic": "Italique",
@@ -120,7 +119,9 @@
     "link": "Lien",
     "linkPlaceholder": "texte du lien",
     "listItem": "Élement de liste",
-    "listItemPlaceholder": "élément de liste"
+    "listItemPlaceholder": "élément de liste",
+    "preview": "Aperçu",
+    "text": "Éditeur"
   },
   "errors": {
     "auth": {
@@ -139,32 +140,6 @@
       "subtitle": "Ce message n'est visible qu'aux administrateurs.",
       "title": "Accès via une EXTERNAL_URL différente. Veuillez consulter la documentation."
     },
-    "game": {
-      "banner": {
-        "description": "impluvium a échoué a mettre à jour l'image de la bannière : {0}",
-        "title": "Échec de la mise à jour de l'image de la bannière"
-      },
-      "carousel": {
-        "description": "impluvium a échoué a mettre a jour le carrousel à images : {0}",
-        "title": "Échec de la mise à jour du carrousel à images"
-      },
-      "cover": {
-        "description": "impluvium a échoué à mettre à jour l'image de couverture : {0}",
-        "title": "Échec de la mise à jour de l'image de couverture"
-      },
-      "deleteImage": {
-        "description": "impluvium a échoué à supprimer l'image : {0}",
-        "title": "Échec de la suppression de l'image"
-      },
-      "description": {
-        "description": "impluvium a échoué à mettre à jour la description du jeu : {0}",
-        "title": "Échec de la mise à jour de la description du jeu"
-      },
-      "metadata": {
-        "description": "impluvium a échoué à mettre à jour les données méta : {0}",
-        "title": "Échec de la mise à jour des données méta"
-      }
-    },
     "invalidBody": "Corps de requête non valide : {0}",
     "news": {
       "article": {
@@ -181,21 +156,7 @@
     "revokeClientFull": "Échec de la revocation du client {0}",
     "signIn": "Se connecter {arrow}",
     "support": "Assistance Discord",
-    "unknown": "Une erreur inconnue est survenue",
-    "upload": {
-      "description": "impluvium n'a pas pu uploader le fichier : {0}",
-      "title": "Échec de l'upload du fichier"
-    },
-    "version": {
-      "delete": {
-        "desc": "impluvium a rencontré une erreur pendant la suppression de la version : {error}",
-        "title": "Une erreur est survenue pendant la supression de la version"
-      },
-      "order": {
-        "desc": "impluvium a rencontré une erreur pendant la mise a jour de la version : {error}",
-        "title": "Une erreur est survenue pendant la mise a jour de l'ordre des versions"
-      }
-    }
+    "unknown": "Une erreur inconnue est survenue"
   },
   "footer": {
     "about": "À propos",
@@ -250,59 +211,15 @@
     "addGames": "Tous les jeux",
     "addToLib": "Ajouter à la bibliothèque",
     "admin": {
-      "game": {
-        "addAgeRating": "Ajouter une classification",
-        "addCarouselNoImages": "Pas d'image a ajouter.",
-        "addDescriptionNoImages": "Pas d'image à ajouter.",
-        "addImageCarousel": "Ajouter à partir d'une bibliothèque d'images",
-        "ageRatingLabel": "{organization} : {rating}",
-        "ageRatings": "Classifications d'âge",
-        "ageRatingsEmpty": "Aucune classification d'âge définie",
-        "currentBanner": "bannière",
-        "currentCover": "couverture",
-        "deleteImage": "Supprimer l'image",
-        "editGameDescription": "Description du jeu",
-        "editGameName": "Nom du jeu",
-        "editReleaseDate": "Date de sortie",
-        "imageCarousel": "Carrousel d'images",
-        "imageCarouselDescription": "Personnaliser quelles images et dans quel ordre elles sont affichées sur la page du Store.",
-        "imageCarouselEmpty": "Aucune image n'a encore été ajoutée au carousel.",
-        "imageLibrary": "Bibliothèque d'images",
-        "imageLibraryDescription": "Veuillez noter que toutes les images uploadées sont accessible a tous les utilisateurs via des outils de développement des navigateurs.",
-        "removeAgeRating": "Supprimer",
-        "removeImageCarousel": "Retirer l'image",
-        "setBanner": "Définir comme bannière",
-        "setCover": "Définir comme couverture"
-      },
       "gameLibrary": "Bibliothèque de jeux",
       "import": {
-        "import": "Importer",
-        "selectDir": "Merci de choisir un dossier…",
-        "selectPlatform": "Merci de sélectionner une plateforme…",
         "version": {
           "advancedOptions": "Options avancées",
-          "import": "Importer une version",
-          "installDir": "(install_dir)/",
-          "launchCmd": "Lancer l'exécutable/commande",
-          "launchDesc": "Exécutable pour lancer le jeu",
-          "launchPlaceholder": "jeu.exe --args",
-          "loadingVersion": "Chargement des métadonnées de la version…",
           "noAdv": "Pas d'option avancée pour cette configuration.",
-          "noLaunches": "Aucune configuration de lancement ajoutée.",
-          "noSetups": "Aucune configuration d'installation ajoutée.",
-          "noVersions": "Pas de version à importer",
-          "platform": "Version de la plateforme",
-          "setupCmd": "Exécutable/commande d'installation",
-          "setupDesc": "Exécuté une fois lorsque le jeu a été installé",
-          "setupMode": "Mode de configuration",
-          "setupModeDesc": "Lorsqu'elle est activée, cette version n'a pas de commande de lancement, et exécute simplement l'exécutable sur l'ordinateur de l'utilisateur. Utile pour les jeux qui distribue uniquement des fichiers d'installation et non les fichiers portables.",
           "setupPlaceholder": "setup.exe",
           "umuLauncherId": "UMU Launcher ID",
           "umuOverride": "Remplacer l'ID de jeu du lanceur UMU",
-          "umuOverrideDesc": "Par défaut, impluvium utilise un non-ID pour lancer les jeux avec UMU Launcher. Pour récupérer les bons patchs pour certains jeux, vous pourriez avoir besoin de changer ce champ manuellement.",
-          "updateMode": "Mode de mise à jour",
-          "updateModeDesc": "Lorsqu'ils sont activés, ces fichiers seront installés par-dessus (remplaçant) la version précédente. Si plusieurs \"modes de mise à jour\" sont enchaînés, ils sont appliqués dans l'ordre.",
-          "version": "Sélectionner la version à importer"
+          "umuOverrideDesc": "Par défaut, impluvium utilise un non-ID pour lancer les jeux avec UMU Launcher. Pour récupérer les bons patchs pour certains jeux, vous pourriez avoir besoin de changer ce champ manuellement."
         }
       },
       "metadata": {
@@ -361,8 +278,6 @@
           "title": "Tags"
         }
       },
-      "offline": "impluvium n'a pas pu accéder à ce jeu.",
-      "offlineTitle": "Jeu hors-ligne",
       "openEditor": "Ouvrir dans l'éditeur {arrow}",
       "openStore": "Ouvrir dans le Store",
       "shortDesc": "Description Courte",
@@ -393,10 +308,7 @@
       "add": "Ajouter",
       "content": "Contenu (Markdown)",
       "create": "Créer un Nouvel Article",
-      "editor": "Éditeur",
-      "editorGuide": "Utilisez les raccourcis ci-dessus ou écrivez en Markdown directement. Supporte **gras**, *italique*, [lines](adresse), et plus.",
       "new": "Nouvel article",
-      "preview": "Aperçu",
       "shortDesc": "Description courte",
       "submit": "Soumettre",
       "tagPlaceholder": "Ajouter un tag…",

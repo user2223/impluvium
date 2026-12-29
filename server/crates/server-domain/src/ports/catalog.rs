@@ -7,7 +7,7 @@ use super::library::{Archived, GameScope, ListWindow};
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
 use crate::principal::{Principal, Role};
-use crate::record_id::{GameId, UserId};
+use crate::record_id::{GameId, ObjectId, UserId};
 
 /// The account that looks. Everything that shows games to people asks for one,
 /// so no way can forget what is hidden from them.
@@ -55,6 +55,9 @@ pub enum CardOrder {
     Name,
     /// The game that was added last comes first.
     Newest,
+    /// The game that was released last comes first. Games without that day are
+    /// at the end.
+    Released,
 }
 
 /// Which part of a list of games to show.
@@ -71,6 +74,20 @@ pub struct Card {
     pub id: GameId,
     pub name: String,
     pub added_at: UnixMicros,
+    pub cover: Option<ObjectId>,
+}
+
+/// What the page of one game shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CardDetails {
+    pub card: Card,
+    pub short_description: String,
+    /// Markdown.
+    pub description: String,
+    pub released_at: Option<UnixMicros>,
+    pub banner: Option<ObjectId>,
+    /// In the order in which they are shown.
+    pub images: Vec<ObjectId>,
 }
 
 /// One part of the list and the size of all of it.
@@ -84,8 +101,15 @@ pub trait Catalog: Send + Sync {
     /// The games of the server. Emulators and the like are not among them.
     fn cards(&self, viewer: Viewer, query: CardQuery) -> BoxFuture<'_, Result<Cards, StoreError>>;
 
+    /// The first games that administrators recommend, the last one added first.
+    fn featured(&self, viewer: Viewer) -> BoxFuture<'_, Result<Vec<Card>, StoreError>>;
+
     /// `None` also for a game that this account may not see.
-    fn card(&self, viewer: Viewer, id: GameId) -> BoxFuture<'_, Result<Option<Card>, StoreError>>;
+    fn details(
+        &self,
+        viewer: Viewer,
+        id: GameId,
+    ) -> BoxFuture<'_, Result<Option<CardDetails>, StoreError>>;
 }
 
 /// A server without games, for tests and the list of routes.
@@ -97,7 +121,15 @@ impl Catalog for NoCatalog {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 
-    fn card(&self, _: Viewer, _: GameId) -> BoxFuture<'_, Result<Option<Card>, StoreError>> {
+    fn featured(&self, _: Viewer) -> BoxFuture<'_, Result<Vec<Card>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
+    }
+
+    fn details(
+        &self,
+        _: Viewer,
+        _: GameId,
+    ) -> BoxFuture<'_, Result<Option<CardDetails>, StoreError>> {
         Box::pin(async { Err(StoreError::Unavailable) })
     }
 }

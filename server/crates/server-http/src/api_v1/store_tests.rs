@@ -9,15 +9,19 @@ use super::*;
 use serde_json::{Value, json};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::{SessionKey, StoredSession};
-use server_domain::ports::catalog::{Card, CardOrder, CardQuery, Cards, Catalog, Viewer};
+use server_domain::ports::catalog::{
+    Card, CardDetails, CardOrder, CardQuery, Cards, Catalog, Viewer,
+};
 use server_domain::ports::collections::{
     CollectionName, CollectionSummary, Collections, ListSummary, ListedGames, OwnList, OwnLists,
 };
 use server_domain::ports::library::ListWindow;
-use server_domain::record_id::{CollectionId, GameId, UserId};
+use server_domain::record_id::{CollectionId, GameId, ObjectId, UserId};
 
 const GAME: &str = "b0000000-0000-0000-0000-000000000001";
 const HIDDEN: &str = "b0000000-0000-0000-0000-000000000002";
+const COVER: &str = "50000000-0000-0000-0000-000000000001";
+const PICTURE: &str = "50000000-0000-0000-0000-000000000002";
 const READER: &str = "10000000-0000-0000-0000-000000000001";
 const KEEPER: &str = "10000000-0000-0000-0000-000000000002";
 
@@ -35,6 +39,7 @@ struct OneCard {
     away: bool,
     asked: Mutex<Vec<(Viewer, CardQuery)>>,
     opened: Mutex<Vec<(Viewer, GameId)>>,
+    recommended: Mutex<Vec<Viewer>>,
 }
 
 fn card() -> Card {
@@ -42,11 +47,12 @@ fn card() -> Card {
         id: GameId::parse(GAME).unwrap(),
         name: "Half Life".into(),
         added_at: 1_767_225_600_123_456,
+        cover: ObjectId::parse(COVER),
     }
 }
 
 fn shown() -> Value {
-    json!({ "id": GAME, "name": "Half Life", "added": "2026-01-01T00:00:00.123Z" })
+    json!({ "id": GAME, "name": "Half Life", "added": "2026-01-01T00:00:00.123Z", "cover": COVER })
 }
 
 impl OneCard {
@@ -69,10 +75,29 @@ impl Catalog for OneCard {
         Box::pin(async { self.answer(cards) })
     }
 
-    fn card(&self, viewer: Viewer, id: GameId) -> BoxFuture<'_, Result<Option<Card>, StoreError>> {
+    fn featured(&self, viewer: Viewer) -> BoxFuture<'_, Result<Vec<Card>, StoreError>> {
+        self.recommended.lock().unwrap().push(viewer);
+        Box::pin(async { self.answer(vec![card()]) })
+    }
+
+    fn details(
+        &self,
+        viewer: Viewer,
+        id: GameId,
+    ) -> BoxFuture<'_, Result<Option<CardDetails>, StoreError>> {
         self.opened.lock().unwrap().push((viewer, id));
-        let card = (id.to_string() == GAME).then(card);
-        Box::pin(async { self.answer(card) })
+        let game = (id.to_string() == GAME).then(|| CardDetails {
+            card: card(),
+            short_description: "A line".into(),
+            description: "# Text".into(),
+            // The last moment of 2004-11-16.
+            released_at: Some(1_100_649_599_999_999),
+            banner: None,
+            images: [PICTURE, COVER]
+                .map(|id| ObjectId::parse(id).unwrap())
+                .into(),
+        });
+        Box::pin(async { self.answer(game) })
     }
 }
 
@@ -156,6 +181,20 @@ fn the_store_asks_for_the_account_that_looks() {
         assert_eq!(read("reader", query).code(), "invalid_query", "{query}");
     }
     assert!(catalog.asked.lock().unwrap().is_empty());
+    assert_eq!(read("reader", "?sort=released").status, StatusCode::OK);
+    let (_, query) = catalog.asked.lock().unwrap().remove(0);
+    assert_eq!(query.order, CardOrder::Released);
+}
+
+#[test]
+fn recommended_games_look_like_those_of_the_list() {
+    let catalog = Arc::new(OneCard::default());
+    let app = with_catalog(&catalog);
+    let path = "/api/v1/store/featured";
+    let reply = call(&app, "GET", path, Some(cookie("reader")));
+    assert_eq!(parsed(&reply), json!([shown()]));
+    assert_eq!(cache_control(&reply), Some("no-store"));
+    assert_eq!(*catalog.recommended.lock().unwrap(), [viewer("reader")]);
 }
 
 #[test]
@@ -167,7 +206,13 @@ fn a_hidden_game_answers_like_one_that_does_not_exist() {
         call(&app, "GET", &path, Some(cookie("reader")))
     };
     let reply = open(GAME);
-    assert_eq!(parsed(&reply), shown());
+    let mut page = shown();
+    page["shortDescription"] = json!("A line");
+    page["description"] = json!("# Text");
+    page["released"] = json!("2004-11-16");
+    page["banner"] = Value::Null;
+    page["images"] = json!([PICTURE, COVER]);
+    assert_eq!(parsed(&reply), page);
     assert_eq!(cache_control(&reply), Some("no-store"));
     let answer = |id| {
         let reply = open(id);
@@ -186,7 +231,11 @@ fn a_hidden_game_answers_like_one_that_does_not_exist() {
 
 #[test]
 fn access_without_an_account_and_a_missing_database_show_no_games() {
-    for path in ["/api/v1/store", "/api/v1/games/{id}"] {
+    for path in [
+        "/api/v1/store",
+        "/api/v1/store/featured",
+        "/api/v1/games/{id}",
+    ] {
         let catalog = Arc::new(OneCard::default());
         let app = with_catalog(&catalog);
         for (who, status) in [
@@ -202,6 +251,7 @@ fn access_without_an_account_and_a_missing_database_show_no_games() {
         }
         assert!(catalog.asked.lock().unwrap().is_empty());
         assert!(catalog.opened.lock().unwrap().is_empty());
+        assert!(catalog.recommended.lock().unwrap().is_empty());
 
         let away = with_catalog(&Arc::new(OneCard {
             away: true,

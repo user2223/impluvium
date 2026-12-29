@@ -70,10 +70,8 @@
     "deleteConfirm": "Are ye sure ye want to scuttle \"{0}\", ye rogue?",
     "divider": "{'|'}",
     "edit": "Amend",
-    "insert": "Insert",
     "name": "Name, argh!",
     "noResults": "No plunder found!",
-    "noSelected": "No cargo selected.",
     "remove": "Walk the plank",
     "save": "Stow it!",
     "saved": "Preserved",
@@ -90,6 +88,7 @@
     "boldPlaceholder": "bold text, matey",
     "code": "Code, ye scallywag!",
     "codePlaceholder": "code, argh!",
+    "guide": "Use the quick ways above or scribble Markdown directly. Backs **bold**, *italic*, [links](url), and more, argh!",
     "heading": "Heading, to the horizon!",
     "headingPlaceholder": "heading, savvy?",
     "italic": "Italic, like a wobbly deck!",
@@ -97,7 +96,9 @@
     "link": "Link, a chain to adventure!",
     "linkPlaceholder": "link text, ye dog!",
     "listItem": "List Item, for yer plunder!",
-    "listItemPlaceholder": "list item, eh?"
+    "listItemPlaceholder": "list item, eh?",
+    "preview": "Preview, matey!",
+    "text": "Editor"
   },
   "errors": {
     "auth": {
@@ -112,32 +113,6 @@
       "usernameTaken": "We already have a scallywag with that 'ere name of yours."
     },
     "backHome": "{arrow} Back to yer safe harbor",
-    "game": {
-      "banner": {
-        "description": "impluvium failed to hoist the banner image: {0}",
-        "title": "Failed to hoist the banner image"
-      },
-      "carousel": {
-        "description": "impluvium failed to update the image carousel: {0}",
-        "title": "Failed to update image carousel"
-      },
-      "cover": {
-        "description": "impluvium failed to hoist the cover image: {0}",
-        "title": "Failed to hoist the cover image"
-      },
-      "deleteImage": {
-        "description": "impluvium failed to scuttle the image: {0}",
-        "title": "Failed to scuttle the image"
-      },
-      "description": {
-        "description": "impluvium failed to update the game description: {0}",
-        "title": "Failed to update game description"
-      },
-      "metadata": {
-        "description": "impluvium failed to update the game's charts: {0}",
-        "title": "Failed to update yer charts"
-      }
-    },
     "invalidBody": "Invalid request, ye barnacle-encrusted body: {0}",
     "news": {
       "article": {
@@ -154,21 +129,7 @@
     "revokeClientFull": "Failed to scuttle scallywag {0}",
     "signIn": "Sign in {arrow}, ye scurvy dog!",
     "support": "Support Discord, arrr!",
-    "unknown": "An unknown blunder occurred, savvy?",
-    "upload": {
-      "description": "impluvium couldn't hoist the file: {0}",
-      "title": "Failed to hoist the file"
-    },
-    "version": {
-      "delete": {
-        "desc": "impluvium met a squall whilst scuttlin' the version: {error}",
-        "title": "There was a squall whilst scuttlin' the version"
-      },
-      "order": {
-        "desc": "impluvium met a squall whilst updatin' the version: {error}",
-        "title": "There was a squall whilst updatin' the version order"
-      }
-    }
+    "unknown": "An unknown blunder occurred, savvy?"
   },
   "footer": {
     "about": "About, savvy?",
@@ -203,56 +164,15 @@
     "addGames": "All Plunder",
     "addToLib": "Add to Yer Treasure Hoard",
     "admin": {
-      "game": {
-        "addAgeRating": "Add Rating",
-        "addCarouselNoImages": "No images to add, ye dog.",
-        "addDescriptionNoImages": "No images to add, argh.",
-        "addImageCarousel": "Add from image treasure hoard",
-        "ageRatingLabel": "{organization}: {rating}",
-        "ageRatings": "Age Ratings, Savvy?",
-        "ageRatingsEmpty": "Age ratings plundered",
-        "currentBanner": "banner",
-        "currentCover": "cover",
-        "deleteImage": "Scuttle image",
-        "editGameDescription": "Plunder Description",
-        "editGameName": "Plunder Name",
-        "imageCarousel": "Image Carousel",
-        "imageCarouselDescription": "Customize what images and what order be shown on the store page, savvy.",
-        "imageCarouselEmpty": "No images added to the carousel yet, argh.",
-        "imageLibrary": "Image treasure hoard",
-        "imageLibraryDescription": "Please note all images hoisted be accessible to all crew through browser dev-tools, savvy.",
-        "removeAgeRating": "Remove",
-        "removeImageCarousel": "Remove image",
-        "setBanner": "Set as banner",
-        "setCover": "Set as cover"
-      },
       "gameLibrary": "Game Treasure Hoard",
       "import": {
-        "import": "Import, ye dog!",
-        "selectDir": "Pick a directory, ye landlubber…",
-        "selectPlatform": "Pick a ship, ye scallywag…",
         "version": {
           "advancedOptions": "Advanced options, savvy?",
-          "import": "Import version",
-          "installDir": "(install_dir)/",
-          "launchCmd": "Launch executable/command, argh!",
-          "launchDesc": "Executable to launch the game, matey!",
-          "launchPlaceholder": "game.exe --args",
-          "loadingVersion": "Loading version charts…",
           "noAdv": "No advanced options for this rig, argh.",
-          "noVersions": "No versions to import, savvy!",
-          "platform": "Ship type",
-          "setupCmd": "Setup executable/command",
-          "setupDesc": "Ran once when the game is installed, ye hear!",
-          "setupMode": "Setup mode, savvy?",
-          "setupModeDesc": "When enabled, this version has no launch command, and merely runs the executable on the crew's computer. Useful for games that only give installers and not portable files, argh!",
           "setupPlaceholder": "setup.exe, aye!",
           "umuLauncherId": "UMU Launcher ID",
           "umuOverride": "Override UMU Launcher Game ID",
-          "umuOverrideDesc": "By default, impluvium uses a non-ID when launchin' with UMU Launcher. To get the right patches for some games, ye might have to set this field by hand, savvy.",
-          "updateMode": "Update mode, argh!",
-          "updateModeDesc": "When enabled, these files will be installed atop (overwritin') the previous version's. If many 'update modes' be chained together, they be applied in order, ye hear!",
-          "version": "Pick version to import"
+          "umuOverrideDesc": "By default, impluvium uses a non-ID when launchin' with UMU Launcher. To get the right patches for some games, ye might have to set this field by hand, savvy."
         }
       },
       "metadata": {
@@ -295,10 +215,7 @@
       "add": "Add, ye dog!",
       "content": "Content (Markdown), savvy!",
       "create": "Forge New Article",
-      "editor": "Editor",
-      "editorGuide": "Use the quick ways above or scribble Markdown directly. Backs **bold**, *italic*, [links](url), and more, argh!",
       "new": "New article, savvy!",
-      "preview": "Preview, matey!",
       "shortDesc": "Short description",
       "submit": "Submit, ye scurvy dog!",
       "tagPlaceholder": "Add a mark, ye dog…",

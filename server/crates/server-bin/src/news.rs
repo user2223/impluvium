@@ -22,7 +22,7 @@ use crate::pictures::Pictures;
 use crate::start::Console;
 
 /// Where the pictures of this server are. A text must not show them.
-const OWN_PICTURES: &str = "/api/v1/object/";
+pub(crate) const OWN_PICTURES: &str = "/api/v1/object/";
 
 pub(crate) struct NewsService {
     pub(crate) store: Arc<dyn NewsStore>,

@@ -32,7 +32,7 @@ use server_domain::credential::BoxFuture;
 use server_domain::ports::accounts::SessionKey;
 use server_domain::ports::library::{
     AddedGame, ArchivableRecord, Archived, Change, GameDetails, GameFields, GameFilter, GameImages,
-    GameList, GameScope, GameSort, LibraryReader, LibrarySource, LibrarySourceFields,
+    GameList, GamePatch, GameScope, GameSort, LibraryReader, LibrarySource, LibrarySourceFields,
     LibraryTransaction, LibraryWriter, ListWindow, NewGame, NewVersion, ObjectMetadata,
     SortDirection, Version, VersionDetails,
 };
@@ -508,6 +508,16 @@ impl LibraryTransaction for WriteTransaction {
     ) -> BoxFuture<'a, Result<Change, StoreError>> {
         Box::pin(step!(self, |connection| games::update(
             connection, id, fields
+        )))
+    }
+
+    fn patch_game<'a>(
+        &'a mut self,
+        id: GameId,
+        patch: &'a GamePatch,
+    ) -> BoxFuture<'a, Result<Change, StoreError>> {
+        Box::pin(step!(self, |connection| games::patch(
+            connection, id, patch
         )))
     }
 

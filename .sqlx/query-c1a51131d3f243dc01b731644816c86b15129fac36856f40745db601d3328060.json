@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE games g SET\n            name = new.name, short_description = new.short_description,\n            description = new.description, released_at = new.released_at, featured = new.featured,\n            cover_object_id = new.cover_object_id, banner_object_id = new.banner_object_id,\n            entry_version = g.entry_version + 1, updated_at = clock_timestamp()\n        FROM (\n            SELECT coalesce($2::text, name), coalesce($3::text, short_description),\n                coalesce($4::text, description),\n                CASE WHEN $5::boolean THEN timestamptz 'epoch' + $6::bigint * interval '1 microsecond'\n                    ELSE released_at END,\n                coalesce($7::boolean, featured),\n                CASE WHEN $8::boolean THEN $9::text::uuid ELSE cover_object_id END,\n                CASE WHEN $10::boolean THEN $11::text::uuid ELSE banner_object_id END\n            FROM games WHERE id = $1::text::uuid\n        ) AS new (\n            name, short_description, description, released_at, featured, cover_object_id,\n            banner_object_id\n        )\n        WHERE g.id = $1::text::uuid AND ($12::boolean OR (\n            new.name, new.short_description, new.description, new.released_at, new.featured,\n            new.cover_object_id, new.banner_object_id\n        ) IS DISTINCT FROM (\n            g.name, g.short_description, g.description, g.released_at, g.featured,\n            g.cover_object_id, g.banner_object_id\n        ))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c1a51131d3f243dc01b731644816c86b15129fac36856f40745db601d3328060"
+}

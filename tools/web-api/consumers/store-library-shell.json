@@ -6,6 +6,7 @@
     "server/components/DropWordmark.vue",
     "server/components/GameBrowser.vue",
     "server/components/GameLists.vue",
+    "server/components/GameTile.vue",
     "server/components/Modal/CreateCollection.vue",
     "server/components/Modal/DeleteCollection.vue",
     "server/components/UserFooter.vue",

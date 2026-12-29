@@ -26,7 +26,7 @@ use crate::news::is_line;
 use crate::start::Console;
 
 const MAX_NAME_CHARS: usize = 100;
-const MAX_GAME_NAME_CHARS: usize = 200;
+pub(crate) const MAX_GAME_NAME_CHARS: usize = 200;
 
 pub(crate) struct SourceService {
     pub(crate) store: Arc<dyn SourceStore>,

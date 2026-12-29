@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::object::ObjectReference;
-use crate::dec64::DecU64;
 use crate::enums::{AgeRatingOrganization, GameType, MetadataSource};
 use crate::time::Timestamp;
 
@@ -122,18 +121,6 @@ pub struct GameAgeRating {
     pub rating: String,
     /// The badge URL; always present, possibly null.
     pub rating_cover_url: Option<String>,
-}
-
-/// The sizes of a version.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GameVersionSize {
-    /// The version id.
-    pub version_id: String,
-    /// Installed bytes as a decimal string.
-    pub install_size: DecU64,
-    /// Download bytes as a decimal string.
-    pub download_size: DecU64,
 }
 
 /// The public company answer.

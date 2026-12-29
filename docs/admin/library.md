@@ -66,6 +66,18 @@ A renamed folder appears as a new one, and its game as missing. Give the folder 
 **Library** then lists all games. **Remove** hides a game and touches no file. Add its folder again to bring it back
 with everything that belongs to it.
 
+## Describing a game
+
+The name of a game under **Library** opens its page. There an administrator corrects the name and enters a short
+description, the day of the release and a longer description in Markdown. HTML in it is shown as text, and a link that
+would run a script leads nowhere.
+
+**Recommend in the store** puts a game into the row at the top of the store. It shows the twelve recommended games that
+were added last.
+
+Everything is saved at once or not at all. Two administrators who change different fields of one game do not
+overwrite each other. In the same field the later one counts.
+
 ## What the page says about a source
 
 | State | Meaning and remedy |

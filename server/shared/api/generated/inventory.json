@@ -187,68 +187,6 @@
       },
       "session_cookie": null
     },
-    "DELETE /api/v1/admin/game/image": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "AdminGameImages",
-          "status": 200
-        },
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            }
-          ],
-          "kind": "empty",
-          "shape": null,
-          "status": 204
-        }
-      ],
-      "csrf": {
-        "mode": "required"
-      },
-      "head": false,
-      "limits": {
-        "max_body_bytes": 65536,
-        "timeout_ms": 10000
-      },
-      "method": "DELETE",
-      "no_store": true,
-      "params": [],
-      "path": "/api/v1/admin/game/image",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "game:image:delete"
-        ],
-        "session": "administration"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "json",
-        "headers": [],
-        "shape": "AdminGameImageDelete"
-      },
-      "session_cookie": null
-    },
     "DELETE /api/v1/admin/game/{id}": {
       "answers": [
         {
@@ -1280,7 +1218,7 @@
             }
           ],
           "kind": "json",
-          "shape": "AdminGameResponse",
+          "shape": "AdminGame",
           "status": 200
         }
       ],
@@ -3102,7 +3040,7 @@
             }
           ],
           "kind": "json",
-          "shape": "GameCard",
+          "shape": "GameDetails",
           "status": 200
         }
       ],
@@ -4279,7 +4217,7 @@
             }
           ],
           "kind": "json",
-          "shape": "CatalogGame",
+          "shape": "AdminGame",
           "status": 200
         }
       ],
@@ -5267,64 +5205,6 @@
         "codec": "none",
         "headers": [],
         "shape": null
-      },
-      "session_cookie": null
-    },
-    "POST /api/v1/admin/game/{id}/metadata": {
-      "answers": [
-        {
-          "headers": [
-            {
-              "descriptor": "cache directive",
-              "name": "Cache-Control"
-            },
-            {
-              "descriptor": "wire media type",
-              "name": "Content-Type"
-            }
-          ],
-          "kind": "json",
-          "shape": "CatalogGame",
-          "status": 200
-        }
-      ],
-      "csrf": {
-        "mode": "required"
-      },
-      "head": false,
-      "limits": {
-        "max_body_bytes": 33554432,
-        "timeout_ms": 10000
-      },
-      "method": "POST",
-      "no_store": true,
-      "params": [
-        {
-          "name": "id",
-          "representation": "string",
-          "type": "string",
-          "validation": "text"
-        }
-      ],
-      "path": "/api/v1/admin/game/{id}/metadata",
-      "policy": {
-        "access": "protected",
-        "fresh_login_within_secs": null,
-        "mfa": "not_required",
-        "rights": [
-          "game:update"
-        ],
-        "session": "administration"
-      },
-      "query": {
-        "codec": "url-encoded",
-        "fields": [],
-        "shape": null
-      },
-      "request": {
-        "codec": "multipart",
-        "headers": [],
-        "shape": "AdminGameMetadataForm"
       },
       "session_cookie": null
     },

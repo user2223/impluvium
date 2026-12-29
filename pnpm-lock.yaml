@@ -259,9 +259,6 @@ importers:
       shescape:
         specifier: ^2.1.14
         version: 2.1.15(@ericcornelissen/lregexp@1.0.8)
-      sortablejs:
-        specifier: 1.14.0
-        version: 1.14.0
       stream-mime-type:
         specifier: ^2.0.0
         version: 2.0.0
@@ -277,12 +274,6 @@ importers:
       vue-router:
         specifier: ^5.3.1
         version: 5.4.0(@vue/compiler-sfc@3.5.44)(esbuild@0.28.2)(rolldown@1.2.16)(rollup@4.68.2)(vite@8.3.5(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.107.0)(sass@1.107.0)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.44(typescript@5.9.3))
-      vue3-carousel:
-        specifier: ^0.16.0
-        version: 0.16.0(vue@3.5.44(typescript@5.9.3))
-      vue3-carousel-nuxt:
-        specifier: ^1.1.5
-        version: 1.1.6(magicast@0.5.5)(vue@3.5.44(typescript@5.9.3))
     devDependencies:
       '@bufbuild/buf':
         specifier: ^1.65.0
@@ -314,9 +305,6 @@ importers:
       '@types/semver':
         specifier: ^7.7.0
         version: 7.8.0
-      '@types/sortablejs':
-        specifier: 1.15.8
-        version: 1.15.8
       '@types/turndown':
         specifier: ^5.0.5
         version: 5.0.6
@@ -1557,10 +1545,6 @@ packages:
         optional: true
       vite-plugin-eslint2:
         optional: true
-
-  '@nuxt/kit@3.21.11':
-    resolution: {integrity: sha512-0Xi3tgwN77w43Q8GCPIrvWmF1J7Peehkts44E0uKNIml9lB8WoUn8YxyUjxBv47XtVR86NWoWALAT+/IEMHJEA==}
-    engines: {node: '>=18.12.0'}
 
   '@nuxt/kit@4.4.2':
     resolution: {integrity: sha512-5+IPRNX2CjkBhuWUwz0hBuLqiaJPRoKzQ+SvcdrQDbAyE+VDeFt74VpSFr5/R0ujrK4b+XnSHUJWdS72w6hsog==}
@@ -3131,9 +3115,6 @@ packages:
 
   '@types/semver@7.8.0':
     resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
-
-  '@types/sortablejs@1.15.8':
-    resolution: {integrity: sha512-b79830lW+RZfwaztgs1aVPgbasJ8e7AXtZYHTELNXZPsERt4ymJdjV4OccDbHQAvHrCcFpbF78jkm0R6h/pZVg==}
 
   '@types/turndown@5.0.6':
     resolution: {integrity: sha512-ru00MoyeeouE5BX4gRL+6m/BsDfbRayOskWqUvh7CLGW+UXxHQItqALa38kKnOiZPqJrtzJUgAC2+F0rL1S4Pg==}
@@ -7891,19 +7872,6 @@ packages:
     peerDependencies:
       typescript: '>=5.0.0'
 
-  vue3-carousel-nuxt@1.1.6:
-    resolution: {integrity: sha512-y5CTJBj3HryL0l+8pzvXyWHTj/SUiBYChsces5GMyKQoad2yMXsdofzpKSrTquoCgrd1hWHUO2DBnN6ougA0Gg==}
-
-  vue3-carousel@0.15.1:
-    resolution: {integrity: sha512-nV2ChLZtgAOikmls8WaVe37vO4Wagk4RYawePHIvXrFtduFnQODyzPx8MmXaAb6l+ka72yAi04ZeCyciiyJMyA==}
-    peerDependencies:
-      vue: ^3.5.0
-
-  vue3-carousel@0.16.0:
-    resolution: {integrity: sha512-IKRKtvHP8gNDRHSzINXwFbJ/Zy2HS+Gv2lXPnAEop6pxsvB17+fz2WQlNZ6ytilLkM5DOu/jXPoDQi/xy17bjg==}
-    peerDependencies:
-      vue: ^3.5.0
-
   vue@3.5.44:
     resolution: {integrity: sha512-dvvmaOCG7lAMkJTPqPwWeGMsPS6DIsFsfZDUgBp9V6mHf9b3+/wyVwYR4Es+WV6uJC0FKRxp81Obcq0ZwUcGFQ==}
     peerDependencies:
@@ -9508,32 +9476,6 @@ snapshots:
       - unplugin
       - vite
       - webpack
-
-  '@nuxt/kit@3.21.11(magicast@0.5.5)':
-    dependencies:
-      c12: 3.3.4(magicast@0.5.5)
-      consola: 3.4.2
-      defu: 6.1.7
-      destr: 2.0.5
-      errx: 0.1.2
-      exsolve: 1.2.0
-      ignore: 7.0.14
-      jiti: 2.7.0
-      klona: 2.0.6
-      knitwork: 1.3.0
-      mlly: 1.8.2
-      ohash: 2.0.12
-      pathe: 2.0.3
-      pkg-types: 2.4.0
-      rc9: 3.1.0
-      scule: 1.3.0
-      semver: 7.8.5
-      tinyglobby: 0.2.17
-      ufo: 1.6.4
-      unctx: 2.5.0
-      untyped: 2.0.0
-    transitivePeerDependencies:
-      - magicast
 
   '@nuxt/kit@4.4.2(magicast@0.5.5)':
     dependencies:
@@ -11461,8 +11403,6 @@ snapshots:
   '@types/resolve@1.20.2': {}
 
   '@types/semver@7.8.0': {}
-
-  '@types/sortablejs@1.15.8': {}
 
   '@types/turndown@5.0.6': {}
 
@@ -17895,22 +17835,6 @@ snapshots:
       '@volar/typescript': 2.4.28
       '@vue/language-core': 3.2.6
       typescript: 5.9.3
-
-  vue3-carousel-nuxt@1.1.6(magicast@0.5.5)(vue@3.5.44(typescript@5.9.3)):
-    dependencies:
-      '@nuxt/kit': 3.21.11(magicast@0.5.5)
-      vue3-carousel: 0.15.1(vue@3.5.44(typescript@5.9.3))
-    transitivePeerDependencies:
-      - magicast
-      - vue
-
-  vue3-carousel@0.15.1(vue@3.5.44(typescript@5.9.3)):
-    dependencies:
-      vue: 3.5.44(typescript@5.9.3)
-
-  vue3-carousel@0.16.0(vue@3.5.44(typescript@5.9.3)):
-    dependencies:
-      vue: 3.5.44(typescript@5.9.3)
 
   vue@3.5.44(typescript@5.9.3):
     dependencies:

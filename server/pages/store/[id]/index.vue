@@ -1,3 +1,4 @@
+<!-- eslint-disable vue/no-v-html -->
 <template>
   <div class="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
     <h1
@@ -5,24 +6,64 @@
     >
       {{ game.name }}
     </h1>
-    <p class="mt-4 text-sm text-zinc-400">
-      <time :datetime="game.added">
-        {{ $t("store.added", { date: $d(new Date(game.added), "short") }) }}
-      </time>
+    <p
+      v-if="game.shortDescription"
+      class="mt-4 max-w-prose text-lg text-zinc-300 break-words"
+    >
+      {{ game.shortDescription }}
     </p>
+    <ul class="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-sm text-zinc-400">
+      <li v-if="game.released">
+        <time :datetime="game.released">
+          {{ $t("store.released", { date: day(game.released) }) }}
+        </time>
+      </li>
+      <li>
+        <time :datetime="game.added">
+          {{ $t("store.added", { date: $d(new Date(game.added), "short") }) }}
+        </time>
+      </li>
+      <li v-if="user?.admin">
+        <NuxtLink
+          :to="`/admin/library/${game.id}`"
+          class="text-blue-400 hover:text-blue-300"
+        >
+          {{ $t("common.edit") }}
+        </NuxtLink>
+      </li>
+    </ul>
     <p class="mt-6 max-w-prose text-zinc-400">{{ $t("store.noDownload") }}</p>
     <GameLists class="mt-8" :game="game.id" />
+    <section v-if="game.description" class="mt-10">
+      <h2 class="text-xl font-semibold font-display text-zinc-100">
+        {{ $t("store.about") }}
+      </h2>
+      <div
+        class="prose prose-invert prose-a:text-blue-400 mt-4 max-w-prose break-words"
+        v-html="description"
+      />
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
+import { micromark } from "micromark";
 import { throwAccountLoadError } from "~/utils/account-load-error";
 
 const route = useRoute();
+const { d } = useI18n();
+const user = useUser();
 
 const { body: game } = await $registryFetch("GET /api/v1/games/{id}", {
   params: { id: route.params.id.toString() },
 }).catch(throwAccountLoadError);
+
+// By default micromark leaves out HTML and links that run a script.
+const description = micromark(game.description);
+
+/** A day has no time zone. Another one than UTC could show the day before. */
+const day = (value: string) =>
+  d(new Date(value), { key: "short", timeZone: "UTC" });
 
 useHead({
   title: game.name,

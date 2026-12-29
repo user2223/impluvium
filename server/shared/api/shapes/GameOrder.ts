@@ -8,4 +8,4 @@
 /**
  * The order of a list of games.
  */
-export type GameOrder = "name" | "newest";
+export type GameOrder = "name" | "newest" | "released";

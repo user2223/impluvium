@@ -36,6 +36,8 @@ mod admin_rest_tests;
 mod catalog_tests;
 #[path = "events_tests.rs"]
 mod events_tests;
+#[path = "games_tests.rs"]
+mod games_tests;
 #[path = "instance_tests.rs"]
 mod instance_tests;
 #[path = "invitations_tests.rs"]
@@ -288,8 +290,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
         headers.push(("sec-fetch-site", "same-origin".to_owned()));
     }
     if method == "POST"
-        && (path.ends_with("/metadata")
-            || path.ends_with("/banner")
+        && (path.ends_with("/banner")
             || path.ends_with("/icon")
             || path == "/api/v1/admin/game/image")
     {
@@ -302,7 +303,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
 }
 
 /// Method, path of every route here, with whether it is public.
-const ROUTES: [(&str, &str, bool); 135] = [
+const ROUTES: [(&str, &str, bool); 133] = [
     ("GET", PAIRING_CLAIM, false),
     ("POST", "/api/v1/client/auth/callback", false),
     ("GET", "/api/v1/client/auth/code", false),
@@ -411,13 +412,11 @@ const ROUTES: [(&str, &str, bool); 135] = [
     ("DELETE", "/api/v1/admin/game/{id}", false),
     ("PATCH", "/api/v1/admin/game/{id}/age-ratings", false),
     ("POST", "/api/v1/admin/game/{id}/archive", false),
-    ("POST", "/api/v1/admin/game/{id}/metadata", false),
     ("PATCH", "/api/v1/admin/game/{id}/tags", false),
     ("GET", "/api/v1/admin/game/{id}/versions", false),
     ("PATCH", "/api/v1/admin/game/{id}/versions", false),
     ("DELETE", "/api/v1/admin/game/{id}/versions", false),
     ("POST", "/api/v1/admin/game/image", false),
-    ("DELETE", "/api/v1/admin/game/image", false),
     ("GET", "/api/v1/admin/company", false),
     ("POST", "/api/v1/admin/company", false),
     ("GET", "/api/v1/admin/company/{id}", false),
@@ -443,7 +442,7 @@ const ROUTES: [(&str, &str, bool); 135] = [
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests`, `store_tests` and
 /// `tasks_tests`.
-const HANDLED: [(&str, &str); 53] = [
+const HANDLED: [(&str, &str); 56] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -484,9 +483,12 @@ const HANDLED: [(&str, &str); 53] = [
     ("POST", "/api/v1/admin/library/sources/{id}/archive"),
     ("GET", "/api/v1/admin/library/sources/{id}/folders"),
     ("POST", "/api/v1/admin/library/sources/{id}/games"),
+    ("GET", "/api/v1/admin/game/{id}"),
+    ("PATCH", "/api/v1/admin/game/{id}"),
     ("POST", "/api/v1/admin/game/{id}/archive"),
     ("GET", "/api/v1/admin/library"),
     ("GET", "/api/v1/store"),
+    ("GET", "/api/v1/store/featured"),
     ("GET", "/api/v1/games/{id}"),
     ("GET", "/api/v1/collection"),
     ("POST", "/api/v1/collection"),
@@ -1848,13 +1850,11 @@ fn routes_with_secrets_or_the_account_of_the_caller_are_never_cached() {
         ("DELETE", "/api/v1/admin/game/{id}"),
         ("PATCH", "/api/v1/admin/game/{id}/age-ratings"),
         ("POST", "/api/v1/admin/game/{id}/archive"),
-        ("POST", "/api/v1/admin/game/{id}/metadata"),
         ("PATCH", "/api/v1/admin/game/{id}/tags"),
         ("GET", "/api/v1/admin/game/{id}/versions"),
         ("PATCH", "/api/v1/admin/game/{id}/versions"),
         ("DELETE", "/api/v1/admin/game/{id}/versions"),
         ("POST", "/api/v1/admin/game/image"),
-        ("DELETE", "/api/v1/admin/game/image"),
         ("GET", "/api/v1/admin/company"),
         ("POST", "/api/v1/admin/company"),
         ("GET", "/api/v1/admin/company/{id}"),

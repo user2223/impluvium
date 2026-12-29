@@ -326,6 +326,18 @@ pub const ROUTES: &[ClassifiedRoute] = &[
     },
     ClassifiedRoute {
         method: InheritedMethod::Post,
+        path: "/api/v1/admin/game/{id}/metadata",
+        category: Category::Removed,
+        reason: "PATCH /api/v1/admin/game/{id} changes every field of a game.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Delete,
+        path: "/api/v1/admin/game/image",
+        category: Category::Removed,
+        reason: "PATCH /api/v1/admin/game/{id} takes a picture away, and the cleanup removes what nothing uses.",
+    },
+    ClassifiedRoute {
+        method: InheritedMethod::Post,
         path: "/api/v1/object/{id}",
         category: Category::Removed,
         reason: "Nothing called it. Every kind of picture has its own route for the upload.",

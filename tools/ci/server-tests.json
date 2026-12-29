@@ -4,7 +4,7 @@
     "server-api-types": { "tests": { "exact": 123 }, "docTests": { "exact": 0 } },
     "server-domain": { "tests": { "exact": 42 }, "docTests": { "exact": 0 } },
     "server-db": { "tests": { "exact": 70 }, "docTests": { "exact": 0 } },
-    "server-http": { "tests": { "exact": 283 }, "docTests": { "exact": 11 } },
-    "server-bin": { "tests": { "exact": 206 }, "docTests": { "exact": 0 } }
+    "server-http": { "tests": { "exact": 287 }, "docTests": { "exact": 11 } },
+    "server-bin": { "tests": { "exact": 208 }, "docTests": { "exact": 0 } }
   }
 }

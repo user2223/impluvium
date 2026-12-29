@@ -5,50 +5,35 @@
 //! admin browser sessions hold these rights; only system tokens with the scoped right pass.
 //! Personal tokens, devices, store sessions and unfinished sign-ins are refused.
 //!
-//! Later handlers validate AdminGameParams, scope every version operation to that game,
-//! refuse missing records and never select a fallback record. Detail requires a library id,
-//! omits dropletManifest and unloaded relations, orders versions by versionIndex ascending,
-//! preserves nullable size failures, and omits unavailable unimportedVersions. Admin routes
-//! do not apply age restrictions. Convert dates to Timestamp and all byte counts to DecU64.
-//! Scalar patches whitelist the DTO fields, ignore a body id, reject null for nonnullable
-//! columns and Prisma operation objects; do not forward arbitrary input to Prisma.
-//! Refusing explicit nulls is deliberate: Nitro strips top-level nulls and the UI never sends them.
-//! The scalar PATCH accepts up to 1 MiB of JSON for the complete Markdown mDescription;
-//! other JSON requests keep the 64 KiB default.
-//! Replacing age ratings validates the organization-specific vocabulary and returns the full
-//! new array. Replacing tags returns 204. Version order must preserve base-before-delta for
+//! `GET` and `PATCH /api/v1/admin/game/{id}` are the page on which an administrator edits a game.
+//! A change names only what is different, takes effect as a whole or not at all, and tells which
+//! field it could not take. Age restrictions do not apply here, and a removed game is not found.
+//!
+//! The routes for versions, age ratings, tags and pictures have no handler yet. Later handlers
+//! scope every version operation to its game, refuse missing records and never select a fallback
+//! record. Replacing age ratings validates the organization-specific vocabulary and returns the
+//! full new array. Replacing tags returns 204. Version order must preserve base-before-delta for
 //! each platform; return the ids actually reordered. Game/version deletion returns {}.
 //!
-//! Multipart bodies are buffered after CSRF and policy, bounded to 32 MiB including framing.
-//! The 32 MiB cap covers the whole request, not each file. The current image UI sends all
-//! selected files in one form; the later handler/UI must upload per file or show this total
-//! limit. The registry checks only the content type/boundary and total length; a later parser
-//! must inspect file parts in order.
-//! Image upload accepts arbitrary file field names and required text id, rejects no files or
-//! an unknown game, pushes all ids into mImageLibraryObjectIds and commits the staged objects.
-//! Metadata accepts optional name/description text and the first optional file (UI: icon).
-//! Missing text leaves fields unchanged; empty text is a value. Stage/pull/dump consistently.
-//! Image deletion requires membership in the game's image library, deletes as system, and
-//! updates cover/banner to the first remaining image where needed; never invent an object id.
-//! The inherited image writes can return undefined after an update race: json-or-empty means
-//! a selected JSON projection on 200 or no body on 204. Empty remaining image lists need a
-//! storage decision for the nonnullable cover/banner columns; do not emit undefined fields.
 //! All game administration answers are no-store because they carry library paths or commands.
 
 use std::sync::Arc;
 
-use server_api_types::ErrorCode;
 use server_api_types::contracts::EmptyObject;
 use server_api_types::contracts::admin_game::{
-    AdminAgeRatings, AdminAgeRatingsPatch, AdminGameImageDelete, AdminGameImageForm,
-    AdminGameImages, AdminGameMetadataForm, AdminGamePatch, AdminGameResponse, AdminGameTagsPatch,
-    AdminVersionDelete, AdminVersionIds, AdminVersionList, AdminVersionOrder,
+    AdminAgeRatings, AdminAgeRatingsPatch, AdminGame, AdminGameImageForm, AdminGamePatch,
+    AdminGameTagsPatch, AdminVersionDelete, AdminVersionIds, AdminVersionList, AdminVersionOrder,
 };
 use server_api_types::contracts::catalog::CatalogGame;
-use server_domain::ports::games::Games;
+use server_api_types::time::Day;
+use server_api_types::{ErrorCode, FieldError};
+use server_domain::ports::UnixMicros;
+use server_domain::ports::games::{EditError, EditedGame, GameField, Games};
+use server_domain::ports::library::GamePatch;
 use server_domain::record_id::GameId;
 
-use super::admin_auth::actor;
+use super::admin_auth::{actor, time};
+use super::store::{day, reference};
 use super::{JSON_BODY_LIMIT, LARGE_JSON_BODY_LIMIT, UPLOAD_BODY_LIMIT, admin_system, limits};
 use crate::error::HttpError;
 use crate::registry::typed::{
@@ -59,13 +44,13 @@ use crate::registry::{Csrf, Method, Route};
 
 crate::endpoint! {
     GetAdminGameId {
-        state: (),
+        state: Arc<dyn Games>,
         params: PathInput<String, Id>,
         query: Nothing,
         body: Nothing,
         headers: NoHeaders,
         cookies: NoCookies,
-        reply: JsonReply<AdminGameResponse>,
+        reply: JsonReply<AdminGame>,
         method: Method::Get,
         path: "/api/v1/admin/game/{id}",
         policy: admin_system("game:read"),
@@ -78,13 +63,13 @@ crate::endpoint! {
 
 crate::endpoint! {
     PatchAdminGameId {
-        state: (),
+        state: Arc<dyn Games>,
         params: PathInput<String, Id>,
         query: Nothing,
         body: JsonBody<AdminGamePatch>,
-        headers: NoHeaders,
+        headers: ClientAddress,
         cookies: NoCookies,
-        reply: JsonReply<CatalogGame>,
+        reply: JsonReply<AdminGame>,
         method: Method::Patch,
         path: "/api/v1/admin/game/{id}",
         policy: admin_system("game:update"),
@@ -127,25 +112,6 @@ crate::endpoint! {
         path: "/api/v1/admin/game/{id}/age-ratings",
         policy: admin_system("game:update"),
         limits: limits(JSON_BODY_LIMIT),
-        csrf: Csrf::Required,
-        no_store: true,
-        query_fields: [],
-    }
-}
-
-crate::endpoint! {
-    PostAdminGameIdMetadata {
-        state: (),
-        params: PathInput<String, Id>,
-        query: Nothing,
-        body: MultipartBody<AdminGameMetadataForm>,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonReply<CatalogGame>,
-        method: Method::Post,
-        path: "/api/v1/admin/game/{id}/metadata",
-        policy: admin_system("game:update"),
-        limits: limits(UPLOAD_BODY_LIMIT),
         csrf: Csrf::Required,
         no_store: true,
         query_fields: [],
@@ -248,25 +214,6 @@ crate::endpoint! {
 }
 
 crate::endpoint! {
-    DeleteAdminGameImage {
-        state: (),
-        params: Nothing,
-        query: Nothing,
-        body: JsonBody<AdminGameImageDelete>,
-        headers: NoHeaders,
-        cookies: NoCookies,
-        reply: JsonOrEmpty<AdminGameImages>,
-        method: Method::Delete,
-        path: "/api/v1/admin/game/image",
-        policy: admin_system("game:image:delete"),
-        limits: limits(JSON_BODY_LIMIT),
-        csrf: Csrf::Required,
-        no_store: true,
-        query_fields: [],
-    }
-}
-
-crate::endpoint! {
     PostAdminGameIdArchive {
         state: Arc<dyn Games>,
         params: PathInput<String, Id>,
@@ -285,6 +232,93 @@ crate::endpoint! {
     }
 }
 
+fn missing() -> HttpError {
+    HttpError::new(ErrorCode::NotFound)
+}
+
+fn game_id(id: &str) -> Result<GameId, HttpError> {
+    GameId::parse(id).ok_or_else(missing)
+}
+
+fn refused(field: &str, code: &str) -> HttpError {
+    let field = FieldError::new(field, code);
+    HttpError::with_fields(ErrorCode::InvalidRequestBody, vec![field])
+}
+
+const fn field_name(field: GameField) -> &'static str {
+    match field {
+        GameField::Name => "name",
+        GameField::ShortDescription => "shortDescription",
+        GameField::Description => "description",
+    }
+}
+
+fn shown(game: EditedGame) -> AdminGame {
+    AdminGame {
+        id: game.listed.id.to_string(),
+        name: game.listed.name,
+        short_description: game.short_description,
+        description: game.description,
+        released: game.released_at.and_then(day),
+        featured: game.featured,
+        cover: game.cover.map(reference),
+        banner: game.banner.map(reference),
+        images: game.images.into_iter().map(reference).collect(),
+        source_id: game.listed.source.to_string(),
+        source_name: game.listed.source_name,
+        folder: game.listed.folder,
+        added: time(game.listed.added_at),
+    }
+}
+
+/// The moment at which the day begins in UTC.
+fn beginning(day: &str) -> Result<UnixMicros, HttpError> {
+    let day: Day = day.parse().map_err(|_| refused("released", "invalid"))?;
+    Ok(day.unix_millis() * 1000)
+}
+
+async fn read(
+    context: Context<GetAdminGameId>,
+    id: String,
+    (): (),
+    (): (),
+) -> Result<JsonReply<AdminGame>, HttpError> {
+    let game = context.state.game(game_id(&id)?).await;
+    let game = game.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    game.map(shown).map(JsonReply).ok_or_else(missing)
+}
+
+async fn edit(
+    context: Context<PatchAdminGameId>,
+    id: String,
+    (): (),
+    body: AdminGamePatch,
+) -> Result<JsonReply<AdminGame>, HttpError> {
+    let released_at = match body.released.into_option() {
+        Some(Some(day)) => Some(Some(beginning(&day)?)),
+        Some(None) => Some(None),
+        None => None,
+    };
+    let patch = GamePatch {
+        name: body.name,
+        short_description: body.short_description,
+        description: body.description,
+        released_at,
+        featured: body.featured,
+        ..GamePatch::default()
+    };
+    let by = actor(context.principal.principal(), context.headers);
+    let edited = context.state.edit(game_id(&id)?, patch, by).await;
+    edited
+        .map(|game| JsonReply(shown(game)))
+        .map_err(|error| match error {
+            EditError::Invalid(field) => refused(field_name(field), "invalid"),
+            EditError::OwnPicture(field) => refused(field_name(field), "own_picture"),
+            EditError::NotFound => missing(),
+            EditError::Unavailable => HttpError::new(ErrorCode::NotReady),
+        })
+}
+
 /// Only hides the game. Its folder brings it back.
 async fn remove(
     context: Context<PostAdminGameIdArchive>,
@@ -292,28 +326,26 @@ async fn remove(
     (): (),
     (): (),
 ) -> Result<NoContent, HttpError> {
-    let id = GameId::parse(&id).ok_or_else(|| HttpError::new(ErrorCode::NotFound))?;
+    let id = game_id(&id)?;
     let by = actor(context.principal.principal(), context.headers);
     match context.state.remove(id, by).await {
         Ok(true) => Ok(NoContent),
-        Ok(false) => Err(HttpError::new(ErrorCode::NotFound)),
+        Ok(false) => Err(missing()),
         Err(_) => Err(HttpError::new(ErrorCode::NotReady)),
     }
 }
 
 pub(super) fn routes(games: &Arc<dyn Games>) -> Vec<Route> {
     vec![
-        placeholder::<GetAdminGameId>().expect("the route is valid"),
-        placeholder::<PatchAdminGameId>().expect("the route is valid"),
+        bind::<GetAdminGameId>(Arc::clone(games), read).expect("the route is valid"),
+        bind::<PatchAdminGameId>(Arc::clone(games), edit).expect("the route is valid"),
         placeholder::<DeleteAdminGameId>().expect("the route is valid"),
         bind::<PostAdminGameIdArchive>(Arc::clone(games), remove).expect("the route is valid"),
         placeholder::<PatchAdminGameIdAgeRatings>().expect("the route is valid"),
-        placeholder::<PostAdminGameIdMetadata>().expect("the route is valid"),
         placeholder::<PatchAdminGameIdTags>().expect("the route is valid"),
         placeholder::<GetAdminGameIdVersions>().expect("the route is valid"),
         placeholder::<PatchAdminGameIdVersions>().expect("the route is valid"),
         placeholder::<DeleteAdminGameIdVersions>().expect("the route is valid"),
         placeholder::<PostAdminGameImage>().expect("the route is valid"),
-        placeholder::<DeleteAdminGameImage>().expect("the route is valid"),
     ]
 }

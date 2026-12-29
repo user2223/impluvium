@@ -112,7 +112,7 @@ const newRoutes = new Set(['POST /api/v1/auth/signout', 'POST /api/v1/user/passw
 const changedRoutes = new Set(['GET /api/v1/admin/auth/invitation', 'POST /api/v1/admin/auth/invitation',
   'POST /api/v1/admin/settings/logo', 'POST /api/v1/admin/news', 'GET /api/v1/admin/home', 'GET /api/v1/admin/library/sources',
   'POST /api/v1/admin/library/sources', 'PATCH /api/v1/admin/library/sources', 'GET /api/v1/admin/library',
-  'GET /api/v1/store', 'GET /api/v1/games/{id}',
+  'GET /api/v1/admin/game/{id}', 'PATCH /api/v1/admin/game/{id}', 'GET /api/v1/store', 'GET /api/v1/store/featured', 'GET /api/v1/games/{id}',
   'GET /api/v1/collection', 'POST /api/v1/collection', 'GET /api/v1/collection/default',
   'POST /api/v1/collection/default/entry', 'DELETE /api/v1/collection/default/entry', 'GET /api/v1/collection/{id}',
   'DELETE /api/v1/collection/{id}', 'POST /api/v1/collection/{id}/entry', 'DELETE /api/v1/collection/{id}/entry']);
@@ -150,7 +150,9 @@ export function nitroOnlyRoutes(inventory, registryMatches) {
         : key === 'POST /api/v1/admin/news' ? 'The registry takes an article as JSON, after its picture.'
         : route.path === '/api/v1/admin/import/game' ? 'The registry lists the folders of each source and adds many games at once.'
         : route.path === '/api/v1/admin/library' ? 'The registry lists games without versions, dates of release and pictures.'
-        : route.path === '/api/v1/store' || route.path === '/api/v1/games/{id}' ? 'The registry shows people what every game has: its name and the day it was added.'
+        : route.path === '/api/v1/admin/game/{id}/metadata' || key === 'DELETE /api/v1/admin/game/image' ? 'The registry changes every field and picture of a game with one PATCH.'
+        : route.path === '/api/v1/admin/game/{id}' ? 'The registry gives the page of a game what it edits, and keeps versions apart.'
+        : route.path.startsWith('/api/v1/store') || route.path === '/api/v1/games/{id}' ? 'The registry leaves tags, companies, ratings and versions to the pages that enter them.'
         : /^\/api\/v1\/collection(\/|$)/.test(route.path) ? 'The registry lists the games of a collection in parts, and its changes have no answer.'
         : route.path === '/api/v1/admin/library/libraries' ? 'The registry lists the folders of each source.'
         : key === 'DELETE /api/v1/admin/library/sources' ? 'The registry hides a source and keeps its games.'

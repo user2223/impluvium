@@ -84,12 +84,10 @@
     "deleteConfirm": "Czy jesteś pewny że chcesz usunąć \"{0}\"?",
     "divider": "{'|'}",
     "edit": "Edytuj",
-    "insert": "Wstaw",
     "labelValueColon": "{label}: {value}",
     "name": "Nazwa",
     "noData": "Brak danych",
     "noResults": "Brak wyników",
-    "noSelected": "Nie wybrano żadnych elementów.",
     "remove": "Usuń",
     "save": "Zapisz",
     "saved": "Zapisano",
@@ -106,6 +104,7 @@
     "boldPlaceholder": "pogrubiony tekst",
     "code": "Kod",
     "codePlaceholder": "kod",
+    "guide": "Użyj powyższych skrótów lub napisz bezpośrednio w Markdown. Obsługuje **pogrubienie**, *kursywę*, [linki](url) i wiele innych.",
     "heading": "Nagłówek",
     "headingPlaceholder": "nagłówek",
     "italic": "Kursywa",
@@ -113,7 +112,9 @@
     "link": "Link",
     "linkPlaceholder": "tekst linku",
     "listItem": "Element listy",
-    "listItemPlaceholder": "element listy"
+    "listItemPlaceholder": "element listy",
+    "preview": "Podgląd",
+    "text": "Edytor"
   },
   "errors": {
     "auth": {
@@ -132,32 +133,6 @@
       "subtitle": "Ta wiadomość jest widoczna tylko dla administratorów.",
       "title": "Dostęp poprzez inny EXTERNAL_URL. Proszę sprawdzić dokumentację."
     },
-    "game": {
-      "banner": {
-        "description": "impluvium nie udało się zaktualizować obrazu banera: {0}",
-        "title": "Nie udało się zaktualizować obrazu banera"
-      },
-      "carousel": {
-        "description": "impluvium nie udało się zaktualizować karuzeli obrazów: {0}",
-        "title": "Nie udało się zaktualizować karuzeli obrazów"
-      },
-      "cover": {
-        "description": "impluvium nie udało się zaktualizować obrazu okładki: {0}",
-        "title": "Nie udało się zaktualizować obrazu okładki"
-      },
-      "deleteImage": {
-        "description": "impluvium nie udało się usunąć obrazu: {0}",
-        "title": "Nie udało się usunąć obrazu"
-      },
-      "description": {
-        "description": "impluvium nie udało się zaktualizować opisu gry: {0}",
-        "title": "Nie udało się zaktualizować opisu gry"
-      },
-      "metadata": {
-        "description": "impluvium nie udało się zaktualizować metadanych gry: {0}",
-        "title": "Nie udało się zaktualizować metadanych"
-      }
-    },
     "invalidBody": "Nieprawidłowa treść żądania: {0}",
     "news": {
       "article": {
@@ -174,21 +149,7 @@
     "revokeClientFull": "Nie udało się usunąć klienta {0}",
     "signIn": "Zaloguj się {arrow}",
     "support": "Discord Wsparcia",
-    "unknown": "Wystąpił nieznany błąd",
-    "upload": {
-      "description": "impluvium nie mógł przesłać pliku: {0}",
-      "title": "Nie udało się przesłać pliku"
-    },
-    "version": {
-      "delete": {
-        "desc": "impluvium napotkał błąd podczas usuwania wersji: {error}",
-        "title": "Wystąpił błąd podczas usuwania wersji"
-      },
-      "order": {
-        "desc": "impluvium napotkał błąd podczas aktualizowania wersji: {error}",
-        "title": "Wystąpił błąd podczas aktualizacji kolejności wersji"
-      }
-    }
+    "unknown": "Wystąpił nieznany błąd"
   },
   "footer": {
     "about": "O",
@@ -242,57 +203,15 @@
     "addGames": "Wszystkie Gry",
     "addToLib": "Dodaj do Biblioteki",
     "admin": {
-      "game": {
-        "addAgeRating": "Dodaj kategorię",
-        "addCarouselNoImages": "Brak obrazów do dodania.",
-        "addDescriptionNoImages": "Brak obrazów do dodania.",
-        "addImageCarousel": "Dodaj z galerii obrazów",
-        "ageRatingLabel": "{organization}: {rating}",
-        "ageRatings": "Kategorie wiekowe",
-        "ageRatingsEmpty": "Brak kategorii wiekowych",
-        "currentBanner": "baner",
-        "currentCover": "okładka",
-        "deleteImage": "Usuń obraz",
-        "editGameDescription": "Opis Gry",
-        "editGameName": "Nazwa Gry",
-        "editReleaseDate": "Data Wydania",
-        "imageCarousel": "Karuzela Obrazów",
-        "imageCarouselDescription": "Dostosuj, jakie zdjęcia i w jakiej kolejności są wyświetlane na stronie sklepu.",
-        "imageCarouselEmpty": "Nie dodano jeszcze żadnych zdjęć do karuzeli.",
-        "imageLibrary": "Biblioteka Obrazów",
-        "imageLibraryDescription": "Należy pamiętać, że wszystkie przesłane obrazy są dostępne dla wszystkich użytkowników za pośrednictwem narzędzi programistycznych przeglądarki.",
-        "removeAgeRating": "Usuń",
-        "removeImageCarousel": "Usuń zdjęcie",
-        "setBanner": "Ustaw jako baner",
-        "setCover": "Ustaw jako okładke"
-      },
       "gameLibrary": "Biblioteka Gier",
       "import": {
-        "import": "Importuj",
-        "selectDir": "Wybierz katalog…",
-        "selectPlatform": "Wybierz platformę…",
         "version": {
           "advancedOptions": "Zaawansowane opcje",
-          "import": "Zaimportuj wersje",
-          "installDir": "(katalog_instalacji)/",
-          "launchCmd": "Plik wykonywalny/polecenie uruchomienia gry",
-          "launchDesc": "Plik wykonywalny do uruchomienia gry",
-          "launchPlaceholder": "gra.exe",
-          "loadingVersion": "Ładowanie metadanych wersji…",
           "noAdv": "Brak zaawansowanych opcji dla tej konfiguracji.",
-          "noVersions": "Brak wersji do zaimportowania",
-          "platform": "Platforma wersji",
-          "setupCmd": "Plik wykonywalny/polecenie instalacji gry",
-          "setupDesc": "Uruchamiany raz po zainstalowaniu gry",
-          "setupMode": "Tryb instalacji",
-          "setupModeDesc": "Po włączeniu, ta wersja nie posiada polecenia uruchamiania i po prostu uruchamia plik wykonywalny na komputerze użytkownika. Przydatne w przypadku gier, które dystrybuują tylko instalator, a nie pliki przenośne.",
           "setupPlaceholder": "instalator.exe",
           "umuLauncherId": "ID UMU Launcher",
           "umuOverride": "Nadpisz ID Gry UMU Launcher",
-          "umuOverrideDesc": "Domyślnie impluvium używa identyfikatora non-ID podczas uruchamiania z pomocą UMU Launcher. Aby uzyskać odpowiednie poprawki dla niektórych gier, może być konieczne ręczne ustawienie tego pola.",
-          "updateMode": "Tryb aktualizacji",
-          "updateModeDesc": "Po włączeniu, te pliki zostaną zainstalowane nad (nadpisując) poprzednią wersją. Jeśli połączonych jest kilka \"trybów aktualizacji\", są one stosowane w kolejności.",
-          "version": "Wybierz wersję do zaimportowania"
+          "umuOverrideDesc": "Domyślnie impluvium używa identyfikatora non-ID podczas uruchamiania z pomocą UMU Launcher. Aby uzyskać odpowiednie poprawki dla niektórych gier, może być konieczne ręczne ustawienie tego pola."
         }
       },
       "metadata": {
@@ -351,8 +270,6 @@
           "title": "Tagi"
         }
       },
-      "offline": "impluvium nie mógł uzyskać dostępu do tej gry.",
-      "offlineTitle": "Gra Offline",
       "openEditor": "Otwórz w Edytorze {arrow}",
       "openStore": "Otwórz w Sklepie",
       "shortDesc": "Krótki Opis",
@@ -384,10 +301,7 @@
       "add": "Dodaj",
       "content": "Treść (Markdown)",
       "create": "Utwórz Nowy Artykuł",
-      "editor": "Edytor",
-      "editorGuide": "Użyj powyższych skrótów lub napisz bezpośrednio w Markdown. Obsługuje **pogrubienie**, *kursywę*, [linki](url) i wiele innych.",
       "new": "Nowy artykuł",
-      "preview": "Podgląd",
       "shortDesc": "Krótki opis",
       "submit": "Zatwierdź",
       "tagPlaceholder": "Dodaj tag…",

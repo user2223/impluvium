@@ -17,6 +17,7 @@ const components = [
   'components/Modal/DeleteCollection.vue',
   'components/GameBrowser.vue',
   'components/GameLists.vue',
+  'components/GameTile.vue',
   'pages/library/index.vue',
   'pages/library/collection/[id]/index.vue',
   'pages/store/index.vue',
@@ -43,9 +44,10 @@ async function sources() {
       declare function ref<T>(value: T): { value: T };
       declare function ref<T>(): { value: T | undefined };
       declare function computed<T>(getter: () => T): { readonly value: T };
+      declare function shallowRef<T>(value: T): { value: T };
       declare function shallowRef<T>(): { value: T | undefined };
       declare function watch<T>(source: { readonly value: T }, callback: (value: T) => void): void;
-      declare function useI18n(): { t: (key: string) => string };
+      declare function useI18n(): { t: (key: string) => string; d: (value: Date, options: { key: string; timeZone: string }) => string };
       declare function useRoute(): {
         path: string; params: { id: string | string[] };
         query: Record<string, string | null | Array<string | null>>;
@@ -89,7 +91,10 @@ for (const [file, before, after, ...consumers] of [
   [shape('ServerInfo'), 'external: string', 'external: number', /server\/app\.api-contract\.ts/],
   [shape('GameListQuery'), 'limit?: string', 'limit?: number', browser, contract],
   [shape('GameOrder'), '"newest"', '"latest"', browser, contract],
-  [shape('GameCard'), 'name: string', 'title: string', detail, contract],
+  [shape('GameCard'), 'name: string', 'title: string', contract],
+  [shape('GameDetails'), 'released: Day | null', 'released: Day', contract],
+  [shape('GameDetails'), 'description: string', 'text: string', detail],
+  [shape('FeaturedGames'), 'Array<GameCard>', 'Array<string>', /pages\/store\/index\.api-contract\.ts/, contract],
   [shape('CollectionCreate'), 'name: string', 'title: string', create],
   [shape('CollectionGameId'), 'id: string', 'gameId: string', lists, contract],
   [shape('CollectionQuery'), 'game?: string', 'gameId?: string', lists, contract],

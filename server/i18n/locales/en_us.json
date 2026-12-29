@@ -167,28 +167,19 @@
     "add": "Add",
     "cannotUndo": "This action cannot be undone.",
     "close": "Close",
-    "components": {
-      "multiitem": {
-        "new": "Create new: \"{0}\"",
-        "placeholder": "Start typing..."
-      }
-    },
     "create": "Create",
     "date": "Date",
     "delete": "Delete",
     "deleteConfirm": "Are you sure you want to delete \"{0}\"?",
     "divider": "{'|'}",
     "edit": "Edit",
-    "insert": "Insert",
     "labelValueColon": "{label}: {value}",
     "name": "Name",
     "noData": "No data",
     "noResults": "No results",
-    "noSelected": "No items selected.",
     "remove": "Remove",
     "save": "Save",
     "saved": "Saved",
-    "select": "Select",
     "srLoading": "Loading…",
     "tags": "Tags",
     "today": "Today"
@@ -214,6 +205,7 @@
     "boldPlaceholder": "bold text",
     "code": "Code",
     "codePlaceholder": "code",
+    "guide": "Use the shortcuts above or write Markdown directly. Supports **bold**, *italic*, [links](url), and more.",
     "heading": "Heading",
     "headingPlaceholder": "heading",
     "italic": "Italic",
@@ -221,7 +213,9 @@
     "link": "Link",
     "linkPlaceholder": "link text",
     "listItem": "List Item",
-    "listItemPlaceholder": "list item"
+    "listItemPlaceholder": "list item",
+    "preview": "Preview",
+    "text": "Editor"
   },
   "errors": {
     "auth": {
@@ -240,32 +234,6 @@
       "subtitle": "This message is only visible to admins.",
       "title": "Accessing over different EXTERNAL_URL. Please check the docs."
     },
-    "game": {
-      "banner": {
-        "description": "impluvium failed to update the banner image: {0}",
-        "title": "Failed to update the banner image"
-      },
-      "carousel": {
-        "description": "impluvium failed to update the image carousel: {0}",
-        "title": "Failed to update image carousel"
-      },
-      "cover": {
-        "description": "impluvium failed to update the cover image: {0}",
-        "title": "Failed to update the cover image"
-      },
-      "deleteImage": {
-        "description": "impluvium failed to delete the image: {0}",
-        "title": "Failed to delete the image"
-      },
-      "description": {
-        "description": "impluvium failed to update the game description: {0}",
-        "title": "Failed to update game description"
-      },
-      "metadata": {
-        "description": "impluvium failed to update the game's metadata: {0}",
-        "title": "Failed to update metadata"
-      }
-    },
     "invalidBody": "Invalid request body: {0}",
     "news": {
       "article": {
@@ -282,21 +250,7 @@
     "revokeClientFull": "Failed to revoke client {0}",
     "signIn": "Sign in {arrow}",
     "support": "Support Discord",
-    "unknown": "An unknown error occurred",
-    "upload": {
-      "description": "impluvium couldn't upload the file: {0}",
-      "title": "Failed to upload file"
-    },
-    "version": {
-      "delete": {
-        "desc": "impluvium encountered an error while deleting the version: {error}",
-        "title": "There an error while deleting the version"
-      },
-      "order": {
-        "desc": "impluvium encountered an error while updating the version: {error}",
-        "title": "There an error while updating the version order"
-      }
-    }
+    "unknown": "An unknown error occurred"
   },
   "footer": {
     "about": "About",
@@ -319,6 +273,7 @@
     "newestFirst": "Newest first",
     "notFound": "No game has “{text}” in its name.",
     "order": "Order",
+    "releasedFirst": "Latest release first",
     "search": "Search by name",
     "tryAgain": "Try again"
   },
@@ -358,9 +313,14 @@
     "addGames": "All games",
     "addToLib": "Add to library",
     "admin": {
-      "fileExtSelector": {
-        "add": "Add \"{0}\"",
-        "noSelected": "No extensions selected."
+      "edit": {
+        "featured": "Recommend in the store",
+        "leave": "The changes to this game are not saved. Leave the page without them?",
+        "line": "Short description",
+        "lineHelp": "One line that says what the game is about.",
+        "ownPicture": "A picture of this server cannot be in the text. Remove it from the description.",
+        "released": "Release date",
+        "text": "Description"
       },
       "folders": {
         "add": "Add games | Add {0} game | Add {0} games",
@@ -380,78 +340,9 @@
         "sourceChanged": "A source has another folder by now. Look at the list again.",
         "title": "Add games"
       },
-      "game": {
-        "addAgeRating": "Add Rating",
-        "addCarouselNoImages": "No images to add.",
-        "addDescriptionNoImages": "No images to add.",
-        "addImageCarousel": "Add from image library",
-        "ageRatingLabel": "{organization}: {rating}",
-        "ageRatings": "Age Ratings",
-        "ageRatingsEmpty": "No age ratings set",
-        "currentBanner": "banner",
-        "currentCover": "cover",
-        "deleteImage": "Delete image",
-        "editGameDescription": "Game Description",
-        "editGameName": "Game Name",
-        "editReleaseDate": "Release Date",
-        "imageCarousel": "Image Carousel",
-        "imageCarouselDescription": "Customise what images and what order are shown on the store page.",
-        "imageCarouselEmpty": "No images added to the carousel yet.",
-        "imageLibrary": "Image library",
-        "imageLibraryDescription": "Please note all images uploaded are accessible to all users through browser dev-tools.",
-        "removeAgeRating": "Remove",
-        "removeImageCarousel": "Remove image",
-        "setBanner": "Set as banner",
-        "setCover": "Set as cover"
-      },
       "gameLibrary": "Game Library",
       "gameSelector": {
         "hint": "Type at least 4 characters to get results"
-      },
-      "import": {
-        "import": "Import",
-        "selectDir": "Please select a directory…",
-        "selectPlatform": "Please select a platform…",
-        "version": {
-          "displayName": "Display Name",
-          "displayNameDesc": "Optionally, set the display name of the version. If not set, uses the name in the dropdown.",
-          "displayNamePlaceholder": "My New Version",
-          "import": "Import version",
-          "installDir": "(install_dir)/",
-          "launchCmd": "Launch executable/command",
-          "launchDesc": "Executable to launch the game",
-          "launchPlaceholder": "game.exe --args",
-          "loadingVersion": "Loading version metadata…",
-          "noLaunches": "No launch configurations added.",
-          "noNameProvided": "No name provided.",
-          "noSetups": "No setup configurations added.",
-          "noVersions": "No versions to import",
-          "platform": "Version platform",
-          "setupCmd": "Setup executable/command",
-          "setupDesc": "Ran once when the game is installed",
-          "setupMode": "Setup mode",
-          "setupModeDesc": "When enabled, this version does not have a launch command, and simply runs the executable on the user's computer. Useful for games that only distribute installer and not portable files.",
-          "updateMode": "Update mode",
-          "updateModeDesc": "When enabled, these files will be installed on top of (overwriting) the previous version's. If multiple \"update modes\" are chained together, they are applied in order.",
-          "version": "Select version to import"
-        }
-      },
-      "launchRow": {
-        "autosuggestHint": "Auto-suggest extensions",
-        "currentDirHint": "The installation directory is set as the current directory when launching. It is not prepended to your command.",
-        "emulatorHint": "{rom} is replaced with the game's launch command for emulators.",
-        "emulatorSelect": "Select new emulator",
-        "emulatorTitle": "Emulator",
-        "noEmulatorSelected": "No emulator selected"
-      },
-      "launchSelector": {
-        "description": "Select a launch option as an emulator for your new launch option.",
-        "noVersions": "No versions imported.",
-        "platformFilterHint": "Only showing launches for:",
-        "search": "Search for an emulator",
-        "selectCommand": "Select a launch command",
-        "selectVersions": "Select a version",
-        "title": "Select a launch option"
       },
       "metadata": {
         "companies": {
@@ -507,8 +398,6 @@
           "title": "Tags"
         }
       },
-      "offline": "impluvium couldn't access this game.",
-      "offlineTitle": "Game offline",
       "openEditor": "Open in Editor {arrow}",
       "openStore": "Open in Store",
       "overview": {
@@ -553,19 +442,6 @@
         "usedByInnerSource": "A game of this source would be where the source \"{name}\" is. Remove that source first.",
         "usedByRemovedSource": "This folder belongs to the removed source \"{name}\". To bring it back, add the folder as a new source.",
         "usedBySource": "This folder already belongs to the source \"{name}\"."
-      },
-      "version": {
-        "description": "All versions imported for your game.",
-        "noSetups": "No setups configured.",
-        "setupOnly": "Version configured as in setup-only mode.",
-        "table": {
-          "delta": "Update mode",
-          "launch": "Launch Configurations",
-          "name": "Name (ID)",
-          "path": "Path",
-          "setup": "Setup Configurations"
-        },
-        "title": "Versions"
       }
     },
     "back": "Back to the library",
@@ -589,11 +465,8 @@
       "add": "Add",
       "content": "Content (Markdown)",
       "create": "Create New Article",
-      "editor": "Editor",
-      "editorGuide": "Use the shortcuts above or write Markdown directly. Supports **bold**, *italic*, [links](url), and more.",
       "new": "New article",
       "ownPicture": "A picture of this server can only be the cover. Remove it from the text.",
-      "preview": "Preview",
       "shortDesc": "Short description",
       "submit": "Submit",
       "tagPlaceholder": "Add a tag…",
@@ -671,9 +544,13 @@
     "title": "Set up impluvium"
   },
   "store": {
+    "about": "About this game",
     "added": "Added on {date}",
+    "all": "All games",
     "empty": "There are no games yet.",
+    "featured": "Recommended",
     "noDownload": "There is nothing to download for this game yet.",
+    "released": "Released on {date}",
     "title": "Store"
   },
   "tasks": {

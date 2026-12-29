@@ -127,7 +127,7 @@ test('typed multipart retains duplicate file names and bytes through the real wr
 test('all registry request codecs reach HTTP with their declared content types and exact bytes', async () => {
   await fixture(async ({ fetch, observed, respond }) => {
     await fetch('GET /api/v1');
-    const body = { mName: 'Sample & ü' };
+    const body = { name: 'Sample & ü' };
     await fetch('PATCH /api/v1/admin/game/{id}', { params: { id: 'sample' }, body });
     await fetch('POST /api/v1/auth/oidc/logout', { body: { logout_token: 'a+b &ü' } });
     const form = new FormData();

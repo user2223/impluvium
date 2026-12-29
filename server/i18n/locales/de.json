@@ -121,12 +121,10 @@
     "deleteConfirm": "Möchtest du \"{0}\" wirklich löschen?",
     "divider": "{'|'}",
     "edit": "Bearbeiten",
-    "insert": "Einfügen",
     "labelValueColon": "{label}: {value}",
     "name": "Name",
     "noData": "Keine Daten",
     "noResults": "Keine Ergebnisse",
-    "noSelected": "Keine Elemente ausgewählt.",
     "remove": "Entfernen",
     "save": "Speichern",
     "saved": "Gespeichert",
@@ -155,6 +153,7 @@
     "boldPlaceholder": "fettgedruckter Text",
     "code": "Code",
     "codePlaceholder": "code",
+    "guide": "Verwende die obigen Shortcuts oder schreibe direkt in Markdown. Unterstützt **fett**, *kursiv*, [Links](URL) und mehr.",
     "heading": "Überschrift",
     "headingPlaceholder": "überschrift",
     "italic": "Kursiv",
@@ -162,7 +161,9 @@
     "link": "Link",
     "linkPlaceholder": "link Text",
     "listItem": "Listenelement",
-    "listItemPlaceholder": "listenelement"
+    "listItemPlaceholder": "listenelement",
+    "preview": "Vorschau",
+    "text": "Editor"
   },
   "errors": {
     "auth": {
@@ -181,32 +182,6 @@
       "subtitle": "Diese Nachricht ist nur sichtbar für Admins.",
       "title": "Zugriff über eine andere EXTERNAL_URL. Bitte die Dokumentation prüfen."
     },
-    "game": {
-      "banner": {
-        "description": "Das Aktualisieren des Banners ist fehlgeschlagen: {0}",
-        "title": "Das Aktualisieren des Banners ist fehlgeschlagen"
-      },
-      "carousel": {
-        "description": "Das Aktualisieren des Bildkarussells ist fehlgeschlagen: {0}",
-        "title": "Das Aktualisieren des Bildkarussells ist fehlgeschlagen"
-      },
-      "cover": {
-        "description": "Das Aktualisieren des Titelbildes ist fehlgeschlagen: {0}",
-        "title": "Das Aktualisieren des Titelbildes ist fehlgeschlagen"
-      },
-      "deleteImage": {
-        "description": "Das Löschen des Bildes ist fehlgeschlagen: {0}",
-        "title": "Das Löschen des Bildes ist fehlgeschlagen"
-      },
-      "description": {
-        "description": "Das Aktualisieren der Spielbeschreibung ist fehlgeschlagen: {0}",
-        "title": "Das Aktualisieren der Spielbeschreibung ist fehlgeschlagen"
-      },
-      "metadata": {
-        "description": "Das Aktualisieren der Spielmetadaten ist fehlgeschlagen: {0}",
-        "title": "Das Aktualisieren der Spielmetadaten ist fehlgeschlagen"
-      }
-    },
     "invalidBody": "Ungültiger Anfragenkörper: {0}",
     "news": {
       "article": {
@@ -223,21 +198,7 @@
     "revokeClientFull": "Client konnte nicht widerrufen werden {0}",
     "signIn": "Anmelden {arrow}",
     "support": "Support Discord",
-    "unknown": "Ein unbekannter Fehler ist aufgetreten",
-    "upload": {
-      "description": "impluvium konnte die Datei nicht hochladen: {0}",
-      "title": "Das hochladen der Datei ist Fehlgeschlagen"
-    },
-    "version": {
-      "delete": {
-        "desc": "Beim Löschen der Version ist ein Fehler aufgetreten: {error}",
-        "title": "Beim Löschen der Version ist ein Fehler aufgetreten"
-      },
-      "order": {
-        "desc": "Beim Aktualisieren der Version ist ein Fehler aufgetreten: {error}",
-        "title": "Beim Aktualisieren der Versionsreihenfolge ist ein Fehler aufgetreten"
-      }
-    }
+    "unknown": "Ein unbekannter Fehler ist aufgetreten"
   },
   "footer": {
     "about": "Über",
@@ -260,6 +221,7 @@
     "newestFirst": "Neueste zuerst",
     "notFound": "Kein Spiel hat „{text}“ im Namen.",
     "order": "Reihenfolge",
+    "releasedFirst": "Zuletzt erschienen zuerst",
     "search": "Nach Namen suchen",
     "tryAgain": "Noch einmal versuchen"
   },
@@ -300,6 +262,15 @@
     "addGames": "Alle Spiele",
     "addToLib": "Zur Bibliothek hinzufügen",
     "admin": {
+      "edit": {
+        "featured": "Im Store empfehlen",
+        "leave": "Die Änderungen an diesem Spiel sind nicht gespeichert. Die Seite trotzdem verlassen?",
+        "line": "Kurzbeschreibung",
+        "lineHelp": "Eine Zeile, die sagt, worum es im Spiel geht.",
+        "ownPicture": "Ein Bild dieses Servers kann nicht im Text stehen. Entferne es aus der Beschreibung.",
+        "released": "Erscheinungsdatum",
+        "text": "Beschreibung"
+      },
       "folders": {
         "add": "Spiele hinzufügen | {0} Spiel hinzufügen | {0} Spiele hinzufügen",
         "added": "Keine Spiele hinzugefügt | {0} Spiel hinzugefügt | {0} Spiele hinzugefügt",
@@ -318,59 +289,15 @@
         "sourceChanged": "Eine Quelle hat inzwischen einen anderen Ordner. Sieh dir die Liste noch einmal an.",
         "title": "Spiele hinzufügen"
       },
-      "game": {
-        "addAgeRating": "Bewertung hinzufügen",
-        "addCarouselNoImages": "Keine Bilder zum hinzufügen.",
-        "addDescriptionNoImages": "Keine Bilder zum hinzufügen.",
-        "addImageCarousel": "Aus der Bilderbibliothek hinzufügen",
-        "ageRatingLabel": "{organization}: {rating}",
-        "ageRatings": "Altersfreigaben",
-        "ageRatingsEmpty": "Keine Altersfreigaben festgelegt",
-        "currentBanner": "Banner",
-        "currentCover": "Cover",
-        "deleteImage": "Bild löschen",
-        "editGameDescription": "Spielbeschreibung",
-        "editGameName": "Spielname",
-        "editReleaseDate": "Veröffentlichungsdatum",
-        "imageCarousel": "Bilderkarussell",
-        "imageCarouselDescription": "Anpassen, welche Bilder und in welcher Reihenfolge sie auf der Shop-Seite angezeigt werden.",
-        "imageCarouselEmpty": "Es wurden noch keine Bilder zum Karussell hinzugefügt.",
-        "imageLibrary": "Bilderbibliothek",
-        "imageLibraryDescription": "Bitte beachten: Alle hochgeladenen Bilder sind für alle Nutzer über die Browser-Entwicklertools zugänglich.",
-        "removeAgeRating": "Entfernen",
-        "removeImageCarousel": "Bild entfernen",
-        "setBanner": "Als Banner festlegen",
-        "setCover": "Als Cover festlegen"
-      },
       "gameLibrary": "Spielebibliothek",
       "import": {
-        "import": "Import",
-        "selectDir": "Bitte wähle ein Verzeichnis aus…",
-        "selectPlatform": "Bitte wähle eine Plattform aus…",
         "version": {
           "advancedOptions": "Erweiterte Optionen",
-          "import": "Version Importieren",
-          "installDir": "(Installationsverzeichnis)/",
-          "launchCmd": "Programm/Befehl starten",
-          "launchDesc": "Ausführbare Datei zum starten des Spiels",
-          "launchPlaceholder": "spiel.exe --args",
-          "loadingVersion": "Lade Versionsmetadaten…",
           "noAdv": "Keine erweiterten Optionen für diese Konfiguration.",
-          "noLaunches": "Keine Startkonfigurationen hinzugefügt.",
-          "noSetups": "Keine Einrichtungskonfigurationen hinzugefügt.",
-          "noVersions": "Keine Version zum importieren",
-          "platform": "Plattformversion",
-          "setupCmd": "Installationsprogramm oder Befehl ausführen",
-          "setupDesc": "Wird einmal ausgeführt, wenn das Spiel installiert wird",
-          "setupMode": "Einrichtungsmodus",
-          "setupModeDesc": "Wenn aktiviert, hat diese Version keinen Startbefehl und führt einfach die ausführbare Datei auf dem Computer des Nutzers aus. Nützlich für Spiele, die nur einen Installer bereitstellen und keine portablen Dateien.",
           "setupPlaceholder": "setup.exe",
           "umuLauncherId": "UMU Launcher ID",
           "umuOverride": "Überschreibe UMU Launcher Spiel ID",
-          "umuOverrideDesc": "Standardmäßig verwendet impluvium beim Start über den UMU Launcher eine Nicht-ID. Um die richtigen Patches für manche Spiele zu erhalten, musst du dieses Feld eventuell manuell setzen.",
-          "updateMode": "Aktualisierungsmodus",
-          "updateModeDesc": "Wenn aktiviert, werden diese Dateien über die vorherige Version installiert (überschrieben). Werden mehrere ‚Update-Modi‘ hintereinander verwendet, werden sie in der angegebenen Reihenfolge angewendet.",
-          "version": "Wähle die Version für den Import aus"
+          "umuOverrideDesc": "Standardmäßig verwendet impluvium beim Start über den UMU Launcher eine Nicht-ID. Um die richtigen Patches für manche Spiele zu erhalten, musst du dieses Feld eventuell manuell setzen."
         }
       },
       "metadata": {
@@ -429,8 +356,6 @@
           "title": "Tags"
         }
       },
-      "offline": "impluvium konnte auf dieses Spiel nicht zugreifen.",
-      "offlineTitle": "Spiel offline",
       "openEditor": "Im Editor öffnen {arrow}",
       "openStore": "Im Store öffnen",
       "overview": {
@@ -503,11 +428,8 @@
       "add": "Hinzufügen",
       "content": "Inhalt (Markdown)",
       "create": "Neuen Artikel erstellen",
-      "editor": "Editor",
-      "editorGuide": "Verwende die obigen Shortcuts oder schreibe direkt in Markdown. Unterstützt **fett**, *kursiv*, [Links](URL) und mehr.",
       "new": "Neuer Artikel",
       "ownPicture": "Ein Bild dieses Servers geht nur als Titelbild. Entferne es aus dem Text.",
-      "preview": "Vorschau",
       "shortDesc": "Kurzbeschreibung",
       "submit": "Absenden",
       "tagPlaceholder": "Tag hinzufügen…",
@@ -586,14 +508,17 @@
     "title": "impluvium einrichten"
   },
   "store": {
-    "about": "Über",
+    "about": "Über das Spiel",
     "added": "Hinzugefügt am {date}",
+    "all": "Alle Spiele",
     "empty": "Es gibt noch keine Spiele.",
     "exploreMore": "Mehr entdecken {arrow}",
+    "featured": "Empfohlen",
     "noDownload": "Für dieses Spiel gibt es noch nichts herunterzuladen.",
     "readLess": "Weniger anzeigen",
     "readMore": "Mehr anzeigen",
     "recentlyUpdated": "Kürzlich aktualisiert",
+    "released": "Erschienen am {date}",
     "title": "Store",
     "website": "Webseite"
   },

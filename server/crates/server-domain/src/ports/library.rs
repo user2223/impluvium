@@ -79,6 +79,20 @@ impl GameFields {
     }
 }
 
+/// What somebody changes about a game. A field that is `None` stays as it is,
+/// and an inner `None` clears it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GamePatch {
+    pub name: Option<String>,
+    pub short_description: Option<String>,
+    pub description: Option<String>,
+    pub released_at: Option<Option<UnixMicros>>,
+    pub featured: Option<bool>,
+    pub cover: Option<Option<ObjectId>>,
+    pub banner: Option<Option<ObjectId>>,
+    pub carousel: Option<Vec<ObjectId>>,
+}
+
 /// A game to be added. Its source and path identify the content on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewGame {
@@ -486,6 +500,15 @@ pub trait LibraryTransaction: Send {
         &'a mut self,
         id: GameId,
         fields: &'a GameFields,
+    ) -> BoxFuture<'a, Result<Change, StoreError>>;
+
+    /// Changes only what the patch names. A game that is archived, or whose
+    /// library source is, gives [`Change::NotFound`]. Each object must have
+    /// been published as a game image.
+    fn patch_game<'a>(
+        &'a mut self,
+        id: GameId,
+        patch: &'a GamePatch,
     ) -> BoxFuture<'a, Result<Change, StoreError>>;
 
     /// Replaces all images of a game. Each object must have been published as

@@ -25,6 +25,7 @@
         >
           <option value="name">{{ $t("common.name") }}</option>
           <option value="newest">{{ $t("games.newestFirst") }}</option>
+          <option value="released">{{ $t("games.releasedFirst") }}</option>
         </select>
       </label>
     </form>
@@ -49,21 +50,12 @@
       <slot v-else name="empty" />
     </div>
     <template v-else-if="list">
+      <slot v-if="page === 1 && !searched" name="first" />
       <ul
         class="mt-6 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-4"
       >
         <li v-for="game in list.results" :key="game.id">
-          <NuxtLink
-            :to="`/store/${game.id}`"
-            :title="game.name"
-            class="flex h-32 items-end rounded-lg bg-linear-to-br from-zinc-800 to-zinc-900 p-3 ring-1 ring-inset ring-zinc-700 transition hover:from-zinc-700 hover:ring-zinc-500 focus-visible:outline-2 focus-visible:outline-blue-600"
-          >
-            <span
-              class="line-clamp-4 w-full break-words font-display text-lg font-bold leading-tight text-zinc-100"
-            >
-              {{ game.name }}
-            </span>
-          </NuxtLink>
+          <GameTile :game="game" />
         </li>
       </ul>
       <ListPages
@@ -87,6 +79,8 @@ const { read } = defineProps<{
   read: (query: GameListQuery) => Promise<GameList>;
 }>();
 
+const sorts = ["name", "newest", "released"] as const;
+
 const {
   wanted,
   show,
@@ -101,14 +95,14 @@ const {
   type,
   search,
 } = await usePagedList({
-  sorts: ["name", "newest"],
+  sorts,
   read: ({ search, sort, skip, limit }) =>
     read({ ...(search && { query: search }), sort, skip, limit }),
 });
 
 function sort(event: Event) {
   const { value } = event.target as HTMLSelectElement;
-  show({ sort: value === "newest" ? "newest" : "name" });
+  show({ sort: sorts.find((sort) => sort === value) ?? "name" });
 }
 
 function turn(number: number) {

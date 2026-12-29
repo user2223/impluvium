@@ -1,23 +1,27 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! `GET /api/v1/store`: the games of the server, for everybody with an account.
+//! `GET /api/v1/store`: the games of the server, for everybody with an account, and
+//! `GET /api/v1/store/featured`: those that administrators recommend.
 //!
-//! The list knows who asks and leaves out what this account may not see, also from the count.
-//! It has only what the server knows about every game. Tags, companies, pictures and featured
-//! games come with the pages on which an administrator enters them, so their routes have no
-//! handler yet.
+//! Both lists know who asks and leave out what this account may not see, also from the count.
+//! Tags come with the page on which an administrator enters them, so their route has no handler
+//! yet.
 
 use std::sync::Arc;
 
 use server_api_types::ErrorCode;
 use server_api_types::contracts::catalog::CatalogTags;
+use server_api_types::contracts::object::ObjectReference;
 use server_api_types::contracts::store::{
     FeaturedGames, GameCard, GameList, GameListQuery, GameOrder,
 };
+use server_api_types::time::Day;
+use server_domain::ports::UnixMicros;
 use server_domain::ports::catalog::{Card, CardOrder, CardQuery, Cards, Catalog, Viewer};
 use server_domain::ports::library::ListWindow;
 use server_domain::principal::Principal;
+use server_domain::record_id::ObjectId;
 
 use super::admin_auth::time;
 use super::admin_library::number;
@@ -42,6 +46,7 @@ pub(super) fn asked(query: GameListQuery) -> Result<CardQuery, HttpError> {
         order: match query.sort {
             None | Some(GameOrder::Name) => CardOrder::Name,
             Some(GameOrder::Newest) => CardOrder::Newest,
+            Some(GameOrder::Released) => CardOrder::Released,
         },
         window: ListWindow::new(skip, take),
     })
@@ -52,7 +57,17 @@ pub(super) fn card(card: Card) -> GameCard {
         id: card.id.to_string(),
         name: card.name,
         added: time(card.added_at),
+        cover: card.cover.map(reference),
     }
+}
+
+pub(super) fn reference(id: ObjectId) -> ObjectReference {
+    ObjectReference(id.to_string())
+}
+
+/// The day in UTC, which is how the server keeps a day without a time.
+pub(super) fn day(micros: UnixMicros) -> Option<Day> {
+    Day::from_unix_millis(micros.div_euclid(1000))
 }
 
 pub(super) fn list(cards: Cards) -> GameList {
@@ -97,7 +112,7 @@ async fn games(
 
 crate::endpoint! {
     GetStoreFeatured {
-        state: (),
+        state: Arc<dyn Catalog>,
         params: Nothing,
         query: Nothing,
         body: Nothing,
@@ -112,6 +127,20 @@ crate::endpoint! {
         no_store: true,
         query_fields: [],
     }
+}
+
+async fn featured(
+    context: Context<GetStoreFeatured>,
+    (): (),
+    (): (),
+    (): (),
+) -> Result<JsonReply<FeaturedGames>, HttpError> {
+    let viewer = viewer(context.principal.principal())?;
+    let games = context.state.featured(viewer).await;
+    let games = games.map_err(|_| HttpError::new(ErrorCode::NotReady))?;
+    Ok(JsonReply(FeaturedGames(
+        games.into_iter().map(card).collect(),
+    )))
 }
 
 crate::endpoint! {
@@ -136,7 +165,7 @@ crate::endpoint! {
 pub(super) fn routes(catalog: &Arc<dyn Catalog>) -> Vec<Route> {
     vec![
         bind::<GetStore>(Arc::clone(catalog), games).expect("the route is valid"),
-        placeholder::<GetStoreFeatured>().expect("the route is valid"),
+        bind::<GetStoreFeatured>(Arc::clone(catalog), featured).expect("the route is valid"),
         placeholder::<GetStoreTags>().expect("the route is valid"),
     ]
 }

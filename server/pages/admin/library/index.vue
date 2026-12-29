@@ -140,7 +140,12 @@
               <td
                 class="py-3 pl-4 pr-3 font-medium text-zinc-100 break-words sm:pl-6"
               >
-                {{ game.name }}
+                <NuxtLink
+                  :to="`/admin/library/${game.id}`"
+                  class="text-blue-400 hover:text-blue-300"
+                >
+                  {{ game.name }}
+                </NuxtLink>
               </td>
               <td class="px-3 py-3 break-words">{{ game.sourceName }}</td>
               <td class="px-3 py-3 font-mono break-all">{{ game.folder }}</td>

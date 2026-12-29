@@ -7,11 +7,11 @@ use std::collections::BTreeSet;
 
 use server_domain::data_model::{AgeRatingOrganization, GameCompanyRole, GameImageRole, GameKind};
 use server_domain::object::ObjectPurpose;
-use server_domain::ports::catalog::Card;
+use server_domain::ports::catalog::{Card, CardDetails, Cards};
 use server_domain::ports::collections::OwnList;
 use server_domain::ports::library::{
     AgeRating, Archived, Change, CompanySummary, Game, GameDetails, GameFields, GameFilter,
-    GameImages, GameList, GameScope, GameSort, ListWindow, MetadataReference, NewGame,
+    GameImages, GameList, GamePatch, GameScope, GameSort, ListWindow, MetadataReference, NewGame,
     ReviewSummary, SortDirection, Tag,
 };
 use server_domain::ports::{StoreError, UnixMicros};
@@ -75,10 +75,15 @@ pub(super) async fn read_card(
     connection: &mut PgConnection,
     id: GameId,
     scope: GameScope,
-) -> Result<Option<Card>, StoreError> {
+) -> Result<Option<CardDetails>, StoreError> {
     let row = of_visible_games!(
         query,
-        r#"SELECT g.name, (extract(epoch FROM g.created_at) * 1000000)::bigint AS "added_at!"
+        r#"SELECT g.name, (extract(epoch FROM g.created_at) * 1000000)::bigint AS "added_at!",
+            g.cover_object_id::text AS "cover?", g.short_description, g.description,
+            (extract(epoch FROM g.released_at) * 1000000)::bigint AS "released_at?",
+            g.banner_object_id::text AS "banner?",
+            ARRAY (SELECT i.object_id::text FROM game_images i
+                WHERE i.game_id = g.id AND i.role = 'carousel' ORDER BY i.position) AS "images!"
         FROM games g JOIN library_sources s ON s.id = g.library_source_id
         WHERE g.id = $3::text::uuid AND "#,
         "",
@@ -88,11 +93,22 @@ pub(super) async fn read_card(
     .fetch_optional(connection)
     .await
     .map_err(failure)?;
-    Ok(row.map(|row| Card {
-        id,
-        name: row.name,
-        added_at: row.added_at,
-    }))
+    row.map(|row| {
+        Ok(CardDetails {
+            card: Card {
+                id,
+                name: row.name,
+                added_at: row.added_at,
+                cover: optional_object(row.cover)?,
+            },
+            short_description: row.short_description,
+            description: row.description,
+            released_at: row.released_at,
+            banner: optional_object(row.banner)?,
+            images: object_list(&row.images)?,
+        })
+    })
+    .transpose()
 }
 
 struct GameRow {
@@ -214,21 +230,24 @@ pub(super) async fn read(
     }))
 }
 
-/// Reads one part of a game list. The connection must be in a transaction
-/// whose queries share one snapshot. `between` runs after the matches are
-/// known and before their records are read.
+/// The games on one part of a list, in its order, and the size of all of it.
+struct Matches {
+    ids: Vec<String>,
+    total: u64,
+}
+
+/// Finds the games of a list.
 ///
 /// The filters are parameters of one fixed query, so no input ever becomes
 /// part of the SQL text.
-pub(super) async fn list(
+async fn find(
     connection: &mut PgConnection,
     scope: GameScope,
     filter: &GameFilter,
     sort: GameSort,
     direction: SortDirection,
     window: ListWindow,
-    between: impl Future<Output = ()>,
-) -> Result<GameList, StoreError> {
+) -> Result<Matches, StoreError> {
     let tags: Option<Vec<String>> = filter
         .tags
         .as_ref()
@@ -324,9 +343,28 @@ pub(super) async fn list(
             OwnList::Collection(id) => Some(id.to_string()),
         }),
     )
-    .fetch_one(&mut *connection)
+    .fetch_one(connection)
     .await
     .map_err(failure)?;
+    Ok(Matches {
+        ids: matches.ids,
+        total: stored(u64::try_from(matches.total).ok())?,
+    })
+}
+
+/// Reads one part of a game list. The connection must be in a transaction
+/// whose queries share one snapshot. `between` runs after the matches are
+/// known and before their records are read.
+pub(super) async fn list(
+    connection: &mut PgConnection,
+    scope: GameScope,
+    filter: &GameFilter,
+    sort: GameSort,
+    direction: SortDirection,
+    window: ListWindow,
+    between: impl Future<Output = ()>,
+) -> Result<GameList, StoreError> {
+    let matches = find(connection, scope, filter, sort, direction, window).await?;
     between.await;
     let games = select_games!(
         "g.id = ANY ($1::text[]::uuid[]) ORDER BY array_position($1::text[], g.id::text)",
@@ -340,7 +378,44 @@ pub(super) async fn list(
     .collect::<Result<_, _>>()?;
     Ok(GameList {
         games,
-        total: stored(u64::try_from(matches.total).ok())?,
+        total: matches.total,
+    })
+}
+
+/// Like [`list`], with only what a list shows: descriptions can be long.
+pub(super) async fn cards(
+    connection: &mut PgConnection,
+    scope: GameScope,
+    filter: &GameFilter,
+    sort: GameSort,
+    direction: SortDirection,
+    window: ListWindow,
+) -> Result<Cards, StoreError> {
+    let matches = find(connection, scope, filter, sort, direction, window).await?;
+    let games = sqlx::query!(
+        r#"SELECT id::text AS "id!", name,
+            (extract(epoch FROM created_at) * 1000000)::bigint AS "added_at!",
+            cover_object_id::text AS "cover?"
+        FROM games WHERE id = ANY ($1::text[]::uuid[])
+        ORDER BY array_position($1::text[], id::text)"#,
+        matches.ids.as_slice(),
+    )
+    .fetch_all(connection)
+    .await
+    .map_err(failure)?
+    .into_iter()
+    .map(|row| {
+        Ok(Card {
+            id: stored(GameId::parse(&row.id))?,
+            name: row.name,
+            added_at: row.added_at,
+            cover: optional_object(row.cover)?,
+        })
+    })
+    .collect::<Result<_, StoreError>>()?;
+    Ok(Cards {
+        games,
+        total: matches.total,
     })
 }
 
@@ -600,6 +675,117 @@ pub(super) async fn update(
     Ok(change(updated.rows_affected()))
 }
 
+/// Changes only what the patch names. Everything else stays, also the icon and
+/// the library images of a game that was imported.
+pub(super) async fn patch(
+    connection: &mut PgConnection,
+    game: GameId,
+    patch: &GamePatch,
+) -> Result<Change, StoreError> {
+    let id = game.to_string();
+    let found = sqlx::query_scalar!(
+        r#"SELECT true AS "found!" FROM games g JOIN library_sources s ON s.id = g.library_source_id
+        WHERE g.id = $1::text::uuid AND g.archived_at IS NULL AND s.archived_at IS NULL
+        FOR NO KEY UPDATE OF g"#,
+        id,
+    )
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(failure)?;
+    if found.is_none() {
+        return Ok(Change::NotFound);
+    }
+    let new = GameImages {
+        cover: patch.cover.flatten(),
+        banner: patch.banner.flatten(),
+        carousel: patch.carousel.clone().unwrap_or_default(),
+        ..GameImages::default()
+    };
+    require_game_images(connection, &new).await?;
+
+    let carousel = match &patch.carousel {
+        Some(carousel) => {
+            let (before, _) = read_image_lists(connection, game).await?;
+            (before != *carousel).then_some(carousel)
+        }
+        None => None,
+    };
+    let updated = sqlx::query!(
+        "UPDATE games g SET
+            name = new.name, short_description = new.short_description,
+            description = new.description, released_at = new.released_at, featured = new.featured,
+            cover_object_id = new.cover_object_id, banner_object_id = new.banner_object_id,
+            entry_version = g.entry_version + 1, updated_at = clock_timestamp()
+        FROM (
+            SELECT coalesce($2::text, name), coalesce($3::text, short_description),
+                coalesce($4::text, description),
+                CASE WHEN $5::boolean THEN timestamptz 'epoch' + $6::bigint * interval '1 microsecond'
+                    ELSE released_at END,
+                coalesce($7::boolean, featured),
+                CASE WHEN $8::boolean THEN $9::text::uuid ELSE cover_object_id END,
+                CASE WHEN $10::boolean THEN $11::text::uuid ELSE banner_object_id END
+            FROM games WHERE id = $1::text::uuid
+        ) AS new (
+            name, short_description, description, released_at, featured, cover_object_id,
+            banner_object_id
+        )
+        WHERE g.id = $1::text::uuid AND ($12::boolean OR (
+            new.name, new.short_description, new.description, new.released_at, new.featured,
+            new.cover_object_id, new.banner_object_id
+        ) IS DISTINCT FROM (
+            g.name, g.short_description, g.description, g.released_at, g.featured,
+            g.cover_object_id, g.banner_object_id
+        ))",
+        id,
+        patch.name.as_deref(),
+        patch.short_description.as_deref(),
+        patch.description.as_deref(),
+        patch.released_at.is_some(),
+        patch.released_at.flatten(),
+        patch.featured,
+        patch.cover.is_some(),
+        new.cover.map(|object| object.to_string()),
+        patch.banner.is_some(),
+        new.banner.map(|object| object.to_string()),
+        carousel.is_some(),
+    )
+    .execute(&mut *connection)
+    .await
+    .map_err(failure)?;
+    if let Some(carousel) = carousel {
+        sqlx::query!(
+            "DELETE FROM game_images WHERE game_id = $1::text::uuid AND role = 'carousel'",
+            id,
+        )
+        .execute(&mut *connection)
+        .await
+        .map_err(failure)?;
+        insert_images(connection, &id, GameImageRole::Carousel, carousel).await?;
+    }
+    Ok(change(updated.rows_affected()))
+}
+
+async fn insert_images(
+    connection: &mut PgConnection,
+    game: &str,
+    role: GameImageRole,
+    objects: &[ObjectId],
+) -> Result<(), StoreError> {
+    let objects: Vec<String> = objects.iter().map(ToString::to_string).collect();
+    sqlx::query!(
+        "INSERT INTO game_images (game_id, object_id, role, position)
+        SELECT $1::text::uuid, image.object_id::uuid, $2, (image.ordinal - 1)::integer
+        FROM unnest($3::text[]) WITH ORDINALITY AS image (object_id, ordinal)",
+        game,
+        role.as_str(),
+        objects.as_slice(),
+    )
+    .execute(connection)
+    .await
+    .map_err(failure)?;
+    Ok(())
+}
+
 pub(super) async fn set_archived(
     connection: &mut PgConnection,
     id: GameId,
@@ -661,18 +847,7 @@ pub(super) async fn set_images(
             (GameImageRole::Carousel, &images.carousel),
             (GameImageRole::Library, &images.library),
         ] {
-            let objects: Vec<String> = objects.iter().map(ToString::to_string).collect();
-            sqlx::query!(
-                "INSERT INTO game_images (game_id, object_id, role, position)
-                SELECT $1::text::uuid, image.object_id::uuid, $2, (image.ordinal - 1)::integer
-                FROM unnest($3::text[]) WITH ORDINALITY AS image (object_id, ordinal)",
-                id,
-                role.as_str(),
-                objects.as_slice(),
-            )
-            .execute(&mut *connection)
-            .await
-            .map_err(failure)?;
+            insert_images(connection, &id, role, objects).await?;
         }
     }
     Ok(change(updated.rows_affected()))

@@ -96,13 +96,11 @@ export interface RegistryRouteMap {
   "POST /api/v1/admin/depot": Route<"POST", "/api/v1/admin/depot", never, never, RequestBody<"json", S.AdminDepotCreate>, Answer<200, "json", Exclude<S.AdminDepot, undefined>>>;
   "POST /api/v1/admin/depot/upload": Route<"POST", "/api/v1/admin/depot/upload", never, never, RequestBody<"json", S.AdminDepotUpload>, Answer<200, "json", Exclude<S.AdminDepotUploaded, undefined>>>;
   "POST /api/v1/admin/game/image": Route<"POST", "/api/v1/admin/game/image", never, never, RequestBody<"multipart", S.AdminGameImageForm>, Answer<200, "json", Exclude<S.CatalogGame, undefined>> | Answer<204, "empty", never>>;
-  "DELETE /api/v1/admin/game/image": Route<"DELETE", "/api/v1/admin/game/image", never, never, RequestBody<"json", S.AdminGameImageDelete>, Answer<200, "json", Exclude<S.AdminGameImages, undefined>> | Answer<204, "empty", never>>;
-  "GET /api/v1/admin/game/{id}": Route<"GET", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminGameResponse, undefined>>>;
-  "PATCH /api/v1/admin/game/{id}": Route<"PATCH", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"json", S.AdminGamePatch>, Answer<200, "json", Exclude<S.CatalogGame, undefined>>>;
+  "GET /api/v1/admin/game/{id}": Route<"GET", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminGame, undefined>>>;
+  "PATCH /api/v1/admin/game/{id}": Route<"PATCH", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"json", S.AdminGamePatch>, Answer<200, "json", Exclude<S.AdminGame, undefined>>>;
   "DELETE /api/v1/admin/game/{id}": Route<"DELETE", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
   "PATCH /api/v1/admin/game/{id}/age-ratings": Route<"PATCH", "/api/v1/admin/game/{id}/age-ratings", { "id": string }, never, RequestBody<"json", S.AdminAgeRatingsPatch>, Answer<200, "json", Exclude<S.AdminAgeRatings, undefined>>>;
   "POST /api/v1/admin/game/{id}/archive": Route<"POST", "/api/v1/admin/game/{id}/archive", { "id": string }, never, RequestBody<"none", never>, Answer<204, "empty", never>>;
-  "POST /api/v1/admin/game/{id}/metadata": Route<"POST", "/api/v1/admin/game/{id}/metadata", { "id": string }, never, RequestBody<"multipart", S.AdminGameMetadataForm>, Answer<200, "json", Exclude<S.CatalogGame, undefined>>>;
   "PATCH /api/v1/admin/game/{id}/tags": Route<"PATCH", "/api/v1/admin/game/{id}/tags", { "id": string }, never, RequestBody<"json", S.AdminGameTagsPatch>, Answer<204, "empty", never>>;
   "GET /api/v1/admin/game/{id}/versions": Route<"GET", "/api/v1/admin/game/{id}/versions", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminVersionList, undefined>>>;
   "PATCH /api/v1/admin/game/{id}/versions": Route<"PATCH", "/api/v1/admin/game/{id}/versions", { "id": string }, never, RequestBody<"json", S.AdminVersionOrder>, Answer<200, "json", Exclude<S.AdminVersionIds, undefined>>>;
@@ -180,7 +178,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/companies/{id}": Route<"GET", "/api/v1/companies/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.CompanyResponse, undefined>>>;
   "GET /api/v1/emoji/{codepoint}": Route<"GET", "/api/v1/emoji/{codepoint}", { "codepoint": string }, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
   "GET /api/v1/events": Route<"GET", "/api/v1/events", never, never, RequestBody<"none", never>, Answer<200, "stream", never>>;
-  "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameCard, undefined>>>;
+  "GET /api/v1/games/{id}": Route<"GET", "/api/v1/games/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.GameDetails, undefined>>>;
   "GET /api/v1/news": Route<"GET", "/api/v1/news", never, S.NewsQuery, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsList, undefined>>>;
   "GET /api/v1/news/{id}": Route<"GET", "/api/v1/news/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.NewsArticle, undefined>>>;
   "GET /api/v1/object/{id}": Route<"GET", "/api/v1/object/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "binary", Exclude<S.ObjectDownload, undefined>> | Answer<304, "empty", never>>;
@@ -371,68 +369,6 @@ export const registryRoutes = {
       "codec": "json",
       "headers": [],
       "shape": "AdminCompanyGameDelete"
-    },
-    "session_cookie": null
-  },
-  "DELETE /api/v1/admin/game/image": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "AdminGameImages",
-        "status": 200
-      },
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          }
-        ],
-        "kind": "empty",
-        "shape": null,
-        "status": 204
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 65536,
-      "timeout_ms": 10000
-    },
-    "method": "DELETE",
-    "no_store": true,
-    "params": [],
-    "path": "/api/v1/admin/game/image",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "game:image:delete"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "json",
-      "headers": [],
-      "shape": "AdminGameImageDelete"
     },
     "session_cookie": null
   },
@@ -1467,7 +1403,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "AdminGameResponse",
+        "shape": "AdminGame",
         "status": 200
       }
     ],
@@ -3289,7 +3225,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "GameCard",
+        "shape": "GameDetails",
         "status": 200
       }
     ],
@@ -4466,7 +4402,7 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "CatalogGame",
+        "shape": "AdminGame",
         "status": 200
       }
     ],
@@ -5454,64 +5390,6 @@ export const registryRoutes = {
       "codec": "none",
       "headers": [],
       "shape": null
-    },
-    "session_cookie": null
-  },
-  "POST /api/v1/admin/game/{id}/metadata": {
-    "answers": [
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          },
-          {
-            "descriptor": "wire media type",
-            "name": "Content-Type"
-          }
-        ],
-        "kind": "json",
-        "shape": "CatalogGame",
-        "status": 200
-      }
-    ],
-    "csrf": {
-      "mode": "required"
-    },
-    "head": false,
-    "limits": {
-      "max_body_bytes": 33554432,
-      "timeout_ms": 10000
-    },
-    "method": "POST",
-    "no_store": true,
-    "params": [
-      {
-        "name": "id",
-        "representation": "string",
-        "type": "string",
-        "validation": "text"
-      }
-    ],
-    "path": "/api/v1/admin/game/{id}/metadata",
-    "policy": {
-      "access": "protected",
-      "fresh_login_within_secs": null,
-      "mfa": "not_required",
-      "rights": [
-        "game:update"
-      ],
-      "session": "administration"
-    },
-    "query": {
-      "codec": "url-encoded",
-      "fields": [],
-      "shape": null
-    },
-    "request": {
-      "codec": "multipart",
-      "headers": [],
-      "shape": "AdminGameMetadataForm"
     },
     "session_cookie": null
   },

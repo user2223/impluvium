@@ -80,6 +80,7 @@ const { t } = useI18n();
 
 // After a failure the person is still signed in and can try again.
 async function leave() {
+  if (!mayLoseWork()) return;
   try {
     await signOut();
   } catch (error) {

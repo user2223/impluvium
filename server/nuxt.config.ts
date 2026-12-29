@@ -55,12 +55,7 @@ export default defineNuxtConfig({
   },
   // Module config from here down
 
-  modules: [
-    "vue3-carousel-nuxt",
-    "@nuxt/eslint",
-    "@nuxtjs/i18n",
-    "@vueuse/nuxt",
-  ],
+  modules: ["@nuxt/eslint", "@nuxtjs/i18n", "@vueuse/nuxt"],
 
   // Nuxt-only config
   telemetry: false,
@@ -191,10 +186,6 @@ export default defineNuxtConfig({
         noUncheckedIndexedAccess: false,
       },
     },
-  },
-
-  carousel: {
-    prefix: "Vue",
   },
 
   i18n: {

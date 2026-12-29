@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 the impluvium contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::admin_company::*;
 use super::admin_game::*;
@@ -10,94 +10,62 @@ use super::admin_tags::*;
 use super::catalog_tests::{company, game};
 use super::tests::round_trip;
 use crate::TS;
+use crate::tri::Tri;
 
 const DATE: &str = "2026-01-01T00:00:00.000Z";
 
-fn launch() -> Value {
-    json!({ "launchId": "launch", "name": "Play", "command": "game", "platform": "Linux",
-        "emulatorId": null, "emulatorSuggestions": [], "umuIdOverride": null,
-        "umuStoreOverride": null, "versionId": "version" })
-}
-
-fn version() -> Value {
-    let mut loaded = launch();
-    loaded["emulator"] = Value::Null;
-    loaded["emulations"] = json!([]);
-    json!({ "gameId": "game", "versionId": "version", "displayName": null, "versionPath": null,
-        "created": DATE, "onlySetup": false, "fileList": ["game"], "negativeFileList": [],
-        "versionIndex": 0, "delta": false, "setups": [{ "setupId": "setup", "command": "setup",
-            "platform": "Windows", "versionId": "version" }], "launches": [loaded],
-        "diskSize": null, "clientSize": null })
-}
-
 #[test]
 fn admin_scalar_patches_keep_optional_fields_and_wire_names() {
-    let _: AdminGamePatch = round_trip(json!({}));
-    let mut patch = game();
-    patch.as_object_mut().unwrap().remove("id");
-    let _: AdminGamePatch = round_trip(patch);
     let _: AdminCompanyPatch = round_trip(json!({}));
     let mut patch = company();
     patch.as_object_mut().unwrap().remove("id");
     let _: AdminCompanyPatch = round_trip(patch);
-    assert!(serde_json::from_value::<AdminGamePatch>(json!({ "featured": "true" })).is_err());
-    assert!(serde_json::from_value::<AdminGamePatch>(json!({ "mReleased": "invalid" })).is_err());
     assert!(
         serde_json::from_value::<AdminCompanyPatch>(json!({ "metadataSource": "other" })).is_err()
     );
     for value in [json!({ "mName": null }), json!({ "metadataSource": null })] {
-        assert!(serde_json::from_value::<AdminGamePatch>(value.clone()).is_err());
         assert!(serde_json::from_value::<AdminCompanyPatch>(value).is_err());
     }
     let config = ts_rs::Config::new();
-    let declaration = AdminGamePatch::decl(&config);
+    let declaration = AdminCompanyPatch::decl(&config);
     assert!(declaration.contains("mName?: string"));
     assert!(!declaration.contains("| null"));
 }
 
 #[test]
-fn admin_game_detail_preserves_loaded_relations_and_optional_versions() {
-    let mut detail = game();
-    detail["versions"] = json!([version()]);
-    detail["tags"] = json!([{ "id": "tag", "name": "Tag" }]);
-    detail["ageRatings"] = json!([]);
-    let absent: AdminGameResponse = round_trip(json!({ "game": detail }));
-    assert!(absent.unimported_versions.is_none());
-    let mut answer = serde_json::to_value(absent).unwrap();
-    answer["unimportedVersions"] = json!([{ "type": "local", "name": "release", "identifier": "release" },
-        { "type": "depot", "name": "release", "identifier": "depot" }]);
-    let answer: AdminGameResponse = round_trip(answer);
-    let encoded = serde_json::to_value(answer).unwrap();
-    for absent in ["playtime", "developers", "publishers", "ratings"] {
-        assert!(encoded["game"].get(absent).is_none());
-    }
-    assert!(
-        encoded["game"]["versions"][0]
-            .get("dropletManifest")
-            .is_none()
-    );
-    assert!(encoded["game"]["versions"][0]["displayName"].is_null());
-    assert!(encoded["game"]["versions"][0]["diskSize"].is_null());
+fn a_game_names_what_it_lacks() {
+    let bare = json!({ "id": "game", "name": "Game", "shortDescription": "", "description": "",
+        "released": null, "featured": false, "cover": null, "banner": null, "images": [],
+        "sourceId": "source", "sourceName": "Games", "folder": "Game", "added": DATE });
+    let _: AdminGame = round_trip(bare.clone());
+    let mut full = bare;
+    full["released"] = json!("2004-11-16");
+    full["cover"] = json!("cover");
+    full["images"] = json!(["second", "first"]);
+    let _: AdminGame = round_trip(full);
 }
 
 #[test]
-fn admin_version_sizes_are_decimal_strings_and_emulator_projection_is_exact() {
-    let mut value = version();
-    value["diskSize"] = json!("18446744073709551615");
-    value["clientSize"] = json!({ "versionId": "version", "installSize": "9007199254740993",
-        "downloadSize": "42" });
-    let mut emulator = launch();
-    emulator["gameVersion"] = json!({ "versionId": "emulator-version", "displayName": null,
-        "versionPath": null, "game": { "id": "emulator", "mName": "Emulator", "mIconObjectId": "icon" } });
-    value["launches"][0]["emulator"] = emulator;
-    value["launches"][0]["emulations"] = json!([{ "launchId": "dependent" }]);
-    let answer: AdminGameVersion = round_trip(value.clone());
-    assert_eq!(answer.disk_size.unwrap().get(), u64::MAX);
-    value["diskSize"] = json!(42);
-    assert!(serde_json::from_value::<AdminGameVersion>(value).is_err());
-    let _: AdminVersionList = round_trip(json!([{ "versionId": "version", "displayName": null,
-        "versionPath": null, "launches": [{ "launchId": "launch", "command": "game",
-            "name": "Play", "platform": "macOS" }] }]));
+fn a_change_of_a_game_tells_a_missing_field_from_an_empty_one() {
+    let patch: AdminGamePatch = round_trip(json!({}));
+    assert_eq!((patch.name, patch.released), (None, Tri::Missing));
+    let patch: AdminGamePatch = round_trip(json!({ "released": null, "description": "" }));
+    assert_eq!(patch.released, Tri::Clear);
+    assert_eq!(patch.description.as_deref(), Some(""));
+    let _: AdminGamePatch = round_trip(json!({ "name": "Game", "shortDescription": "Short",
+        "released": "2004-11-16", "featured": true }));
+    for refused in [
+        json!({ "name": null }),
+        json!({ "description": null }),
+        json!({ "featured": null }),
+        json!({ "featured": "true" }),
+        json!({ "released": 2004 }),
+    ] {
+        assert!(serde_json::from_value::<AdminGamePatch>(refused).is_err());
+    }
+    let declaration = AdminGamePatch::decl(&ts_rs::Config::new());
+    assert!(declaration.contains("name?: string,"));
+    assert!(declaration.contains("released?: string | null"));
 }
 
 #[test]
@@ -110,9 +78,9 @@ fn admin_game_write_shapes_round_trip_without_extra_relations() {
     let _: AdminVersionOrder = round_trip(json!({ "versions": ["version"] }));
     let _: AdminVersionIds = round_trip(json!(["version"]));
     let _: AdminVersionDelete = round_trip(json!({ "version": "version" }));
-    let _: AdminGameImageDelete = round_trip(json!({ "gameId": "game", "imageId": "image" }));
-    let _: AdminGameImages = round_trip(json!({ "mBannerObjectId": "banner",
-        "mImageLibraryObjectIds": [], "mCoverObjectId": "cover" }));
+    let _: AdminVersionList = round_trip(json!([{ "versionId": "version", "displayName": null,
+        "versionPath": null, "launches": [{ "launchId": "launch", "command": "game",
+            "name": "Play", "platform": "macOS" }] }]));
     assert!(
         serde_json::from_value::<AdminAgeRatingsPatch>(json!({ "ageRatings": [{
         "organization": "other", "rating": "12" }] }))
@@ -244,10 +212,8 @@ fn a_listed_game_names_its_source_and_its_folder() {
 #[test]
 fn admin_path_ids_and_tag_create_validate_the_wire_types() {
     for id in ["", "opaque-id"] {
-        let game: AdminGameParams = round_trip(json!({ "id": id }));
         let company: AdminCompanyParams = round_trip(json!({ "id": id }));
         let tag: AdminTagParams = round_trip(json!({ "id": id }));
-        assert_eq!(game.is_valid(), !id.is_empty());
         assert_eq!(company.is_valid(), !id.is_empty());
         assert_eq!(tag.is_valid(), !id.is_empty());
     }
@@ -269,25 +235,15 @@ fn multipart_descriptors_export_fields_and_redact_file_bytes() {
         id: "game".into(),
         files: files.clone(),
     };
-    let metadata = AdminGameMetadataForm {
-        name: None,
-        description: Some(String::new()),
-        files: files.clone(),
-    };
     let company = AdminCompanyImageForm { files };
-    for debug in [
-        format!("{image:?}"),
-        format!("{metadata:?}"),
-        format!("{company:?}"),
-    ] {
+    for debug in [format!("{image:?}"), format!("{company:?}")] {
         assert!(debug.contains("[redacted]"));
         assert!(!debug.contains("secret-file-marker"));
     }
     let config = ts_rs::Config::new();
     assert!(AdminGameImageForm::decl(&config).contains("files:"));
-    assert!(AdminGameMetadataForm::decl(&config).contains("name?: string"));
     for name in [
-        "AdminGameResponse",
+        "AdminGame",
         "AdminCompanyResponse",
         "LibrarySource",
         "AdminLibraryResponse",

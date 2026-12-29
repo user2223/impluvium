@@ -29,29 +29,15 @@ function section(source, expression) {
 
 const declarations = `
 import type { RegistryFetch } from '../../../../server/shared/api/client';
-import { registryMultipart } from '../../../../server/shared/api/multipart';
 import type {
-  AdminCompanyResponse, AdminGameDetail, AdminImportVersion,
-  CompanyAction, UnimportedVersion,
+  AdminCompanyResponse, AdminGame, AdminGamePatch, CompanyAction,
 } from '../../../../server/shared/api/shapes';
 declare const $registryFetch: RegistryFetch;
 declare function ref<T>(value: T): { value: T };
 declare function adminCatalogError(title: string): (error: unknown) => never;
 `;
 
-const metadataFile = 'components/GameEditor/Metadata.vue';
 const consumerCases = {
-  Metadata: async () => {
-    const source = await script(metadataFile);
-    return `
-declare const game: { value: AdminGameDetail };
-declare const coreMetadataIconFileUpload: { value: FileList | undefined };
-${section(source, /^const coreMetadataName = .*\nconst coreMetadataDescription = .*$/m)}
-${section(source, /^const ageRatings = ref\([^]*?^\);/m)}
-${section(source, /^async function coreMetadataUpdate\(\) \{[^]*?^\}/m)}
-${section(source, /^async function saveAgeRatings\(\) \{[^]*?^\}/m)}
-`;
-  },
   CompanyDetail: async () => {
     const source = await script('pages/admin/metadata/companies/[id]/index.vue');
     return `
@@ -64,35 +50,22 @@ ${section(source, /^const published = .*\nconst developed = .*$/m)}
   GameDetail: async () => {
     const source = await script('pages/admin/library/[id]/index.vue');
     return `
-declare const gameId: string;
-${section(source, /^const \{\s*body: \{ game: rawGame, unimportedVersions \},?\s*\} = [^]*?^\}?\);/m)}
-`;
-  },
-  VersionImport: async () => {
-    const source = await script('pages/admin/library/[id]/import.vue');
-    return `
-declare const gameId: string;
-declare const type: string;
-declare const versions: UnimportedVersion[];
-declare const currentlySelectedVersion: {value: number};
-declare const importLoading: {value: boolean};
-declare const importError: {value?: string};
-declare const router: {push(path: string): void};
-declare function t(key: string): string;
-declare function failureText(error: unknown, fallback: string): string;
-${section(source, /^const versionSettings = ref[^]*?^\}\);/m)}
-${section(source, /^async function startImport\(\) \{[^]*?^\}/m)}
+declare const params: { id: string };
+declare const throwAccountLoadError: (error: unknown) => never;
+declare function computed<T>(getter: () => T): { readonly value: T };
+declare function shallowRef<T>(value: T): { value: T };
+${section(source, /^const \{ body \} = await [^]*?^const game = .*$/m)}
+${section(source, /^const entered = [^]*?^\}\);\nconst draft = .*$/m)}
+${section(source, /^const changes = [^]*?^\}\);$/m)}
 `;
   },
 };
 
 for (const [name, file, before, after, consumer] of [
-  ['game DTO', join(shapes, 'AdminGameDetail.ts'), 'mName: string,', 'mName: number,', 'Metadata'],
-  ['rating input enum', join(shapes, 'AdminAgeRatingInput.ts'), 'organization: AgeRatingOrganization,', 'organization: "ESRB",', 'Metadata'],
+  ['game DTO', join(shapes, 'AdminGame.ts'), 'shortDescription: string,', 'summary: string,', 'GameDetail'],
+  ['change of a game', join(shapes, 'AdminGamePatch.ts'), 'released?: string | null,', 'released?: string,', 'GameDetail'],
   ['company action enum', join(shapes, 'CompanyAction.ts'), '"developed" | "published"', '"developed" | "producer"', 'CompanyDetail'],
   ['game path parameters', routes, '"/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none"', '"/api/v1/admin/game/{id}", { "gameId": string }, never, RequestBody<"none"', 'GameDetail'],
-  ['version import body', join(shapes, 'AdminImportVersion.ts'), 'id: string,', 'gameId: string,', 'VersionImport'],
-  ['metadata multipart fields', join(shapes, 'AdminGameMetadataForm.ts'), 'description?: string,', 'summary?: string,', 'Metadata'],
 ]) test(`changing the ${name} fails the ${consumer} consumer and restoration passes`, async () => {
   const fixture = join(fixtures, `${consumer}.consumer.ts`);
   const sources = new Map([[fixture, declarations + await consumerCases[consumer]()]]);
