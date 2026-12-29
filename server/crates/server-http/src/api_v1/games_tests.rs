@@ -13,6 +13,7 @@ use server_domain::ports::games::{
     EditError, EditedGame, GameField, GamePage, GameQuery, Games, ListedGame,
 };
 use server_domain::ports::library::{GamePatch, GameSort, ListWindow, SortDirection};
+use server_domain::ports::objects::ObjectError;
 use server_domain::record_id::{GameId, LibrarySourceId, ObjectId};
 
 const SOURCE: &str = "a0000000-0000-0000-0000-000000000001";
@@ -31,6 +32,7 @@ struct OneGame {
     refused: Option<EditError>,
     asked: Mutex<Vec<GameQuery>>,
     edited: Mutex<Vec<(GameId, GamePatch)>>,
+    upload: Option<ObjectError>,
 }
 
 fn listed() -> ListedGame {
@@ -92,6 +94,14 @@ impl Games for OneGame {
     ) -> BoxFuture<'_, Result<EditedGame, EditError>> {
         self.edited.lock().unwrap().push((id, patch));
         let answer = self.refused.map_or_else(|| Ok(edited()), Err);
+        Box::pin(async move { answer })
+    }
+
+    fn upload_picture(&self, picture: Vec<u8>) -> BoxFuture<'_, Result<ObjectId, ObjectError>> {
+        assert_eq!(picture, b"picture");
+        let answer = self
+            .upload
+            .map_or(Ok(ObjectId::parse(PICTURE).unwrap()), Err);
         Box::pin(async move { answer })
     }
 
@@ -259,6 +269,26 @@ fn a_change_passes_on_only_what_it_names() {
                 ..nothing()
             },
         ),
+        (
+            json!({ "cover": COVER, "banner": null, "images": [PICTURE, COVER] }),
+            GamePatch {
+                cover: Some(ObjectId::parse(COVER)),
+                banner: Some(None),
+                carousel: Some(
+                    [PICTURE, COVER]
+                        .map(|id| ObjectId::parse(id).unwrap())
+                        .into(),
+                ),
+                ..nothing()
+            },
+        ),
+        (
+            json!({ "images": [] }),
+            GamePatch {
+                carousel: Some(Vec::new()),
+                ..nothing()
+            },
+        ),
     ] {
         let reply = patch(&app, cookie("admin"), GAME, &body);
         assert_eq!(parsed(&reply), shown(), "{body}");
@@ -292,6 +322,9 @@ fn a_change_that_is_refused_names_the_field() {
             "description",
             "own_picture",
         ),
+        (EditError::Invalid(GameField::Cover), "cover", "invalid"),
+        (EditError::Invalid(GameField::Banner), "banner", "invalid"),
+        (EditError::Invalid(GameField::Images), "images", "invalid"),
     ] {
         let reply = refused(error, &json!({}));
         assert_eq!(reply.status, StatusCode::BAD_REQUEST);
@@ -315,6 +348,15 @@ fn a_change_that_is_refused_names_the_field() {
             "{day}"
         );
     }
+    for (body, field) in [
+        (json!({ "cover": "no-id" }), "cover"),
+        (json!({ "banner": "" }), "banner"),
+        (json!({ "images": [COVER, "no-id"] }), "images"),
+    ] {
+        let reply = patch(&app, cookie("admin"), GAME, &body);
+        let fields = json!([{ "field": field, "code": "invalid" }]);
+        assert_eq!(parsed(&reply)["fields"], fields);
+    }
     for body in [json!({ "name": null }), json!({ "featured": "yes" })] {
         let reply = patch(&app, cookie("admin"), GAME, &body);
         assert_eq!(reply.code(), "invalid_json_body", "{body}");
@@ -330,4 +372,35 @@ fn a_change_that_is_refused_names_the_field() {
         StatusCode::FORBIDDEN
     );
     assert!(games.edited.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_picture_is_uploaded_as_plain_bytes_before_a_game_names_it() {
+    let upload = |refused, who: (&str, String)| {
+        let app = with_games(&Arc::new(OneGame {
+            upload: refused,
+            ..OneGame::default()
+        }));
+        let request = Request::builder()
+            .method("POST")
+            .uri("/api/v1/admin/game/image")
+            .extension(PeerAddress(SocketAddr::from(([192, 0, 2, 1], 4000))))
+            .header("origin", ORIGIN)
+            .header(who.0, who.1)
+            .header("content-type", "image/png");
+        receive(&app, request.body(Body::from("picture")).unwrap())
+    };
+    let kept = upload(None, cookie("admin"));
+    assert_eq!(parsed(&kept), json!({ "id": PICTURE }));
+    for (error, status) in [
+        (ObjectError::Empty, 400),
+        (ObjectError::UnsupportedFormat, 415),
+        (ObjectError::TooLarge, 413),
+        (ObjectError::Storage, 503),
+    ] {
+        let reply = upload(Some(error), cookie("admin"));
+        assert_eq!(reply.status.as_u16(), status, "{error}");
+    }
+    let user = upload(None, cookie("user"));
+    assert_eq!(user.status, StatusCode::FORBIDDEN);
 }

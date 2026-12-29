@@ -3,8 +3,14 @@
 
 //! Changing a part of a game, as an administrator does.
 
+use server_db::FileObjectStore;
+use server_db::domain::ports::catalog::Viewer;
 use server_db::domain::ports::library::{Game, GamePatch};
+use server_db::domain::ports::objects::{CleanupLimit, ObjectCleanup, ObjectStore};
+use server_db::domain::principal::Role;
+use server_db::domain::record_id::UserId;
 
+use super::objects::{DataDir, stage};
 use super::*;
 
 /// 2004-11-16.
@@ -304,4 +310,114 @@ async fn two_patches_at_once_keep_both_changes() {
     assert_eq!(game.fields.name, "Renamed");
     assert_eq!(game.fields.description, "Text");
     assert_eq!(game.images.carousel, [object(FIRST_IMAGE)]);
+}
+
+/// The picture is found with every use, and only as long as somebody may see
+/// one of its games.
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_picture_follows_the_games_that_have_it() {
+    let test = with_relationships().await;
+    let store = FileObjectStore::new(test.db.clone(), std::path::Path::new("unused"));
+    let user = UserId::parse("10000000-0000-0000-0000-000000000001").expect("a user id");
+    let viewer = Some(Viewer::new(user, Role::User));
+    let picture = object(SECOND_IMAGE);
+    let set = async |id: &str, images: GameImages| {
+        let mut transaction = begin(&test).await;
+        let change = transaction.set_game_images(game(id), &images).await;
+        change.expect("the images");
+        transaction.commit().await.expect("commit");
+    };
+    let seen = async |viewer| {
+        let found = store.find(picture, viewer).await.expect("an answer");
+        found.expect("the picture").in_visible_game
+    };
+    let unused = GameImages::default;
+    set(GAME, unused()).await;
+    assert!(!seen(viewer).await, "nobody uses it");
+    for images in [
+        GameImages {
+            cover: Some(picture),
+            ..unused()
+        },
+        GameImages {
+            banner: Some(picture),
+            ..unused()
+        },
+        GameImages {
+            icon: Some(picture),
+            ..unused()
+        },
+        GameImages {
+            carousel: vec![picture],
+            ..unused()
+        },
+        GameImages {
+            library: vec![picture],
+            ..unused()
+        },
+    ] {
+        set(GAME, images.clone()).await;
+        assert!(seen(viewer).await, "{images:?}");
+        assert!(!seen(None).await, "{images:?}");
+    }
+    // Two games have it. It is there until both are gone.
+    let cover = GameImages {
+        cover: Some(picture),
+        ..unused()
+    };
+    set(EMULATOR, cover).await;
+    archive(&test, game_record()).await;
+    assert!(seen(viewer).await);
+    archive(&test, ArchivableRecord::Game(game(EMULATOR))).await;
+    assert!(!seen(viewer).await);
+    restore(&test, game_record()).await;
+    assert!(seen(viewer).await);
+    archive(&test, source_record()).await;
+    assert!(!seen(viewer).await);
+
+    let save = store
+        .find(object(SAVE_OBJECT), viewer)
+        .await
+        .expect("an answer");
+    assert!(!save.expect("the save").in_visible_game);
+    assert_eq!(store.find(object(UNKNOWN), viewer).await, Ok(None));
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "requires PostgreSQL (IMPLUVIUM_TEST_DATABASE_URL)"]
+async fn a_replaced_picture_goes_and_one_in_use_stays() {
+    let test = with_relationships().await;
+    let data = DataDir::new();
+    let store = FileObjectStore::new(test.db.clone(), &data.0);
+    let mut pictures = Vec::new();
+    for _ in 0..3 {
+        let staged = stage(&store).await;
+        let mut transaction = begin(&test).await;
+        pictures.push(transaction.add_object(staged).await.expect("record it"));
+        transaction.commit().await.expect("commit");
+    }
+    let [old, new, image] = pictures[..] else {
+        panic!("three pictures")
+    };
+    let cover = |cover| GamePatch {
+        cover: Some(Some(cover)),
+        carousel: Some(vec![image]),
+        ..GamePatch::default()
+    };
+    assert_eq!(patch(&test, &cover(old)).await, Ok(Change::Changed));
+    assert_eq!(patch(&test, &cover(new)).await, Ok(Change::Changed));
+    archive(&test, game_record()).await;
+    test.run("UPDATE stored_objects SET created_at = now() - interval '8 days'")
+        .await;
+    store
+        .clean_up(CleanupLimit::Ignore)
+        .await
+        .expect("clean up");
+    for (picture, stays) in [(old, false), (new, true), (image, true)] {
+        let found = store.find(picture, None).await.expect("an answer");
+        assert_eq!(found.is_some(), stays);
+        let content = store.open(picture).await.expect("open");
+        assert_eq!(content.is_some(), stays);
+    }
 }

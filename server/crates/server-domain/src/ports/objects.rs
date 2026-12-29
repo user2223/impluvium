@@ -13,6 +13,7 @@ use core::fmt;
 use std::error::Error;
 
 use super::StoreError;
+use super::catalog::Viewer;
 use super::library::ObjectMetadata;
 use crate::credential::BoxFuture;
 use crate::object::{ObjectFormat, ObjectPurpose, ObjectVisibility};
@@ -157,6 +158,14 @@ pub trait ObjectContent: Send {
     fn next(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>, ObjectError>>;
 }
 
+/// What is known about an object without its file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundObject {
+    pub metadata: ObjectMetadata,
+    /// Whether the viewer may see a game that has this picture.
+    pub in_visible_game: bool,
+}
+
 pub trait ObjectStore: Send + Sync {
     /// Starts an upload. It holds no lock and no transaction, so a slow sender
     /// delays nobody.
@@ -165,8 +174,15 @@ pub trait ObjectStore: Send + Sync {
         object: NewObject,
     ) -> BoxFuture<'_, Result<Box<dyn ObjectUpload>, ObjectError>>;
 
-    /// Opens an object, or gives `None` if there is none. The caller checks
-    /// from the metadata whether it may be read.
+    /// Looks an object up without touching its file. The caller decides from
+    /// the answer whether it may be read. Without a viewer no game counts.
+    fn find(
+        &self,
+        id: ObjectId,
+        viewer: Option<Viewer>,
+    ) -> BoxFuture<'_, Result<Option<FoundObject>, StoreError>>;
+
+    /// Opens an object that may be read, or gives `None` if there is none.
     fn open(
         &self,
         id: ObjectId,
@@ -180,6 +196,14 @@ pub struct NoObjects;
 impl ObjectStore for NoObjects {
     fn upload(&self, _: NewObject) -> BoxFuture<'_, Result<Box<dyn ObjectUpload>, ObjectError>> {
         Box::pin(async { Err(StoreError::Unavailable.into()) })
+    }
+
+    fn find(
+        &self,
+        _: ObjectId,
+        _: Option<Viewer>,
+    ) -> BoxFuture<'_, Result<Option<FoundObject>, StoreError>> {
+        Box::pin(async { Err(StoreError::Unavailable) })
     }
 
     fn open(

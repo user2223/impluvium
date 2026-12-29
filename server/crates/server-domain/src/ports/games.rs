@@ -5,6 +5,7 @@
 
 use super::accounts::Actor;
 use super::library::{GamePatch, GameSort, ListWindow, SortDirection};
+use super::objects::ObjectError;
 use super::{StoreError, UnixMicros};
 use crate::credential::BoxFuture;
 use crate::record_id::{GameId, LibrarySourceId, ObjectId};
@@ -58,11 +59,14 @@ pub enum GameField {
     Name,
     ShortDescription,
     Description,
+    Cover,
+    Banner,
+    Images,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditError {
-    /// It is empty, too long or not usable.
+    /// It is empty, too long or not usable, or no picture for a game.
     Invalid(GameField),
     /// The text shows a picture of this server. The cleanup does not see such
     /// a use and would remove the picture.
@@ -90,6 +94,9 @@ pub trait Games: Send + Sync {
         by: Actor,
     ) -> BoxFuture<'_, Result<EditedGame, EditError>>;
 
+    /// Keeps a picture for a game that is about to be changed.
+    fn upload_picture(&self, picture: Vec<u8>) -> BoxFuture<'_, Result<ObjectId, ObjectError>>;
+
     /// Hides a game and everything that belongs to it. Adding its folder again
     /// brings it back. `false` when there is no such game.
     fn remove(&self, id: GameId, by: Actor) -> BoxFuture<'_, Result<bool, StoreError>>;
@@ -115,6 +122,10 @@ impl Games for NoGames {
         _: Actor,
     ) -> BoxFuture<'_, Result<EditedGame, EditError>> {
         Box::pin(async { Err(EditError::Unavailable) })
+    }
+
+    fn upload_picture(&self, _: Vec<u8>) -> BoxFuture<'_, Result<ObjectId, ObjectError>> {
+        Box::pin(async { Err(StoreError::Unavailable.into()) })
     }
 
     fn remove(&self, _: GameId, _: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {

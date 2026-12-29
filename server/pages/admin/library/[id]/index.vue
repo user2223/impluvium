@@ -25,7 +25,11 @@
     </div>
 
     <!-- What is on its way can no longer be changed. -->
-    <form class="mt-8 space-y-6" :inert="saving" @submit.prevent="() => save()">
+    <form
+      class="mt-8 space-y-6"
+      :inert="saving || uploading"
+      @submit.prevent="() => save()"
+    >
       <div>
         <label
           for="game-name"
@@ -99,6 +103,33 @@
         />
       </div>
 
+      <div class="flex flex-wrap gap-x-10 gap-y-6">
+        <GamePicture
+          :label="$t('library.admin.edit.cover')"
+          :help="$t('library.admin.edit.coverHelp')"
+          :picture="draft.cover"
+          shape="aspect-2/3 w-36"
+          @choose="(picture) => choose('cover', picture)"
+          @remove="() => (draft.cover = null)"
+        />
+        <GamePicture
+          :label="$t('library.admin.edit.banner')"
+          :help="$t('library.admin.edit.bannerHelp')"
+          :picture="draft.banner"
+          shape="aspect-video w-80 max-w-full"
+          @choose="(picture) => choose('banner', picture)"
+          @remove="() => (draft.banner = null)"
+        />
+      </div>
+      <GamePictures
+        v-model="draft.images"
+        :most="MOST_IMAGES"
+        @choose="(pictures) => add(pictures)"
+      />
+
+      <p v-if="uploading" role="status" class="text-sm text-zinc-400">
+        {{ $t("library.admin.edit.uploading") }}
+      </p>
       <p v-if="problem" role="alert" class="text-sm text-red-500">
         {{ problem }}
       </p>
@@ -118,7 +149,16 @@
 import { failureText, readFailure } from "~/shared/api/error";
 import type { AdminGame } from "~/shared/api/shapes/AdminGame";
 import type { AdminGamePatch } from "~/shared/api/shapes/AdminGamePatch";
+import { isTooLarge } from "~/shared/api/upload";
 import { throwAccountLoadError } from "~/utils/account-load-error";
+import {
+  COVER_LIMIT,
+  type PictureLimit,
+  shrinkPicture,
+  WIDE_LIMIT,
+} from "~/utils/shrink-picture";
+
+const MOST_IMAGES = 20;
 
 definePageMeta({
   layout: "admin",
@@ -144,6 +184,9 @@ const entered = (game: AdminGame) => ({
   description: game.description,
   released: game.released ?? "",
   featured: game.featured,
+  cover: game.cover,
+  banner: game.banner,
+  images: game.images,
 });
 const draft = ref(entered(game.value));
 
@@ -161,12 +204,59 @@ const changes = computed(() => {
     }),
     ...(now.released !== before.released && { released: now.released || null }),
     ...(now.featured !== before.featured && { featured: now.featured }),
+    ...(now.cover !== before.cover && { cover: now.cover }),
+    ...(now.banner !== before.banner && { banner: now.banner }),
+    ...(now.images.join() !== before.images.join() && { images: now.images }),
   } satisfies AdminGamePatch;
 });
 const changed = computed(() => Object.keys(changes.value).length > 0);
 
 const saving = ref(false);
+const uploading = ref(false);
 const problem = ref<string>();
+
+/** Gives the ids of the pictures up to the first one that did not work. */
+async function upload(pictures: File[], limit: PictureLimit) {
+  const key = "POST /api/v1/admin/game/image";
+  const ids: string[] = [];
+  uploading.value = true;
+  problem.value = undefined;
+  try {
+    for (const picture of pictures) {
+      const body = await shrinkPicture(picture, limit).catch(() => undefined);
+      if (!body) {
+        const { name } = picture;
+        problem.value = t("library.admin.edit.unusable", { name });
+        break;
+      }
+      if (isTooLarge(key, body)) {
+        problem.value = t("uploadTooLarge");
+        break;
+      }
+      ids.push((await $registryFetch(key, { body })).body.id);
+    }
+  } catch (failure) {
+    problem.value = failureText(failure, t("errors.unknown"));
+  } finally {
+    uploading.value = false;
+  }
+  return ids;
+}
+
+async function choose(place: "cover" | "banner", picture: File) {
+  const limit = place === "cover" ? COVER_LIMIT : WIDE_LIMIT;
+  const [id] = await upload([picture], limit);
+  if (id) draft.value[place] = id;
+}
+
+async function add(pictures: File[]) {
+  const room = MOST_IMAGES - draft.value.images.length;
+  const ids = await upload(pictures.slice(0, room), WIDE_LIMIT);
+  draft.value.images = [...draft.value.images, ...ids];
+  if (pictures.length > room && !problem.value) {
+    problem.value = t("library.admin.edit.tooMany", { most: MOST_IMAGES });
+  }
+}
 
 function explained(failure: unknown) {
   const reading = readFailure(failure);
@@ -176,11 +266,14 @@ function explained(failure: unknown) {
     return t("library.admin.edit.ownPicture");
   }
   if (field?.field === "name") return t("library.admin.folders.nameInvalid");
+  if (["cover", "banner", "images"].includes(field?.field ?? "")) {
+    return t("library.admin.edit.pictureGone");
+  }
   return failureText(failure, t("errors.unknown"));
 }
 
 async function save() {
-  if (saving.value || !changed.value) return;
+  if (saving.value || uploading.value || !changed.value) return;
   saving.value = true;
   problem.value = undefined;
   try {
@@ -198,7 +291,7 @@ async function save() {
 }
 
 useUnsavedWork({
-  isUnsaved: () => changed.value,
+  isUnsaved: () => changed.value || uploading.value,
   question: t("library.admin.edit.leave"),
 });
 </script>

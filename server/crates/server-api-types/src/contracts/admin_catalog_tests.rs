@@ -54,12 +54,15 @@ fn a_change_of_a_game_tells_a_missing_field_from_an_empty_one() {
     assert_eq!(patch.description.as_deref(), Some(""));
     let _: AdminGamePatch = round_trip(json!({ "name": "Game", "shortDescription": "Short",
         "released": "2004-11-16", "featured": true }));
+    let _: AdminGamePatch = round_trip(json!({ "cover": "one", "banner": null, "images": [] }));
+    let _: AdminGameImage = round_trip(json!({ "id": "one" }));
     for refused in [
         json!({ "name": null }),
         json!({ "description": null }),
         json!({ "featured": null }),
         json!({ "featured": "true" }),
         json!({ "released": 2004 }),
+        json!({ "images": null }),
     ] {
         assert!(serde_json::from_value::<AdminGamePatch>(refused).is_err());
     }
@@ -231,23 +234,18 @@ fn multipart_descriptors_export_fields_and_redact_file_bytes() {
         filename: "arbitrary.png".into(),
         content: file,
     }];
-    let image = AdminGameImageForm {
-        id: "game".into(),
-        files: files.clone(),
-    };
     let company = AdminCompanyImageForm { files };
-    for debug in [format!("{image:?}"), format!("{company:?}")] {
-        assert!(debug.contains("[redacted]"));
-        assert!(!debug.contains("secret-file-marker"));
-    }
+    let debug = format!("{company:?}");
+    assert!(debug.contains("[redacted]"));
+    assert!(!debug.contains("secret-file-marker"));
     let config = ts_rs::Config::new();
-    assert!(AdminGameImageForm::decl(&config).contains("files:"));
+    assert!(AdminCompanyImageForm::decl(&config).contains("files:"));
     for name in [
         "AdminGame",
         "AdminCompanyResponse",
         "LibrarySource",
         "AdminLibraryResponse",
-        "AdminGameImageForm",
+        "AdminCompanyImageForm",
     ] {
         assert!(crate::export::root_names().iter().any(|root| root == name));
     }

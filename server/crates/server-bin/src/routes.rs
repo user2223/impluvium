@@ -683,6 +683,7 @@ mod tests {
         for (path, limit, no_store) in [
             ("/api/v1/screenshots/game/{id}", 32 * MIB, true),
             ("/api/v1/admin/settings/logo", 10 * MIB, false),
+            ("/api/v1/admin/game/image", 10 * MIB, true),
         ] {
             let upload = routes
                 .iter()
@@ -700,7 +701,6 @@ mod tests {
         let document = parse(&render(&registry::application()));
         let routes = document["routes"].as_array().unwrap();
         for path in [
-            "/api/v1/admin/game/image",
             "/api/v1/admin/company/{id}/banner",
             "/api/v1/admin/company/{id}/icon",
         ] {

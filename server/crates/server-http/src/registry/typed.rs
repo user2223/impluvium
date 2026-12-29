@@ -12,9 +12,11 @@ use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::{HeaderValue, header, request::Parts};
 use axum::response::sse::Sse;
 use axum::response::{IntoResponse, Response};
+use futures_util::stream;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use server_api_types::{ErrorCode, TS};
 use server_domain::policy::Policy;
+use server_domain::ports::objects::ObjectContent;
 
 use super::{
     BodyKind, Contract, Csrf, HeaderSpec, Limits, Method, ParamSpec, ParamType, RegistryError,
@@ -488,6 +490,8 @@ pub struct ObjectHeaders {
 pub enum ObjectReply {
     /// Downloaded bytes and their metadata.
     Downloaded(Bytes, ObjectHeaders),
+    /// The parts of an object. The next one is read when the connection has room for it.
+    Streamed(Box<dyn ObjectContent>, ObjectHeaders),
     /// HEAD metadata and the full representation length, without fetching bytes.
     Head {
         /// Proof that this response answers a HEAD request.
@@ -516,6 +520,24 @@ impl Reply for ObjectReply {
     fn encode(self, _origin: &ExternalOrigin) -> Result<Response, HttpError> {
         let (mut response, headers) = match self {
             Self::Downloaded(bytes, headers) => (Response::new(Body::from(bytes)), headers),
+            Self::Streamed(content, headers) => {
+                let content_length = content.metadata().size;
+                // An error ends the answer before its length is reached, so nobody takes it for
+                // the whole object.
+                let parts = stream::unfold(Some(content), |content| async move {
+                    let mut content = content?;
+                    let part = content.next().await;
+                    match part {
+                        Ok(part) => part.map(|part| (Ok(Bytes::from(part)), Some(content))),
+                        Err(error) => Some((Err(error), None)),
+                    }
+                });
+                let mut response = Response::new(Body::from_stream(parts));
+                response
+                    .headers_mut()
+                    .insert(header::CONTENT_LENGTH, HeaderValue::from(content_length));
+                (response, headers)
+            }
             Self::Head {
                 request: _,
                 content_length,

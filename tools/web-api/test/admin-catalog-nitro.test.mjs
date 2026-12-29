@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadServerSource } from '../../web-spa/test/server-fixture.mjs';
-import { registryMultipart } from '../../../server/shared/api/multipart.ts';
 import { callbackResponseType, createProgram, formatDiagnostics } from '../compiler.mjs';
 import { comparisonTypes, responseComparator } from '../nitro-comparison.mjs';
 import { loadRegistryWrapper } from './wrapper.mjs';
@@ -72,29 +71,13 @@ async function serve(routes, mocks, run) {
   }
 }
 
-const images = { mBannerObjectId: 'banner', mCoverObjectId: 'cover', mImageLibraryObjectIds: ['banner', 'cover'] };
 const created = new Date('2025-01-01T00:00:00.000Z');
 const game = {
-  ...images, id: 'sample', metadataSource: 'Manual', metadataId: 'sample', type: 'Game',
+  mBannerObjectId: 'banner', mCoverObjectId: 'cover', mImageLibraryObjectIds: ['banner', 'cover'],
+  id: 'sample', metadataSource: 'Manual', metadataId: 'sample', type: 'Game',
   created, mReleased: created, mName: 'Sample', mShortDescription: '', mDescription: '',
   featured: false, mIconObjectId: 'icon', mImageCarouselObjectIds: [], libraryId: 'sample-library', libraryPath: 'sample-game',
 };
-const gameWire = { ...game, created: created.toISOString(), mReleased: created.toISOString() };
-
-async function uploads(events) {
-  class ObjectTransactionalHandler {
-    new() {
-      return [
-        (bytes) => { events.push(['file', bytes.toString()]); return 'new-image'; },
-        async () => { events.push(['pull']); },
-        () => { events.push(['dump']); },
-      ];
-    }
-  }
-  return loadServerSource('server/server/internal/utils/handlefileupload.ts', {
-    '../objects/transactional': { ObjectTransactionalHandler },
-  }, globals);
-}
 
 async function emptyResponse(answer, response) {
   assert.equal(answer.status, 204);
@@ -103,28 +86,6 @@ async function emptyResponse(answer, response) {
   assert.equal(response.status, 204);
   assert.equal(await response.text(), '');
 }
-
-test('upload image returns the updated game on 200 and discards the staged upload on 204', async () => {
-  let result = { ...game, mImageLibraryObjectIds: [...images.mImageLibraryObjectIds, 'new-image'] };
-  const events = [];
-  await serve([['post', '/api/v1/admin/game/image', 'game/image/index.post']], {
-    '~/server/internal/db/database': { game: {
-      count: async ({ where }) => { assert.equal(where.id, game.id); return 1; },
-      updateManyAndReturn: async () => result ? [result] : [],
-    } },
-    '~/server/internal/utils/handlefileupload': await uploads(events),
-  }, async (fetch, responses) => {
-    const key = 'POST /api/v1/admin/game/image';
-    const body = registryMultipart(key, { id: game.id, files: [{ filename: 'image.png', content: new Blob(['image']) }] });
-    const uploaded = await fetch(key, { body });
-    assert.equal(uploaded.status, 200);
-    assert.deepEqual(uploaded.body, { ...gameWire, mImageLibraryObjectIds: result.mImageLibraryObjectIds });
-    assert.deepEqual(events, [['file', 'image'], ['pull']]);
-    result = undefined;
-    await emptyResponse(await fetch(key, { body }), responses.at(-1));
-    assert.deepEqual(events.slice(2), [['file', 'image'], ['dump']]);
-  });
-});
 
 for (const [method, url, path, key, body] of [
   ['delete', '/api/v1/admin/company/:id', 'company/[id]/index.delete', 'DELETE /api/v1/admin/company/{id}'],

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use server_domain::credential::BoxFuture;
+use server_domain::object::{ObjectPurpose, ObjectVisibility};
 use server_domain::ports::StoreError;
 use server_domain::ports::accounts::Actor;
 use server_domain::ports::games::{
@@ -16,16 +17,19 @@ use server_domain::ports::library::{
     ArchivableRecord, Archived, Change, Game, GameFilter, GamePatch, GameScope, LibraryReader,
     LibraryWriter,
 };
+use server_domain::ports::objects::ObjectError;
 use server_domain::ports::sources::SourceStore;
-use server_domain::record_id::{GameId, LibrarySourceId};
+use server_domain::record_id::{GameId, LibrarySourceId, ObjectId};
 
 use crate::logging::Level;
 use crate::news::{OWN_PICTURES, is_line};
+use crate::pictures::Pictures;
 use crate::sources::MAX_GAME_NAME_CHARS;
 use crate::start::Console;
 
 const MAX_SHORT_DESCRIPTION_CHARS: usize = 300;
 const MAX_DESCRIPTION_CHARS: usize = 100_000;
+const MAX_IMAGES: usize = 20;
 
 /// Whatever ratings somebody may see, but not what was removed.
 const MANAGED: GameScope = GameScope {
@@ -37,6 +41,7 @@ pub(crate) struct GameService {
     pub(crate) reader: Arc<dyn LibraryReader>,
     pub(crate) sources: Arc<dyn SourceStore>,
     pub(crate) writer: Arc<dyn LibraryWriter>,
+    pub(crate) pictures: Pictures,
     pub(crate) console: Console,
 }
 
@@ -81,9 +86,7 @@ fn checked(patch: GamePatch) -> Result<GamePatch, EditError> {
             GameField::ShortDescription => {
                 text.is_empty() || is_line(text, MAX_SHORT_DESCRIPTION_CHARS)
             }
-            GameField::Description => {
-                text.chars().count() <= MAX_DESCRIPTION_CHARS && !text.contains('\0')
-            }
+            _ => text.chars().count() <= MAX_DESCRIPTION_CHARS && !text.contains('\0'),
         });
         if !valid {
             return Err(EditError::Invalid(field));
@@ -96,6 +99,10 @@ fn checked(patch: GamePatch) -> Result<GamePatch, EditError> {
         {
             return Err(EditError::OwnPicture(field));
         }
+    }
+    let images = patch.carousel.as_ref();
+    if images.is_some_and(|images| images.len() > MAX_IMAGES) {
+        return Err(EditError::Invalid(GameField::Images));
     }
     Ok(patch)
 }
@@ -144,6 +151,28 @@ impl GameService {
         }))
     }
 
+    /// Finds the field with something that was not uploaded for a game. The
+    /// store checks it again, but does not say which one it was.
+    async fn foreign_picture(&self, patch: &GamePatch) -> Result<Option<GameField>, StoreError> {
+        let one = |picture: Option<Option<ObjectId>>| Vec::from_iter(picture.flatten());
+        for (field, pictures) in [
+            (GameField::Cover, one(patch.cover)),
+            (GameField::Banner, one(patch.banner)),
+            (
+                GameField::Images,
+                patch.carousel.clone().unwrap_or_default(),
+            ),
+        ] {
+            for picture in pictures {
+                let found = self.reader.object_metadata(picture).await?;
+                if found.is_none_or(|found| found.purpose != ObjectPurpose::GameImage) {
+                    return Ok(Some(field));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     async fn patch(&self, id: GameId, patch: &GamePatch) -> Result<Change, StoreError> {
         let mut transaction = self.writer.begin().await?;
         let change = transaction.patch_game(id, patch).await?;
@@ -163,6 +192,9 @@ impl GameService {
             self.console.log(Level::Warn, &message);
             EditError::Unavailable
         };
+        if let Some(field) = self.foreign_picture(&patch).await.map_err(failed)? {
+            return Err(EditError::Invalid(field));
+        }
         match self.patch(id, &patch).await.map_err(failed)? {
             Change::NotFound => return Err(EditError::NotFound),
             Change::Unchanged => {}
@@ -211,6 +243,11 @@ impl Games for GameService {
         by: Actor,
     ) -> BoxFuture<'_, Result<EditedGame, EditError>> {
         Box::pin(self.change(id, patch, by))
+    }
+
+    fn upload_picture(&self, picture: Vec<u8>) -> BoxFuture<'_, Result<ObjectId, ObjectError>> {
+        let (purpose, visibility) = (ObjectPurpose::GameImage, ObjectVisibility::Users);
+        Box::pin(self.pictures.keep(purpose, visibility, picture))
     }
 
     fn remove(&self, id: GameId, by: Actor) -> BoxFuture<'_, Result<bool, StoreError>> {
@@ -268,6 +305,18 @@ mod tests {
             assert_eq!(checked(patch("a\0b")), Err(EditError::Invalid(field)));
             let picture = "![](https://games.example.test/api/v1/object/1)";
             assert_eq!(checked(patch(picture)), Err(EditError::OwnPicture(field)));
+        }
+        let picture = ObjectId::parse("50000000-0000-0000-0000-000000000001").unwrap();
+        for (count, valid) in [(20, true), (21, false)] {
+            let patch = GamePatch {
+                carousel: Some(vec![picture; count]),
+                ..GamePatch::default()
+            };
+            let images = Err(EditError::Invalid(GameField::Images));
+            assert_eq!(
+                checked(patch.clone()),
+                if valid { Ok(patch) } else { images }
+            );
         }
         for refused in [name(" "), name("two\nlines")] {
             assert_eq!(checked(refused), Err(EditError::Invalid(Name)));

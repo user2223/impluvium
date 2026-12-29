@@ -634,7 +634,7 @@ async fn serve_owned(
     };
     let news = NewsService {
         store: Arc::clone(&store) as _,
-        pictures,
+        pictures: pictures.clone(),
         console: console.clone(),
     };
     let library = Library {
@@ -645,6 +645,7 @@ async fn serve_owned(
         reader: Arc::clone(&store) as _,
         sources: Arc::clone(&store) as _,
         writer: Arc::clone(&store) as _,
+        pictures,
         console: console.clone(),
     };
     let sources = SourceService {

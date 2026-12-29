@@ -17,7 +17,6 @@ test('the strict registry program accepts the wrapper and rejects a deliberate t
 });
 
 for (const [shape, before, after, consumer] of [
-  ['AdminGameImageForm', 'id: string,', 'gameId: string,', /shared\/api\/upload\.ts/],
   ['AdminCompanyImageForm', 'files: Array<AdminUploadFile>', 'parts: Array<AdminUploadFile>', /shared\/api\/upload\.ts/],
   ['AdminUploadFile', 'filename: string,', 'filename: number,', /shared\/api\/multipart\.ts/],
 ]) test(`multipart ${shape} mutations fail the named typed upload consumers and restoration passes`, async () => {

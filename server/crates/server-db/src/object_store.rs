@@ -18,9 +18,11 @@ use std::sync::Arc;
 
 use server_domain::credential::BoxFuture;
 use server_domain::object::ObjectFormat;
+use server_domain::ports::StoreError;
+use server_domain::ports::catalog::Viewer;
 use server_domain::ports::library::{LibraryReader, ObjectMetadata};
 use server_domain::ports::objects::{
-    NewObject, ObjectContent, ObjectError, ObjectStore, ObjectUpload, StagedObject,
+    FoundObject, NewObject, ObjectContent, ObjectError, ObjectStore, ObjectUpload, StagedObject,
 };
 use server_domain::record_id::ObjectId;
 use sha2::{Digest, Sha256};
@@ -28,6 +30,7 @@ use tokio::sync::Mutex;
 
 use crate::backup::files::{create_new_private, create_private_dir, sync_dir};
 use crate::pool::Database;
+use crate::repositories::objects::find;
 
 /// The directory of the objects in the data directory.
 pub(crate) const OBJECTS_DIR: &str = "objects";
@@ -342,6 +345,14 @@ impl ObjectStore for FileObjectStore {
             let upload: Box<dyn ObjectUpload> = Box::new(Upload(Some(writer)));
             Ok(upload)
         })
+    }
+
+    fn find(
+        &self,
+        id: ObjectId,
+        viewer: Option<Viewer>,
+    ) -> BoxFuture<'_, Result<Option<FoundObject>, StoreError>> {
+        Box::pin(find(self.db.pool(), id, viewer))
     }
 
     fn open(

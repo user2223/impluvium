@@ -118,7 +118,6 @@
 import { ref } from "vue";
 import type {
   CompanyUpload,
-  GameUpload,
   LogoUpload,
   UploadTarget,
 } from "~/shared/api/upload";
@@ -154,7 +153,6 @@ const props = defineProps<{
   multiple?: boolean;
 }>();
 const emit = defineEmits<{
-  "game-upload": [response: GameUpload];
   "company-upload": [response: CompanyUpload];
   "logo-upload": [response: LogoUpload];
 }>();
@@ -188,15 +186,6 @@ async function uploadFile() {
   }
   const form = uploadMultipart(target, currentFiles.value);
   switch (target.key) {
-    case "POST /api/v1/admin/game/image": {
-      const result = await $registryFetch(target.key, {
-        body: form,
-      });
-      open.value = false;
-      file.value = undefined;
-      if (result.status === 200) emit("game-upload", result.body);
-      break;
-    }
     case "POST /api/v1/admin/company/{id}/icon":
     case "POST /api/v1/admin/company/{id}/banner": {
       const result = await $registryFetch(target.key, {

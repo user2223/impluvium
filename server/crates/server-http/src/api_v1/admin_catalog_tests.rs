@@ -103,10 +103,10 @@ const ADMIN_ROUTES: [ExpectedAdmin; 30] = [
         "POST",
         "/api/v1/admin/game/image",
         "game:image:new",
-        Some("AdminGameImageForm"),
-        "multipart",
-        Some("CatalogGame"),
-        "json-or-empty",
+        Some("BinaryUpload"),
+        "binary",
+        Some("AdminGameImage"),
+        "json",
         true,
     ),
     (
@@ -379,6 +379,7 @@ fn admin_catalog_contracts_register_every_key() {
                 }
                 "json" => super::super::JSON_BODY_LIMIT,
                 "multipart" => super::super::UPLOAD_BODY_LIMIT,
+                "binary" => 10 * 1024 * 1024,
                 _ => 0,
             }
         );

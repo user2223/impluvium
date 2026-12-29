@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.sha256, trunc(o.size)::text AS \"size!\", o.mime, o.purpose, o.visibility,\n            o.owner_user_id::text AS \"owner?\",\n            (extract(epoch FROM o.created_at) * 1000000)::bigint AS \"created_at!\",\n            $4::boolean AND o.purpose = 'game_image' AND EXISTS (\n                SELECT 1 FROM (\n                    SELECT id FROM games WHERE cover_object_id = $3::text::uuid\n                    UNION ALL SELECT id FROM games WHERE banner_object_id = $3::text::uuid\n                    UNION ALL SELECT id FROM games WHERE icon_object_id = $3::text::uuid\n                    UNION ALL SELECT game_id FROM game_images WHERE object_id = $3::text::uuid\n                ) AS used\n                    JOIN games g ON g.id = used.id\n                    JOIN library_sources s ON s.id = g.library_source_id\n                WHERE ($1::boolean OR (g.archived_at IS NULL AND s.archived_at IS NULL))\n                AND ($2::text IS NULL OR NOT EXISTS (\n                        SELECT 1 FROM user_group_memberships m\n                            JOIN banned_age_ratings b ON b.group_id = m.group_id\n                        WHERE m.user_id = $2::text::uuid\n                    )\n                    OR (EXISTS (SELECT 1 FROM game_age_ratings r WHERE r.game_id = g.id)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM game_age_ratings r\n                                JOIN banned_age_ratings b\n                                    ON b.organization = r.organization AND b.rating = r.rating\n                                JOIN user_group_memberships m ON m.group_id = b.group_id\n                            WHERE r.game_id = g.id AND m.user_id = $2::text::uuid\n                        )))) AS \"in_visible_game!\"\n        FROM stored_objects o WHERE o.id = $3::text::uuid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sha256",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "stored_objects",
+            "name": "sha256"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "size!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "mime",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stored_objects",
+            "name": "mime"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "purpose",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stored_objects",
+            "name": "purpose"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "stored_objects",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "owner?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "in_visible_game!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "5b708744e824fc993dfaf0a1e1aa6970755fc4364fdfbdb775b7009ab2725405"
+}

@@ -289,11 +289,7 @@ fn call(router: &Router, method: &str, path: &str, credential: Option<(&str, Str
     } else if path.split('?').next() == Some(PAIRING_CLAIM) {
         headers.push(("sec-fetch-site", "same-origin".to_owned()));
     }
-    if method == "POST"
-        && (path.ends_with("/banner")
-            || path.ends_with("/icon")
-            || path == "/api/v1/admin/game/image")
-    {
+    if method == "POST" && (path.ends_with("/banner") || path.ends_with("/icon")) {
         headers.push((
             "content-type",
             "multipart/form-data; boundary=fixture".to_owned(),
@@ -442,7 +438,7 @@ const ROUTES: [(&str, &str, bool); 133] = [
 /// The routes that have a handler. Their behaviour is tested in `accounts_tests`, `events_tests`,
 /// `instance_tests`, `invitations_tests`, `news_tests`, `sources_tests`, `store_tests` and
 /// `tasks_tests`.
-const HANDLED: [(&str, &str); 56] = [
+const HANDLED: [(&str, &str); 57] = [
     ("GET", "/api/v1"),
     ("GET", "/api/v1/settings"),
     ("POST", "/api/v1/setup"),
@@ -485,6 +481,7 @@ const HANDLED: [(&str, &str); 56] = [
     ("POST", "/api/v1/admin/library/sources/{id}/games"),
     ("GET", "/api/v1/admin/game/{id}"),
     ("PATCH", "/api/v1/admin/game/{id}"),
+    ("POST", "/api/v1/admin/game/image"),
     ("POST", "/api/v1/admin/game/{id}/archive"),
     ("GET", "/api/v1/admin/library"),
     ("GET", "/api/v1/store"),

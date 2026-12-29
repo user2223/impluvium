@@ -72,6 +72,11 @@ The name of a game under **Library** opens its page. There an administrator corr
 description, the day of the release and a longer description in Markdown. HTML in it is shown as text, and a link that
 would run a script leads nowhere.
 
+A game has a cover for the store, a background for the top of its page, and up to 20 more pictures in an order of
+your choice. JPEG, PNG and WebP work. The browser makes a large picture smaller before it sends it: a cover to at most
+600 × 900 pixels, the others to 1920 × 1080. A picture of the server is seen by everybody who may see one of its games.
+What no game uses any more goes with the nightly cleanup, once its upload was more than seven days ago.
+
 **Recommend in the store** puts a game into the row at the top of the store. It shows the twelve recommended games that
 were added last.
 

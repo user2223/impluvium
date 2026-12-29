@@ -9,13 +9,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde_json::{Value, json};
 use server_domain::object::{ObjectPurpose, ObjectVisibility};
 use server_domain::ports::StoreError;
-use server_domain::ports::accounts::Actor;
+use server_domain::ports::accounts::{Actor, SessionKey, StoredSession};
+use server_domain::ports::catalog::Viewer;
 use server_domain::ports::instance::{Appearance, AppearanceError, Instance, InstanceSettings};
 use server_domain::ports::library::ObjectMetadata;
 use server_domain::ports::objects::{
-    NewObject, ObjectContent, ObjectError, ObjectStore, ObjectUpload,
+    FoundObject, NewObject, ObjectContent, ObjectError, ObjectStore, ObjectUpload,
 };
-use server_domain::record_id::ObjectId;
+use server_domain::record_id::{ObjectId, UserId};
 
 use super::*;
 
@@ -125,16 +126,22 @@ impl ObjectContent for Content {
 #[derive(Default)]
 struct FakeObjects {
     reads: Arc<AtomicU32>,
+    opens: Arc<AtomicU32>,
 }
+
+/// The picture of a game that only the account `reader` may see.
+const COVER: &str = "82000000-0000-0000-0000-000000000001";
+const READER: &str = "10000000-0000-0000-0000-000000000001";
+const STRANGER: &str = "10000000-0000-0000-0000-000000000002";
 
 const HIDDEN: [(&str, ObjectPurpose, ObjectVisibility); 8] = {
     use ObjectPurpose::{
         ArticleImage, Avatar, CompanyImage, GameImage, Manifest, SaveRevision, Screenshot,
         ServerLogo,
     };
-    use ObjectVisibility::{Owner, Public, Users};
+    use ObjectVisibility::{Owner, Users};
     [
-        ("81000000-0000-0000-0000-000000000001", GameImage, Public),
+        ("81000000-0000-0000-0000-000000000001", GameImage, Owner),
         ("81000000-0000-0000-0000-000000000002", CompanyImage, Users),
         ("81000000-0000-0000-0000-000000000003", Avatar, Users),
         ("81000000-0000-0000-0000-000000000004", Manifest, Users),
@@ -151,25 +158,27 @@ impl ObjectStore for FakeObjects {
         unreachable!("the route of a picture knows its purpose")
     }
 
-    fn open(
+    fn find(
         &self,
         id: ObjectId,
-    ) -> BoxFuture<'_, Result<Option<Box<dyn ObjectContent>>, ObjectError>> {
-        let reads = Arc::clone(&self.reads);
+        viewer: Option<Viewer>,
+    ) -> BoxFuture<'_, Result<Option<FoundObject>, StoreError>> {
         let text = id.to_string();
         let kind = match text.as_str() {
             LOGO | SPARE => Ok(Some((ObjectPurpose::ServerLogo, ObjectVisibility::Public))),
-            ARTICLE => Ok(Some((ObjectPurpose::ArticleImage, ObjectVisibility::Users))),
-            LOST => Err(ObjectError::Storage),
-            AWAY => Err(StoreError::Unavailable.into()),
+            ARTICLE | LOST => Ok(Some((ObjectPurpose::ArticleImage, ObjectVisibility::Users))),
+            COVER => Ok(Some((ObjectPurpose::GameImage, ObjectVisibility::Users))),
+            AWAY => Err(StoreError::Unavailable),
             text => Ok(HIDDEN
                 .iter()
                 .find(|(hidden, _, _)| *hidden == text)
                 .map(|(_, purpose, visibility)| (*purpose, *visibility))),
         };
+        let reader = UserId::parse(READER).unwrap();
+        let sees = viewer.is_some_and(|viewer| viewer.account() == reader);
         Box::pin(async move {
-            Ok(kind?.map(|(purpose, visibility)| {
-                let metadata = ObjectMetadata {
+            Ok(kind?.map(|(purpose, visibility)| FoundObject {
+                metadata: ObjectMetadata {
                     id,
                     sha256: [7; 32],
                     size: BYTES.len() as u64,
@@ -178,11 +187,27 @@ impl ObjectStore for FakeObjects {
                     visibility,
                     owner: None,
                     created_at: 0,
-                };
-                let bytes = Some(BYTES.to_vec());
+                },
+                in_visible_game: sees && id.to_string() == COVER,
+            }))
+        })
+    }
+
+    fn open(
+        &self,
+        id: ObjectId,
+    ) -> BoxFuture<'_, Result<Option<Box<dyn ObjectContent>>, ObjectError>> {
+        self.opens.fetch_add(1, Ordering::Relaxed);
+        let reads = Arc::clone(&self.reads);
+        Box::pin(async move {
+            if id.to_string() == LOST {
+                return Err(ObjectError::Storage);
+            }
+            let found = self.find(id, None).await?;
+            Ok(found.map(|found| {
                 Box::new(Content {
-                    metadata,
-                    bytes,
+                    metadata: found.metadata,
+                    bytes: Some(BYTES.to_vec()),
                     reads,
                 }) as Box<dyn ObjectContent>
             }))
@@ -198,6 +223,18 @@ fn app_with(instance: FakeInstance, objects: FakeObjects) -> Router {
     let mut table = table();
     let user = role_rights(Role::User);
     table.0.insert("tok-object", token(&["object:read"], user));
+    let admin = role_rights(Role::Admin);
+    table.0.insert("tok-games", token(&["game:update"], admin));
+    for (name, id) in [("reader", READER), ("stranger", STRANGER)] {
+        let session = StoredSession {
+            key: SessionKey::new([7; 32]),
+            user: UserId::parse(id).unwrap(),
+            role: Role::User,
+            login_age_secs: 601,
+        };
+        let session = Principal::Session(Session::browser(session));
+        table.0.insert(name, session);
+    }
     let context = SecurityContext::new(
         ExternalOrigin::new(Scheme::Https, "app.example.test", None).unwrap(),
         TrustedProxies::default(),
@@ -281,6 +318,7 @@ fn settings_show_what_every_account_may_know() {
 #[test]
 fn a_picture_comes_with_its_type_and_must_be_checked_again() {
     let objects = FakeObjects::default();
+    let opens = Arc::clone(&objects.opens);
     let reads = Arc::clone(&objects.reads);
     let reads = || reads.swap(0, Ordering::Relaxed);
     let app = app_with(FakeInstance::with_logo(), objects);
@@ -306,6 +344,7 @@ fn a_picture_comes_with_its_type_and_must_be_checked_again() {
         assert_eq!(reply.body, body);
         assert_eq!(reads(), asked, "{method} {id}");
     }
+    opens.store(0, Ordering::Relaxed);
     for (known, status) in [
         (ETAG.to_owned(), 304),
         (format!("\"other\", W/{ETAG}"), 304),
@@ -319,7 +358,9 @@ fn a_picture_comes_with_its_type_and_must_be_checked_again() {
             assert_eq!(reply.status.as_u16(), status, "{method} {known}");
             assert_eq!(header(&reply, "etag"), Some(ETAG));
             assert_eq!(cache_control(&reply), Some("private, no-cache"));
-            assert_eq!(reads() > 0, method == "GET" && status == 200);
+            let sent = method == "GET" && status == 200;
+            assert_eq!(reads() > 0, sent);
+            assert_eq!(opens.swap(0, Ordering::Relaxed) > 0, sent);
         }
     }
 }
@@ -372,7 +413,14 @@ fn whoever_may_not_see_a_picture_learns_nothing_about_it() {
             for (hidden, purpose, _) in HIDDEN {
                 assert_eq!(answers(hidden), [404, 404], "{method} {who} {purpose:?}");
             }
-            for id in [ID, LOST, "..%2Fkeys", "%3Cid%3E", "LOGO"] {
+            // Nobody looks for the file before it is needed.
+            let lost = match (reads_articles, method) {
+                (true, "GET") => [404, 304],
+                (true, _) => [200, 304],
+                (false, _) => [404, 404],
+            };
+            assert_eq!(answers(LOST), lost, "{method} {who}");
+            for id in [ID, "..%2Fkeys", "%3Cid%3E", "LOGO"] {
                 assert_eq!(answers(id), [404, 404], "{method} {who} {id}");
             }
             assert_eq!(answers(AWAY), [503, 503], "{method} {who}");
@@ -388,6 +436,29 @@ fn whoever_may_not_see_a_picture_learns_nothing_about_it() {
     let hidden = object(&app, "GET", ARTICLE, &[]);
     assert_eq!(hidden.code(), "not_found");
     assert_eq!(cache_control(&hidden), Some("no-store"));
+}
+
+#[test]
+fn a_picture_of_a_game_is_for_those_who_see_the_game_or_edit_games() {
+    let app = app_with(FakeInstance::default(), FakeObjects::default());
+    for (who, credential, sees) in [
+        ("nobody", None, false),
+        ("an open second factor", Some(cookie("pending")), false),
+        ("somebody who sees the game", Some(cookie("reader")), true),
+        ("somebody who does not", Some(cookie("stranger")), false),
+        ("a token that reads", Some(bearer("tok-object")), false),
+        ("a token that edits", Some(bearer("tok-games")), true),
+        ("an administrator", Some(cookie("admin")), true),
+    ] {
+        for method in ["GET", "HEAD"] {
+            for (known, seen) in [("\"other\"", 200), (ETAG, 304)] {
+                let mut headers: Vec<_> = credential.clone().into_iter().collect();
+                headers.push(("if-none-match", known.to_owned()));
+                let status = object(&app, method, COVER, &headers).status.as_u16();
+                assert_eq!(status, if sees { seen } else { 404 }, "{method} {who}");
+            }
+        }
+    }
 }
 
 #[test]

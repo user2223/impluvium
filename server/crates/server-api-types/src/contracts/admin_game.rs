@@ -85,6 +85,29 @@ pub struct AdminGamePatch {
     )]
     #[ts(optional)]
     pub featured: Option<bool>,
+    /// An uploaded picture for the lists, or null for none.
+    #[serde(default, skip_serializing_if = "Tri::is_missing")]
+    #[ts(optional = nullable)]
+    pub cover: Tri<ObjectReference>,
+    /// An uploaded picture to go behind the name, or null for none.
+    #[serde(default, skip_serializing_if = "Tri::is_missing")]
+    #[ts(optional = nullable)]
+    pub banner: Tri<ObjectReference>,
+    /// All other pictures in their order, at most 20.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::non_null_option"
+    )]
+    #[ts(optional)]
+    pub images: Option<Vec<ObjectReference>>,
+}
+
+/// An uploaded picture. It is shown once a game names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AdminGameImage {
+    /// The id for the game.
+    pub id: ObjectReference,
 }
 
 /// A validated organization/rating pair; the handler also checks the rating vocabulary.
@@ -148,17 +171,6 @@ pub struct AdminUploadFile {
     pub filename: String,
     /// The raw file content, redacted by BinaryUpload.
     pub content: BinaryUpload,
-}
-
-/// Multipart descriptor: `id` is text; each entry in `files` describes a file part whose
-/// actual field name is arbitrary (the UI uses the filename). There is no literal files part.
-/// At least one file is required. Total multipart bytes, including framing, are capped at 32 MiB.
-#[derive(Debug, Clone, PartialEq, Eq, TS)]
-pub struct AdminGameImageForm {
-    /// Required text part naming the game.
-    pub id: String,
-    /// File parts in wire order, preserving duplicates.
-    pub files: Vec<AdminUploadFile>,
 }
 
 /// Only the fields selected for the version picker.

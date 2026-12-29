@@ -30,7 +30,7 @@ export type { AdminDepotUpload } from "./AdminDepotUpload";
 export type { AdminDepotUploaded } from "./AdminDepotUploaded";
 export type { AdminDepots } from "./AdminDepots";
 export type { AdminGame } from "./AdminGame";
-export type { AdminGameImageForm } from "./AdminGameImageForm";
+export type { AdminGameImage } from "./AdminGameImage";
 export type { AdminGamePatch } from "./AdminGamePatch";
 export type { AdminGameSearchHit } from "./AdminGameSearchHit";
 export type { AdminGameSearchQuery } from "./AdminGameSearchQuery";

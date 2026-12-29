@@ -95,7 +95,7 @@ export interface RegistryRouteMap {
   "GET /api/v1/admin/depot": Route<"GET", "/api/v1/admin/depot", never, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminDepots, undefined>>>;
   "POST /api/v1/admin/depot": Route<"POST", "/api/v1/admin/depot", never, never, RequestBody<"json", S.AdminDepotCreate>, Answer<200, "json", Exclude<S.AdminDepot, undefined>>>;
   "POST /api/v1/admin/depot/upload": Route<"POST", "/api/v1/admin/depot/upload", never, never, RequestBody<"json", S.AdminDepotUpload>, Answer<200, "json", Exclude<S.AdminDepotUploaded, undefined>>>;
-  "POST /api/v1/admin/game/image": Route<"POST", "/api/v1/admin/game/image", never, never, RequestBody<"multipart", S.AdminGameImageForm>, Answer<200, "json", Exclude<S.CatalogGame, undefined>> | Answer<204, "empty", never>>;
+  "POST /api/v1/admin/game/image": Route<"POST", "/api/v1/admin/game/image", never, never, RequestBody<"binary", S.BinaryUpload>, Answer<200, "json", Exclude<S.AdminGameImage, undefined>>>;
   "GET /api/v1/admin/game/{id}": Route<"GET", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.AdminGame, undefined>>>;
   "PATCH /api/v1/admin/game/{id}": Route<"PATCH", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"json", S.AdminGamePatch>, Answer<200, "json", Exclude<S.AdminGame, undefined>>>;
   "DELETE /api/v1/admin/game/{id}": Route<"DELETE", "/api/v1/admin/game/{id}", { "id": string }, never, RequestBody<"none", never>, Answer<200, "json", Exclude<S.EmptyObject, undefined>>>;
@@ -5291,19 +5291,8 @@ export const registryRoutes = {
           }
         ],
         "kind": "json",
-        "shape": "CatalogGame",
+        "shape": "AdminGameImage",
         "status": 200
-      },
-      {
-        "headers": [
-          {
-            "descriptor": "cache directive",
-            "name": "Cache-Control"
-          }
-        ],
-        "kind": "empty",
-        "shape": null,
-        "status": 204
       }
     ],
     "csrf": {
@@ -5311,7 +5300,7 @@ export const registryRoutes = {
     },
     "head": false,
     "limits": {
-      "max_body_bytes": 33554432,
+      "max_body_bytes": 10485760,
       "timeout_ms": 10000
     },
     "method": "POST",
@@ -5333,9 +5322,9 @@ export const registryRoutes = {
       "shape": null
     },
     "request": {
-      "codec": "multipart",
+      "codec": "binary",
       "headers": [],
-      "shape": "AdminGameImageForm"
+      "shape": "BinaryUpload"
     },
     "session_cookie": null
   },

@@ -12,7 +12,7 @@ test('multipart descriptors preserve named file order, duplicate names, filename
     { name: 'repeated', filename: 'second.png', content: new Uint8Array([1, 2]).buffer },
     { filename: 'last.png', content: new Blob(['last'], { type: 'image/png' }) },
   ];
-  const form = registryMultipart('POST /api/v1/admin/game/image', { files, id: 'sample' });
+  const form = registryMultipart('POST /api/v1/admin/company/{id}/icon', { files, id: 'sample' });
   assert.deepEqual([...form.keys()], ['repeated', 'repeated', 'last.png', 'id']);
   assert.deepEqual(form.getAll('repeated').map(({ name }) => name), ['first.png', 'second.png']);
   assert.deepEqual(new Uint8Array(await form.getAll('repeated')[0].arrayBuffer()), new Uint8Array([0, 255, 128]));
@@ -25,7 +25,7 @@ test('multipart descriptors preserve named file order, duplicate names, filename
 });
 
 test('text fields keep empty text and omission', () => {
-  const form = registryMultipart('POST /api/v1/admin/game/image', { files: [], id: '', other: undefined });
+  const form = registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: [], id: '', other: undefined });
   assert.deepEqual([...form], [['id', '']]);
 });
 
@@ -34,15 +34,12 @@ test('file selections use filenames as field names and reject invalid multipart 
   const files = multipartFiles(selected);
   assert.equal(files[0].content, selected[0]);
   assert.deepEqual(files.map(({ name, filename }) => [name, filename]), [['same.png', 'same.png'], ['same.png', 'same.png']]);
-  const game = uploadMultipart({ key: 'POST /api/v1/admin/game/image', fields: { id: 'sample' } }, selected);
-  assert.equal(game.get('id'), 'sample');
-  assert.equal(game.getAll('same.png').length, 2);
   for (const key of ['POST /api/v1/admin/company/{id}/icon', 'POST /api/v1/admin/company/{id}/banner']) {
     const form = uploadMultipart({ key, params: { id: 'sample' }, fields: {} }, selected);
     assert.deepEqual([...form.keys()], ['same.png', 'same.png']);
   }
   assert.throws(() => registryMultipart('GET /api/v1', { files: [] }), /multipart registry route/);
-  assert.throws(() => registryMultipart('POST /api/v1/admin/game/image', { files: [], id: 1 }), /multipart text/);
+  assert.throws(() => registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: [], id: 1 }), /multipart text/);
   assert.throws(() => registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: 'wrong' }), /multipart files/);
   assert.throws(() => registryMultipart('POST /api/v1/admin/company/{id}/icon', { files: [{ filename: '', content: new Blob() }] }), /filename/);
 });

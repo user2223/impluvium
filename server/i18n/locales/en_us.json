@@ -314,13 +314,29 @@
     "addToLib": "Add to library",
     "admin": {
       "edit": {
+        "addPictures": "Add pictures",
+        "banner": "Background",
+        "bannerHelp": "Wide, at the top of the page of the game.",
+        "choosePicture": "Choose a picture",
+        "cover": "Cover",
+        "coverHelp": "Upright, for the store. A larger picture is made smaller.",
         "featured": "Recommend in the store",
+        "image": "Picture {0}",
+        "imageBack": "Move picture {0} back",
+        "imageForward": "Move picture {0} forward",
+        "imageRemove": "Remove picture {0}",
+        "images": "Pictures",
+        "imagesHelp": "On the page of the game, in this order. There can be {most}.",
         "leave": "The changes to this game are not saved. Leave the page without them?",
         "line": "Short description",
         "lineHelp": "One line that says what the game is about.",
-        "ownPicture": "A picture of this server cannot be in the text. Remove it from the description.",
+        "ownPicture": "A picture of this server cannot be in the text. Add it to the pictures below instead.",
+        "pictureGone": "A picture is not on the server any more. Choose it again.",
         "released": "Release date",
-        "text": "Description"
+        "text": "Description",
+        "tooMany": "There can be {most} pictures. The others were left out.",
+        "unusable": "This browser cannot open “{name}” as a picture.",
+        "uploading": "Uploading…"
       },
       "folders": {
         "add": "Add games | Add {0} game | Add {0} games",
@@ -550,7 +566,9 @@
     "empty": "There are no games yet.",
     "featured": "Recommended",
     "noDownload": "There is nothing to download for this game yet.",
+    "pictures": "Pictures",
     "released": "Released on {date}",
+    "showPicture": "Show picture {0} large",
     "title": "Store"
   },
   "tasks": {

@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import type { RegistryFetch } from "../../../../server/shared/api/client";
-import { registryMultipart } from "../../../../server/shared/api/multipart";
 import type {
   AdminGame,
-  CatalogGame,
   UnimportedVersion,
 } from "../../../../server/shared/api/shapes";
 
@@ -28,11 +26,11 @@ export async function catalogContracts(fetch: RegistryFetch) {
   });
   versionOrder.body satisfies string[];
 
-  const uploaded = await fetch("POST /api/v1/admin/game/image", {
-    body: registryMultipart("POST /api/v1/admin/game/image", { id: params.id, files: [] }),
+  const uploaded = await fetch("POST /api/v1/admin/game/image", { body: new Blob(["picture"]) });
+  await fetch("PATCH /api/v1/admin/game/{id}", {
+    params,
+    body: { cover: uploaded.body.id, banner: null, images: [uploaded.body.id] },
   });
-  if (uploaded.status === 200) uploaded.body satisfies CatalogGame;
-  else uploaded.body satisfies undefined;
 
   // @ts-expect-error Registry route keys use braces.
   await fetch("GET /api/v1/admin/game/:id", { params });

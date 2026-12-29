@@ -4,8 +4,10 @@
 //! Game lists, compared with a model that filters plain table rows in Rust.
 
 use std::cmp::Reverse;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
+use server_db::FileObjectStore;
 use server_db::domain::data_model::{GameCompanyRole, GameKind};
 use server_db::domain::ports::StoreError;
 use server_db::domain::ports::catalog::{Card, CardOrder, CardQuery, Catalog, Viewer};
@@ -13,8 +15,9 @@ use server_db::domain::ports::library::{
     Archived, Change, CompanyFilter, GameFields, GameFilter, GameScope, GameSort, LibraryReader,
     ListWindow, SortDirection,
 };
+use server_db::domain::ports::objects::ObjectStore;
 use server_db::domain::principal::Role;
-use server_db::domain::record_id::{CompanyId, GameId, TagId, UserId};
+use server_db::domain::record_id::{CompanyId, GameId, ObjectId, TagId, UserId};
 
 use super::super::{TestDb, run_model_fixture};
 use super::{begin, unrestricted};
@@ -441,6 +444,18 @@ async fn combined_filters_match_the_model() {
 async fn every_way_shows_an_account_the_same_games() {
     let test = TestDb::migrated().await;
     run_model_fixture(&test, include_str!("../fixtures/model/game-list.sql")).await;
+    test.run(
+        "INSERT INTO stored_objects (id, sha256, size, mime, purpose, visibility)
+        SELECT md5('cover ' || id)::uuid, sha256(id::text::bytea), 9, 'image/png', 'game_image', 'users'
+        FROM games",
+    )
+    .await;
+    test.run("UPDATE games SET cover_object_id = md5('cover ' || id)::uuid")
+        .await;
+    let covers: Vec<(String, String)> =
+        rows(&test, "SELECT id::text, cover_object_id::text FROM games").await;
+    let covers: BTreeMap<_, _> = covers.into_iter().collect();
+    let store = FileObjectStore::new(test.db.clone(), Path::new("unused"));
     let model = Model::load(&test).await;
     let anything = GameFilter::default();
     let (mut banned, mut allowed) = (0, 0);
@@ -450,11 +465,15 @@ async fn every_way_shows_an_account_the_same_games() {
             let scope = viewer.scope();
             for game in &model.games {
                 let visible = model.contains(game, scope, &anything);
+                let cover = ObjectId::parse(&covers[&game.id.to_string()]).expect("an object id");
+                let picture = store.find(cover, Some(viewer)).await;
+                let picture = picture.expect("look the cover up").expect("the cover");
+                assert_eq!(picture.in_visible_game, visible, "{viewer:?} {}", game.name);
                 let card = Card {
                     id: game.id,
                     name: game.name.clone(),
                     added_at: game.added * 1_000_000,
-                    cover: None,
+                    cover: Some(cover),
                 };
                 let page = test.db.details(viewer, game.id).await;
                 let page = page.expect("read the page").map(|page| {

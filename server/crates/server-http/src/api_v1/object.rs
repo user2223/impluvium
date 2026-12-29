@@ -5,15 +5,18 @@
 //!
 //! The logo that the server shows is for everybody, because the sign-in page has it. Another logo,
 //! perhaps one that is not saved yet, is for whoever sets it. The picture of an article is for
-//! callers with `object:read`. Nothing else is available here: pictures of games come with the
-//! check of age ratings, and saves and manifests have their own ways.
+//! callers with `object:read`. The picture of a game is for those of them who may see a game that
+//! has it, and for whoever edits games. Nothing else is available here: saves and manifests have
+//! their own ways.
 //!
 //! A missing right looks like a missing object. The right is also checked before a 304, so that a
 //! browser cannot show its copy after the session has ended. That is why the answer is
 //! `private, no-cache`: the bytes of an object never change, but who may see them does.
 //!
-//! The answer is held in memory as a whole. A picture has at most 10 MiB, and everybody who loads
-//! the logo shares one copy, so strangers cannot fill the memory with it.
+//! The file is opened only for its bytes: a page of the store asks again for every picture on it,
+//! and nearly all of the answers are a 304. A picture is sent in parts, so that a slow connection
+//! holds no more than one of them in memory. Everybody who loads the logo shares one copy, so
+//! strangers cannot keep files open with it.
 
 use std::sync::Arc;
 
@@ -23,9 +26,10 @@ use server_api_types::ErrorCode;
 use server_domain::object::{ObjectPurpose, ObjectVisibility};
 use server_domain::policy::Right;
 use server_domain::ports::StoreError;
+use server_domain::ports::catalog::Viewer;
 use server_domain::ports::instance::Instance;
 use server_domain::ports::library::ObjectMetadata;
-use server_domain::ports::objects::{ObjectContent, ObjectError, ObjectStore};
+use server_domain::ports::objects::{FoundObject, ObjectContent, ObjectError, ObjectStore};
 use server_domain::principal::Principal;
 use server_domain::record_id::ObjectId;
 use tokio::sync::Mutex;
@@ -90,16 +94,22 @@ crate::endpoint! {
     }
 }
 
-fn may_see(object: &ObjectMetadata, principal: &Principal) -> bool {
-    let right = match (object.purpose, object.visibility) {
-        (ObjectPurpose::ServerLogo, ObjectVisibility::Public) => "settings:update",
-        (ObjectPurpose::ArticleImage, ObjectVisibility::Public | ObjectVisibility::Users) => {
-            "object:read"
-        }
-        _ => return false,
+fn may_see(found: &FoundObject, principal: &Principal) -> bool {
+    let has = |right| {
+        let right = Right::new(right).expect("the right is valid");
+        principal.rights().contains(right)
     };
-    let right = Right::new(right).expect("the right is valid");
-    principal.rights().contains(right)
+    let object = &found.metadata;
+    match (object.purpose, object.visibility) {
+        (ObjectPurpose::ServerLogo, ObjectVisibility::Public) => has("settings:update"),
+        (ObjectPurpose::ArticleImage, ObjectVisibility::Public | ObjectVisibility::Users) => {
+            has("object:read")
+        }
+        (ObjectPurpose::GameImage, ObjectVisibility::Public | ObjectVisibility::Users) => {
+            found.in_visible_game && has("object:read") || has("game:update")
+        }
+        _ => false,
+    }
 }
 
 fn is_known(header: Option<&HeaderValue>, etag: &str) -> bool {
@@ -131,18 +141,15 @@ async fn get_object(
     let missing = || HttpError::new(ErrorCode::NotFound);
     let not_ready = |_: ObjectError| HttpError::new(ErrorCode::NotReady);
     let pictures = context.state;
+    let principal = context.principal.principal();
     let id = ObjectId::parse(&id).ok_or_else(missing)?;
-    let content = match pictures.objects.open(id).await {
-        // The nightly cleanup reports a lost file. Here it must not tell a stranger that there is
-        // such an object.
-        Ok(None) | Err(ObjectError::Storage) => return Err(missing()),
-        Ok(Some(content)) => content,
-        Err(error) => return Err(not_ready(error)),
-    };
-    let object = content.metadata();
+    let found = pictures.objects.find(id, Viewer::of(principal)).await;
+    let found = found.map_err(|error| not_ready(error.into()))?;
+    let found = found.ok_or_else(missing)?;
+    let object = &found.metadata;
     let is_logo = pictures.is_logo(object).await;
     let is_logo = is_logo.map_err(|error| not_ready(error.into()))?;
-    if !is_logo && !may_see(object, context.principal.principal()) {
+    if !is_logo && !may_see(&found, principal) {
         return Err(missing());
     }
     let digest: String = object
@@ -173,11 +180,16 @@ async fn get_object(
             headers,
         });
     }
-    let bytes = if is_logo {
-        pictures.read_logo(content).await
-    } else {
-        read(content).await
+    let content = match pictures.objects.open(id).await {
+        // The nightly cleanup reports a lost file.
+        Ok(None) | Err(ObjectError::Storage) => return Err(missing()),
+        Ok(Some(content)) => content,
+        Err(error) => return Err(not_ready(error)),
     };
+    if !is_logo {
+        return Ok(ObjectReply::Streamed(content, headers));
+    }
+    let bytes = pictures.read_logo(content).await;
     Ok(ObjectReply::Downloaded(bytes.map_err(not_ready)?, headers))
 }
 

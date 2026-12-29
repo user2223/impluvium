@@ -12,7 +12,6 @@ import {
 
 type UploadKey = Extract<
   MultipartKey,
-  | "POST /api/v1/admin/game/image"
   | "POST /api/v1/admin/company/{id}/icon"
   | "POST /api/v1/admin/company/{id}/banner"
 >;
@@ -32,6 +31,7 @@ export type FormTarget = {
 
 /** The picture is the whole body here, not a part of a form. */
 type PictureKey =
+  | "POST /api/v1/admin/game/image"
   | "POST /api/v1/admin/settings/logo"
   | "POST /api/v1/admin/news/image";
 
@@ -54,8 +54,6 @@ export function uploadMultipart(
 ): FormData {
   const files = multipartFiles(selected);
   switch (target.key) {
-    case "POST /api/v1/admin/game/image":
-      return registryMultipart(target.key, { files, id: target.fields.id });
     case "POST /api/v1/admin/company/{id}/icon":
       return registryMultipart(target.key, { files });
     case "POST /api/v1/admin/company/{id}/banner":
@@ -67,10 +65,6 @@ export function uploadMultipart(
   }
 }
 
-export type GameUpload = Extract<
-  RegistryAnswer<"POST /api/v1/admin/game/image">,
-  { status: 200 }
->["body"];
 export type CompanyUpload =
   RegistryAnswer<"POST /api/v1/admin/company/{id}/icon">["body"];
 export type LogoUpload =

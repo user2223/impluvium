@@ -7,40 +7,75 @@ use std::collections::HashSet;
 
 use server_domain::object::{ObjectPurpose, ObjectVisibility};
 use server_domain::ports::StoreError;
-use server_domain::ports::library::ObjectMetadata;
-use server_domain::ports::objects::{CleanupLimit, StagedObject};
+use server_domain::ports::catalog::Viewer;
+use server_domain::ports::library::{Archived, GameScope, ObjectMetadata};
+use server_domain::ports::objects::{CleanupLimit, FoundObject, StagedObject};
 use server_domain::record_id::{ObjectId, UserId};
 use sqlx::{PgConnection, PgPool};
 
+use super::games::of_visible_games;
 use super::{failure, stored, stored_digest, stored_u64};
 
 pub(super) async fn read(
     pool: &PgPool,
     id: ObjectId,
 ) -> Result<Option<ObjectMetadata>, StoreError> {
-    let row = sqlx::query!(
-        r#"SELECT sha256, trunc(size)::text AS "size!",
-            mime, purpose, visibility, owner_user_id::text AS "owner?",
-            (extract(epoch FROM created_at) * 1000000)::bigint AS "created_at!"
-        FROM stored_objects WHERE id = $1::text::uuid"#,
+    let found = find(pool, id, None).await?;
+    Ok(found.map(|found| found.metadata))
+}
+
+/// Reads an object and whether the viewer may see a game that has it. Every
+/// use is looked up by its own index.
+pub(crate) async fn find(
+    pool: &PgPool,
+    id: ObjectId,
+    viewer: Option<Viewer>,
+) -> Result<Option<FoundObject>, StoreError> {
+    let nobody = GameScope {
+        archived: Archived::Hidden,
+        restricted_for: None,
+    };
+    let scope = viewer.map_or(nobody, Viewer::scope);
+    let row = of_visible_games!(
+        query,
+        r#"SELECT o.sha256, trunc(o.size)::text AS "size!", o.mime, o.purpose, o.visibility,
+            o.owner_user_id::text AS "owner?",
+            (extract(epoch FROM o.created_at) * 1000000)::bigint AS "created_at!",
+            $4::boolean AND o.purpose = 'game_image' AND EXISTS (
+                SELECT 1 FROM (
+                    SELECT id FROM games WHERE cover_object_id = $3::text::uuid
+                    UNION ALL SELECT id FROM games WHERE banner_object_id = $3::text::uuid
+                    UNION ALL SELECT id FROM games WHERE icon_object_id = $3::text::uuid
+                    UNION ALL SELECT game_id FROM game_images WHERE object_id = $3::text::uuid
+                ) AS used
+                    JOIN games g ON g.id = used.id
+                    JOIN library_sources s ON s.id = g.library_source_id
+                WHERE "#,
+        r#") AS "in_visible_game!"
+        FROM stored_objects o WHERE o.id = $3::text::uuid"#,
+        scope,
         id.to_string(),
+        viewer.is_some(),
     )
     .fetch_optional(pool)
     .await
     .map_err(failure)?;
     row.map(|row| {
-        Ok(ObjectMetadata {
-            id,
-            sha256: stored_digest(&row.sha256)?,
-            size: stored_u64(&row.size)?,
-            media_type: row.mime,
-            purpose: stored(ObjectPurpose::from_stored(&row.purpose))?,
-            visibility: stored(ObjectVisibility::from_stored(&row.visibility))?,
-            owner: row
-                .owner
-                .map(|owner| stored(UserId::parse(&owner)))
-                .transpose()?,
-            created_at: row.created_at,
+        Ok(FoundObject {
+            metadata: ObjectMetadata {
+                id,
+                sha256: stored_digest(&row.sha256)?,
+                size: stored_u64(&row.size)?,
+                media_type: row.mime,
+                purpose: stored(ObjectPurpose::from_stored(&row.purpose))?,
+                visibility: stored(ObjectVisibility::from_stored(&row.visibility))?,
+                owner: row
+                    .owner
+                    .map(|owner| stored(UserId::parse(&owner)))
+                    .transpose()?,
+                created_at: row.created_at,
+            },
+            in_visible_game: row.in_visible_game,
         })
     })
     .transpose()

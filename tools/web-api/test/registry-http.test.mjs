@@ -98,20 +98,17 @@ test('settings sections and nullable fields preserve missing, null and value ove
 });
 
 test('typed multipart retains duplicate file names and bytes through the real wrapper over HTTP', async () => {
-  await fixture(async ({ fetch, observed, respond }) => {
-    respond({ status: 204, headers: {}, body: '' });
+  await fixture(async ({ fetch, observed }) => {
     const firstBytes = Buffer.from([0, 255, 128]);
     const secondBytes = Buffer.from([42, 254, 0, 10]);
-    const form = registryMultipart('POST /api/v1/admin/game/image', {
+    const form = registryMultipart('POST /api/v1/admin/company/{id}/icon', {
       files: [
         { name: 'same', filename: 'first.png', content: new Blob([firstBytes]) },
         { name: 'same', filename: 'second.png', content: new Uint8Array(secondBytes) },
       ],
       id: 'sample',
     });
-    const answer = await fetch('POST /api/v1/admin/game/image', { body: form });
-    assert.equal(answer.status, 204);
-    assert.equal(Object.hasOwn(answer, 'body'), false);
+    await fetch('POST /api/v1/admin/company/{id}/icon', { params: { id: 'sample' }, body: form });
     const { body, headers } = observed[0];
     const received = await new Response(body, {
       headers: { 'Content-Type': headers['content-type'] },
@@ -132,7 +129,8 @@ test('all registry request codecs reach HTTP with their declared content types a
     await fetch('POST /api/v1/auth/oidc/logout', { body: { logout_token: 'a+b &ü' } });
     const form = new FormData();
     form.append('image', new Blob(['sample-upload'], { type: 'image/png' }), 'sample.png');
-    await fetch('POST /api/v1/admin/game/image', { body: form });
+    const params = { id: 'sample' };
+    await fetch('POST /api/v1/admin/company/{id}/icon', { params, body: form });
     const bytes = new Uint8Array([0, 255, 128, 1]);
     await fetch('POST /api/v1/admin/settings/logo', { body: bytes });
     await fetch('POST /api/v1/admin/settings/logo', { body: new Blob([bytes], { type: 'image/png' }) });
@@ -158,7 +156,7 @@ test('all registry request codecs reach HTTP with their declared content types a
     await assert.rejects(fetch('GET /api/v1', { body: {} }), /no request body/);
     await assert.rejects(fetch('POST /api/v1/admin/settings/logo', { body: {} }), /Uint8Array/);
     await assert.rejects(fetch('GET /api/v1', { method: 'POST' }), /Unsupported/);
-    await assert.rejects(fetch('POST /api/v1/admin/game/image', { body: form, headers: { 'Content-Type': 'application/json' } }), /owns Content-Type/);
+    await assert.rejects(fetch('POST /api/v1/admin/company/{id}/icon', { params, body: form, headers: { 'Content-Type': 'application/json' } }), /owns Content-Type/);
     assert.equal(observed.length, 7);
   });
 });

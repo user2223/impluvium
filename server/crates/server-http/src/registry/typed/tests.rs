@@ -8,15 +8,20 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::to_bytes;
 use axum::http::{HeaderMap, StatusCode};
+use futures_util::StreamExt;
 use server_api_types::contracts::EmptyObject;
-use server_api_types::contracts::admin_game::AdminGameImageForm;
+use server_api_types::contracts::admin_company::AdminCompanyImageForm;
 use server_api_types::contracts::auth::OidcLogoutForm;
 use server_api_types::contracts::news::NewsQuery;
 use server_api_types::contracts::object::BinaryUpload;
 use server_api_types::enums::SortOrder;
-use server_domain::credential::NoCredentials;
+use server_domain::credential::{BoxFuture, NoCredentials};
+use server_domain::object::{ObjectPurpose, ObjectVisibility};
 use server_domain::policy::{Policy, Requirement};
+use server_domain::ports::library::ObjectMetadata;
+use server_domain::ports::objects::ObjectError;
 use server_domain::principal::Principal;
+use server_domain::record_id::ObjectId;
 use tower::ServiceExt;
 
 use super::*;
@@ -120,7 +125,7 @@ fixture!(
     Post,
     PathInput<String, Id>,
     Nothing,
-    MultipartBody<AdminGameImageForm>,
+    MultipartBody<AdminCompanyImageForm>,
     NoHeaders,
     NoContent,
     public(),
@@ -416,18 +421,22 @@ fn binary_and_conditional_answers_keep_only_declared_headers() {
 #[test]
 fn multipart_handler_receives_bounded_bytes_and_boundary() {
     let state = state();
-    let router = router(
-        bind::<Upload>(
-            state.clone(),
-            |context: Context<Upload>, _: String, (), form: Multipart<AdminGameImageForm>| async move {
-                assert_eq!(form.content_type, "multipart/form-data; boundary=sample");
-                assert_eq!(form.bytes.as_ref(), b"--sample--\r\n");
-                context.state.fetch_add(1, Ordering::SeqCst);
-                Ok(NoContent)
-            },
-        )
-        .unwrap(),
-    );
+    let router =
+        router(
+            bind::<Upload>(
+                state.clone(),
+                |context: Context<Upload>,
+                 _: String,
+                 (),
+                 form: Multipart<AdminCompanyImageForm>| async move {
+                    assert_eq!(form.content_type, "multipart/form-data; boundary=sample");
+                    assert_eq!(form.bytes.as_ref(), b"--sample--\r\n");
+                    context.state.fetch_add(1, Ordering::SeqCst);
+                    Ok(NoContent)
+                },
+            )
+            .unwrap(),
+        );
     assert_eq!(
         send(
             &router,
@@ -810,6 +819,79 @@ fn object_encoder_sets_security_headers_on_every_variant() {
         if variant == 1 {
             assert_eq!(response.headers()[header::CONTENT_LENGTH], "70000");
         }
+    }
+}
+
+/// Has some parts and counts how many were asked for. Without an end it fails after the second.
+struct Parts {
+    metadata: ObjectMetadata,
+    left: u32,
+    ends: bool,
+    reads: Arc<AtomicUsize>,
+}
+
+impl ObjectContent for Parts {
+    fn metadata(&self) -> &ObjectMetadata {
+        &self.metadata
+    }
+
+    fn next(&mut self) -> BoxFuture<'_, Result<Option<Vec<u8>>, ObjectError>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        let answer = match self.left.checked_sub(1) {
+            Some(left) => {
+                self.left = left;
+                Ok(Some(b"part".to_vec()))
+            }
+            None if self.ends => Ok(None),
+            None => Err(ObjectError::Storage),
+        };
+        Box::pin(async { answer })
+    }
+}
+
+#[test]
+fn an_object_is_read_no_faster_than_it_is_sent() {
+    let origin = ExternalOrigin::new(Scheme::Https, "example.test", None).unwrap();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    for ends in [true, false] {
+        let reads = Arc::new(AtomicUsize::new(0));
+        let content = Parts {
+            metadata: ObjectMetadata {
+                id: ObjectId::parse("50000000-0000-0000-0000-000000000001").unwrap(),
+                sha256: [7; 32],
+                size: 12,
+                media_type: "image/png".into(),
+                purpose: ObjectPurpose::GameImage,
+                visibility: ObjectVisibility::Users,
+                owner: None,
+                created_at: 0,
+            },
+            left: if ends { 3 } else { 2 },
+            ends,
+            reads: Arc::clone(&reads),
+        };
+        let headers = ObjectHeaders {
+            content_type: HeaderValue::from_static("image/png"),
+            etag: HeaderValue::from_static("hash"),
+            cache_control: HeaderValue::from_static("private, no-cache"),
+        };
+        let reply = ObjectReply::Streamed(Box::new(content), headers);
+        let response = reply.encode(&origin).unwrap();
+        assert_eq!(response.headers()[header::CONTENT_LENGTH], "12");
+        let mut parts = response.into_body().into_data_stream();
+        let sent = if ends { 3 } else { 2 };
+        for read in 0..sent {
+            assert_eq!(reads.load(Ordering::SeqCst), read);
+            let part = runtime.block_on(parts.next()).unwrap();
+            assert_eq!(part.unwrap(), "part");
+        }
+        if !ends {
+            assert!(runtime.block_on(parts.next()).unwrap().is_err());
+        }
+        assert!(runtime.block_on(parts.next()).is_none());
+        assert_eq!(reads.load(Ordering::SeqCst), sent + 1);
     }
 }
 
